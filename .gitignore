@@ -1,0 +1,23 @@
+# 依赖与产物
+node_modules/
+.venv/
+dist/
+__pycache__/
+*.pyc
+.playwright-cli/
+
+# 运行期数据：论文原件、SQLite 库、解析产物
+data/pdfs/*
+data/fixtures/*
+!data/pdfs/.gitkeep
+!data/fixtures/.gitkeep
+*.db
+
+# 环境变量：.env 不进库，.env.example 进库
+.env
+!.env.example
+
+# 文档默认不进版本库。需要入库的文档在这条之后单独放行，并在 AGENTS.md 登记。
+*.md
+
+.DS_Store
