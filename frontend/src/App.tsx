@@ -6,7 +6,7 @@ import { TreeView, type TreeNode } from '@/components/arc/tree-view/tree-view'
 import { PdfViewer } from './components/PdfViewer'
 import { api, type DocumentItem, type Workspace } from './api'
 
-/** 树节点 id 带前缀，选中时靠前缀判断点的是项目还是论文 */
+/** 树节点 id 前缀，用来区分项目和论文 */
 const WS = 'ws:'
 const DOC = 'doc:'
 
@@ -30,7 +30,7 @@ export default function App() {
     void refresh()
   }, [refresh])
 
-  // 项目当文件夹、论文当文件，正好对应 TreeView 的两级结构
+  // 项目 → 论文两级树
   const nodes = useMemo<TreeNode[]>(
     () =>
       workspaces.map((workspace) => ({
@@ -63,9 +63,7 @@ export default function App() {
     }
   }
 
-  /**
-   * 上传论文。没有项目时先建一个，让"第一次进来直接拖 PDF"这条路走得通。
-   */
+  /** 上传论文。没有项目时先建一个。 */
   async function upload(file: File | undefined) {
     if (!file) return
     setBusy(true)

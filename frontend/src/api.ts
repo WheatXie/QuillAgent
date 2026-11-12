@@ -1,4 +1,4 @@
-/** 后端接口的薄封装。字段名与 backend/src/folio_api/main.py 返回的结构一一对应。 */
+/** 后端接口封装，字段与 backend/src/folio_api/main.py 一致。 */
 
 export interface DocumentItem {
   id: string
@@ -13,7 +13,7 @@ export interface Workspace {
   documents: DocumentItem[]
 }
 
-/** 统一处理非 2xx：把后端 detail 抛出来，前端才不会静默失败 */
+/** 非 2xx 时抛错，带上后端返回的 detail */
 async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text()
@@ -39,6 +39,6 @@ export const api = {
     return parse<DocumentItem>(await fetch('/api/documents', { method: 'POST', body: form }))
   },
 
-  /** pdf.js 直接加载这个地址，走同源代理，不额外配置 CORS */
+  /** pdf.js 从这个地址加载原文件 */
   fileUrl: (documentId: string) => `/api/documents/${documentId}/file`,
 }

@@ -2,19 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
-// pdf.js 的解析放到 worker 线程里跑，主线程只负责画
+// PDF 解析放 worker 线程，主线程只负责绘制
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 interface Props {
-  /** 后端回放原文件的地址 */
+  /** 原文件地址 */
   url: string
 }
 
 /**
- * 把整篇 PDF 逐页画到 canvas 上。
+ * 逐页把 PDF 画到 canvas。
  *
- * canvas 是命令式创建的，放在一个 React 不管的空 div 里，避免两边同时改同一棵 DOM。
- * 每页按 devicePixelRatio 放大再用 CSS 缩回逻辑尺寸，高分屏上文字才不糊。
+ * canvas 手动创建在 React 不管的 div 里，避免两边改同一棵 DOM。
+ * 注意：画布按 devicePixelRatio 放大，再用 CSS 缩回逻辑尺寸，高分屏文字才清晰。
  */
 export function PdfViewer({ url }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -30,7 +30,7 @@ export function PdfViewer({ url }: Props) {
     setPageCount(0)
     setError(null)
 
-    // v6 起 getDocument 只收参数对象
+    // v6 起 getDocument 收参数对象
     const task = pdfjs.getDocument({ url })
     const ratio = window.devicePixelRatio || 1
     const scale = 1.35 * ratio
@@ -40,6 +40,7 @@ export function PdfViewer({ url }: Props) {
         if (cancelled) return
         setPageCount(pdf.numPages)
 
+        // 按页序逐页渲染
         for (let index = 1; index <= pdf.numPages; index += 1) {
           const page = await pdf.getPage(index)
           if (cancelled) return
