@@ -12,6 +12,8 @@ data/fixtures/*
 !data/pdfs/.gitkeep
 !data/fixtures/.gitkeep
 *.db
+*.db-wal
+*.db-shm
 
 # 环境变量：.env 不进库，.env.example 进库
 .env
@@ -21,3 +23,6 @@ data/fixtures/*
 *.md
 
 .DS_Store
+
+# PaperSage 深度解析（供 Agent 检索，不入库）
+.reference/
