@@ -9,6 +9,7 @@ __pycache__/
 # 运行期数据：论文原件、SQLite 库、解析产物
 data/pdfs/*
 data/fixtures/*
+data/library/
 !data/pdfs/.gitkeep
 !data/fixtures/.gitkeep
 *.db

@@ -1,0 +1,33 @@
+# 解析服务，独立于后端运行
+# 起停：docker compose -f docker-compose.parser.yml up -d
+# 后端通过 http://127.0.0.1:8010 调它，不 import 它的包
+
+services:
+  mineru:
+    build:
+      context: .
+      dockerfile: docker/parser.Dockerfile
+    image: folio-mineru:4.2.3
+    container_name: folio-mineru
+    ports:
+      - "8010:8010"
+    volumes:
+      # 待解析的文件直接挂进来，容器读写同一份磁盘
+      - ./data/library:/data/library
+      # 模型缓存放卷，重建容器不用重新下载
+      - mineru-models:/models
+      - mineru-uploads:/data/mineru-uploads
+    environment:
+      # 国内网络可改成 modelscope
+      MINERU_MODEL_SOURCE: huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/docs')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+
+volumes:
+  mineru-models:
+  mineru-uploads:

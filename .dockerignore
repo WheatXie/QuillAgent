@@ -1,0 +1,8 @@
+.git
+frontend/node_modules
+backend/.venv
+data/library
+data/pdfs
+*.db
+*.md
+.reference
