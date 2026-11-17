@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { FileText, FolderOpen, MessageSquare, RefreshCw } from 'lucide-react'
+import { motion } from 'motion/react'
 import { api, type Root, type TreeEntry } from '@/api'
 import { Button } from '@/components/arc/button/button'
 import { EmptyState } from '@/components/arc/empty-state/empty-state'
 import { Input } from '@/components/arc/input/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/arc/tabs/tabs'
 import { TreeView, type TreeNode } from '@/components/arc/tree-view/tree-view'
 import { PDFViewer } from '@/components/extend/pdf-viewer'
 
@@ -109,135 +111,195 @@ export default function App() {
   const nodes = toNodes(entries[''] ?? [], entries)
 
   return (
-    <div className="shell">
-      {/* 最左侧图标栏，切换左面板 */}
-      <nav className="rail" aria-label="主导航">
-        <Button
-          variant={panel === 'files' ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-label="文件"
-          onClick={() => setPanel('files')}
-        >
-          <FolderOpen size={16} />
-        </Button>
-        <Button
-          variant={panel === 'sessions' ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-label="会话"
-          onClick={() => setPanel('sessions')}
-        >
-          <MessageSquare size={16} />
-        </Button>
-      </nav>
+    <div className="app">
+      <div className="board">
+        {/* 图标栏：选中态靠滑块表达，不靠按钮变体 */}
+        <nav className="rail" aria-label="主导航">
+          <RailItem active={panel === 'files'} label="文件" onClick={() => setPanel('files')}>
+            <FolderOpen size={20} strokeWidth={1.75} />
+          </RailItem>
+          <RailItem active={panel === 'sessions'} label="会话" onClick={() => setPanel('sessions')}>
+            <MessageSquare size={20} strokeWidth={1.75} />
+          </RailItem>
+        </nav>
 
-      <aside className="panel">
-        {panel === 'files' ? (
-          <>
-            <header className="panel-head">
-              <div className="panel-title">{root ? root.name : '工作目录'}</div>
-              {root && (
-                <Button variant="ghost" size="sm" aria-label="重新扫描" loading={busy} onClick={scan}>
-                  <RefreshCw size={15} />
-                </Button>
-              )}
-            </header>
+        <aside className="panel">
+          {panel === 'files' ? (
+            <>
+              <header className="panel-head">
+                <span className="mark" aria-hidden="true">
+                  {(root?.name ?? 'folio').slice(0, 1).toUpperCase()}
+                </span>
+                <div className="panel-title">{root ? root.name : '工作目录'}</div>
+                {root && (
+                  <Button variant="ghost" size="sm" aria-label="重新扫描" loading={busy} onClick={scan}>
+                    <RefreshCw size={15} strokeWidth={1.75} />
+                  </Button>
+                )}
+              </header>
 
-            {root ? (
-              <>
-                <div className="panel-path" title={root.path}>
-                  {root.path}
-                </div>
-                <div className="panel-body">
-                  {nodes.length > 0 ? (
-                    <TreeView
-                      nodes={nodes}
-                      expandedIds={expanded}
-                      onExpandedChange={onExpanded}
-                      onSelect={onSelect}
-                      aria-label="文件树"
-                    />
-                  ) : (
-                    <EmptyState
-                      title="目录里还没有文件"
-                      description="把 PDF 放进这个目录，再点右上角重新扫描"
-                    />
+              {root ? (
+                <>
+                  <div className="panel-path" title={root.path}>
+                    {root.path}
+                  </div>
+                  <div className="panel-body">
+                    {nodes.length > 0 ? (
+                      <TreeView
+                        nodes={nodes}
+                        expandedIds={expanded}
+                        onExpandedChange={onExpanded}
+                        onSelect={onSelect}
+                        aria-label="文件树"
+                      />
+                    ) : (
+                      <EmptyState
+                        title="目录里还没有文件"
+                        description="把 PDF 放进这个目录，再点右上角重新扫描"
+                      />
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="panel-open">
+                  <Input
+                    label="打开本地目录"
+                    description="填一个绝对路径，例如 ~/Papers"
+                    value={pathInput}
+                    onChange={(e) => setPathInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') openRoot(pathInput)
+                    }}
+                  />
+                  <Button variant="primary" size="sm" loading={busy} onClick={() => openRoot(pathInput)}>
+                    打开
+                  </Button>
+                  {roots.length > 0 && (
+                    <div className="panel-recent">
+                      {roots.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="recent-item"
+                          onClick={() => openRoot(item.path)}
+                        >
+                          {item.name}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-              </>
+              )}
+            </>
+          ) : (
+            <>
+              <header className="panel-head">
+                <span className="mark" aria-hidden="true">
+                  会
+                </span>
+                <div className="panel-title">会话</div>
+              </header>
+              <div className="panel-body">
+                <EmptyState title="还没有会话" description="会话列表在 S3 接入，先按当前目录归集" />
+              </div>
+            </>
+          )}
+          {error && <div className="panel-foot">{error}</div>}
+        </aside>
+
+        <main className="stage">
+          <div className="stage-sheet">
+            {reading && reading.file_id ? (
+              <PDFViewer
+                src={api.fileUrl(reading.file_id)}
+                fileName={reading.name}
+                showUpload={false}
+                className="viewer"
+              />
             ) : (
-              <div className="panel-body panel-open">
-                <Input
-                  label="打开本地目录"
-                  description="填一个绝对路径，例如 ~/Papers"
-                  value={pathInput}
-                  onChange={(e) => setPathInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') openRoot(pathInput)
-                  }}
+              <div className="center-stage">
+                <EmptyState
+                  title="选一篇论文开始读"
+                  description="左侧点开目录，点一下 PDF"
+                  icon={<FileText size={20} strokeWidth={1.75} />}
                 />
-                <Button variant="primary" size="sm" loading={busy} onClick={() => openRoot(pathInput)}>
-                  打开
-                </Button>
-                {roots.length > 0 && (
-                  <div className="panel-recent">
-                    {roots.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="recent-item"
-                        onClick={() => openRoot(item.path)}
-                      >
-                        {item.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
-          </>
-        ) : (
-          <>
-            <header className="panel-head">
-              <div className="panel-title">会话</div>
-            </header>
-            <div className="panel-body">
-              <EmptyState title="还没有会话" description="会话列表在 S3 接入，先按当前目录归集" />
-            </div>
-          </>
-        )}
-        {error && <div className="panel-error">{error}</div>}
-      </aside>
-
-      <main className="main">
-        {reading && reading.file_id ? (
-          <PDFViewer
-            src={api.fileUrl(reading.file_id)}
-            fileName={reading.name}
-            showUpload={false}
-            className="viewer"
-          />
-        ) : (
-          <div className="center-stage">
-            <EmptyState
-              title="选一篇论文开始读"
-              description="左侧点开目录，点一下 PDF"
-              icon={<FileText size={20} />}
-            />
           </div>
-        )}
-      </main>
+        </main>
 
-      <aside className="inspector" aria-label="文献信息">
-        <header className="panel-head">
-          <div className="panel-title">文献信息</div>
-        </header>
-        <div className="inspector-body">
-          <div className="inspector-hint">大纲</div>
-          <div className="inspector-hint">文字块</div>
-          <p className="inspector-note">解析接入后这里放大纲和文字块，用来核对坐标</p>
-        </div>
-      </aside>
+        <aside className="inspector" aria-label="文献信息">
+          <header className="panel-head">
+            <div className="panel-title">文献信息</div>
+          </header>
+          <div className="inspector-body">
+            {reading ? (
+              <>
+                <div className="meta-list">
+                  <span className="meta-key">文件</span>
+                  <span className="meta-value" title={reading.name}>
+                    {reading.name}
+                  </span>
+                  <span className="meta-key">大小</span>
+                  <span className="meta-value">{formatSize(reading.size_bytes ?? 0)}</span>
+                </div>
+                <Tabs defaultValue="outline">
+                  <TabsList aria-label="文献信息分区">
+                    <TabsTrigger value="outline">大纲</TabsTrigger>
+                    <TabsTrigger value="blocks">文字块</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="outline">
+                    <p className="placeholder-note">
+                      解析接入后这里按章节列出大纲，点一条跳到对应页。
+                    </p>
+                  </TabsContent>
+                  <TabsContent value="blocks">
+                    <p className="placeholder-note">
+                      解析接入后这里列出文字块和坐标，用来核对高亮是否贴合。
+                    </p>
+                  </TabsContent>
+                </Tabs>
+              </>
+            ) : (
+              <p className="placeholder-note">选一篇论文后，这里显示它的大纲与文字块。</p>
+            )}
+          </div>
+        </aside>
+      </div>
     </div>
+  )
+}
+
+/** 图标栏的一项，选中时同一块填充滑过去 */
+function RailItem({
+  active,
+  label,
+  onClick,
+  children,
+}: {
+  active: boolean
+  label: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className="rail-item"
+      data-active={active}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+    >
+      {active && (
+        <motion.span
+          layoutId="rail-active"
+          className="rail-active"
+          transition={{ type: 'spring', bounce: 0, duration: 0.32 }}
+        />
+      )}
+      <span className="rail-icon">{children}</span>
+    </button>
   )
 }
 
@@ -257,4 +319,11 @@ function findEntry(entries: Record<string, TreeEntry[]>, relPath: string): TreeE
     if (hit) return hit
   }
   return undefined
+}
+
+/** 字节数转成人看的大小 */
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
