@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { ChevronRight, File, Folder, FolderOpen } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { motionTokens } from "../lib/motion-tokens";
@@ -11,6 +11,8 @@ export interface TreeNode {
   id: string;
   label: string;
   children?: TreeNode[];
+  /** 显式类型：空文件夹没有子节点，靠 children 猜不出来 */
+  kind?: "folder" | "file";
   icon?: ReactNode;
   /** 行右侧的附加内容，比如解析状态 */
   trailing?: ReactNode;
@@ -22,6 +24,19 @@ export interface TreeViewProps {
   expandedIds?: string[];
   onExpandedChange?: (expandedIds: string[]) => void;
   onSelect?: (node: TreeNode) => void;
+  /** 行内操作区：渲染在行按钮之外、同一行靠右的位置，悬停或聚焦时出现。注意：行本身是 button，操作区不能嵌进按钮里。 */
+  renderActions?: (node: TreeNode) => ReactNode;
+  /** 右键：坐标由调用方接管，行本身只上报事件 */
+  onNodeContextMenu?: (node: TreeNode, event: MouseEvent<HTMLButtonElement>) => void;
+  /** 拖拽：行可拖动，落点在另一行时上报，收尾由调用方处理 */
+  onNodeDragStart?: (node: TreeNode) => void;
+  onNodeDragOver?: (node: TreeNode) => void;
+  onNodeDrop?: (node: TreeNode) => void;
+  onNodeDragEnd?: () => void;
+  /** 拖拽过程中高亮的落点行 */
+  dropTargetId?: string | null;
+  /** 受控选中：传了就以外部为准，fol.io 用它标出当前上传目标 */
+  selectedId?: string | null;
   "aria-label"?: string;
 }
 
@@ -81,12 +96,13 @@ function Selection({ layoutId, reduced }: { layoutId: string; reduced: boolean }
   return <motion.span aria-hidden="true" layoutId={layoutId} className={styles.selection} transition={reduced ? still : motionTokens.spring.morph} />;
 }
 
-export function TreeView({ nodes, defaultExpandedIds = [], expandedIds, onExpandedChange, onSelect, "aria-label": ariaLabel = "File tree" }: TreeViewProps) {
+export function TreeView({ nodes, defaultExpandedIds = [], expandedIds, onExpandedChange, onSelect, renderActions, onNodeContextMenu, onNodeDragStart, onNodeDragOver, onNodeDrop, onNodeDragEnd, dropTargetId, selectedId: selectedIdProp, "aria-label": ariaLabel = "File tree" }: TreeViewProps) {
   const reduced = useReducedMotion() ?? false;
   const selectionLayoutId = `tree-selection-${useId()}`;
   const [internalExpanded, setInternalExpanded] = useState(() => new Set(defaultExpandedIds));
   const [focusedId, setFocusedId] = useState<string | null>(nodes[0]?.id ?? null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
+  const selectedId = selectedIdProp !== undefined ? selectedIdProp : internalSelectedId;
   /** The folder that opened last; its new children fade in one after another, then everything else stays still. */
   const [openedId, setOpenedId] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -115,7 +131,7 @@ export function TreeView({ nodes, defaultExpandedIds = [], expandedIds, onExpand
   }
 
   function select(node: TreeNode) {
-    setSelectedId(node.id);
+    setInternalSelectedId(node.id);
     onSelect?.(node);
   }
 
@@ -147,9 +163,14 @@ export function TreeView({ nodes, defaultExpandedIds = [], expandedIds, onExpand
   return <div className={styles.tree} role="tree" aria-label={ariaLabel} aria-multiselectable="false">
     <AnimatePresence initial={false} mode="sync">
       {visible.map((item, index) => {
+        // 文件夹的判定以 kind 为准，空文件夹没有子节点也要按文件夹画。
+        const isFolder = item.node.kind ? item.node.kind === "folder" : Boolean(item.node.children?.length);
         const hasChildren = Boolean(item.node.children?.length);
+        const isDropTarget = dropTargetId === item.node.id;
         const isExpanded = hasChildren && expanded.has(item.node.id);
         const isSelected = selectedId === item.node.id;
+        // 本地加的行内操作区，渲染在按钮外，悬停或聚焦时才出现。
+        const actions = renderActions?.(item.node);
         // Only rows that mount use this delay: the space opens in one motion and the new children follow in order.
         const delay = openedIndex >= 0 && index > openedIndex ? Math.min(index - openedIndex - 1, 7) * motionTokens.stagger.item : 0;
         return <motion.div
@@ -169,10 +190,17 @@ export function TreeView({ nodes, defaultExpandedIds = [], expandedIds, onExpand
             aria-level={item.depth}
             aria-posinset={item.position}
             aria-setsize={item.setSize}
-            aria-expanded={hasChildren ? isExpanded : undefined}
+            aria-expanded={isFolder && hasChildren ? isExpanded : undefined}
             aria-selected={isSelected}
             tabIndex={focusableId === item.node.id ? 0 : -1}
             style={{ "--tree-depth": item.depth } as CSSProperties}
+            data-drop={isDropTarget || undefined}
+            draggable={Boolean(onNodeDragStart) || undefined}
+            onDragStart={onNodeDragStart ? () => onNodeDragStart(item.node) : undefined}
+            onDragEnd={onNodeDragEnd}
+            onDragOver={onNodeDragOver ? event => { event.preventDefault(); event.stopPropagation(); onNodeDragOver(item.node); } : undefined}
+            onDrop={onNodeDrop ? event => { event.preventDefault(); event.stopPropagation(); onNodeDrop(item.node); } : undefined}
+            onContextMenu={onNodeContextMenu ? event => { event.preventDefault(); event.stopPropagation(); onNodeContextMenu(item.node, event); } : undefined}
             onFocus={() => setFocusedId(item.node.id)}
             onKeyDown={event => onKeyDown(event, item, index)}
             onClick={() => { setFocusedId(item.node.id); select(item.node); if (hasChildren) toggle(item.node); }}
@@ -192,12 +220,13 @@ export function TreeView({ nodes, defaultExpandedIds = [], expandedIds, onExpand
               animate={{ rotate: isExpanded ? 90 : 0 }}
               transition={reduced ? still : motionTokens.spring.snappy}
             >{hasChildren ? <ChevronRight size={14} strokeWidth={1.9} /> : null}</motion.span>
-            <span className={[styles.icon, hasChildren ? styles.folder : fileTone(item.node.label, styles)].join(" ")} aria-hidden="true">
-              {item.node.icon ?? (hasChildren ? <FolderIcon open={isExpanded} reduced={reduced} /> : <File size={16} strokeWidth={1.7} />)}
+            <span className={[styles.icon, isFolder ? styles.folder : fileTone(item.node.label, styles)].join(" ")} aria-hidden="true">
+              {item.node.icon ?? (isFolder ? <FolderIcon open={isExpanded} reduced={reduced} /> : <File size={16} strokeWidth={1.7} />)}
             </span>
             <span className={styles.label} title={item.node.label}>{item.node.label}</span>
             {item.node.trailing ? <span className={styles.trailing}>{item.node.trailing}</span> : null}
           </button>
+          {actions ? <span className={styles.actions}>{actions}</span> : null}
         </motion.div>;
       })}
     </AnimatePresence>
