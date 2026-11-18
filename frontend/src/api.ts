@@ -59,7 +59,17 @@ export interface BlocksPayload {
 async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`${response.status} ${text}`)
+    // 后端把原因写在 detail 里，直接拿来当提示，前端不用再拼状态码
+    let detail = text
+    try {
+      const body: unknown = JSON.parse(text)
+      if (body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string') {
+        detail = body.detail
+      }
+    } catch {
+      // 不是 JSON 就用原文
+    }
+    throw new Error(detail || `请求失败（${response.status}）`)
   }
   return response.json() as Promise<T>
 }
