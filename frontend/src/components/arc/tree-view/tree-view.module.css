@@ -17,6 +17,7 @@
 .markdown { color: color-mix(in oklab, #38896b 74%, var(--foreground)); }
 .json { color: color-mix(in oklab, #c48637 78%, var(--foreground)); }
 /* Its own line height: the row sets 1, and the clipped box (needed for the ellipsis) would cut descenders like g. */
-.label { min-width: 0; overflow: hidden; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.label { min-width: 0; flex: 1 1 auto; overflow: hidden; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.trailing { position: relative; z-index: 1; display: flex; flex: none; align-items: center; margin-left: auto; }
 @media (hover: hover) and (pointer: fine) { .item:hover { background: var(--surface-muted); color: var(--foreground); } }
 @media (prefers-reduced-motion: reduce) { .item, .icon { transition: none; } }

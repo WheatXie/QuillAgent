@@ -1,4 +1,4 @@
-"""表模型：根目录、文件索引、会话、消息。
+"""表模型：项目、虚拟目录、文件、会话、消息。
 
 字段变更走 Alembic 迁移，不在这里建表。
 """
@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from folio_api.db.base import Base
@@ -26,68 +26,109 @@ def utcnow() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-class Root(Base):
-    """用户打开过的一个工作目录，文件树以它为根。"""
+class Project(Base):
+    """研究项目，磁盘上是 data/projects/<id>/ 一个真实目录。"""
 
-    __tablename__ = "roots"
+    __tablename__ = "projects"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    # 目录的绝对路径，同一个目录只登记一次
-    path: Mapped[str] = mapped_column(String(1024), unique=True)
-    # 界面上显示的名字，默认取目录名，用户可以改
+    # 界面上显示的项目名，用户可改，磁盘目录名不跟着变
     name: Mapped[str] = mapped_column(String(200))
-    # 最近一次打开的时间，用来排最近使用列表
-    last_opened_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # 磁盘目录的绝对路径，创建项目时按 DATA_DIR/projects/<id> 生成
+    path: Mapped[str] = mapped_column(String(1024), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    dirs: Mapped[list["Dir"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+    files: Mapped[list["File"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+
+
+class Dir(Base):
+    """项目里的虚拟文件夹。
+
+    注意：文件夹只存在于数据库和磁盘目录两层，父子关系以 parent_id 为准。
+    """
+
+    __tablename__ = "dirs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        index=True,
+    )
+    # 上一级文件夹，为空表示挂在项目根下
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("dirs.id", ondelete="CASCADE"),
+        index=True,
+        default=None,
+    )
+    # 文件夹名，同一级下不重名
+    name: Mapped[str] = mapped_column(String(255))
+    # 删除时间，为空表示还在。撤回窗口过后才真正清掉
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
-    files: Mapped[list["File"]] = relationship(
-        back_populates="root",
-        cascade="all, delete-orphan",
-    )
-    sessions: Mapped[list["Session"]] = relationship(
-        back_populates="root",
-        cascade="all, delete-orphan",
-    )
+    project: Mapped[Project] = relationship(back_populates="dirs")
+    files: Mapped[list["File"]] = relationship(back_populates="dir")
 
 
 class File(Base):
-    """根目录下的一个文件，是解析产物、标注、引用的挂载点。"""
+    """项目里的一份文件，物理文件就在项目目录下，名字保持原名。
+
+    解析产物放 data/derived/<id>/，与用户可见的目录分开。
+    """
 
     __tablename__ = "files"
-    __table_args__ = (
-        # 同一目录下路径唯一，重复扫描按它做 upsert
-        UniqueConstraint("root_id", "rel_path", name="uq_files_root_id_rel_path"),
-    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    root_id: Mapped[str] = mapped_column(
-        ForeignKey("roots.id", ondelete="CASCADE"),
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
         index=True,
     )
-    # 相对根目录的路径，统一用 / 分隔，不存绝对路径
-    rel_path: Mapped[str] = mapped_column(String(1024))
-    # 文件类型，决定用哪个阅读器打开：pdf / markdown / text / image / other
-    kind: Mapped[str] = mapped_column(String(16))
+    # 所在文件夹，为空表示挂在项目根下
+    dir_id: Mapped[str | None] = mapped_column(
+        ForeignKey("dirs.id", ondelete="SET NULL"),
+        index=True,
+        default=None,
+    )
+    # 磁盘上的真实文件名，含扩展名
+    name: Mapped[str] = mapped_column(String(255))
     # 文件字节数
-    size_bytes: Mapped[int]
-    # 文件内容的 sha256，用来判重和判断是否需要重新解析
-    content_hash: Mapped[str] = mapped_column(String(64))
-    # 文件自身的修改时间，与磁盘保持同步
-    modified_at: Mapped[datetime] = mapped_column(DateTime)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    # 内容 sha256，换文件时用来判断要不要重解析
+    content_hash: Mapped[str] = mapped_column(String(64), default="")
+    # 解析状态：pending / parsing / ready / failed / stale
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    # 解析进度百分比，只对 parsing 有意义
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    # 失败原因，给用户看的一句话
+    error: Mapped[str] = mapped_column(String(500), default="")
+    # 生成当前产物用的解析器：pymupdf / mineru / fused
+    parse_engine: Mapped[str] = mapped_column(String(16), default="")
+    # 删除时间，为空表示还在。撤回窗口过后才真正清掉
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
-    root: Mapped[Root] = relationship(back_populates="files")
+    project: Mapped[Project] = relationship(back_populates="files")
+    dir: Mapped[Dir | None] = relationship(back_populates="files")
 
 
 class Session(Base):
-    """一次对话，全局一份列表，归属一个根目录。"""
+    """一次对话，全局一份列表，归属一个项目。"""
 
     __tablename__ = "sessions"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    # 会话属于哪个目录，决定检索范围与默认上下文
-    root_id: Mapped[str] = mapped_column(
-        ForeignKey("roots.id", ondelete="CASCADE"),
+    # 会话属于哪个项目，决定检索范围与默认上下文
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
         index=True,
     )
     # 会话标题，首轮对话后自动生成，用户可改
@@ -96,7 +137,6 @@ class Session(Base):
     # 最后一条消息的时间，列表按它倒序
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
-    root: Mapped[Root] = relationship(back_populates="sessions")
     messages: Mapped[list["Message"]] = relationship(
         back_populates="session",
         cascade="all, delete-orphan",

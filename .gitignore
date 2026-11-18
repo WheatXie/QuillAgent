@@ -27,3 +27,20 @@ data/library/
 
 # PaperSage 深度解析（供 Agent 检索，不入库）
 .reference/
+# 解析器本地环境：venv、模型、日志都不入库
+tools/mineru/.venv/
+tools/mineru/models/
+tools/mineru/logs/
+tools/mineru/.cache/
+tools/mineru/*.log
+
+# 运行期数据：用户文件、解析产物、回收站
+data/projects/
+data/derived/
+data/trash/
+data/*.db-wal
+data/*.db-shm
+
+# MinerU 运行时留下的锁与缓存
+tools/mineru/*
+!tools/mineru/README.md

@@ -1,71 +1,112 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { FileText, FolderOpen, MessageSquare, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { FileText, FolderOpen, FolderPlus, MessageSquare, RefreshCw, Upload } from 'lucide-react'
 import { motion } from 'motion/react'
-import { api, type Root, type TreeEntry } from '@/api'
+import { api, type BlocksPayload, type FileNode, type ParseStatus, type Project, type Tree } from '@/api'
+import { Badge } from '@/components/arc/badge/badge'
 import { Button } from '@/components/arc/button/button'
 import { EmptyState } from '@/components/arc/empty-state/empty-state'
-import { Input } from '@/components/arc/input/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/arc/tabs/tabs'
+import { ToastStack, ToastStackProvider, useToastStack } from '@/components/arc/toast-stack/toast-stack'
 import { TreeView, type TreeNode } from '@/components/arc/tree-view/tree-view'
 import { PDFViewer } from '@/components/extend/pdf-viewer'
 
 type Panel = 'files' | 'sessions'
 
+/** 状态到 badge 的映射：文案给用户看，tone 决定颜色 */
+const STATUS: Record<ParseStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'danger' | 'warning' }> = {
+  pending: { label: '排队中', tone: 'neutral' },
+  parsing: { label: '解析中', tone: 'info' },
+  ready: { label: '已解析', tone: 'success' },
+  failed: { label: '失败', tone: 'danger' },
+  stale: { label: '需重解析', tone: 'warning' },
+}
+
 export default function App() {
-  // 最近打开的工作目录、当前打开的目录
-  const [roots, setRoots] = useState<Root[]>([])
-  const [root, setRoot] = useState<Root | null>(null)
-  // 按相对路径缓存的目录内容，展开时才拉
-  const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({})
+  return (
+    <ToastStackProvider duration={5000}>
+      <Shell />
+      {/* 删除提示挂在项目区域正上方，倒计时由 toast 自带的细线表达 */}
+      <ToastStack position="top-center" />
+    </ToastStackProvider>
+  )
+}
+
+function Shell() {
+  const notify = useToastStack()
+  const [projects, setProjects] = useState<Project[]>([])
+  const [project, setProject] = useState<Project | null>(null)
+  const [tree, setTree] = useState<Tree>({ dirs: [], files: [] })
   const [expanded, setExpanded] = useState<string[]>([])
-  // 当前阅读的文献
-  const [reading, setReading] = useState<TreeEntry | null>(null)
+  const [reading, setReading] = useState<FileNode | null>(null)
+  const [blocks, setBlocks] = useState<BlocksPayload | null>(null)
   const [panel, setPanel] = useState<Panel>('files')
-  const [pathInput, setPathInput] = useState('')
+  const [switching, setSwitching] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [uploadDir, setUploadDir] = useState<string | null>(null)
 
-  const refreshRoots = useCallback(async () => {
-    const list = await api.listRoots()
-    setRoots(list)
-    return list
+  const loadTree = useCallback(async (projectId: string) => {
+    const next = await api.tree(projectId)
+    setTree(next)
+    return next
   }, [])
 
-  // 拉一层目录，顺带把它的子目录内容也拉回来
-  // 注意：TreeView 只有拿到 children 才显示展开箭头，所以这里预取一层
-  async function loadDir(rootId: string, path: string): Promise<Record<string, TreeEntry[]>> {
-    const list = await api.listTree(rootId, path)
-    const subdirs = list.filter((entry) => entry.type === 'dir').map((entry) => entry.rel_path)
-    const sub = await Promise.all(
-      subdirs.map(async (dir) => [dir, await api.listTree(rootId, dir)] as const),
-    )
-    return { [path]: list, ...Object.fromEntries(sub) }
-  }
-
-  // 首次进来恢复上次打开的工作目录
+  // 首次进来恢复最近一个项目
   useEffect(() => {
-    refreshRoots()
+    api
+      .listProjects()
       .then(async (list) => {
+        setProjects(list)
         const last = list[0]
         if (!last) return
-        setRoot(last)
-        setEntries(await loadDir(last.id, ''))
+        setProject(last)
+        await loadTree(last.id)
       })
       .catch((e: Error) => setError(e.message))
-  }, [refreshRoots])
+  }, [loadTree])
 
-  async function openRoot(path: string) {
-    const target = path.trim()
-    if (!target) return
+  // 解析中的文件每 1.5 秒刷新一次，状态变了就停
+  useEffect(() => {
+    if (!project) return
+    const waiting = tree.files.some((item) => item.status === 'pending' || item.status === 'parsing')
+    if (!waiting) return
+    const timer = window.setInterval(() => {
+      loadTree(project.id).catch(() => undefined)
+    }, 1500)
+    return () => window.clearInterval(timer)
+  }, [project, tree, loadTree])
+
+  // 打开文件时拉解析产物；没解析完就清空
+  useEffect(() => {
+    if (!reading || reading.status !== 'ready') {
+      setBlocks(null)
+      return
+    }
+    let live = true
+    api
+      .blocks(reading.id)
+      .then((data) => {
+        if (live) setBlocks(data)
+      })
+      .catch(() => {
+        if (live) setBlocks(null)
+      })
+    return () => {
+      live = false
+    }
+  }, [reading])
+
+  async function createProject() {
+    const name = window.prompt('新项目叫什么？', '新的研究项目')
+    if (!name) return
     setBusy(true)
-    setError('')
     try {
-      const opened = await api.openRoot(target)
-      setRoot(opened)
-      setEntries(await loadDir(opened.id, ''))
-      setExpanded([])
+      const created = await api.createProject(name)
+      setProjects(await api.listProjects())
+      setProject(created)
+      setTree({ dirs: [], files: [] })
       setReading(null)
-      await refreshRoots()
+      setSwitching(false)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -73,15 +114,38 @@ export default function App() {
     }
   }
 
-  async function scan() {
-    if (!root) return
+  async function switchProject(next: Project) {
+    setProject(next)
+    setSwitching(false)
+    setReading(null)
+    setExpanded([])
+    try {
+      await loadTree(next.id)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function createDir(parentId: string | null) {
+    if (!project) return
+    const name = window.prompt('文件夹名', '新文件夹')
+    if (!name) return
+    try {
+      await api.createDir(project.id, name, parentId)
+      if (parentId) setExpanded((prev) => (prev.includes(`dir:${parentId}`) ? prev : [...prev, `dir:${parentId}`]))
+      await loadTree(project.id)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function upload(file: File, dirId: string | null) {
+    if (!project) return
     setBusy(true)
-    setError('')
     try {
-      const result = await api.scan(root.id)
-      setEntries(await loadDir(root.id, ''))
-      setExpanded([])
-      setError(`扫描完成，新增 ${result.added} 个，更新 ${result.updated} 个`)
+      const row = await api.upload(project.id, dirId, file)
+      await loadTree(project.id)
+      setReading(row)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -89,31 +153,69 @@ export default function App() {
     }
   }
 
-  // 展开目录时按需拉子项，只拉一次
-  async function onExpanded(next: string[]) {
-    setExpanded(next)
-    if (!root) return
-    const fresh = next.find((path) => entries[path] === undefined)
-    if (fresh === undefined) return
+  async function rename(item: FileNode) {
+    const name = window.prompt('新文件名', item.name)
+    if (!name || name === item.name) return
     try {
-      const loaded = await loadDir(root.id, fresh)
-      setEntries((prev) => ({ ...prev, ...loaded }))
+      const next = await api.updateFile(item.id, { name })
+      if (project) await loadTree(project.id)
+      if (reading?.id === next.id) setReading(next)
     } catch (e) {
       setError((e as Error).message)
     }
   }
+
+  // 删除先落软删，五秒内点撤回能救回来
+  function remove(item: FileNode) {
+    if (!project) return
+    api
+      .deleteFile(item.id)
+      .then(async () => {
+        if (reading?.id === item.id) setReading(null)
+        await loadTree(project.id)
+        const id = notify.toast({
+          type: 'info',
+          title: `已删除 ${item.name}`,
+          description: '五秒内可以撤回',
+          duration: 5000,
+          action: {
+            label: '撤回',
+            onClick: () => {
+              api
+                .restoreFile(item.id)
+                .then(async (restored) => {
+                  notify.update(id, {
+                    type: 'success',
+                    title: `已恢复 ${restored.name}`,
+                    description: undefined,
+                    action: undefined,
+                    duration: 2000,
+                  })
+                  await loadTree(project.id)
+                })
+                .catch((e: Error) => setError(e.message))
+            },
+          },
+        })
+      })
+      .catch((e: Error) => setError(e.message))
+  }
+
+  const nodes = useMemo(() => buildTree(tree), [tree])
 
   function onSelect(node: TreeNode) {
-    const entry = findEntry(entries, node.id)
-    if (entry?.type === 'file' && entry.file_id) setReading(entry)
+    if (!node.id.startsWith('file:')) {
+      setUploadDir(node.id.slice(4))
+      return
+    }
+    const id = node.id.slice(5)
+    const row = tree.files.find((item) => item.id === id)
+    if (row) setReading(row)
   }
-
-  const nodes = toNodes(entries[''] ?? [], entries)
 
   return (
     <div className="app">
       <div className="board">
-        {/* 图标栏：选中态靠滑块表达，不靠按钮变体 */}
         <nav className="rail" aria-label="主导航">
           <RailItem active={panel === 'files'} label="文件" onClick={() => setPanel('files')}>
             <FolderOpen size={20} strokeWidth={1.75} />
@@ -124,83 +226,88 @@ export default function App() {
         </nav>
 
         <aside className="panel">
-          {panel === 'files' ? (
-            <>
-              <header className="panel-head">
-                <span className="mark" aria-hidden="true">
-                  {(root?.name ?? 'folio').slice(0, 1).toUpperCase()}
-                </span>
-                <div className="panel-title">{root ? root.name : '工作目录'}</div>
-                {root && (
-                  <Button variant="ghost" size="sm" aria-label="重新扫描" loading={busy} onClick={scan}>
-                    <RefreshCw size={15} strokeWidth={1.75} />
-                  </Button>
-                )}
-              </header>
+          <header className="panel-head">
+            <span className="mark" aria-hidden="true">
+              {(project?.name ?? '未').slice(0, 1).toUpperCase()}
+            </span>
+            <button type="button" className="panel-title panel-switch" onClick={() => setSwitching((v) => !v)}>
+              {project ? project.name : '新建项目'}
+            </button>
+            <Button variant="ghost" size="sm" aria-label="新建项目" onClick={createProject} loading={busy}>
+              <FolderPlus size={15} strokeWidth={1.75} />
+            </Button>
+          </header>
 
-              {root ? (
-                <>
-                  <div className="panel-path" title={root.path}>
-                    {root.path}
-                  </div>
-                  <div className="panel-body">
-                    {nodes.length > 0 ? (
-                      <TreeView
-                        nodes={nodes}
-                        expandedIds={expanded}
-                        onExpandedChange={onExpanded}
-                        onSelect={onSelect}
-                        aria-label="文件树"
-                      />
-                    ) : (
-                      <EmptyState
-                        title="目录里还没有文件"
-                        description="把 PDF 放进这个目录，再点右上角重新扫描"
-                      />
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="panel-open">
-                  <Input
-                    label="打开本地目录"
-                    description="填一个绝对路径，例如 ~/Papers"
-                    value={pathInput}
-                    onChange={(e) => setPathInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') openRoot(pathInput)
-                    }}
-                  />
-                  <Button variant="primary" size="sm" loading={busy} onClick={() => openRoot(pathInput)}>
-                    打开
+          {switching && (
+            <div className="project-list">
+              {projects.map((item) => (
+                <button key={item.id} type="button" className="project-item" onClick={() => switchProject(item)}>
+                  <span className="project-name">{item.name}</span>
+                  <span className="project-count">{item.file_count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {panel === 'files' ? (
+            project ? (
+              <>
+                <div className="panel-path" title={project.path}>
+                  {project.path.replace(/^.*\/data\/projects\//, 'data/projects/')}
+                </div>
+                <div className="panel-actions">
+                  <label className="upload-button">
+                    <Upload size={14} strokeWidth={1.75} />
+                    上传 PDF
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (file) upload(file, uploadDir)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <Button variant="ghost" size="sm" aria-label="新建文件夹" onClick={() => createDir(uploadDir)}>
+                    <FolderPlus size={14} strokeWidth={1.75} />
                   </Button>
-                  {roots.length > 0 && (
-                    <div className="panel-recent">
-                      {roots.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="recent-item"
-                          onClick={() => openRoot(item.path)}
-                        >
-                          {item.name}
-                        </button>
-                      ))}
-                    </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="刷新"
+                    onClick={() => loadTree(project.id).catch((e: Error) => setError(e.message))}
+                  >
+                    <RefreshCw size={14} strokeWidth={1.75} />
+                  </Button>
+                </div>
+                <div className="panel-body">
+                  {nodes.length > 0 ? (
+                    <TreeView
+                      nodes={nodes}
+                      expandedIds={expanded}
+                      onExpandedChange={setExpanded}
+                      onSelect={onSelect}
+                      aria-label="文件树"
+                    />
+                  ) : (
+                    <EmptyState title="项目还是空的" description="上传一篇 PDF，解析会自动开始" />
                   )}
                 </div>
-              )}
-            </>
+              </>
+            ) : (
+              <div className="panel-open">
+                <p className="placeholder-note">还没有项目。点右上角新建一个，文件会存在项目自己的目录里。</p>
+              </div>
+            )
           ) : (
             <>
               <header className="panel-head">
-                <span className="mark" aria-hidden="true">
-                  会
-                </span>
                 <div className="panel-title">会话</div>
               </header>
               <div className="panel-body">
-                <EmptyState title="还没有会话" description="会话列表在 S3 接入，先按当前目录归集" />
+                <EmptyState title="还没有会话" description="会话列表在 S3 接入" />
               </div>
             </>
           )}
@@ -209,9 +316,9 @@ export default function App() {
 
         <main className="stage">
           <div className="stage-sheet">
-            {reading && reading.file_id ? (
+            {reading ? (
               <PDFViewer
-                src={api.fileUrl(reading.file_id)}
+                src={api.fileUrl(reading.id)}
                 fileName={reading.name}
                 showUpload={false}
                 className="viewer"
@@ -220,7 +327,7 @@ export default function App() {
               <div className="center-stage">
                 <EmptyState
                   title="选一篇论文开始读"
-                  description="左侧点开目录，点一下 PDF"
+                  description="左侧点开文件夹，点一下 PDF"
                   icon={<FileText size={20} strokeWidth={1.75} />}
                 />
               </div>
@@ -231,6 +338,11 @@ export default function App() {
         <aside className="inspector" aria-label="文献信息">
           <header className="panel-head">
             <div className="panel-title">文献信息</div>
+            {reading && (
+              <Button variant="ghost" size="sm" onClick={() => remove(reading)}>
+                删除
+              </Button>
+            )}
           </header>
           <div className="inspector-body">
             {reading ? (
@@ -241,7 +353,26 @@ export default function App() {
                     {reading.name}
                   </span>
                   <span className="meta-key">大小</span>
-                  <span className="meta-value">{formatSize(reading.size_bytes ?? 0)}</span>
+                  <span className="meta-value">{formatSize(reading.size_bytes)}</span>
+                  <span className="meta-key">状态</span>
+                  <span className="meta-value">
+                    <Badge size="sm" tone={STATUS[reading.status].tone} dot>
+                      {STATUS[reading.status].label}
+                    </Badge>
+                  </span>
+                  {blocks && (
+                    <>
+                      <span className="meta-key">页数</span>
+                      <span className="meta-value">{blocks.page_count}</span>
+                      <span className="meta-key">文字块</span>
+                      <span className="meta-value">{blocks.blocks.length}</span>
+                    </>
+                  )}
+                </div>
+                <div className="panel-actions">
+                  <Button variant="ghost" size="sm" onClick={() => rename(reading)}>
+                    改名
+                  </Button>
                 </div>
                 <Tabs defaultValue="outline">
                   <TabsList aria-label="文献信息分区">
@@ -249,14 +380,38 @@ export default function App() {
                     <TabsTrigger value="blocks">文字块</TabsTrigger>
                   </TabsList>
                   <TabsContent value="outline">
-                    <p className="placeholder-note">
-                      解析接入后这里按章节列出大纲，点一条跳到对应页。
-                    </p>
+                    {blocks && blocks.outline.length > 0 ? (
+                      <ol className="outline-list">
+                        {blocks.outline.map((item, index) => (
+                          <li
+                            key={`${item.page}-${index}`}
+                            className="outline-item"
+                            style={{ paddingLeft: (item.level - 1) * 12 }}
+                          >
+                            <span className="outline-title">{item.title}</span>
+                            <span className="outline-page">{item.page}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="placeholder-note">这篇 PDF 没有自带目录。章节树等解析器接入后再补。</p>
+                    )}
                   </TabsContent>
                   <TabsContent value="blocks">
-                    <p className="placeholder-note">
-                      解析接入后这里列出文字块和坐标，用来核对高亮是否贴合。
-                    </p>
+                    {blocks ? (
+                      <div className="block-list">
+                        {blocks.blocks.slice(0, 200).map((item) => (
+                          <div key={item.id} className="block-row">
+                            <span className="block-meta">
+                              p{item.page} · {item.type}
+                            </span>
+                            <span className="block-text">{item.text || `(${item.type})`}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="placeholder-note">解析完成后这里列出文字块和坐标。</p>
+                    )}
                   </TabsContent>
                 </Tabs>
               </>
@@ -303,22 +458,41 @@ function RailItem({
   )
 }
 
-/** 把一层条目拼成 TreeView 的节点，已加载过的子目录才带 children */
-function toNodes(list: TreeEntry[], entries: Record<string, TreeEntry[]>): TreeNode[] {
-  return list.map((entry) => ({
-    id: entry.rel_path,
-    label: entry.name,
-    children: entry.type === 'dir' ? toNodes(entries[entry.rel_path] ?? [], entries) : undefined,
-  }))
-}
-
-/** 按相对路径找回条目，选中时用它判断是文件还是目录 */
-function findEntry(entries: Record<string, TreeEntry[]>, relPath: string): TreeEntry | undefined {
-  for (const list of Object.values(entries)) {
-    const hit = list.find((entry) => entry.rel_path === relPath)
-    if (hit) return hit
+/** 文件夹优先、按名字排序，把平铺的树拼成层级节点 */
+function buildTree(tree: Tree): TreeNode[] {
+  const filesByDir = new Map<string | null, FileNode[]>()
+  for (const file of tree.files) {
+    const key = file.dir_id ?? null
+    filesByDir.set(key, [...(filesByDir.get(key) ?? []), file])
   }
-  return undefined
+
+  const childrenOf = (parentId: string | null): TreeNode[] => {
+    const dirs = tree.dirs
+      .filter((dir) => dir.parent_id === parentId)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map<TreeNode>((dir) => {
+        const children = childrenOf(dir.id)
+        return {
+          id: `dir:${dir.id}`,
+          label: dir.name,
+          children: children.length > 0 ? children : undefined,
+        }
+      })
+    const files = (filesByDir.get(parentId) ?? [])
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map<TreeNode>((file) => ({
+        id: `file:${file.id}`,
+        label: file.name,
+        trailing: (
+          <Badge size="sm" tone={STATUS[file.status].tone} dot>
+            {file.status === 'parsing' ? `${file.progress}%` : STATUS[file.status].label}
+          </Badge>
+        ),
+      }))
+    return [...dirs, ...files]
+  }
+
+  return childrenOf(null)
 }
 
 /** 字节数转成人看的大小 */

@@ -17,8 +17,17 @@ load_dotenv(ROOT_DIR / ".env")
 # 数据目录，默认仓库根的 data/
 DATA_DIR = Path(os.environ.get("FOLIO_DATA_DIR") or ROOT_DIR / "data").resolve()
 
-# 论文原文件，按 <doc_id>.pdf 存放
-PDF_DIR = DATA_DIR / "pdfs"
+# 项目根目录，一个项目一个子目录，里面是用户可见的文件与文件夹
+PROJECTS_DIR = Path(os.environ.get("FOLIO_PROJECTS_DIR") or DATA_DIR / "projects").resolve()
+
+# 解析产物，按 <file_id> 分目录，用户看不见
+DERIVED_DIR = DATA_DIR / "derived"
+
+# 删除待确认的文件挪到这里，撤回窗口过后才真删
+TRASH_DIR = DATA_DIR / "trash"
+
+# 解析服务地址，MinerU 原生进程默认跑在 8010
+PARSER_URL = os.environ.get("FOLIO_PARSER_URL") or "http://127.0.0.1:8010"
 
 # 数据库地址，默认用数据目录下的 SQLite 文件
 DATABASE_URL = os.environ.get("FOLIO_DATABASE_URL") or (
