@@ -294,6 +294,9 @@ async def create_dir(
     project = await get_project(session, project_id)
     name = clean_name(str(payload.get("name") or ""))
     parent_id = payload.get("parent_id") or None
+    # 文件夹只做一层：再往下就没有意义，界面也不再提供入口
+    if parent_id is not None:
+        raise HTTPException(400, "文件夹只支持一层，不能再套")
     row = Dir(project_id=project_id, parent_id=parent_id, name=name)
     session.add(row)
     await session.flush()
