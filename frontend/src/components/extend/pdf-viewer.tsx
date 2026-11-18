@@ -2449,6 +2449,57 @@ function PDFViewerInner({
       pdfDocument,
     ]
   )
+  // 当前缩放比例进一份 ref，滚轮换算要用，但不该让监听器跟着重建
+  const zoomLevelRef = React.useRef(1)
+  React.useEffect(() => {
+    zoomLevelRef.current = zoomState.currentZoomLevel
+  }, [zoomState.currentZoomLevel])
+
+  // 触控板捏合和 ctrl+滚轮都在阅读器内部放大，浏览器不再把整页放大
+  React.useEffect(() => {
+    const shell = viewerShellRef.current
+    if (!shell || !zoom) return
+    let pending = 0
+    let frame = 0
+    let point = { vx: 0, vy: 0 }
+
+    const flush = () => {
+      frame = 0
+      const step = pending
+      pending = 0
+      if (!step) return
+      // 步长按当前比例折算：放得越大，同样的手势推进得越细
+      zoom.requestZoomBy(step * zoomLevelRef.current, point)
+    }
+
+    const handleWheel = (event: WheelEvent) => {
+      // 捏合在浏览器里就是带 ctrlKey 的 wheel，普通滚轮留给滚动
+      if (!event.ctrlKey || !event.cancelable) return
+      const viewport = viewportElementRef.current
+      if (!viewport) return
+      event.preventDefault()
+      const rect = viewport.getBoundingClientRect()
+      point = { vx: event.clientX - rect.left, vy: event.clientY - rect.top }
+      // 每帧合并一次，触控板的细碎事件不会把缩放打得一跳一跳。
+      // 系数按「一格滚轮 120 约等于 10%」取，捏合的小增量则连续跟手
+      pending -= Math.max(-0.12, Math.min(0.12, event.deltaY * 0.0008))
+      if (frame === 0) frame = requestAnimationFrame(flush)
+    }
+
+    // Safari 的捏合另走手势事件，不拦下来整页还是会被放大
+    const stopGesture = (event: Event) => event.preventDefault()
+
+    shell.addEventListener("wheel", handleWheel, { passive: false })
+    shell.addEventListener("gesturestart", stopGesture)
+    shell.addEventListener("gesturechange", stopGesture)
+    return () => {
+      shell.removeEventListener("wheel", handleWheel)
+      shell.removeEventListener("gesturestart", stopGesture)
+      shell.removeEventListener("gesturechange", stopGesture)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [zoom, documentId, viewerShellRef])
+
   return (
     <div
       data-slot="pdf-viewer"
