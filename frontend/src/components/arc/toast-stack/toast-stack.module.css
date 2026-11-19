@@ -8,12 +8,15 @@
 .contained { position: absolute; z-index: 2; bottom: var(--space-4); }
 .contained.bottom-right { right: var(--space-4); }
 .contained.bottom-left { left: var(--space-4); }
-@media (max-width: 30rem) { .viewport:not(.contained) { right: 0; bottom: var(--space-4); left: 0; margin-inline: auto; } }
+/* 顶部那一档已经贴在上沿，窄屏不再给它压 bottom，否则上下都被拉满 */
+@media (max-width: 30rem) { .viewport:not(.contained):not(.top-center) { right: 0; bottom: var(--space-4); left: 0; margin-inline: auto; } }
 
 /* Toasts hang from the bottom of the list. Its height covers the gaps between open toasts, so hover survives the space between them. */
 .list { position: relative; margin: 0; padding: 0; list-style: none; pointer-events: auto; }
 /* Tucked toasts scale from their top edge, so exactly the peek shows above the toast in front. */
 .item { position: absolute; right: 0; bottom: 0; left: 0; transform-origin: 50% 0; }
+/* 向下的栈从前一条的下沿叠出来，前沿保持不动，指针不会因为展开而滑走 */
+.list[data-flow="down"] .item { top: 0; bottom: auto; }
 .card { position: absolute; inset: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-raised); color: var(--foreground); box-shadow: var(--shadow-raised); container-type: inline-size; touch-action: pan-y; -webkit-tap-highlight-color: transparent; transition: background-color var(--duration-standard) var(--ease-standard), border-color var(--duration-standard) var(--ease-standard); }
 .item[data-front="true"] .card, .item[data-expanded="true"] .card { box-shadow: var(--shadow-floating); }
 /* Tucked toasts sit a step back in tone as well as scale. */

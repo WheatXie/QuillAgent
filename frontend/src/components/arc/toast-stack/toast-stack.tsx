@@ -68,6 +68,8 @@ type Target = { y: number; scale: number; height: number; opacity: number; conte
 
 /** Each tucked toast shows this many pixels above the one in front of it. */
 const PEEK = 14;
+/** 栈的生长方向：底边锚定向上叠，顶部锚定向下叠。 */
+type StackFlow = "up" | "down";
 /** Space between toasts when the stack is open. */
 const GAP = 12;
 /** Tucked toasts shrink by this much per step back. */
@@ -108,15 +110,17 @@ const focusVisible = (element: Element) => { try { return element.matches(":focu
  * Closed, tucked toasts take the front toast's height so their edges line up; open, each takes its own and they stack with a gap.
  * The list is the hover target and is sized to cover the gaps, so moving between open toasts never collapses the stack.
  */
-function layoutStack(toasts: ToastRecord[], heights: Record<string, number>, expanded: boolean, visibleToasts: number) {
+function layoutStack(toasts: ToastRecord[], heights: Record<string, number>, expanded: boolean, visibleToasts: number, flow: StackFlow) {
+  // 栈向上长是组件原本的方向（底边锚定）；顶部居中的栈要向下长，位移取反
+  const dir = flow === "down" ? 1 : -1;
   const front = toasts.length ? heights[toasts[0]!.id] ?? 0 : 0;
   const tops = toasts.reduce<number[]>((sum, item, index) => [...sum, sum[index]! + (index < visibleToasts ? (heights[item.id] ?? 0) + GAP : 0)], [0]);
   const targets = toasts.map((item, index): Target => {
     const visible = index < visibleToasts;
     const depth = Math.min(index, visibleToasts);
     return expanded
-      ? { y: -tops[index]!, scale: 1, height: heights[item.id] ?? 0, opacity: visible ? 1 : 0, content: 1 }
-      : { y: -PEEK * depth, scale: 1 - STEP * depth, height: index === 0 ? heights[item.id] ?? 0 : front, opacity: visible ? 1 : 0, content: index === 0 ? 1 : 0 };
+      ? { y: dir * tops[index]!, scale: 1, height: heights[item.id] ?? 0, opacity: visible ? 1 : 0, content: 1 }
+      : { y: dir * PEEK * depth, scale: 1 - STEP * depth, height: index === 0 ? heights[item.id] ?? 0 : front, opacity: visible ? 1 : 0, content: index === 0 ? 1 : 0 };
   });
   const listHeight = !toasts.length ? 0 : expanded ? tops[toasts.length]! - GAP : front + PEEK * (Math.min(toasts.length, visibleToasts) - 1);
   return { targets, listHeight };
@@ -399,6 +403,8 @@ function ToastItem({ toast, target, expanded, front, hidden, paused, reduce, sto
 }
 
 export function ToastStack({ label = "Notifications", position = "bottom-right", contained = false, visibleToasts = 3, hotkey = true, className }: ToastStackProps) {
+  // 底部锚定的几档向上叠；顶部居中向下叠，否则展开时整叠会从指针下方窜走
+  const flow: StackFlow = position.startsWith("top") ? "down" : "up";
   const store = useStore();
   const toasts = useSyncExternalStore(store.subscribe, store.getSnapshot, getServerSnapshot);
   const reduce = !!useReducedMotion();
@@ -453,7 +459,7 @@ export function ToastStack({ label = "Notifications", position = "bottom-right",
     return () => document.removeEventListener("pointerdown", onDown);
   }, [tapped]);
 
-  const { targets, listHeight } = layoutStack(toasts, heights, expanded, visibleToasts);
+  const { targets, listHeight } = layoutStack(toasts, heights, expanded, visibleToasts, flow);
 
   function onFocus(event: FocusEvent<HTMLElement>) {
     const from = event.relatedTarget;
@@ -467,7 +473,7 @@ export function ToastStack({ label = "Notifications", position = "bottom-right",
   }
 
   return <section ref={regionRef} className={[styles.viewport, styles[position], contained && styles.contained, className].filter(Boolean).join(" ")} aria-label={hotkey ? `${label} (Alt+T)` : label} aria-live="polite" aria-relevant="additions text" aria-atomic="false" onFocus={onFocus} onBlur={onBlur}>
-    <ol ref={listRef} className={styles.list} style={{ height: listHeight }} data-expanded={expanded} onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }} onPointerMove={event => { if (event.pointerType === "mouse" && !hovered) setHovered(true); }} onPointerLeave={event => { if (event.pointerType === "mouse") setHovered(false); }}>
+    <ol ref={listRef} className={styles.list} style={{ height: listHeight }} data-expanded={expanded} data-flow={flow} onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }} onPointerMove={event => { if (event.pointerType === "mouse" && !hovered) setHovered(true); }} onPointerLeave={event => { if (event.pointerType === "mouse") setHovered(false); }}>
       <AnimatePresence onExitComplete={prune}>
         {toasts.map((item, index) => <ToastItem key={item.id} toast={item} target={targets[index]!} expanded={expanded} front={index === 0} hidden={index >= visibleToasts} paused={paused} reduce={reduce} store={store} onMeasure={measure} onDragChange={setDragging} onTap={toggleTap} onHandOff={handOff} />)}
       </AnimatePresence>
