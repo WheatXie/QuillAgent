@@ -21,7 +21,7 @@ export default function App() {
 }
 
 function Shell() {
-  const notify = useToastStack()
+  const { toast, update: updateToast } = useToastStack()
   const [projects, setProjects] = useState<Project[]>([])
   const [project, setProject] = useState<Project | null>(null)
   const [tree, setTree] = useState<Tree>({ dirs: [], files: [] })
@@ -39,9 +39,9 @@ function Shell() {
   // 出错不再挤在面板里，统一进通知栏
   const fail = useCallback(
     (error: unknown, title = '操作没成功') => {
-      notify.toast({ type: 'error', title, description: error instanceof Error ? error.message : undefined })
+      toast({ type: 'error', title, description: error instanceof Error ? error.message : undefined })
     },
-    [notify],
+    [toast],
   )
 
   // 输入类操作统一走一个对话框，不再弹 window.prompt
@@ -105,7 +105,8 @@ function Shell() {
     return () => {
       live = false
     }
-  }, [current])
+    // 只认「哪一篇」和「解析到哪一步」，树每轮询都换新对象，别让它触发重拉
+  }, [current?.id, current?.status])
 
   function createProject() {
     ask({
@@ -222,7 +223,7 @@ function Shell() {
       .deleteDir(dir.id)
       .then(async () => {
         await loadTree(project.id)
-        notify.toast({ type: 'success', title: `已删除文件夹 ${dir.name}`, duration: 2500 })
+        toast({ type: 'success', title: `已删除文件夹 ${dir.name}`, duration: 2500 })
       })
       .catch((error: unknown) => fail(error, '删不掉这个文件夹'))
   }
@@ -251,7 +252,7 @@ function Shell() {
       .then(async () => {
         if (reading?.id === item.id) setReading(null)
         await loadTree(projectId)
-        const id = notify.toast({
+        const id = toast({
           type: 'info',
           title: '文件已删除',
           description: shortName,
@@ -262,7 +263,7 @@ function Shell() {
               api
                 .restoreFile(item.id)
                 .then(async (restored) => {
-                  notify.update(id, {
+                  updateToast(id, {
                     type: 'success',
                     title: `已恢复 ${restored.name.length > 16 ? `${restored.name.slice(0, 16)}…` : restored.name}`,
                     description: undefined,
