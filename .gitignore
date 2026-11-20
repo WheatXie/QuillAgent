@@ -41,6 +41,14 @@ data/trash/
 data/*.db-wal
 data/*.db-shm
 
+# 评测跑批产物不入库，标准答案集入；渲染的核对页是临时的
+eval/runs/
+eval/gold/review/
+
+# MinerU 在仓库根留下的模型缓存与锁，别让它们混进提交
+blobs/
+.mineru-service.lock
+
 # MinerU 运行时留下的锁与缓存
 tools/mineru/*
 !tools/mineru/README.md
