@@ -17,7 +17,7 @@
     383.33,
     266.18
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 5,
@@ -35,7 +35,7 @@
     507.12,
     129.21
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 9,
@@ -53,7 +53,7 @@
     507.12,
     141.16
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 13,
@@ -71,7 +71,7 @@
     507.12,
     188.98
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 17,
@@ -89,7 +89,7 @@
     507.12,
     196.68
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 21,
@@ -107,7 +107,7 @@
     507.12,
     171.8
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 25,
@@ -125,7 +125,7 @@
     507.12,
     153.12
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 29,
@@ -143,7 +143,7 @@
     507.12,
     199.29
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 33,
@@ -161,7 +161,7 @@
     507.12,
     177.03
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 37,
@@ -179,7 +179,7 @@
     507.11,
     141.16
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 41,
@@ -197,7 +197,7 @@
     507.12,
     160.76
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 45,
@@ -215,7 +215,7 @@
     507.12,
     181.01
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 49,
@@ -233,7 +233,7 @@
     507.12,
     340.82
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 53,
@@ -251,7 +251,7 @@
     507.11,
     467.94
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 57,
@@ -269,7 +269,7 @@
     507.12,
     172.01
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 61,
@@ -287,7 +287,7 @@
     507.12,
     141.16
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 65,
@@ -305,7 +305,7 @@
     507.12,
     216.88
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 69,
@@ -323,7 +323,7 @@
     507.12,
     185.0
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 73,
@@ -341,7 +341,7 @@
     507.12,
     216.67
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 77,
@@ -359,7 +359,7 @@
     507.12,
     173.04
    ],
-   "verified": false
+   "verified": true
   }
  ]
 }
