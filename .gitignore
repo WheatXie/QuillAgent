@@ -58,3 +58,9 @@ blobs/
 # MinerU 运行时留下的锁与缓存
 tools/mineru/*
 !tools/mineru/README.md
+
+# katex 是打分脚本的本地依赖，随用随装，不入库
+eval/.tools/
+
+# 打分报告能从 runs 重算，不入库；结论写进阶段文档
+eval/report/

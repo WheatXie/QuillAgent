@@ -38,15 +38,21 @@ TABLES = 10
 def _survey_lines(blocks: list[dict], want: int) -> list[dict]:
     """均匀抽行。
 
-    只在真正的正文块里抽（多行、非空），按页均匀分布，避免全落在同一页。
+    只在正文块里抽：多行、每行够长、行宽够宽。图里的坐标轴标签和图例也会
+    被抽成文字块，那些行框不适合当定位基准。按页均匀分布，避免全落在一页。
     """
     candidates: dict[int, list[dict]] = {}
     for block in blocks:
         if block["type"] not in ("text", "title"):
             continue
-        if len(block["lines"]) < 2:
+        lines = [
+            line
+            for line in block["lines"]
+            if len(line["text"]) >= 25 and line["bbox"][2] - line["bbox"][0] >= 100
+        ]
+        if len(lines) < 2:
             continue
-        candidates.setdefault(block["page"], []).append(block)
+        candidates.setdefault(block["page"], []).append({**block, "lines": lines})
 
     pages = sorted(candidates)
     if not pages:
@@ -114,6 +120,42 @@ def _render_pages(paper: Paper, pages: list[int], dpi: int = 150) -> list[str]:
             if not target.exists():
                 pix = doc[page_no - 1].get_pixmap(dpi=dpi)
                 pix.save(target)
+            out.append(str(target.relative_to(GOLD_DIR)))
+    return out
+
+
+def annotate(paper: Paper, samples: list[dict], dpi: int = 140) -> list[str]:
+    """把抽样行框画到页面上，给人核对。
+
+    看一张带框的图，比对着文字在页上找位置快得多；框不贴行就是框错了。
+    """
+    pdf_path = CORPUS_DIR / paper.filename
+    if not pdf_path.exists() or not samples:
+        return []
+    out_dir = GOLD_DIR / "review" / "marked"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    by_page: dict[int, list[tuple[int, dict]]] = {}
+    for index, sample in enumerate(samples):
+        by_page.setdefault(sample["page"], []).append((index, sample))
+
+    out: list[str] = []
+    with fitz.open(pdf_path) as doc:
+        for page_no, items in sorted(by_page.items()):
+            if not 1 <= page_no <= doc.page_count:
+                continue
+            page = doc[page_no - 1]
+            for index, sample in items:
+                rect = fitz.Rect(sample["bbox"])
+                page.draw_rect(rect, color=(1, 0, 0), width=1.2)
+                page.insert_text(
+                    (rect.x0, max(rect.y0 - 2, 6)),
+                    f"#{index}",
+                    fontsize=7,
+                    color=(1, 0, 0),
+                )
+            target = out_dir / f"{paper.alias}-p{page_no}.png"
+            page.get_pixmap(dpi=dpi).save(target)
             out.append(str(target.relative_to(GOLD_DIR)))
     return out
 
@@ -186,8 +228,21 @@ def build(paper: Paper) -> dict[str, str]:
     write_run(GOLD_DIR / f"{paper.alias}.json", payload)
 
     lines = _survey_lines(payload["blocks"], LINES_PER_DOC)
+    # 重跑时继承已核对过的标记，不然每次重建都要重新看一遍图
+    lines_path = GOLD_DIR / "lines" / f"{paper.alias}.json"
+    if lines_path.exists():
+        old = json.loads(lines_path.read_text(encoding="utf-8")).get("samples", [])
+        verified = {
+            (s["page"], tuple(round(v, 1) for v in s["bbox"]), s["text"])
+            for s in old
+            if s.get("verified")
+        }
+        for sample in lines:
+            key = (sample["page"], tuple(round(v, 1) for v in sample["bbox"]), sample["text"])
+            if key in verified:
+                sample["verified"] = True
     write_run(
-        GOLD_DIR / "lines" / f"{paper.alias}.json",
+        lines_path,
         {"doc": paper.alias, "samples": lines},  # type: ignore[arg-type]
     )
 
@@ -197,11 +252,45 @@ def build(paper: Paper) -> dict[str, str]:
     }
 
 
+def mark_verified(alias: str, indexes: list[int] | None = None) -> str:
+    """把核对过的行样本标记为可信。
+
+    缺省标记全部：看图逐条核过一遍后整篇置 true。给了 indexes 就只标那几条，
+    适合发现个别框偏了、改完再单独放行。
+    """
+    path = GOLD_DIR / "lines" / f"{alias}.json"
+    if not path.exists():
+        return f"{alias}: 没有行样本文件"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    samples = payload.get("samples", [])
+    if indexes is None:
+        target = range(len(samples))
+    else:
+        target = [i for i in indexes if 0 <= i < len(samples)]
+    for index in target:
+        samples[index]["verified"] = True
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    done = sum(1 for s in samples if s.get("verified"))
+    return f"{alias}: 已核对 {done}/{len(samples)} 条"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="生成标准答案初版")
     parser.add_argument("--alias", action="append", help="只做指定样本，可重复")
     parser.add_argument("--all", action="store_true", help="做全部八篇")
+    parser.add_argument("--annotate", action="store_true", help="额外生成带行框标注的核对图")
+    parser.add_argument("--verify", metavar="ALIAS", help="把某篇的行样本标记为已核对")
+    parser.add_argument(
+        "--indexes",
+        metavar="N",
+        help="配合 --verify，只标这几条，逗号分隔",
+    )
     args = parser.parse_args(argv)
+
+    if args.verify:
+        picks = [int(x) for x in args.indexes.split(",")] if args.indexes else None
+        print(mark_verified(args.verify, picks))
+        return 0
 
     targets = [p for p in PAPERS if args.all or (args.alias and p.alias in args.alias)]
     if not targets:
@@ -210,6 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     for paper in targets:
         for alias, msg in build(paper).items():
             print(f"{alias}: {msg}")
+        if args.annotate:
+            lines_path = GOLD_DIR / "lines" / f"{paper.alias}.json"
+            if lines_path.exists():
+                samples = json.loads(lines_path.read_text(encoding="utf-8")).get("samples", [])
+                print(f"{paper.alias}: 标注图 {len(annotate(paper, samples))} 张")
 
     # 公式与表格的待核对清单单独存一份，篇目少，合起来好改。
     # 只从专测这两项的两篇里取，别撒到全部八篇，核对量要控得住。

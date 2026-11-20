@@ -1,0 +1,558 @@
+"""八个指标的打分脚本。
+
+指标定义见 docs/decisions.md 第一节。这里只落算法，不改口径。
+没有标准答案的指标返回 None 并在报告里写清缺什么，不拿预测自己比自己凑数。
+
+用法：
+    python eval/score.py --all               # 两路都算，打对照表
+    python eval/score.py --engine mineru
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any
+
+EVAL_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(EVAL_DIR))
+
+from papers import PAPERS  # noqa: E402
+from schema import read_run  # noqa: E402
+
+GOLD_DIR = EVAL_DIR / "gold"
+RUNS_DIR = EVAL_DIR / "runs"
+REPORT_DIR = EVAL_DIR / "report"
+KATEX_SCRIPT = EVAL_DIR / "katex_check.cjs"
+
+# 页眉页脚落在上下各 8% 的带状区里
+EDGE_BAND = 0.08
+# 同一串文字至少在这么多页重复，才算页眉页脚
+FURNITURE_MIN_PAGES = 3
+FURNITURE_RATIO = 0.5
+# 页码：纯阿拉伯数字或罗马数字，允许两侧有短线
+_PAGE_NO = re.compile(r"^[\s\-–—]*(\d{1,4}|[ivxlcdm]{1,8})[\s\-–—]*$", re.IGNORECASE)
+# 断行连字符：word-\nword 合成一个词
+_HYPHEN_BREAK = re.compile(r"(\w)-\s*\n\s*(\w)")
+_WS = re.compile(r"\s+")
+
+
+def norm_space(text: str) -> str:
+    """压空白、去断行连字符。不做大小写与标点处理，那些会掩盖解析错误。"""
+    t = _HYPHEN_BREAK.sub(r"\1\2", text or "")
+    return _WS.sub(" ", t).strip()
+
+
+def squash(text: str) -> str:
+    """去掉全部空白。
+
+    两路解析对同一段话的断行与空格位置不一样：MinerU 会把引用编号单独
+    断成一行，PyMuPDF 把整行连在一起。用原文直接 find 会大量落空，
+    去掉空白后比的是同一串字符，跨引擎才可比。
+    """
+    return _WS.sub("", text or "")
+
+
+def squash_index(text: str) -> tuple[str, list[int]]:
+    """去空白，并记下每个字符在原文里的下标，用来从匹配位置找回原文窗口。"""
+    chars: list[str] = []
+    index: list[int] = []
+    for i, ch in enumerate(text):
+        if ch.isspace():
+            continue
+        chars.append(ch)
+        index.append(i)
+    return "".join(chars), index
+
+
+def page_texts(payload: dict[str, Any]) -> tuple[dict[int, str], list[str]]:
+    """把块按页拼成文本，顺手去掉页眉、页脚、页码。
+
+    返回每页正文与一份被去掉的条目清单。两侧跑同一套清洗，
+    所以 gold 里留着页眉页脚不影响公平。
+    """
+    sizes = {int(k): v for k, v in payload["page_sizes"].items()}
+    page_count = payload["page_count"]
+    threshold = max(FURNITURE_MIN_PAGES, page_count * FURNITURE_RATIO)
+
+    edge = Counter()
+    for block in payload["blocks"]:
+        size = sizes.get(block["page"])
+        if not size:
+            continue
+        _, y0, _, y1 = block["bbox"]
+        height = size[1] or 1.0
+        if y1 < height * EDGE_BAND or y0 > height * (1 - EDGE_BAND):
+            key = norm_space(block["text"])
+            if key:
+                edge[key] += 1
+    furniture = {text for text, count in edge.items() if count >= threshold}
+
+    dropped: list[str] = []
+    pages: dict[int, list[str]] = {}
+    for block in payload["blocks"]:
+        text = norm_space(block["text"])
+        if not text:
+            continue
+        size = sizes.get(block["page"])
+        at_edge = False
+        if size:
+            _, y0, _, y1 = block["bbox"]
+            height = size[1] or 1.0
+            at_edge = y1 < height * EDGE_BAND or y0 > height * (1 - EDGE_BAND)
+        if at_edge and (text in furniture or _PAGE_NO.match(text)):
+            dropped.append(text[:40])
+            continue
+        pages.setdefault(block["page"], []).append(text)
+
+    return {page: " ".join(parts) for page, parts in pages.items()}, dropped
+
+
+def _grams(text: str, n: int = 3) -> Counter:
+    return Counter(text[i : i + n] for i in range(max(0, len(text) - n + 1)))
+
+
+def gram_dice(a: str, b: str, n: int = 3) -> float:
+    """字符 n-gram 的 Dice 系数。
+
+    比编辑距离快得多，且对块切分方式不敏感，适合量"整篇是不是同一段文字"。
+    真正的编辑距离留给 CA，用句子级逐字比对。
+    """
+    if not a and not b:
+        return 1.0
+    if not a or not b:
+        return 0.0
+    ga, gb = _grams(a, n), _grams(b, n)
+    inter = sum(min(count, gb.get(key, 0)) for key, count in ga.items())
+    total = sum(ga.values()) + sum(gb.values())
+    return 2 * inter / total if total else 0.0
+
+
+def text_metrics(gold_pages: dict[int, str], pred_pages: dict[int, str]) -> dict[str, float]:
+    """TR 全文一致率，按页加权。"""
+    num = 0.0
+    den = 0.0
+    for page, gold in gold_pages.items():
+        if not gold:
+            continue
+        num += gram_dice(gold, pred_pages.get(page, "")) * len(gold)
+        den += len(gold)
+    return {"TR": num / den if den else 0.0}
+
+
+def _sentences(text: str, lo: int = 40, hi: int = 200) -> list[str]:
+    parts = re.split(r"(?<=[。！？.!?])\s+", text)
+    return [p.strip() for p in parts if lo <= len(p.strip()) <= hi]
+
+
+def char_accuracy(gold_pages: dict[int, str], pred_pages: dict[int, str], want: int = 60) -> dict[str, Any]:
+    """CA 字符准确率。
+
+    抽句子，每句先在预测页里按前 20 字定位，再在定位处取 1.5 倍长度的窗口
+    做逐字比对。窗口法把比对控制在短字符串上，速度快，也不会因为整页错位
+    就把一句正确的话判成零分。
+    """
+    candidates: list[tuple[int, str]] = []
+    for page, text in gold_pages.items():
+        for sent in _sentences(text):
+            candidates.append((page, sent))
+    if not candidates:
+        return {"CA": None, "CA_note": "标准答案里没有可比的句子"}
+
+    step = max(1, len(candidates) // want)
+    picked = candidates[::step][:want]
+
+    scores: list[float] = []
+    missing = 0
+    cache: dict[int, tuple[str, list[int]]] = {}
+    for page, sent in picked:
+        pred = pred_pages.get(page, "")
+        anchor = squash(sent)[:20]
+        if not anchor:
+            continue
+        if page not in cache:
+            cache[page] = squash_index(pred)
+        flat, index = cache[page]
+        pos = flat.find(anchor)
+        if pos < 0:
+            missing += 1
+            scores.append(0.0)
+            continue
+        start = index[pos]
+        window = pred[start : start + int(len(sent) * 1.5) + 20]
+        sm = SequenceMatcher(None, sent, window, autojunk=False)
+        matched = sum(block.size for block in sm.get_matching_blocks())
+        scores.append(min(1.0, matched / len(sent)))
+    note = f"{len(scores)} 句，其中 {missing} 句在预测里没找到锚点"
+    return {"CA": sum(scores) / len(scores) if scores else None, "CA_note": note}
+
+
+def _figure_covered(blocks: list[dict[str, Any]]) -> set[str]:
+    """找出落在图片区域里的文字块。
+
+    PyMuPDF 会把图例、坐标轴刻度一起抽成文字块，同一张图的图例在别处还有副本，
+    拿它们算阅读顺序只会把定位搅乱。按块面积被图片覆盖过半来判。
+    """
+    figures: dict[int, list[list[float]]] = {}
+    for block in blocks:
+        if block["type"] == "figure":
+            figures.setdefault(block["page"], []).append(block["bbox"])
+    covered: set[str] = set()
+    for block in blocks:
+        if block["type"] != "text":
+            continue
+        x0, y0, x1, y1 = block["bbox"]
+        area = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+        if area <= 0:
+            continue
+        for fx0, fy0, fx1, fy1 in figures.get(block["page"], ()):
+            w = max(0.0, min(x1, fx1) - max(x0, fx0))
+            h = max(0.0, min(y1, fy1) - max(y0, fy0))
+            if w * h / area > 0.6:
+                covered.add(block["id"])
+                break
+    return covered
+
+
+def reading_order(gold: dict[str, Any], pred: dict[str, Any], min_len: int = 30) -> dict[str, Any]:
+    """RO 阅读顺序。
+
+    取标准答案里相邻两块，看它们在预测里是否还前后一致。定位限定在同页，
+    按块下标比，不用全文首次出现的位置：页眉里的"参考文献"和正文里的
+    "参考文献"都是这个词，全文查会串到别处去。图内文字两侧都不参与。
+    """
+    gold_covered = _figure_covered(gold["blocks"])
+    pred_covered = _figure_covered(pred["blocks"])
+    gold_blocks = [
+        b
+        for b in gold["blocks"]
+        if len(norm_space(b["text"])) >= min_len and b["id"] not in gold_covered
+    ]
+    # 按字符位置比，不按块下标比。MinerU 一块就是整段，gold 一块是一行，
+    # 块与块对不上号，只有文本流里的先后是可比的。
+    pred_text = "".join(
+        squash(b["text"]) for b in pred["blocks"] if b["id"] not in pred_covered
+    )
+
+    positions: dict[int, float] = {}
+    for i, block in enumerate(gold_blocks):
+        key = squash(block["text"])[:30]
+        if len(key) < 12:
+            continue
+        # 只在整篇里唯一出现的串才拿来定位，重复的串定不准，宁可丢掉
+        if pred_text.count(key) != 1:
+            continue
+        positions[i] = pred_text.find(key)
+
+    pairs = 0
+    inversions = 0
+    for i in range(len(gold_blocks) - 1):
+        if i in positions and i + 1 in positions:
+            pairs += 1
+            if positions[i] > positions[i + 1]:
+                inversions += 1
+    if not pairs:
+        return {"RO": None, "RO_note": "没有可对的相邻块"}
+    return {
+        "RO": 1 - inversions / pairs,
+        "RO_note": f"{pairs} 对相邻块，逆序 {inversions} 对",
+    }
+
+
+def _iou(a: list[float], b: list[float]) -> float:
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    w = max(0.0, min(ax1, bx1) - max(ax0, bx0))
+    h = max(0.0, min(ay1, by1) - max(ay0, by0))
+    inter = w * h
+    area_a = max(0.0, ax1 - ax0) * max(0.0, ay1 - ay0)
+    area_b = max(0.0, bx1 - bx0) * max(0.0, by1 - by0)
+    union = area_a + area_b - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _area(box: list[float]) -> float:
+    return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+
+
+def _cover(box: list[float], target: list[float]) -> float:
+    """目标框有多少面积落在预测框里。块级框包住整段时这个值接近 1。"""
+    w = max(0.0, min(box[2], target[2]) - max(box[0], target[0]))
+    h = max(0.0, min(box[3], target[3]) - max(box[1], target[1]))
+    area = _area(target)
+    return (w * h) / area if area > 0 else 0.0
+
+
+def _locate(pred_blocks: list[dict], page: int, text: str) -> tuple[list[float], str] | None:
+    """在预测的同页里找与目标文字对应的框。
+
+    先找完全同文的行框，找不到退回块框。两种粒度要分开记：有的引擎
+    （MinerU）不吐行框，拿块框去比 IoU 必然偏低，那是粒度差异不是坐标错。
+    """
+    key = squash(text)
+    if not key:
+        return None
+    for block in pred_blocks:
+        if block["page"] != page:
+            continue
+        if key not in squash(block["text"]):
+            continue
+        for line in block["lines"]:
+            if squash(line["text"]) == key:
+                return line["bbox"], "line"
+        return block["bbox"], "block"
+    return None
+
+
+def line_fit(gold_lines: dict[str, Any], pred: dict[str, Any]) -> dict[str, Any]:
+    """HL 行定位贴合。
+
+    只认人工核对过的样本。gold/lines 里 verified 全为 false 时不计算，
+    免得拿"从 PyMuPDF 抽出来的框"去评 PyMuPDF 自己。
+
+    主值是 IoU 中位数；另记覆盖率、面积比与行级命中比例，用来分清
+    「框错了」和「框对但太粗」。
+    """
+    samples = [s for s in gold_lines.get("samples", []) if s.get("verified")]
+    if not samples:
+        total = len(gold_lines.get("samples", []))
+        return {"HL": None, "HL_note": f"{total} 条样本还没有人工核对，跳过"}
+    ious: list[float] = []
+    covers: list[float] = []
+    ratios: list[float] = []
+    edge_err: list[float] = []
+    levels: list[str] = []
+    for sample in samples:
+        found = _locate(pred["blocks"], sample["page"], sample["text"])
+        if found is None:
+            levels.append("miss")
+            ious.append(0.0)
+            continue
+        box, level = found
+        levels.append(level)
+        ious.append(_iou(box, sample["bbox"]))
+        covers.append(_cover(box, sample["bbox"]))
+        area = _area(sample["bbox"])
+        ratios.append(_area(box) / area if area else 0.0)
+        edge_err.append(abs(box[0] - sample["bbox"][0]))
+        edge_err.append(abs(box[2] - sample["bbox"][2]))
+    ious.sort()
+    # 主值把未命中的按 0 计入，衡量的是「能不能落到这一行」；
+    # 覆盖与面积比只看命中的那些，衡量的是「落上去有多准」。
+    median = ious[len(ious) // 2] if ious else 0.0
+    hit_rate = len(covers) / len(samples)
+    cover_median = sorted(covers)[len(covers) // 2] if covers else 0.0
+    ratio_median = sorted(ratios)[len(ratios) // 2] if ratios else 0.0
+    line_share = levels.count("line") / len(levels)
+    return {
+        "HL": median,
+        "HL_hit_rate": hit_rate,
+        "HL_cover": cover_median,
+        "HL_ratio": ratio_median,
+        "HL_line_share": line_share,
+        "HL_note": f"{len(samples)} 条已核对，命中 {hit_rate:.0%}，IoU 中位 "
+        f"{median:.3f}，命中后覆盖 {cover_median:.2f}、面积比 {ratio_median:.1f}，"
+        f"行级框占 {line_share:.0%}，左右边界误差中位 "
+        f"{sorted(edge_err)[len(edge_err) // 2]:.1f}pt"
+        if edge_err
+        else f"{len(samples)} 条已核对，全部没找到对应框",
+    }
+
+
+def _katex(formulas: list[str]) -> list[dict[str, Any]]:
+    if not formulas:
+        return []
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as handle:
+        json.dump({"formulas": formulas}, handle, ensure_ascii=False)
+        path = handle.name
+    try:
+        result = subprocess.run(
+            ["node", str(KATEX_SCRIPT), path],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    finally:
+        Path(path).unlink(missing_ok=True)
+    if result.returncode != 0:
+        return [{"ok": False, "error": result.stderr[:200], "kind": "runner"} for _ in formulas]
+    return json.loads(result.stdout)["results"]
+
+
+def formula_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dict[str, Any]:
+    """LC 公式可编译率与 FS 公式结构相似度。
+
+    LC 只看预测自己产出的 LaTeX 能否编译，不需要标准答案；
+    FS 需要人工写好的 gold 才比。
+    """
+    produced = [b["text"] for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
+    out: dict[str, Any] = {}
+    if produced:
+        results = _katex(produced)
+        ok = sum(1 for r in results if r.get("ok"))
+        unsupported = sum(1 for r in results if r.get("kind") == "unsupported")
+        out["LC"] = ok / len(produced)
+        sample_err = next((r["error"] for r in results if not r.get("ok") and r.get("error")), "")
+        out["LC_note"] = (
+            f"{len(produced)} 条公式，编译通过 {ok}，KaTeX 不支持 {unsupported}"
+            + (f"；首个错误：{sample_err}" if sample_err else "")
+        )
+    else:
+        out["LC"] = None
+        out["LC_note"] = "这一路没有产出公式块"
+
+    ready = [item for item in gold_items if str(item.get("gold", "")).strip()]
+    if not ready:
+        out["FS"] = None
+        out["FS_note"] = f"{len(gold_items)} 条公式待人工写 gold"
+        return out
+
+    produced_norm = [norm_space(t) for t in produced]
+    scores: list[float] = []
+    for item in ready:
+        target = norm_space(item["gold"])
+        best = max((gram_dice(target, candidate) for candidate in produced_norm), default=0.0)
+        scores.append(best)
+    out["FS"] = sum(scores) / len(scores)
+    out["FS_note"] = f"{len(scores)} 条已写 gold"
+    return out
+
+
+def _cells_from_html(html: str) -> set[str]:
+    text = re.sub(r"<[^>]+>", " ", html or "")
+    return {norm_space(part) for part in text.split() if part.strip()}
+
+
+def table_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dict[str, Any]:
+    """TF1 表格还原。"""
+
+    ready = [item for item in gold_items if str(item.get("gold", "")).strip()]
+    if not ready:
+        return {"TF1": None, "TF1_note": f"{len(gold_items)} 张表待人工写 gold"}
+
+    produced = [b["text"] for b in pred["blocks"] if b["type"] == "table" and b["text"].strip()]
+    scores: list[float] = []
+    for item in ready:
+        gold_cells = {norm_space(c) for c in str(item["gold"]).replace("\n", " ").split("|") if c.strip()}
+        if not gold_cells:
+            continue
+        best = 0.0
+        for candidate in produced:
+            cells = _cells_from_html(candidate)
+            if not cells:
+                continue
+            inter = len(gold_cells & cells)
+            if not inter:
+                continue
+            precision = inter / len(cells)
+            recall = inter / len(gold_cells)
+            f1 = 2 * precision * recall / (precision + recall)
+            best = max(best, f1)
+        scores.append(best)
+    if not scores:
+        return {"TF1": None, "TF1_note": "gold 里没有可比的单元格"}
+    return {"TF1": sum(scores) / len(scores), "TF1_note": f"{len(scores)} 张表已写 gold"}
+
+
+def perf_metrics(pred: dict[str, Any]) -> dict[str, Any]:
+    """PERF 性能。"""
+    pages = pred["page_count"] or 1
+    return {
+        "PERF": round(pred["elapsed_ms"] / 1000, 2),
+        "PERF_note": (
+            f"端到端 {pred['elapsed_ms'] / 1000:.1f}s，墙钟 {pred['wall_ms'] / 1000:.1f}s，"
+            f"页均 {pred['elapsed_ms'] / pages / 1000:.2f}s"
+        ),
+    }
+
+
+def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
+    gold_path = GOLD_DIR / f"{alias}.json"
+    lines_path = GOLD_DIR / "lines" / f"{alias}.json"
+    if not gold_path.exists() or not pred_path.exists():
+        return {"doc": alias, "error": "缺产物或 gold"}
+
+    gold = read_run(gold_path)
+    pred = read_run(pred_path)
+    gold_pages, _ = page_texts(gold)
+    pred_pages, _ = page_texts(pred)
+
+    result: dict[str, Any] = {"doc": alias, "engine": pred["engine"]}
+    result.update(text_metrics(gold_pages, pred_pages))
+    result.update(char_accuracy(gold_pages, pred_pages))
+    result.update(reading_order(gold, pred))
+    if lines_path.exists():
+        result.update(line_fit(read_run(lines_path), pred))
+    else:
+        result.update({"HL": None, "HL_note": "没有行样本文件"})
+
+    formulas = _load_items("formulas.json")
+    tables = _load_items("tables.json")
+    result.update(
+        formula_metrics(pred, [i for i in formulas if i.get("doc") == alias])
+    )
+    result.update(table_metrics(pred, [i for i in tables if i.get("doc") == alias]))
+    result.update(perf_metrics(pred))
+    return result
+
+
+def _load_items(name: str) -> list[dict[str, Any]]:
+    path = GOLD_DIR / name
+    if not path.exists():
+        return []
+    return json.loads(path.read_text(encoding="utf-8")).get("items", [])
+
+
+def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """把逐篇结果合成一行的平均分，指标为 None 的条目不计入。"""
+    keys = ["TR", "CA", "RO", "HL", "LC", "FS", "TF1", "PERF"]
+    out: dict[str, Any] = {}
+    for key in keys:
+        values = [r[key] for r in results if isinstance(r.get(key), (int, float))]
+        out[key] = sum(values) / len(values) if values else None
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="八项指标打分")
+    parser.add_argument("--engine", action="append", help="pymupdf 或 mineru，可重复")
+    parser.add_argument("--all", action="store_true", help="两路都算并打对照表")
+    parser.add_argument("--alias", action="append", help="只算指定样本")
+    args = parser.parse_args(argv)
+
+    engines = ["pymupdf", "mineru"] if args.all or not args.engine else args.engine
+    aliases = [p.alias for p in PAPERS if not args.alias or p.alias in args.alias]
+
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    table: dict[str, dict[str, Any]] = {}
+    for engine in engines:
+        results = [score_doc(alias, RUNS_DIR / engine / f"{alias}.json") for alias in aliases]
+        ok = [r for r in results if "error" not in r]
+        (REPORT_DIR / f"score-{engine}.json").write_text(
+            json.dumps({"engine": engine, "docs": results, "mean": summarize(ok)}, ensure_ascii=False, indent=1),
+            encoding="utf-8",
+        )
+        table[engine] = summarize(ok)
+
+    header = f"{'指标':<6}" + "".join(f"{engine:>12}" for engine in engines)
+    print(header)
+    print("-" * len(header))
+    for key in ["TR", "CA", "RO", "HL", "LC", "FS", "TF1", "PERF"]:
+        cells = []
+        for engine in engines:
+            value = table[engine].get(key)
+            cells.append("n/a" if value is None else f"{value:.3f}")
+        print(f"{key:<6}" + "".join(f"{cell:>12}" for cell in cells))
+    print(f"\n明细见 {REPORT_DIR.relative_to(EVAL_DIR.parent)}/score-*.json")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

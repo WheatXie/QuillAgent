@@ -4,110 +4,164 @@
   {
    "page": 1,
    "bbox": [
-    246.12,
-    455.78,
-    362.39,
-    470.14
+    204.36,
+    562.58,
+    404.21,
+    576.94
    ],
-   "text": "A thesis submitted",
-   "block_id": "06-thesis:p1:b3",
+   "text": "School of Computer Engineering",
+   "block_id": "06-thesis:p1:b6",
    "block_bbox": [
-    189.72,
-    455.78,
-    418.86,
-    488.02
+    199.8,
+    562.58,
+    408.92,
+    594.94
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 6,
+   "page": 4,
    "bbox": [
-    96.72,
-    261.85,
-    111.69,
-    273.82
+    161.16,
+    412.09,
+    311.16,
+    424.06
    ],
-   "text": "2.1",
-   "block_id": "06-thesis:p6:b1",
+   "text": "Deep Learning Architectures.",
+   "block_id": "06-thesis:p4:b13",
    "block_bbox": [
-    96.72,
-    261.85,
-    499.26,
-    273.82
+    123.72,
+    412.09,
+    529.16,
+    424.06
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 11,
+   "page": 10,
+   "bbox": [
+    72.0,
+    253.09,
+    521.94,
+    265.06
+   ],
+   "text": "Deep Learning and Learning to Hash are two important research areas in machine learn-",
+   "block_id": "06-thesis:p10:b1",
+   "block_bbox": [
+    72.0,
+    253.09,
+    521.94,
+    279.94
+   ],
+   "verified": true
+  },
+  {
+   "page": 13,
    "bbox": [
     79.2,
-    303.49,
-    529.2,
-    315.46
+    374.29,
+    529.05,
+    386.26
    ],
-   "text": "This introduction will present a brief review of deep learning and hashing algorithms.",
-   "block_id": "06-thesis:p11:b2",
+   "text": "Deep learning is a new Machine Learning area, which has been introduced with moving",
+   "block_id": "06-thesis:p13:b3",
    "block_bbox": [
     79.2,
-    303.49,
-    529.21,
-    362.26
+    374.29,
+    529.05,
+    403.42
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 16,
    "bbox": [
     72.0,
-    118.57,
-    110.04,
-    130.54
+    142.45,
+    522.06,
+    154.42
    ],
-   "text": "2.1.5.1",
-   "block_id": "06-thesis:p16:b2",
+   "text": "Belief networks, also known as ’Bayesian networks’, are designed to represent a proba-",
+   "block_id": "06-thesis:p16:b3",
    "block_bbox": [
     72.0,
-    118.57,
-    268.58,
-    130.54
+    142.45,
+    522.06,
+    170.5
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 21,
+   "page": 19,
    "bbox": [
-    329.88,
-    129.24,
-    335.01,
-    137.21
+    79.2,
+    523.45,
+    529.21,
+    535.42
    ],
-   "text": "n",
-   "block_id": "06-thesis:p21:b3",
+   "text": "The Boltzmann Machine(BM) [AHS87, HS86] is a parallel computational organization",
+   "block_id": "06-thesis:p19:b57",
    "block_bbox": [
-    323.76,
-    129.24,
-    341.02,
-    141.21
+    79.2,
+    523.45,
+    529.24,
+    613.54
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 26,
+   "page": 22,
    "bbox": [
     72.0,
-    118.57,
-    521.92,
-    130.54
+    375.73,
+    522.04,
+    387.7
    ],
-   "text": "the states of the units in all layers by simple doing a single bottom up pass using twice",
-   "block_id": "06-thesis:p26:b2",
+   "text": "probability, at thermal equilibrium, of global state α of the network when none of the",
+   "block_id": "06-thesis:p22:b77",
    "block_bbox": [
     72.0,
-    118.57,
-    522.05,
-    214.54
+    359.53,
+    522.04,
+    404.02
    ],
-   "verified": false
+   "verified": true
+  },
+  {
+   "page": 25,
+   "bbox": [
+    79.2,
+    141.97,
+    529.06,
+    153.94
+   ],
+   "text": "RBMs can be stacked into multi-layers to get a deep network which can capture higher",
+   "block_id": "06-thesis:p25:b3",
+   "block_bbox": [
+    79.2,
+    141.97,
+    529.26,
+    310.9
+   ],
+   "verified": true
+  },
+  {
+   "page": 28,
+   "bbox": [
+    89.52,
+    118.27,
+    522.0,
+    132.34
+   ],
+   "text": "where ψk is a potential given by ψk(c) = 1 if c ≤k and 0 otherwise. This conditional",
+   "block_id": "06-thesis:p28:b2",
+   "block_bbox": [
+    72.0,
+    118.27,
+    522.0,
+    214.9
+   ],
+   "verified": true
   },
   {
    "page": 31,
@@ -125,79 +179,61 @@
     529.24,
     162.34
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 36,
+   "page": 34,
    "bbox": [
-    72.0,
-    118.57,
-    116.76,
-    130.54
+    115.92,
+    151.21,
+    521.9,
+    166.06
    ],
-   "text": "2.2.2.11",
-   "block_id": "06-thesis:p36:b2",
+   "text": "i = I requires the bits to be uncorrelated. After spectral relaxation, the problem",
+   "block_id": "06-thesis:p34:b8",
    "block_bbox": [
     72.0,
-    118.57,
-    272.23,
-    130.54
+    151.21,
+    522.02,
+    212.14
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 41,
+   "page": 37,
    "bbox": [
     79.2,
-    305.29,
-    529.22,
-    317.26
+    141.97,
+    529.08,
+    153.94
    ],
-   "text": "In this chapter, I will show comparison experiment on various hashing algorithms. I",
-   "block_id": "06-thesis:p41:b2",
+   "text": "S3PLH[WKC10b] is an improvement version of SSH. Following the formulation of SSH,",
+   "block_id": "06-thesis:p37:b3",
    "block_bbox": [
     79.2,
-    305.29,
-    529.22,
-    398.62
+    141.97,
+    529.17,
+    232.42
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 47,
+   "page": 42,
    "bbox": [
-    108.75,
-    279.76,
-    111.1,
-    285.57
+    72.0,
+    146.29,
+    521.98,
+    158.26
    ],
-   "text": "0",
-   "block_id": "06-thesis:p47:b2",
+   "text": "We show the precision and recall curve as in [WTF08, TFW08], precision in a particular",
+   "block_id": "06-thesis:p42:b3",
    "block_bbox": [
-    106.36,
-    276.2,
-    299.77,
-    285.57
+    72.0,
+    146.29,
+    522.05,
+    317.74
    ],
-   "verified": false
-  },
-  {
-   "page": 53,
-   "bbox": [
-    79.2,
-    581.19,
-    104.0,
-    598.42
-   ],
-   "text": "3.4",
-   "block_id": "06-thesis:p53:b398",
-   "block_bbox": [
-    79.2,
-    581.19,
-    282.92,
-    598.42
-   ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 58,
@@ -215,43 +251,79 @@
     522.02,
     163.13
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 63,
+   "page": 61,
    "bbox": [
     79.2,
     118.57,
-    528.72,
-    131.33
+    529.14,
+    130.54
    ],
-   "text": "where d is the number of bits for the ﬁnal output binary codes. As a special case, if zi",
-   "block_id": "06-thesis:p63:b2",
+   "text": "Here, they share the same idea of sparse coding and try to use a small number of cor-",
+   "block_id": "06-thesis:p61:b2",
    "block_bbox": [
     79.2,
     118.57,
     529.24,
-    177.1
+    210.58
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 68,
+   "page": 64,
    "bbox": [
     72.0,
     118.57,
-    521.97,
+    521.69,
     130.54
    ],
-   "text": "units. (ii) Number of units: The number of visible units is equal to the dimensionality of",
-   "block_id": "06-thesis:p68:b2",
+   "text": "the above two-stage learning to hash is to ﬁnd the mapping function g which essentially",
+   "block_id": "06-thesis:p64:b2",
    "block_bbox": [
     72.0,
     118.57,
-    522.12,
-    253.54
+    522.04,
+    194.02
    ],
-   "verified": false
+   "verified": true
+  },
+  {
+   "page": 67,
+   "bbox": [
+    79.2,
+    171.85,
+    528.9,
+    183.82
+   ],
+   "text": "In this section, we conduct empirical study through three extensive sets of experiments",
+   "block_id": "06-thesis:p67:b4",
+   "block_bbox": [
+    79.2,
+    171.85,
+    529.3,
+    295.06
+   ],
+   "verified": true
+  },
+  {
+   "page": 70,
+   "bbox": [
+    89.52,
+    151.45,
+    521.97,
+    164.21
+   ],
+   "text": "We deﬁne the relevance ground truth using the Euclidean distance (ℓ2@5%) criteria",
+   "block_id": "06-thesis:p70:b3",
+   "block_bbox": [
+    72.0,
+    151.45,
+    522.04,
+    342.58
+   ],
+   "verified": true
   },
   {
    "page": 74,
@@ -269,97 +341,25 @@
     522.04,
     241.66
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 79,
-   "bbox": [
-    79.2,
-    118.57,
-    529.12,
-    130.54
-   ],
-   "text": "work is a multi-view hashing algorithm. [SS12] trys to use text to infer images and use",
-   "block_id": "06-thesis:p79:b2",
-   "block_bbox": [
-    79.2,
-    118.57,
-    529.24,
-    258.1
-   ],
-   "verified": false
-  },
-  {
-   "page": 84,
-   "bbox": [
-    94.04,
-    284.07,
-    98.87,
-    290.04
-   ],
-   "text": "10",
-   "block_id": "06-thesis:p84:b2",
-   "block_bbox": [
-    92.77,
-    280.41,
-    292.85,
-    290.04
-   ],
-   "verified": false
-  },
-  {
-   "page": 91,
-   "bbox": [
-    79.2,
-    583.34,
-    116.42,
-    597.7
-   ],
-   "text": "A.1.2",
-   "block_id": "06-thesis:p91:b398",
-   "block_bbox": [
-    79.2,
-    583.34,
-    369.27,
-    597.7
-   ],
-   "verified": false
-  },
-  {
-   "page": 96,
+   "page": 78,
    "bbox": [
     72.0,
-    257.53,
-    114.24,
-    269.5
+    337.57,
+    522.02,
+    349.54
    ],
-   "text": "[AHS87]",
-   "block_id": "06-thesis:p96:b1",
+   "text": "In this thesis, I mainly introduce the survey of learning to hash and deep learning. I",
+   "block_id": "06-thesis:p78:b3",
    "block_bbox": [
     72.0,
-    257.53,
-    521.93,
-    269.5
+    337.57,
+    522.02,
+    397.42
    ],
-   "verified": false
-  },
-  {
-   "page": 101,
-   "bbox": [
-    79.2,
-    118.57,
-    114.0,
-    130.54
-   ],
-   "text": "[GL11]",
-   "block_id": "06-thesis:p101:b2",
-   "block_bbox": [
-    79.2,
-    118.57,
-    529.09,
-    130.54
-   ],
-   "verified": false
+   "verified": true
   }
  ]
 }
