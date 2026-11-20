@@ -17,7 +17,7 @@
     454.45,
     287.32
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 2,
@@ -35,7 +35,7 @@
     531.48,
     283.85
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 3,
@@ -53,25 +53,25 @@
     531.48,
     152.34
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 4,
    "bbox": [
     59.66,
-    142.29,
-    95.82,
-    152.25
+    183.25,
+    186.11,
+    193.21
    ],
-   "text": "Variable",
-   "block_id": "03-table:p4:b1",
+   "text": "Number of Numerical Columns",
+   "block_id": "03-table:p4:b2",
    "block_bbox": [
     59.66,
-    142.29,
+    159.34,
     517.95,
-    152.25
+    252.98
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 5,
@@ -89,25 +89,7 @@
     531.48,
     176.25
    ],
-   "verified": false
-  },
-  {
-   "page": 6,
-   "bbox": [
-    125.86,
-    141.18,
-    151.87,
-    151.15
-   ],
-   "text": "Model",
-   "block_id": "03-table:p6:b1",
-   "block_bbox": [
-    125.86,
-    141.18,
-    482.9,
-    392.64
-   ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 7,
@@ -125,17 +107,17 @@
     531.48,
     152.34
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 8,
    "bbox": [
     111.82,
-    141.09,
-    147.99,
-    151.06
+    191.4,
+    212.96,
+    201.36
    ],
-   "text": "Variable",
+   "text": "Classification/Regression",
    "block_id": "03-table:p8:b1",
    "block_bbox": [
     111.82,
@@ -143,7 +125,7 @@
     496.94,
     380.69
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 9,
@@ -161,25 +143,25 @@
     531.48,
     524.05
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 10,
    "bbox": [
-    150.64,
-    158.12,
-    175.05,
-    167.08
+    79.77,
+    541.71,
+    531.48,
+    551.67
    ],
-   "text": "Model",
-   "block_id": "03-table:p10:b2",
+   "text": "particular, we found that AutoGluon, an automatic ML model [46] that uses ensembles of both ML and DL",
+   "block_id": "03-table:p10:b7",
    "block_bbox": [
-    150.64,
-    158.12,
-    460.6,
-    167.08
+    79.77,
+    541.71,
+    531.48,
+    599.49
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 11,
@@ -197,7 +179,7 @@
     531.48,
     212.12
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 12,
@@ -215,7 +197,7 @@
     531.47,
     255.95
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 13,
@@ -233,25 +215,25 @@
     531.48,
     204.15
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 14,
    "bbox": [
     79.77,
-    202.44,
-    86.94,
-    216.78
+    248.74,
+    531.47,
+    258.79
    ],
-   "text": "5",
-   "block_id": "03-table:p14:b4",
+   "text": "TPOT is an open-source library that automates the process of designing and optimizing ML pipelines. It uses",
+   "block_id": "03-table:p14:b6",
    "block_bbox": [
     79.77,
-    202.44,
-    252.31,
-    216.78
+    248.74,
+    531.48,
+    294.66
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 15,
@@ -269,7 +251,7 @@
     531.48,
     140.39
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 16,
@@ -287,7 +269,7 @@
     531.48,
     152.34
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 17,
@@ -305,61 +287,79 @@
     531.48,
     212.12
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 18,
+   "page": 26,
    "bbox": [
-    125.86,
-    172.04,
-    151.87,
-    182.0
+    79.77,
+    638.65,
+    531.48,
+    648.61
    ],
-   "text": "Model",
-   "block_id": "03-table:p18:b1",
+   "text": "We ran the experiments with 15 Google Colab sessions, using the high-RAM (51 GB) configuration with CPU.",
+   "block_id": "03-table:p26:b42",
    "block_bbox": [
-    125.86,
-    172.04,
-    482.9,
-    423.49
+    79.77,
+    638.65,
+    531.48,
+    660.57
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 19,
+   "page": 1,
    "bbox": [
-    125.86,
-    172.04,
-    151.87,
-    182.0
+    118.12,
+    337.77,
+    506.58,
+    346.73
    ],
-   "text": "Model",
-   "block_id": "03-table:p19:b1",
+   "text": "The analysis of tabular datasets is highly prevalent both in scientific research and real-world applications",
+   "block_id": "03-table:p1:b5",
    "block_bbox": [
-    125.86,
-    172.04,
-    482.9,
-    423.49
+    104.67,
+    337.77,
+    506.58,
+    467.28
    ],
-   "verified": false
+   "verified": true
   },
   {
-   "page": 20,
+   "page": 2,
    "bbox": [
-    125.86,
-    172.04,
-    151.87,
-    182.0
+    94.71,
+    285.84,
+    531.48,
+    295.8
    ],
-   "text": "Model",
-   "block_id": "03-table:p20:b1",
+   "text": "Despite these efforts, a comprehensive understanding of the nuanced conditions under which DL models excel",
+   "block_id": "03-table:p2:b1",
    "block_bbox": [
-    125.86,
-    172.04,
-    482.9,
-    423.49
+    79.77,
+    285.84,
+    531.48,
+    331.67
    ],
-   "verified": false
+   "verified": true
+  },
+  {
+   "page": 3,
+   "bbox": [
+    79.77,
+    189.58,
+    531.48,
+    199.54
+   ],
+   "text": "In order to create a diverse and comprehensive benchmark for tabular datasets, aiming to provide insights into",
+   "block_id": "03-table:p3:b2",
+   "block_bbox": [
+    79.77,
+    189.58,
+    531.48,
+    271.27
+   ],
+   "verified": true
   }
  ]
 }

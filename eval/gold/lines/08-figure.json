@@ -4,38 +4,38 @@
   {
    "page": 1,
    "bbox": [
-    147.57,
-    156.13,
-    190.06,
-    172.1
+    62.07,
+    237.91,
+    286.37,
+    251.26
    ],
-   "text": "NVIDIA",
-   "block_id": "08-figure:p1:b2",
+   "text": "We propose an alternative generator architecture for gen-",
+   "block_id": "08-figure:p1:b8",
    "block_bbox": [
-    117.28,
-    156.13,
-    220.34,
-    189.17
+    50.11,
+    237.91,
+    286.37,
+    418.63
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 2,
    "bbox": [
-    142.54,
-    126.15,
-    151.07,
-    133.13
+    50.11,
+    283.3,
+    286.35,
+    295.28
    ],
-   "text": "FC",
-   "block_id": "08-figure:p2:b11",
+   "text": "Figure 1. While a traditional generator [28] feeds the latent code",
+   "block_id": "08-figure:p2:b44",
    "block_bbox": [
-    142.54,
-    126.15,
-    151.07,
-    143.59
+    50.11,
+    283.3,
+    286.37,
+    426.79
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 3,
@@ -53,7 +53,7 @@
     286.37,
     497.14
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 4,
@@ -71,187 +71,25 @@
     545.12,
     704.91
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 5,
    "bbox": [
-    64.61,
-    70.11,
-    88.96,
-    81.74
-   ],
-   "text": "Mixing",
-   "block_id": "08-figure:p5:b0",
-   "block_bbox": [
-    64.61,
-    70.11,
-    265.39,
-    91.21
-   ],
-   "verified": false
-  },
-  {
-   "page": 6,
-   "bbox": [
-    60.07,
-    142.76,
-    118.11,
-    153.41
-   ],
-   "text": "(a) Distribution of",
-   "block_id": "08-figure:p6:b3",
-   "block_bbox": [
-    53.71,
-    142.76,
-    275.93,
-    162.87
-   ],
-   "verified": false
-  },
-  {
-   "page": 7,
-   "bbox": [
-    65.19,
-    74.85,
-    91.67,
-    86.47
-   ],
-   "text": "Method",
-   "block_id": "08-figure:p7:b0",
-   "block_bbox": [
-    65.19,
-    70.11,
-    275.48,
-    91.21
-   ],
-   "verified": false
-  },
-  {
-   "page": 8,
-   "bbox": [
     50.11,
-    172.25,
+    392.19,
+    211.11,
+    404.17
+   ],
+   "text": "Figure 4. Examples of stochastic variation.",
+   "block_id": "08-figure:p5:b10",
+   "block_bbox": [
+    50.11,
+    392.19,
     286.37,
-    185.56
+    491.84
    ],
-   "text": "Furthermore, increasing the depth of the mapping network",
-   "block_id": "08-figure:p8:b8",
-   "block_bbox": [
-    50.11,
-    172.25,
-    286.37,
-    305.11
-   ],
-   "verified": false
-  },
-  {
-   "page": 9,
-   "bbox": [
-    54.59,
-    90.57,
-    167.17,
-    102.55
-   ],
-   "text": "[1] A. Achille and S. Soatto.",
-   "block_id": "08-figure:p9:b1",
-   "block_bbox": [
-    54.59,
-    90.57,
-    286.36,
-    136.55
-   ],
-   "verified": false
-  },
-  {
-   "page": 10,
-   "bbox": [
-    50.11,
-    72.5,
-    115.3,
-    84.48
-   ],
-   "text": "[39] L. Matthey,",
-   "block_id": "08-figure:p10:b0",
-   "block_bbox": [
-    50.11,
-    72.5,
-    286.36,
-    153.0
-   ],
-   "verified": false
-  },
-  {
-   "page": 1,
-   "bbox": [
-    282.09,
-    156.13,
-    324.58,
-    172.1
-   ],
-   "text": "NVIDIA",
-   "block_id": "08-figure:p1:b4",
-   "block_bbox": [
-    254.66,
-    156.13,
-    351.99,
-    189.17
-   ],
-   "verified": false
-  },
-  {
-   "page": 2,
-   "bbox": [
-    142.54,
-    157.67,
-    151.07,
-    164.65
-   ],
-   "text": "FC",
-   "block_id": "08-figure:p2:b13",
-   "block_bbox": [
-    142.54,
-    157.67,
-    151.07,
-    175.12
-   ],
-   "verified": false
-  },
-  {
-   "page": 3,
-   "bbox": [
-    62.07,
-    496.52,
-    286.37,
-    509.83
-   ],
-   "text": "We observe that the style-based generator (e) improves",
-   "block_id": "08-figure:p3:b3",
-   "block_bbox": [
-    50.11,
-    496.52,
-    286.37,
-    665.25
-   ],
-   "verified": false
-  },
-  {
-   "page": 5,
-   "bbox": [
-    56.63,
-    92.33,
-    75.23,
-    102.98
-   ],
-   "text": "e 0%",
-   "block_id": "08-figure:p5:b1",
-   "block_bbox": [
-    56.63,
-    92.33,
-    272.36,
-    133.05
-   ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 6,
@@ -269,25 +107,187 @@
     286.37,
     244.12
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 7,
    "bbox": [
-    56.62,
-    92.33,
-    143.95,
-    102.98
+    50.11,
+    149.6,
+    286.36,
+    161.58
    ],
-   "text": "b Traditional generator Z",
-   "block_id": "08-figure:p7:b1",
+   "text": "Table 3. Perceptual path lengths and separability scores for various",
+   "block_id": "08-figure:p7:b2",
    "block_bbox": [
-    56.49,
-    92.33,
-    271.17,
-    142.43
+    50.11,
+    149.6,
+    286.37,
+    227.33
    ],
-   "verified": false
+   "verified": true
+  },
+  {
+   "page": 8,
+   "bbox": [
+    50.11,
+    172.25,
+    286.37,
+    185.56
+   ],
+   "text": "Furthermore, increasing the depth of the mapping network",
+   "block_id": "08-figure:p8:b8",
+   "block_bbox": [
+    50.11,
+    172.25,
+    286.37,
+    305.11
+   ],
+   "verified": true
+  },
+  {
+   "page": 9,
+   "bbox": [
+    54.59,
+    90.57,
+    167.17,
+    102.55
+   ],
+   "text": "[1] A. Achille and S. Soatto.",
+   "block_id": "08-figure:p9:b1",
+   "block_bbox": [
+    54.59,
+    90.57,
+    286.36,
+    136.55
+   ],
+   "verified": true
+  },
+  {
+   "page": 10,
+   "bbox": [
+    135.92,
+    83.46,
+    286.35,
+    95.44
+   ],
+   "text": "Disentanglement testing sprites dataset.",
+   "block_id": "08-figure:p10:b0",
+   "block_bbox": [
+    50.11,
+    72.5,
+    286.36,
+    153.0
+   ],
+   "verified": true
+  },
+  {
+   "page": 1,
+   "bbox": [
+    62.07,
+    472.42,
+    286.37,
+    485.73
+   ],
+   "text": "The resolution and quality of images produced by gener-",
+   "block_id": "08-figure:p1:b10",
+   "block_bbox": [
+    50.11,
+    472.42,
+    286.37,
+    605.28
+   ],
+   "verified": true
+  },
+  {
+   "page": 2,
+   "bbox": [
+    50.11,
+    439.96,
+    286.36,
+    453.27
+   ],
+   "text": "both spaces to 512, and the mapping f is implemented using",
+   "block_id": "08-figure:p2:b45",
+   "block_bbox": [
+    50.11,
+    439.96,
+    286.37,
+    525.0
+   ],
+   "verified": true
+  },
+  {
+   "page": 3,
+   "bbox": [
+    62.07,
+    496.52,
+    286.37,
+    509.83
+   ],
+   "text": "We observe that the style-based generator (e) improves",
+   "block_id": "08-figure:p3:b3",
+   "block_bbox": [
+    50.11,
+    496.52,
+    286.37,
+    665.25
+   ],
+   "verified": true
+  },
+  {
+   "page": 5,
+   "bbox": [
+    50.11,
+    507.42,
+    286.37,
+    520.73
+   ],
+   "text": "improved FIDs in scenarios where multiple latents are mixed",
+   "block_id": "08-figure:p5:b11",
+   "block_bbox": [
+    50.11,
+    507.42,
+    286.37,
+    568.55
+   ],
+   "verified": true
+  },
+  {
+   "page": 6,
+   "bbox": [
+    62.07,
+    282.05,
+    286.36,
+    295.36
+   ],
+   "text": "The previous sections as well as the accompanying video",
+   "block_id": "08-figure:p6:b6",
+   "block_bbox": [
+    50.11,
+    282.05,
+    286.37,
+    391.0
+   ],
+   "verified": true
+  },
+  {
+   "page": 7,
+   "bbox": [
+    50.11,
+    249.46,
+    286.36,
+    262.77
+   ],
+   "text": "ceptual distance between the resulting images. Here slerp",
+   "block_id": "08-figure:p7:b3",
+   "block_bbox": [
+    50.11,
+    249.46,
+    286.37,
+    346.45
+   ],
+   "verified": true
   },
   {
    "page": 8,
@@ -305,17 +305,17 @@
     286.37,
     445.19
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 9,
    "bbox": [
-    70.03,
+    177.98,
     135.53,
-    169.36,
+    286.36,
     147.51
    ],
-   "text": "Freeman, and A. Torralba.",
+   "text": "GAN dissection: Visualizing",
    "block_id": "08-figure:p9:b2",
    "block_bbox": [
     54.59,
@@ -323,7 +323,7 @@
     286.36,
     181.52
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 10,
@@ -341,25 +341,25 @@
     286.36,
     187.26
    ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 1,
    "bbox": [
-    410.89,
-    156.13,
-    453.38,
-    172.1
+    62.07,
+    604.85,
+    286.36,
+    618.16
    ],
-   "text": "NVIDIA",
-   "block_id": "08-figure:p1:b6",
+   "text": "Motivated by style transfer literature [26], we re-design",
+   "block_id": "08-figure:p1:b11",
    "block_bbox": [
-    386.32,
-    156.13,
-    477.93,
-    189.17
+    50.11,
+    604.85,
+    286.37,
+    713.8
    ],
-   "verified": false
+   "verified": true
   }
  ]
 }
