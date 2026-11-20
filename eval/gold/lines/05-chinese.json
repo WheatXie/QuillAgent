@@ -1,0 +1,365 @@
+{
+ "doc": "05-chinese",
+ "samples": [
+  {
+   "page": 1,
+   "bbox": [
+    56.69,
+    47.88,
+    88.19,
+    57.75
+   ],
+   "text": "第43 卷",
+   "block_id": "05-chinese:p1:b0",
+   "block_bbox": [
+    56.69,
+    47.88,
+    124.19,
+    57.75
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    56.69,
+    58.09,
+    61.19,
+    67.09
+   ],
+   "text": "2",
+   "block_id": "05-chinese:p2:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p3:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    56.69,
+    58.09,
+    61.19,
+    67.09
+   ],
+   "text": "4",
+   "block_id": "05-chinese:p4:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 5,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p5:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 6,
+   "bbox": [
+    56.69,
+    58.09,
+    61.19,
+    67.09
+   ],
+   "text": "6",
+   "block_id": "05-chinese:p6:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 7,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p7:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 8,
+   "bbox": [
+    56.69,
+    58.09,
+    61.19,
+    67.09
+   ],
+   "text": "8",
+   "block_id": "05-chinese:p8:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 9,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p9:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 10,
+   "bbox": [
+    56.69,
+    58.09,
+    65.69,
+    67.09
+   ],
+   "text": "10",
+   "block_id": "05-chinese:p10:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 11,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p11:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 12,
+   "bbox": [
+    56.69,
+    58.09,
+    65.69,
+    67.09
+   ],
+   "text": "12",
+   "block_id": "05-chinese:p12:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 13,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p13:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 14,
+   "bbox": [
+    56.69,
+    58.09,
+    65.69,
+    67.09
+   ],
+   "text": "14",
+   "block_id": "05-chinese:p14:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 15,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p15:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 16,
+   "bbox": [
+    56.69,
+    58.09,
+    65.69,
+    67.09
+   ],
+   "text": "16",
+   "block_id": "05-chinese:p16:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 17,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p17:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 18,
+   "bbox": [
+    56.69,
+    58.09,
+    65.69,
+    67.09
+   ],
+   "text": "18",
+   "block_id": "05-chinese:p18:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 19,
+   "bbox": [
+    56.69,
+    57.22,
+    72.44,
+    67.09
+   ],
+   "text": "1 期",
+   "block_id": "05-chinese:p19:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  },
+  {
+   "page": 20,
+   "bbox": [
+    56.69,
+    58.09,
+    65.69,
+    67.09
+   ],
+   "text": "20",
+   "block_id": "05-chinese:p20:b0",
+   "block_bbox": [
+    56.69,
+    57.22,
+    538.58,
+    67.09
+   ],
+   "verified": false
+  }
+ ]
+}

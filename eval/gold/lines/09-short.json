@@ -1,0 +1,365 @@
+{
+ "doc": "09-short",
+ "samples": [
+  {
+   "page": 1,
+   "bbox": [
+    46.8,
+    257.46,
+    298.07,
+    268.09
+   ],
+   "text": "Embedded LZ77 decompressors (such as heatshrink and",
+   "block_id": "09-short:p1:b6",
+   "block_bbox": [
+    46.44,
+    257.46,
+    299.74,
+    471.32
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    46.8,
+    50.95,
+    298.44,
+    60.91
+   ],
+   "text": "CPU cycles than copying from a RAM buffer, it completely",
+   "block_id": "09-short:p2:b0",
+   "block_bbox": [
+    46.8,
+    50.95,
+    298.44,
+    72.87
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    126.05,
+    91.53,
+    190.16,
+    98.83
+   ],
+   "text": "Unflattened (f0)",
+   "block_id": "09-short:p3:b1",
+   "block_bbox": [
+    126.05,
+    91.53,
+    258.19,
+    98.83
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    71.83,
+    105.21,
+    97.9,
+    116.08
+   ],
+   "text": "< 128 B",
+   "block_id": "09-short:p4:b0",
+   "block_bbox": [
+    71.83,
+    105.21,
+    282.55,
+    124.44
+   ],
+   "verified": false
+  },
+  {
+   "page": 1,
+   "bbox": [
+    46.8,
+    517.58,
+    298.44,
+    527.54
+   ],
+   "text": "On resource-constrained microcontrollers with only a few",
+   "block_id": "09-short:p1:b8",
+   "block_bbox": [
+    46.8,
+    517.58,
+    299.7,
+    575.36
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    56.76,
+    74.92,
+    298.36,
+    84.88
+   ],
+   "text": "To make walking forward and backward across tokens fast",
+   "block_id": "09-short:p2:b1",
+   "block_bbox": [
+    46.8,
+    74.92,
+    298.36,
+    108.79
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    48.16,
+    104.3,
+    78.55,
+    111.28
+   ],
+   "text": "Dataset",
+   "block_id": "09-short:p3:b2",
+   "block_bbox": [
+    48.16,
+    104.3,
+    296.61,
+    111.28
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    76.54,
+    52.23,
+    110.29,
+    63.44
+   ],
+   "text": "blaris (36)",
+   "block_id": "09-short:p4:b1",
+   "block_bbox": [
+    76.54,
+    52.23,
+    127.3,
+    73.14
+   ],
+   "verified": false
+  },
+  {
+   "page": 1,
+   "bbox": [
+    56.76,
+    577.65,
+    298.3,
+    587.62
+   ],
+   "text": "Compressing these assets in Flash saves space, but",
+   "block_id": "09-short:p1:b9",
+   "block_bbox": [
+    46.8,
+    577.65,
+    299.73,
+    707.17
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    50.78,
+    110.84,
+    298.07,
+    121.02
+   ],
+   "text": "• controls (1 byte per token): values 0..15 encode a",
+   "block_id": "09-short:p2:b2",
+   "block_bbox": [
+    46.45,
+    110.84,
+    299.74,
+    288.9
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    48.16,
+    117.6,
+    107.41,
+    124.58
+   ],
+   "text": "FreeRTOSConfig.h",
+   "block_id": "09-short:p3:b3",
+   "block_bbox": [
+    48.16,
+    117.18,
+    296.7,
+    188.34
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    149.13,
+    52.23,
+    182.07,
+    63.44
+   ],
+   "text": "tamp (24)",
+   "block_id": "09-short:p4:b2",
+   "block_bbox": [
+    149.13,
+    52.23,
+    197.6,
+    73.14
+   ],
+   "verified": false
+  },
+  {
+   "page": 1,
+   "bbox": [
+    61.73,
+    715.79,
+    299.69,
+    723.68
+   ],
+   "text": "This work has been submitted to the IEEE for possible publication.",
+   "block_id": "09-short:p1:b10",
+   "block_bbox": [
+    46.8,
+    715.79,
+    299.69,
+    742.63
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    50.78,
+    290.28,
+    298.1,
+    300.91
+   ],
+   "text": "• Step forward: read controls[C]. For a literal run of",
+   "block_id": "09-short:p2:b3",
+   "block_bbox": [
+    46.8,
+    290.28,
+    299.49,
+    431.81
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    46.8,
+    203.08,
+    300.06,
+    213.7
+   ],
+   "text": "zcu102_arm.dtb from 45.6 to 22.4 at a 1.9% ratio cost).",
+   "block_id": "09-short:p3:b4",
+   "block_bbox": [
+    45.63,
+    203.08,
+    300.06,
+    249.57
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    69.47,
+    290.38,
+    84.59,
+    301.92
+   ],
+   "text": "30%",
+   "block_id": "09-short:p4:b4",
+   "block_bbox": [
+    69.47,
+    290.38,
+    302.73,
+    301.92
+   ],
+   "verified": false
+  },
+  {
+   "page": 1,
+   "bbox": [
+    323.88,
+    200.58,
+    565.17,
+    210.54
+   ],
+   "text": "Sliding-window decoders are also inefficient for random",
+   "block_id": "09-short:p1:b11",
+   "block_bbox": [
+    313.92,
+    200.58,
+    565.21,
+    318.14
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    46.8,
+    477.65,
+    51.81,
+    489.6
+   ],
+   "text": "I",
+   "block_id": "09-short:p2:b5",
+   "block_bbox": [
+    46.8,
+    477.65,
+    137.21,
+    489.6
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    46.8,
+    250.9,
+    300.02,
+    261.53
+   ],
+   "text": "padding (rv32i_add.bin and rv32i_fence_i.bin, 0%).",
+   "block_id": "09-short:p3:b5",
+   "block_bbox": [
+    45.63,
+    250.9,
+    300.02,
+    297.39
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    50.53,
+    266.58,
+    59.19,
+    278.13
+   ],
+   "text": "10",
+   "block_id": "09-short:p4:b5",
+   "block_bbox": [
+    50.53,
+    266.5,
+    66.28,
+    278.13
+   ],
+   "verified": false
+  }
+ ]
+}

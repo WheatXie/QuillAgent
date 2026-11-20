@@ -1,0 +1,365 @@
+{
+ "doc": "03-table",
+ "samples": [
+  {
+   "page": 1,
+   "bbox": [
+    156.8,
+    229.18,
+    454.45,
+    245.48
+   ],
+   "text": "1 Department of Computer Science, Bar Ilan University, Israel",
+   "block_id": "03-table:p1:b3",
+   "block_bbox": [
+    156.8,
+    229.18,
+    454.45,
+    287.32
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "Similarly, [2] used 11 tabular datasets with both classification and regression problems with 10 to 2000 columns",
+   "block_id": "03-table:p2:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    283.85
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "models considered for the analysis are introduced, followed by the evaluation strategy for both the classification",
+   "block_id": "03-table:p3:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    152.34
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    59.66,
+    142.29,
+    95.82,
+    152.25
+   ],
+   "text": "Variable",
+   "block_id": "03-table:p4:b1",
+   "block_bbox": [
+    59.66,
+    142.29,
+    517.95,
+    152.25
+   ],
+   "verified": false
+  },
+  {
+   "page": 5,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "ML pipeline in Eq. (1). One way to solve this classification problem is by using machine learning models.",
+   "block_id": "03-table:p5:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    176.25
+   ],
+   "verified": false
+  },
+  {
+   "page": 6,
+   "bbox": [
+    125.86,
+    141.18,
+    151.87,
+    151.15
+   ],
+   "text": "Model",
+   "block_id": "03-table:p6:b1",
+   "block_bbox": [
+    125.86,
+    141.18,
+    482.9,
+    392.64
+   ],
+   "verified": false
+  },
+  {
+   "page": 7,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "performing. However, ResNet lags behind other ML models in the other metrics (average rank, median rank, and",
+   "block_id": "03-table:p7:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    152.34
+   ],
+   "verified": false
+  },
+  {
+   "page": 8,
+   "bbox": [
+    111.82,
+    141.09,
+    147.99,
+    151.06
+   ],
+   "text": "Variable",
+   "block_id": "03-table:p8:b1",
+   "block_bbox": [
+    111.82,
+    141.09,
+    496.94,
+    380.69
+   ],
+   "verified": false
+  },
+  {
+   "page": 9,
+   "bbox": [
+    79.77,
+    466.26,
+    531.48,
+    476.23
+   ],
+   "text": "Figure 3: The effect of various factors on the probability that DL outperforms ML. The heatmaps are generated",
+   "block_id": "03-table:p9:b1",
+   "block_bbox": [
+    79.77,
+    466.26,
+    531.48,
+    524.05
+   ],
+   "verified": false
+  },
+  {
+   "page": 10,
+   "bbox": [
+    150.64,
+    158.12,
+    175.05,
+    167.08
+   ],
+   "text": "Model",
+   "block_id": "03-table:p10:b2",
+   "block_bbox": [
+    150.64,
+    158.12,
+    460.6,
+    167.08
+   ],
+   "verified": false
+  },
+  {
+   "page": 11,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "tasks. This is also highlighted by the separate regression and classification ranking in the appendix (Tables 14,",
+   "block_id": "03-table:p11:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    212.12
+   ],
+   "verified": false
+  },
+  {
+   "page": 12,
+   "bbox": [
+    101.35,
+    233.86,
+    531.47,
+    244.0
+   ],
+   "text": "deep learning methods for large 3d heritage semantic segmentation. ISPRS International Journal of Geo-",
+   "block_id": "03-table:p12:b7",
+   "block_bbox": [
+    101.35,
+    233.86,
+    531.47,
+    255.95
+   ],
+   "verified": false
+  },
+  {
+   "page": 13,
+   "bbox": [
+    101.35,
+    182.05,
+    531.48,
+    192.19
+   ],
+   "text": "Lightgbm: A highly efficient gradient boosting decision tree. Advances in neural information processing",
+   "block_id": "03-table:p13:b4",
+   "block_bbox": [
+    101.35,
+    182.05,
+    531.48,
+    204.15
+   ],
+   "verified": false
+  },
+  {
+   "page": 14,
+   "bbox": [
+    79.77,
+    202.44,
+    86.94,
+    216.78
+   ],
+   "text": "5",
+   "block_id": "03-table:p14:b4",
+   "block_bbox": [
+    79.77,
+    202.44,
+    252.31,
+    216.78
+   ],
+   "verified": false
+  },
+  {
+   "page": 15,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "the observed and predicted values. It is widely used due to its simplicity, interpretability, and efficiency, making it",
+   "block_id": "03-table:p15:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    140.39
+   ],
+   "verified": false
+  },
+  {
+   "page": 16,
+   "bbox": [
+    79.77,
+    118.47,
+    531.48,
+    128.43
+   ],
+   "text": "(n units li) was set between 4 and 128, and dropout rates (dropout li) for each layer were set between 0.1 and 0.5.",
+   "block_id": "03-table:p16:b0",
+   "block_bbox": [
+    79.77,
+    118.47,
+    531.48,
+    152.34
+   ],
+   "verified": false
+  },
+  {
+   "page": 17,
+   "bbox": [
+    94.71,
+    130.42,
+    531.48,
+    140.39
+   ],
+   "text": "Table 9 is equivalent to Table 5 but includes all 20 models (including those which are not TE or DL based).",
+   "block_id": "03-table:p17:b1",
+   "block_bbox": [
+    79.77,
+    130.42,
+    531.48,
+    212.12
+   ],
+   "verified": false
+  },
+  {
+   "page": 18,
+   "bbox": [
+    125.86,
+    172.04,
+    151.87,
+    182.0
+   ],
+   "text": "Model",
+   "block_id": "03-table:p18:b1",
+   "block_bbox": [
+    125.86,
+    172.04,
+    482.9,
+    423.49
+   ],
+   "verified": false
+  },
+  {
+   "page": 19,
+   "bbox": [
+    125.86,
+    172.04,
+    151.87,
+    182.0
+   ],
+   "text": "Model",
+   "block_id": "03-table:p19:b1",
+   "block_bbox": [
+    125.86,
+    172.04,
+    482.9,
+    423.49
+   ],
+   "verified": false
+  },
+  {
+   "page": 20,
+   "bbox": [
+    125.86,
+    172.04,
+    151.87,
+    182.0
+   ],
+   "text": "Model",
+   "block_id": "03-table:p20:b1",
+   "block_bbox": [
+    125.86,
+    172.04,
+    482.9,
+    423.49
+   ],
+   "verified": false
+  }
+ ]
+}

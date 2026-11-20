@@ -1,0 +1,365 @@
+{
+ "doc": "06-thesis",
+ "samples": [
+  {
+   "page": 1,
+   "bbox": [
+    246.12,
+    455.78,
+    362.39,
+    470.14
+   ],
+   "text": "A thesis submitted",
+   "block_id": "06-thesis:p1:b3",
+   "block_bbox": [
+    189.72,
+    455.78,
+    418.86,
+    488.02
+   ],
+   "verified": false
+  },
+  {
+   "page": 6,
+   "bbox": [
+    96.72,
+    261.85,
+    111.69,
+    273.82
+   ],
+   "text": "2.1",
+   "block_id": "06-thesis:p6:b1",
+   "block_bbox": [
+    96.72,
+    261.85,
+    499.26,
+    273.82
+   ],
+   "verified": false
+  },
+  {
+   "page": 11,
+   "bbox": [
+    79.2,
+    303.49,
+    529.2,
+    315.46
+   ],
+   "text": "This introduction will present a brief review of deep learning and hashing algorithms.",
+   "block_id": "06-thesis:p11:b2",
+   "block_bbox": [
+    79.2,
+    303.49,
+    529.21,
+    362.26
+   ],
+   "verified": false
+  },
+  {
+   "page": 16,
+   "bbox": [
+    72.0,
+    118.57,
+    110.04,
+    130.54
+   ],
+   "text": "2.1.5.1",
+   "block_id": "06-thesis:p16:b2",
+   "block_bbox": [
+    72.0,
+    118.57,
+    268.58,
+    130.54
+   ],
+   "verified": false
+  },
+  {
+   "page": 21,
+   "bbox": [
+    329.88,
+    129.24,
+    335.01,
+    137.21
+   ],
+   "text": "n",
+   "block_id": "06-thesis:p21:b3",
+   "block_bbox": [
+    323.76,
+    129.24,
+    341.02,
+    141.21
+   ],
+   "verified": false
+  },
+  {
+   "page": 26,
+   "bbox": [
+    72.0,
+    118.57,
+    521.92,
+    130.54
+   ],
+   "text": "the states of the units in all layers by simple doing a single bottom up pass using twice",
+   "block_id": "06-thesis:p26:b2",
+   "block_bbox": [
+    72.0,
+    118.57,
+    522.05,
+    214.54
+   ],
+   "verified": false
+  },
+  {
+   "page": 31,
+   "bbox": [
+    79.2,
+    117.09,
+    529.12,
+    130.54
+   ],
+   "text": "of minimizing P 0||P ∞, we minimize the diﬀerence between P 0||P ∞and P 1||P ∞, where",
+   "block_id": "06-thesis:p31:b2",
+   "block_bbox": [
+    79.2,
+    117.09,
+    529.24,
+    162.34
+   ],
+   "verified": false
+  },
+  {
+   "page": 36,
+   "bbox": [
+    72.0,
+    118.57,
+    116.76,
+    130.54
+   ],
+   "text": "2.2.2.11",
+   "block_id": "06-thesis:p36:b2",
+   "block_bbox": [
+    72.0,
+    118.57,
+    272.23,
+    130.54
+   ],
+   "verified": false
+  },
+  {
+   "page": 41,
+   "bbox": [
+    79.2,
+    305.29,
+    529.22,
+    317.26
+   ],
+   "text": "In this chapter, I will show comparison experiment on various hashing algorithms. I",
+   "block_id": "06-thesis:p41:b2",
+   "block_bbox": [
+    79.2,
+    305.29,
+    529.22,
+    398.62
+   ],
+   "verified": false
+  },
+  {
+   "page": 47,
+   "bbox": [
+    108.75,
+    279.76,
+    111.1,
+    285.57
+   ],
+   "text": "0",
+   "block_id": "06-thesis:p47:b2",
+   "block_bbox": [
+    106.36,
+    276.2,
+    299.77,
+    285.57
+   ],
+   "verified": false
+  },
+  {
+   "page": 53,
+   "bbox": [
+    79.2,
+    581.19,
+    104.0,
+    598.42
+   ],
+   "text": "3.4",
+   "block_id": "06-thesis:p53:b398",
+   "block_bbox": [
+    79.2,
+    581.19,
+    282.92,
+    598.42
+   ],
+   "verified": false
+  },
+  {
+   "page": 58,
+   "bbox": [
+    89.52,
+    118.57,
+    521.76,
+    130.54
+   ],
+   "text": "In integrated datasets, we take Labelme 22k and MNIST 60k for examples to discuss.",
+   "block_id": "06-thesis:p58:b2",
+   "block_bbox": [
+    72.0,
+    118.57,
+    522.02,
+    163.13
+   ],
+   "verified": false
+  },
+  {
+   "page": 63,
+   "bbox": [
+    79.2,
+    118.57,
+    528.72,
+    131.33
+   ],
+   "text": "where d is the number of bits for the ﬁnal output binary codes. As a special case, if zi",
+   "block_id": "06-thesis:p63:b2",
+   "block_bbox": [
+    79.2,
+    118.57,
+    529.24,
+    177.1
+   ],
+   "verified": false
+  },
+  {
+   "page": 68,
+   "bbox": [
+    72.0,
+    118.57,
+    521.97,
+    130.54
+   ],
+   "text": "units. (ii) Number of units: The number of visible units is equal to the dimensionality of",
+   "block_id": "06-thesis:p68:b2",
+   "block_bbox": [
+    72.0,
+    118.57,
+    522.12,
+    253.54
+   ],
+   "verified": false
+  },
+  {
+   "page": 74,
+   "bbox": [
+    72.0,
+    118.57,
+    521.92,
+    131.33
+   ],
+   "text": "space, and (ii) vice versa. Here we choose Euclidean ℓ2@5% as the deﬁnition of relevance",
+   "block_id": "06-thesis:p74:b2",
+   "block_bbox": [
+    72.0,
+    118.57,
+    522.04,
+    241.66
+   ],
+   "verified": false
+  },
+  {
+   "page": 79,
+   "bbox": [
+    79.2,
+    118.57,
+    529.12,
+    130.54
+   ],
+   "text": "work is a multi-view hashing algorithm. [SS12] trys to use text to infer images and use",
+   "block_id": "06-thesis:p79:b2",
+   "block_bbox": [
+    79.2,
+    118.57,
+    529.24,
+    258.1
+   ],
+   "verified": false
+  },
+  {
+   "page": 84,
+   "bbox": [
+    94.04,
+    284.07,
+    98.87,
+    290.04
+   ],
+   "text": "10",
+   "block_id": "06-thesis:p84:b2",
+   "block_bbox": [
+    92.77,
+    280.41,
+    292.85,
+    290.04
+   ],
+   "verified": false
+  },
+  {
+   "page": 91,
+   "bbox": [
+    79.2,
+    583.34,
+    116.42,
+    597.7
+   ],
+   "text": "A.1.2",
+   "block_id": "06-thesis:p91:b398",
+   "block_bbox": [
+    79.2,
+    583.34,
+    369.27,
+    597.7
+   ],
+   "verified": false
+  },
+  {
+   "page": 96,
+   "bbox": [
+    72.0,
+    257.53,
+    114.24,
+    269.5
+   ],
+   "text": "[AHS87]",
+   "block_id": "06-thesis:p96:b1",
+   "block_bbox": [
+    72.0,
+    257.53,
+    521.93,
+    269.5
+   ],
+   "verified": false
+  },
+  {
+   "page": 101,
+   "bbox": [
+    79.2,
+    118.57,
+    114.0,
+    130.54
+   ],
+   "text": "[GL11]",
+   "block_id": "06-thesis:p101:b2",
+   "block_bbox": [
+    79.2,
+    118.57,
+    529.09,
+    130.54
+   ],
+   "verified": false
+  }
+ ]
+}

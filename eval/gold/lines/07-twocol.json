@@ -1,0 +1,365 @@
+{
+ "doc": "07-twocol",
+ "samples": [
+  {
+   "page": 1,
+   "bbox": [
+    136.39,
+    152.38,
+    195.16,
+    164.33
+   ],
+   "text": "Kaiming He",
+   "block_id": "07-twocol:p1:b1",
+   "block_bbox": [
+    136.39,
+    152.38,
+    458.84,
+    195.03
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    159.13,
+    146.26,
+    172.24,
+    154.42
+   ],
+   "text": "relu",
+   "block_id": "07-twocol:p2:b4",
+   "block_bbox": [
+    106.92,
+    137.82,
+    172.24,
+    154.42
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    50.11,
+    74.4,
+    286.36,
+    84.36
+   ],
+   "text": "way networks have not demonstrated accuracy gains with",
+   "block_id": "07-twocol:p3:b0",
+   "block_bbox": [
+    50.11,
+    74.4,
+    286.36,
+    96.32
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    52.73,
+    133.64,
+    67.36,
+    138.56
+   ],
+   "text": "output ",
+   "block_id": "07-twocol:p4:b62",
+   "block_bbox": [
+    50.85,
+    133.64,
+    68.04,
+    144.42
+   ],
+   "verified": false
+  },
+  {
+   "page": 5,
+   "bbox": [
+    127.91,
+    73.32,
+    188.78,
+    79.79
+   ],
+   "text": "layer name output size",
+   "block_id": "07-twocol:p5:b0",
+   "block_bbox": [
+    127.91,
+    73.32,
+    452.58,
+    88.64
+   ],
+   "verified": false
+  },
+  {
+   "page": 6,
+   "bbox": [
+    96.43,
+    74.78,
+    116.36,
+    82.75
+   ],
+   "text": "model",
+   "block_id": "07-twocol:p6:b0",
+   "block_bbox": [
+    96.43,
+    74.78,
+    240.04,
+    82.75
+   ],
+   "verified": false
+  },
+  {
+   "page": 7,
+   "bbox": [
+    50.11,
+    74.4,
+    286.36,
+    84.36
+   ],
+   "text": "34-layer net with this 3-layer bottleneck block, resulting in",
+   "block_id": "07-twocol:p7:b0",
+   "block_bbox": [
+    50.11,
+    74.4,
+    286.37,
+    108.27
+   ],
+   "verified": false
+  },
+  {
+   "page": 8,
+   "bbox": [
+    110.44,
+    162.91,
+    112.62,
+    167.27
+   ],
+   "text": "0",
+   "block_id": "07-twocol:p8:b0",
+   "block_bbox": [
+    108.6,
+    160.04,
+    237.62,
+    167.27
+   ],
+   "verified": false
+  },
+  {
+   "page": 9,
+   "bbox": [
+    68.37,
+    101.75,
+    286.36,
+    109.78
+   ],
+   "text": "cies with gradient descent is difﬁcult. IEEE Transactions on Neural",
+   "block_id": "07-twocol:p9:b2",
+   "block_bbox": [
+    54.1,
+    101.75,
+    286.37,
+    149.62
+   ],
+   "verified": false
+  },
+  {
+   "page": 1,
+   "bbox": [
+    62.07,
+    246.13,
+    286.37,
+    256.1
+   ],
+   "text": "Deeper neural networks are more difﬁcult to train. We",
+   "block_id": "07-twocol:p1:b3",
+   "block_bbox": [
+    50.11,
+    246.13,
+    286.37,
+    423.47
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    98.28,
+    107.01,
+    117.7,
+    116.82
+   ],
+   "text": "F(x)",
+   "block_id": "07-twocol:p2:b6",
+   "block_bbox": [
+    98.28,
+    107.01,
+    220.91,
+    121.61
+   ],
+   "verified": false
+  },
+  {
+   "page": 3,
+   "bbox": [
+    62.07,
+    147.64,
+    286.37,
+    158.3
+   ],
+   "text": "Let us consider H(x) as an underlying mapping to be",
+   "block_id": "07-twocol:p3:b3",
+   "block_bbox": [
+    50.11,
+    147.64,
+    286.37,
+    313.03
+   ],
+   "verified": false
+  },
+  {
+   "page": 4,
+   "bbox": [
+    52.73,
+    101.08,
+    67.36,
+    106.0
+   ],
+   "text": "output ",
+   "block_id": "07-twocol:p4:b63",
+   "block_bbox": [
+    50.85,
+    101.08,
+    68.04,
+    111.85
+   ],
+   "verified": false
+  },
+  {
+   "page": 5,
+   "bbox": [
+    131.63,
+    103.55,
+    152.73,
+    110.01
+   ],
+   "text": "conv2 x",
+   "block_id": "07-twocol:p5:b1",
+   "block_bbox": [
+    131.63,
+    103.55,
+    183.66,
+    110.07
+   ],
+   "verified": false
+  },
+  {
+   "page": 6,
+   "bbox": [
+    96.43,
+    87.24,
+    139.47,
+    95.21
+   ],
+   "text": "VGG-16 [40]",
+   "block_id": "07-twocol:p6:b1",
+   "block_bbox": [
+    96.43,
+    86.48,
+    233.28,
+    95.45
+   ],
+   "verified": false
+  },
+  {
+   "page": 7,
+   "bbox": [
+    62.07,
+    110.61,
+    286.36,
+    120.68
+   ],
+   "text": "101-layer and 152-layer ResNets: We construct 101-",
+   "block_id": "07-twocol:p7:b1",
+   "block_bbox": [
+    50.11,
+    110.61,
+    286.37,
+    180.46
+   ],
+   "verified": false
+  },
+  {
+   "page": 8,
+   "bbox": [
+    121.34,
+    140.07,
+    135.58,
+    144.43
+   ],
+   "text": "plain-20",
+   "block_id": "07-twocol:p8:b6",
+   "block_bbox": [
+    121.34,
+    140.07,
+    135.58,
+    160.62
+   ],
+   "verified": false
+  },
+  {
+   "page": 9,
+   "bbox": [
+    68.37,
+    151.12,
+    86.3,
+    159.09
+   ],
+   "text": "2000.",
+   "block_id": "07-twocol:p9:b3",
+   "block_bbox": [
+    54.1,
+    151.12,
+    286.36,
+    169.55
+   ],
+   "verified": false
+  },
+  {
+   "page": 1,
+   "bbox": [
+    62.07,
+    425.89,
+    286.36,
+    435.85
+   ],
+   "text": "The depth of representations is of central importance",
+   "block_id": "07-twocol:p1:b4",
+   "block_bbox": [
+    50.11,
+    425.89,
+    286.36,
+    519.54
+   ],
+   "verified": false
+  },
+  {
+   "page": 2,
+   "bbox": [
+    50.11,
+    182.14,
+    286.36,
+    192.11
+   ],
+   "text": "are comparably good or better than the constructed solution",
+   "block_id": "07-twocol:p2:b8",
+   "block_bbox": [
+    50.11,
+    182.14,
+    286.36,
+    204.06
+   ],
+   "verified": false
+  }
+ ]
+}

@@ -1,0 +1,144 @@
+{
+ "items": [
+  {
+   "doc": "03-table",
+   "page": 3,
+   "bbox": [
+    80.17,
+    411.84,
+    543.46,
+    510.84
+   ],
+   "mineru": "<table><tbody><tr><td>Study</td><td># Models</td><td>#Classification Datasets</td><td>#Regression M Datasets</td><td>edian Datas Size</td><td>et Median # Features</td><td>Median # of Categorical</td><td>Meta-Analysis</td></tr><tr><td>[1]</td><td>7</td><td>22</td><td>33</td><td>17k</td><td>13</td><td>1</td><td>No</td></tr><tr><td>[26]</td><td>12-19*</td><td>176</td><td>17</td><td>2k</td><td>21</td><td>0</td><td>Partial**</td></tr><tr><td>[2]</td><td>6</td><td>9</td><td>2</td><td>11k</td><td>32</td><td>1</td><td>No</td></tr><tr><td>[3]</td><td>19</td><td>4</td><td>1</td><td>20k</td><td>21</td><td>2</td><td>No</td></tr><tr><td>[29]</td><td>5</td><td>181</td><td>119</td><td>12K</td><td>21</td><td>1</td><td>No</td></tr><tr><td>Ours</td><td>20</td><td>54</td><td>57</td><td>5k</td><td>13</td><td>4</td><td>Yes</td></tr></tbody></table>",
+   "pymupdf": "[1]\n7\n22\n33\n17k\n13\n1\nNo\n[26]\n12-19*\n176\n17\n2k\n21\n0\nPartial**\n[2]\n6\n9\n2\n11k\n32\n1\nNo\n[3]\n19\n4\n1\n20k\n21\n2\nNo\n[29]\n5\n181\n119\n12K\n21\n1\nNo\nOurs\n20\n54\n57\n5k\n13\n4\nYes",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 5,
+   "bbox": [
+    119.34,
+    394.42,
+    488.99,
+    582.12
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>CatBoost</td><td>TE</td><td>19</td><td>4.9</td><td>4</td><td>50</td></tr><tr><td>LightGBM</td><td>TE</td><td>15</td><td>5</td><td>4</td><td>47</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>13</td><td>7</td><td>6</td><td>28</td></tr><tr><td>Random Forest</td><td>TE</td><td>11</td><td>6.7</td><td>6.5</td><td>28</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>11</td><td>6.6</td><td>7</td><td>32</td></tr><tr><td>ResNet</td><td>DL</td><td>10</td><td>7.5</td><td>8</td><td>23</td></tr><tr><td>TPOT</td><td>TE</td><td>7</td><td>5.9</td><td>5</td><td>39</td></tr><tr><td>H2O-DL</td><td>DL</td><td>6</td><td>8.8</td><td>9</td><td>13</td></tr><tr><td>MLP</td><td>DL</td><td>6</td><td>7.9</td><td>8</td><td>17</td></tr><tr><td>XGBoost</td><td>TE</td><td>5</td><td>6.4</td><td>6</td><td>34</td></tr><tr><td>AdaBoost</td><td>TE</td><td>4</td><td>10.1</td><td>11</td><td>9</td></tr><tr><td>DCNV2</td><td>DL</td><td>4</td><td>9</td><td>10</td><td>12</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>10.7</td><td>11</td><td>1</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>13.1</td><td>14</td><td>0</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nCatBoost\nTE\n19\n4.9\n4\n50\nLightGBM\nTE\n15\n5\n4\n47\nH2O-GBM\nTE\n13\n7\n6\n28\nRandom Forest\nTE\n11\n6.7\n6.5\n28\nAutoGluon-DL\nDL\n11\n6.6\n7\n32\nResNet\nDL\n10\n7.5\n8\n23\nTPOT\nTE\n7\n5.9\n5\n39\nH2O-DL\nDL\n6\n8.8\n9\n13\nMLP\nDL\n6\n7.9\n8\n17\nXGBoost\nTE\n5\n6.4\n6\n34\nAdaBoost\nTE\n4\n10.1\n11\n9\nDCNV2\nDL\n4\n9\n10\n12\nFT-Transformer\nDL\n0\n10.7\n11\n1\nTabNet\nDL\n0\n13.1\n14\n0",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 7,
+   "bbox": [
+    119.34,
+    185.33,
+    489.6,
+    372.24
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>6</td><td>5.6</td><td>5</td><td>12</td></tr><tr><td>ResNet</td><td>DL</td><td>5</td><td>6.7</td><td>7</td><td>8</td></tr><tr><td>CatBoost</td><td>TE</td><td>4</td><td>5.1</td><td>5</td><td>14</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>4</td><td>6.8</td><td>7.5</td><td>10</td></tr><tr><td>MLP</td><td>DL</td><td>4</td><td>6.3</td><td>6</td><td>9</td></tr><tr><td>TPOT</td><td>TE</td><td>3</td><td>5.1</td><td>4</td><td>15</td></tr><tr><td>Random Forest</td><td>TE</td><td>3</td><td>6.1</td><td>5.5</td><td>7</td></tr><tr><td>LightGBM</td><td>TE</td><td>3</td><td>4.9</td><td>4</td><td>13</td></tr><tr><td>XGBoost</td><td>TE</td><td>2</td><td>6.6</td><td>7.5</td><td>13</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>9.6</td><td>11</td><td>2</td></tr><tr><td>DCNV2</td><td>DL</td><td>1</td><td>9.1</td><td>10</td><td>2</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>8.9</td><td>8.5</td><td>2</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>10.1</td><td>11</td><td>1</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>13.9</td><td>14</td><td>0</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nH2O-GBM\nTE\n6\n5.6\n5\n12\nResNet\nDL\n5\n6.7\n7\n8\nCatBoost\nTE\n4\n5.1\n5\n14\nAutoGluon-DL\nDL\n4\n6.8\n7.5\n10\nMLP\nDL\n4\n6.3\n6\n9\nTPOT\nTE\n3\n5.1\n4\n15\nRandom Forest\nTE\n3\n6.1\n5.5\n7\nLightGBM\nTE\n3\n4.9\n4\n13\nXGBoost\nTE\n2\n6.6\n7.5\n13\nH2O-DL\nDL\n1\n9.6\n11\n2\nDCNV2\nDL\n1\n9.1\n10\n2\nAdaBoost\nTE\n0\n8.9\n8.5\n2\nFT-Transformer\nDL\n0\n10.1\n11\n1\nTabNet\nDL\n0\n13.9\n14\n0",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 10,
+   "bbox": [
+    146.88,
+    137.02,
+    463.9,
+    518.76
+   ],
+   "mineru": "<table><tr><td colspan=\"6\">Original</td></tr><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3Models</td></tr><tr><td>LightGBM</td><td>TE</td><td>3</td><td>4.1</td><td>3</td><td>5</td></tr><tr><td>CatBoost</td><td>TE</td><td>2</td><td>3.3</td><td>3.5</td><td>5</td></tr><tr><td>XGBoost</td><td>TE</td><td>1</td><td>4.5</td><td>4</td><td>3</td></tr><tr><td>Random Forest</td><td>TE</td><td>1</td><td>4.3</td><td>3</td><td>6</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>1</td><td>6</td><td>6</td><td>2</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>8</td><td>9</td><td>2</td></tr><tr><td>MLP</td><td>DL</td><td>1</td><td>8.1</td><td>8</td><td>1</td></tr><tr><td>TPOT</td><td>TE</td><td>0</td><td>5.7</td><td>4</td><td>4</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>13.2</td><td>13</td><td>0</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>0</td><td>6.9</td><td>7</td><td>1</td></tr><tr><td>ResNet</td><td>DL</td><td>0</td><td>7.3</td><td>9</td><td>1</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>10.8</td><td>11</td><td>0</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>13.8</td><td>14</td><td>0</td></tr><tr><td>DCNV2</td><td>DL</td><td>0</td><td>14.5</td><td>14.5</td><td>0</td></tr><tr><td colspan=\"6\">Sampled to 1,000 Rows</td></tr><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3Models</td></tr><tr><td>LightGBM</td><td>TE</td><td>4</td><td>2.4</td><td>2</td><td>7</td></tr><tr><td>XGBoost</td><td>TE</td><td>2</td><td>4.2</td><td>3</td><td>6</td></tr><tr><td>TPOT</td><td>TE</td><td>1</td><td>4.2</td><td>4</td><td>4</td></tr><tr><td>CatBoost</td><td>TE</td><td>1</td><td>3.6</td><td>3.5</td><td>5</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>1</td><td>7.6</td><td>7.5</td><td>2</td></tr><tr><td>ResNet</td><td>DL</td><td>1</td><td>6.9</td><td>8.5</td><td>2</td></tr><tr><td>Random Forest</td><td>TE</td><td>0</td><td>6.5</td><td>6</td><td>1</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>11.7</td><td>12</td><td>0</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>0</td><td>6.1</td><td>5.5</td><td>2</td></tr><tr><td>H2O-DL</td><td>DL</td><td>0</td><td>9.5</td><td>9</td><td>0</td></tr><tr><td>MLP</td><td>DL</td><td>0</td><td>7.6</td><td>8</td><td>1</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>10.9</td><td>11</td><td>0</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>13.7</td><td>14</td><td>0</td></tr><tr><td>DCNV2</td><td>DL</td><td>0</td><td>12.4</td><td>13.5</td><td>0</td></tr></table>",
+   "pymupdf": "LightGBM\nTE\n4\n2.4\n2\n7\nXGBoost\nTE\n2\n4.2\n3\n6\nTPOT\nTE\n1\n4.2\n4\n4\nCatBoost\nTE\n1\n3.6\n3.5\n5\nAutoGluon-DL\nDL\n1\n7.6\n7.5\n2\nResNet\nDL\n1\n6.9\n8.5\n2\nRandom Forest\nTE\n0\n6.5\n6\n1\nAdaBoost\nTE\n0\n11.7\n12\n0\nH2O-GBM\nTE\n0\n6.1\n5.5\n2\nH2O-DL\nDL\n0\n9.5\n9\n0\nMLP\nDL\n0\n7.6\n8\n1\nFT-Transformer\nDL\n0\n10.9\n11\n0\nTabNet\nDL\n0\n13.7\n14\n0\nDCNV2\nDL\n0\n12.4\n13.5\n0",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 17,
+   "bbox": [
+    118.73,
+    243.94,
+    488.99,
+    431.64
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>6</td><td>5.6</td><td>5</td><td>12</td></tr><tr><td>ResNet</td><td>DL</td><td>5</td><td>6.7</td><td>7</td><td>8</td></tr><tr><td>CatBoost</td><td>TE</td><td>4</td><td>5.1</td><td>5</td><td>14</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>4</td><td>6.8</td><td>7.5</td><td>10</td></tr><tr><td>MLP</td><td>DL</td><td>4</td><td>6.3</td><td>6</td><td>9</td></tr><tr><td>TPOT</td><td>TE</td><td>3</td><td>5.1</td><td>4</td><td>15</td></tr><tr><td>Random Forest</td><td>TE</td><td>3</td><td>6.1</td><td>5.5</td><td>7</td></tr><tr><td>LightGBM</td><td>TE</td><td>3</td><td>4.9</td><td>4</td><td>13</td></tr><tr><td>XGBoost</td><td>TE</td><td>2</td><td>6.6</td><td>7.5</td><td>13</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>9.6</td><td>11</td><td>2</td></tr><tr><td>DCNV2</td><td>DL</td><td>1</td><td>9.1</td><td>10</td><td>2</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>8.9</td><td>8.5</td><td>2</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>10.1</td><td>11</td><td>1</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>13.9</td><td>14</td><td>0</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nH2O-GBM\nTE\n6\n5.6\n5\n12\nResNet\nDL\n5\n6.7\n7\n8\nCatBoost\nTE\n4\n5.1\n5\n14\nAutoGluon-DL\nDL\n4\n6.8\n7.5\n10\nMLP\nDL\n4\n6.3\n6\n9\nTPOT\nTE\n3\n5.1\n4\n15\nRandom Forest\nTE\n3\n6.1\n5.5\n7\nLightGBM\nTE\n3\n4.9\n4\n13\nXGBoost\nTE\n2\n6.6\n7.5\n13\nH2O-DL\nDL\n1\n9.6\n11\n2\nDCNV2\nDL\n1\n9.1\n10\n2\nAdaBoost\nTE\n0\n8.9\n8.5\n2\nFT-Transformer\nDL\n0\n10.1\n11\n1\nTabNet\nDL\n0\n13.9\n14\n0",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 18,
+   "bbox": [
+    119.34,
+    167.9,
+    488.99,
+    426.89
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>AutoGluon</td><td>Other</td><td>11</td><td>5.3</td><td>5</td><td>13</td></tr><tr><td>ResNet</td><td>DL</td><td>3</td><td>9</td><td>10</td><td>4</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>3</td><td>9.3</td><td>8</td><td>5</td></tr><tr><td>MLP</td><td>DL</td><td>2</td><td>7.7</td><td>7.5</td><td>8</td></tr><tr><td>LightGBM</td><td>TE</td><td>2</td><td>6.4</td><td>5</td><td>9</td></tr><tr><td>TPOT</td><td>TE</td><td>1</td><td>6.9</td><td>7</td><td>10</td></tr><tr><td>XGBoost</td><td>TE</td><td>1</td><td>8.1</td><td>8</td><td>6</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>1</td><td>9.1</td><td>10</td><td>5</td></tr><tr><td>Decision Tree</td><td>Other</td><td>1</td><td>12.9</td><td>13.5</td><td>1</td></tr><tr><td>gplearn</td><td>Other</td><td>1</td><td>13.5</td><td>16</td><td>2</td></tr><tr><td>DCNV2</td><td>DL</td><td>1</td><td>10.4</td><td>10</td><td>2</td></tr><tr><td>KNN</td><td>Other</td><td>1</td><td>11.8</td><td>13</td><td>5</td></tr><tr><td>SVM</td><td>Other</td><td>1</td><td>13.9</td><td>16</td><td>1</td></tr><tr><td>CatBoost</td><td>TE</td><td>1</td><td>6.4</td><td>6</td><td>10</td></tr><tr><td>Random Forest</td><td>TE</td><td>1</td><td>8.4</td><td>7</td><td>6</td></tr><tr><td>H2O-DL</td><td>DL</td><td>0</td><td>13.5</td><td>15</td><td>1</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>13.2</td><td>15</td><td>1</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>13.9</td><td>16</td><td>1</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>15.2</td><td>15</td><td>0</td></tr><tr><td>LR</td><td>Other</td><td>0</td><td>14.1</td><td>17</td><td>3</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nAutoGluon\nOther\n11\n5.3\n5\n13\nResNet\nDL\n3\n9\n10\n4\nH2O-GBM\nTE\n3\n9.3\n8\n5\nMLP\nDL\n2\n7.7\n7.5\n8\nLightGBM\nTE\n2\n6.4\n5\n9\nTPOT\nTE\n1\n6.9\n7\n10\nXGBoost\nTE\n1\n8.1\n8\n6\nAutoGluon-DL\nDL\n1\n9.1\n10\n5\nDecision Tree\nOther\n1\n12.9\n13.5\n1\ngplearn\nOther\n1\n13.5\n16\n2\nDCNV2\nDL\n1\n10.4\n10\n2\nKNN\nOther\n1\n11.8\n13\n5\nSVM\nOther\n1\n13.9\n16\n1\nCatBoost\nTE\n1\n6.4\n6\n10\nRandom Forest\nTE\n1\n8.4\n7\n6\nH2O-DL\nDL\n0\n13.5\n15\n1\nAdaBoost\nTE\n0\n13.2\n15\n1\nFT-Transformer\nDL\n0\n13.9\n16\n1\nTabNet\nDL\n0\n15.2\n15\n0\nLR\nOther\n0\n14.1\n17\n3",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 19,
+   "bbox": [
+    119.95,
+    167.9,
+    488.99,
+    426.89
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>AutoGluon</td><td>Other</td><td>21</td><td>3.1</td><td>1</td><td>26</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>3</td><td>7.6</td><td>7</td><td>10</td></tr><tr><td>ResNet</td><td>DL</td><td>2</td><td>9.6</td><td>10</td><td>3</td></tr><tr><td>LightGBM</td><td>TE</td><td>2</td><td>6.2</td><td>4</td><td>15</td></tr><tr><td>SVM</td><td>Other</td><td>2</td><td>14.5</td><td>16</td><td>2</td></tr><tr><td>TPOT</td><td>TE</td><td>1</td><td>8</td><td>7</td><td>5</td></tr><tr><td>XGBoost</td><td>TE</td><td>1</td><td>6.9</td><td>6</td><td>7</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>10.7</td><td>10</td><td>3</td></tr><tr><td>gplearn</td><td>Other</td><td>1</td><td>16.3</td><td>18</td><td>2</td></tr><tr><td>LR</td><td>Other</td><td>1</td><td>13.2</td><td>14.5</td><td>3</td></tr><tr><td>H2O</td><td>TE</td><td>1</td><td>8.5</td><td>8</td><td>3</td></tr><tr><td>KNN</td><td>Other</td><td>0</td><td>11.7</td><td>12</td><td>3</td></tr><tr><td>Decision Tree</td><td>Other</td><td>0</td><td>12.9</td><td>14</td><td>0</td></tr><tr><td>CatBoost</td><td>TE</td><td>0</td><td>5.5</td><td>5</td><td>12</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>14.5</td><td>16</td><td>0</td></tr><tr><td>Random Forest</td><td>TE</td><td>0</td><td>7.5</td><td>7</td><td>10</td></tr><tr><td>MLP</td><td>DL</td><td>0</td><td>10</td><td>10.5</td><td>3</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>13.5</td><td>13</td><td>0</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>17.4</td><td>17.5</td><td>0</td></tr><tr><td>DCNV2</td><td>DL</td><td>0</td><td>12.8</td><td>14</td><td>1</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nAutoGluon\nOther\n21\n3.1\n1\n26\nAutoGluon-DL\nDL\n3\n7.6\n7\n10\nResNet\nDL\n2\n9.6\n10\n3\nLightGBM\nTE\n2\n6.2\n4\n15\nSVM\nOther\n2\n14.5\n16\n2\nTPOT\nTE\n1\n8\n7\n5\nXGBoost\nTE\n1\n6.9\n6\n7\nH2O-DL\nDL\n1\n10.7\n10\n3\ngplearn\nOther\n1\n16.3\n18\n2\nLR\nOther\n1\n13.2\n14.5\n3\nH2O\nTE\n1\n8.5\n8\n3\nKNN\nOther\n0\n11.7\n12\n3\nDecision Tree\nOther\n0\n12.9\n14\n0\nCatBoost\nTE\n0\n5.5\n5\n12\nAdaBoost\nTE\n0\n14.5\n16\n0\nRandom Forest\nTE\n0\n7.5\n7\n10\nMLP\nDL\n0\n10\n10.5\n3\nFT-Transformer\nDL\n0\n13.5\n13\n0\nTabNet\nDL\n0\n17.4\n17.5\n0\nDCNV2\nDL\n0\n12.8\n14\n1",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 20,
+   "bbox": [
+    119.34,
+    167.9,
+    488.99,
+    426.89
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>AutoGluon</td><td>Other</td><td>30</td><td>3.5</td><td>1</td><td>38</td></tr><tr><td>SVM</td><td>Other</td><td>4</td><td>12.9</td><td>14</td><td>6</td></tr><tr><td>TPOT</td><td>TE</td><td>3</td><td>7</td><td>5.5</td><td>11</td></tr><tr><td>CatBoost</td><td>TE</td><td>3</td><td>5.2</td><td>5</td><td>26</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>3</td><td>8.3</td><td>8</td><td>7</td></tr><tr><td>XGBoost</td><td>TE</td><td>3</td><td>7.5</td><td>7</td><td>13</td></tr><tr><td>gplearn</td><td>Other</td><td>2</td><td>15.5</td><td>18</td><td>3</td></tr><tr><td>Random Forest</td><td>TE</td><td>2</td><td>7.2</td><td>7</td><td>14</td></tr><tr><td>ResNet</td><td>DL</td><td>2</td><td>8.9</td><td>10</td><td>3</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>1</td><td>9.7</td><td>9</td><td>8</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>13</td><td>13.5</td><td>2</td></tr><tr><td>LR</td><td>Other</td><td>1</td><td>12.9</td><td>15</td><td>7</td></tr><tr><td>KNN</td><td>Other</td><td>1</td><td>11.1</td><td>12</td><td>8</td></tr><tr><td>LightGBM</td><td>TE</td><td>1</td><td>5.8</td><td>4</td><td>18</td></tr><tr><td>Decision Tree</td><td>Other</td><td>0</td><td>13.4</td><td>14</td><td>0</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>13.8</td><td>14.5</td><td>0</td></tr><tr><td>MLP</td><td>DL</td><td>0</td><td>8.8</td><td>9</td><td>7</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>13.7</td><td>14</td><td>0</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>18.2</td><td>19</td><td>0</td></tr><tr><td>DCNV2</td><td>DL</td><td>0</td><td>13.7</td><td>14</td><td>0</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nAutoGluon\nOther\n30\n3.5\n1\n38\nSVM\nOther\n4\n12.9\n14\n6\nTPOT\nTE\n3\n7\n5.5\n11\nCatBoost\nTE\n3\n5.2\n5\n26\nH2O-GBM\nTE\n3\n8.3\n8\n7\nXGBoost\nTE\n3\n7.5\n7\n13\ngplearn\nOther\n2\n15.5\n18\n3\nRandom Forest\nTE\n2\n7.2\n7\n14\nResNet\nDL\n2\n8.9\n10\n3\nAutoGluon-DL\nDL\n1\n9.7\n9\n8\nH2O-DL\nDL\n1\n13\n13.5\n2\nLR\nOther\n1\n12.9\n15\n7\nKNN\nOther\n1\n11.1\n12\n8\nLightGBM\nTE\n1\n5.8\n4\n18\nDecision Tree\nOther\n0\n13.4\n14\n0\nAdaBoost\nTE\n0\n13.8\n14.5\n0\nMLP\nDL\n0\n8.8\n9\n7\nFT-Transformer\nDL\n0\n13.7\n14\n0\nTabNet\nDL\n0\n18.2\n19\n0\nDCNV2\nDL\n0\n13.7\n14\n0",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 21,
+   "bbox": [
+    119.34,
+    167.9,
+    488.99,
+    426.89
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>AutoGluon</td><td>Other</td><td>25</td><td>3.6</td><td>2</td><td>39</td></tr><tr><td>CatBoost</td><td>TE</td><td>7</td><td>5.3</td><td>4.5</td><td>25</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>6</td><td>8.1</td><td>8.5</td><td>16</td></tr><tr><td>TPOT</td><td>TE</td><td>3</td><td>7.2</td><td>6</td><td>13</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>3</td><td>8.5</td><td>8</td><td>6</td></tr><tr><td>SVM</td><td>Other</td><td>3</td><td>12.6</td><td>15</td><td>5</td></tr><tr><td>KNN</td><td>Other</td><td>3</td><td>10.4</td><td>11</td><td>8</td></tr><tr><td>LightGBM</td><td>TE</td><td>2</td><td>6</td><td>5</td><td>17</td></tr><tr><td>gplearn</td><td>Other</td><td>2</td><td>15</td><td>17.5</td><td>4</td></tr><tr><td>ResNet</td><td>DL</td><td>1</td><td>9.1</td><td>10</td><td>4</td></tr><tr><td>XGBoost</td><td>TE</td><td>1</td><td>7.9</td><td>8</td><td>8</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>13.5</td><td>14</td><td>1</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>17.9</td><td>19</td><td>0</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>13.7</td><td>14</td><td>0</td></tr><tr><td>MLP</td><td>DL</td><td>0</td><td>9.4</td><td>9</td><td>5</td></tr><tr><td>LR</td><td>Other</td><td>0</td><td>13</td><td>15</td><td>6</td></tr><tr><td>Decision Tree</td><td>Other</td><td>0</td><td>13.2</td><td>14</td><td>1</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>14.6</td><td>15</td><td>0</td></tr><tr><td>Random Forest</td><td>TE</td><td>0</td><td>7</td><td>6</td><td>13</td></tr><tr><td>DCNV2</td><td>DL</td><td>0</td><td>14</td><td>14</td><td>0</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nAutoGluon\nOther\n25\n3.6\n2\n39\nCatBoost\nTE\n7\n5.3\n4.5\n25\nAutoGluon-DL\nDL\n6\n8.1\n8.5\n16\nTPOT\nTE\n3\n7.2\n6\n13\nH2O-GBM\nTE\n3\n8.5\n8\n6\nSVM\nOther\n3\n12.6\n15\n5\nKNN\nOther\n3\n10.4\n11\n8\nLightGBM\nTE\n2\n6\n5\n17\ngplearn\nOther\n2\n15\n17.5\n4\nResNet\nDL\n1\n9.1\n10\n4\nXGBoost\nTE\n1\n7.9\n8\n8\nH2O-DL\nDL\n1\n13.5\n14\n1\nTabNet\nDL\n0\n17.9\n19\n0\nFT-Transformer\nDL\n0\n13.7\n14\n0\nMLP\nDL\n0\n9.4\n9\n5\nLR\nOther\n0\n13\n15\n6\nDecision Tree\nOther\n0\n13.2\n14\n1\nAdaBoost\nTE\n0\n14.6\n15\n0\nRandom Forest\nTE\n0\n7\n6\n13\nDCNV2\nDL\n0\n14\n14\n0",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "03-table",
+   "page": 22,
+   "bbox": [
+    119.34,
+    167.9,
+    488.99,
+    426.89
+   ],
+   "mineru": "<table><tbody><tr><td>Model</td><td>Group</td><td># Best</td><td>Average Rank</td><td>Median Rank</td><td># in Top 3 Models</td></tr><tr><td>AutoGluon</td><td>Other</td><td>31</td><td>3.3</td><td>1</td><td>40</td></tr><tr><td>TPOT</td><td>TE</td><td>5</td><td>7.1</td><td>6</td><td>10</td></tr><tr><td>LightGBM</td><td>TE</td><td>3</td><td>5.5</td><td>4</td><td>23</td></tr><tr><td>CatBoost</td><td>TE</td><td>3</td><td>5.4</td><td>4</td><td>26</td></tr><tr><td>H2O-GBM</td><td>TE</td><td>3</td><td>8.2</td><td>8</td><td>6</td></tr><tr><td>SVM</td><td>Other</td><td>3</td><td>12.6</td><td>14</td><td>6</td></tr><tr><td>Random Forest</td><td>TE</td><td>2</td><td>7.1</td><td>6</td><td>13</td></tr><tr><td>AutoGluon-DL</td><td>DL</td><td>2</td><td>9.2</td><td>9</td><td>8</td></tr><tr><td>XGBoost</td><td>TE</td><td>2</td><td>7.6</td><td>7</td><td>12</td></tr><tr><td>H2O-DL</td><td>DL</td><td>1</td><td>13.3</td><td>14</td><td>2</td></tr><tr><td>MLP</td><td>DL</td><td>1</td><td>8.6</td><td>8</td><td>8</td></tr><tr><td>LR</td><td>Other</td><td>1</td><td>13</td><td>15</td><td>6</td></tr><tr><td>Decision Tree</td><td>Other</td><td>0</td><td>13.1</td><td>14</td><td>0</td></tr><tr><td>gplearn</td><td>Other</td><td>0</td><td>16.2</td><td>18</td><td>2</td></tr><tr><td>KNN</td><td>Other</td><td>0</td><td>11.1</td><td>12</td><td>7</td></tr><tr><td>ResNet</td><td>DL</td><td>0</td><td>9.2</td><td>10</td><td>2</td></tr><tr><td>AdaBoost</td><td>TE</td><td>0</td><td>13.7</td><td>15</td><td>0</td></tr><tr><td>FT-Transformer</td><td>DL</td><td>0</td><td>13.9</td><td>14</td><td>0</td></tr><tr><td>TabNet</td><td>DL</td><td>0</td><td>18.4</td><td>19</td><td>0</td></tr><tr><td>DCNV2</td><td>DL</td><td>0</td><td>13.8</td><td>14</td><td>0</td></tr></tbody></table>",
+   "pymupdf": "Model\nGroup\n# Best\nAverage Rank\nMedian Rank\n# in Top 3 Models\nAutoGluon\nOther\n31\n3.3\n1\n40\nTPOT\nTE\n5\n7.1\n6\n10\nLightGBM\nTE\n3\n5.5\n4\n23\nCatBoost\nTE\n3\n5.4\n4\n26\nH2O-GBM\nTE\n3\n8.2\n8\n6\nSVM\nOther\n3\n12.6\n14\n6\nRandom Forest\nTE\n2\n7.1\n6\n13\nAutoGluon-DL\nDL\n2\n9.2\n9\n8\nXGBoost\nTE\n2\n7.6\n7\n12\nH2O-DL\nDL\n1\n13.3\n14\n2\nMLP\nDL\n1\n8.6\n8\n8\nLR\nOther\n1\n13\n15\n6\nDecision Tree\nOther\n0\n13.1\n14\n0\ngplearn\nOther\n0\n16.2\n18\n2\nKNN\nOther\n0\n11.1\n12\n7\nResNet\nDL\n0\n9.2\n10\n2\nAdaBoost\nTE\n0\n13.7\n15\n0\nFT-Transformer\nDL\n0\n13.9\n14\n0\nTabNet\nDL\n0\n18.4\n19\n0\nDCNV2\nDL\n0\n13.8\n14\n0",
+   "verified": false,
+   "gold": ""
+  }
+ ]
+}

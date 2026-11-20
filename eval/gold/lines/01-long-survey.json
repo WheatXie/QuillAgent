@@ -1,0 +1,365 @@
+{
+ "doc": "01-long-survey",
+ "samples": [
+  {
+   "page": 1,
+   "bbox": [
+    256.8,
+    198.37,
+    355.2,
+    210.39
+   ],
+   "text": "J¨urgen Schmidhuber",
+   "block_id": "01-long-survey:p1:b2",
+   "block_bbox": [
+    172.5,
+    198.37,
+    439.5,
+    238.28
+   ],
+   "verified": false
+  },
+  {
+   "page": 5,
+   "bbox": [
+    104.88,
+    107.29,
+    507.12,
+    117.25
+   ],
+   "text": "NNs, as well as general methods for direct and indirect search in the weight space of deep FNNs and",
+   "block_id": "01-long-survey:p5:b0",
+   "block_bbox": [
+    104.88,
+    107.29,
+    507.12,
+    129.21
+   ],
+   "verified": false
+  },
+  {
+   "page": 9,
+   "bbox": [
+    104.88,
+    107.29,
+    507.12,
+    117.25
+   ],
+   "text": "UL in the same section: often gradient-based methods, such as BP (Sec. 5.5.1), are used to optimize",
+   "block_id": "01-long-survey:p9:b0",
+   "block_bbox": [
+    104.88,
+    107.29,
+    507.12,
+    141.16
+   ],
+   "verified": false
+  },
+  {
+   "page": 13,
+   "bbox": [
+    104.88,
+    107.29,
+    507.12,
+    117.25
+   ],
+   "text": "Input patterns enter the ﬁrst FNN and are propagated “up”. Desired outputs (targets) enter the “oppo-",
+   "block_id": "01-long-survey:p13:b0",
+   "block_bbox": [
+    104.88,
+    107.29,
+    507.12,
+    188.98
+   ],
+   "verified": false
+  },
+  {
+   "page": 17,
+   "bbox": [
+    129.79,
+    150.85,
+    507.12,
+    160.81
+   ],
+   "text": "chines of the early 1990s. This allows for propagating errors a few layers further down within",
+   "block_id": "01-long-survey:p17:b3",
+   "block_bbox": [
+    129.79,
+    150.85,
+    507.12,
+    196.68
+   ],
+   "verified": false
+  },
+  {
+   "page": 21,
+   "bbox": [
+    104.88,
+    105.67,
+    125.8,
+    117.62
+   ],
+   "text": "5.14",
+   "block_id": "01-long-survey:p21:b0",
+   "block_bbox": [
+    104.88,
+    105.67,
+    505.96,
+    117.62
+   ],
+   "verified": false
+  },
+  {
+   "page": 25,
+   "bbox": [
+    104.88,
+    107.06,
+    507.11,
+    117.25
+   ],
+   "text": "spends over 10% of GDP on healthcare (> 6 trillion USD per year), much of it on medical diagnosis",
+   "block_id": "01-long-survey:p25:b0",
+   "block_bbox": [
+    104.88,
+    107.06,
+    507.12,
+    153.12
+   ],
+   "verified": false
+  },
+  {
+   "page": 29,
+   "bbox": [
+    104.88,
+    103.83,
+    112.06,
+    118.18
+   ],
+   "text": "6",
+   "block_id": "01-long-survey:p29:b0",
+   "block_bbox": [
+    104.88,
+    103.83,
+    475.86,
+    118.18
+   ],
+   "verified": false
+  },
+  {
+   "page": 33,
+   "bbox": [
+    104.88,
+    107.29,
+    507.12,
+    117.25
+   ],
+   "text": "synapses or weights (Gomez et al., 2008); beneﬁts of this were shown on difﬁcult nonlinear POMDP",
+   "block_id": "01-long-survey:p33:b0",
+   "block_bbox": [
+    104.88,
+    107.29,
+    507.12,
+    129.21
+   ],
+   "verified": false
+  },
+  {
+   "page": 37,
+   "bbox": [
+    114.84,
+    119.07,
+    507.11,
+    129.21
+   ],
+   "text": "to identify and memorize important previous observations. In Proceedings of the 2003 IEEE/RSJ",
+   "block_id": "01-long-survey:p37:b1",
+   "block_bbox": [
+    114.84,
+    119.07,
+    507.11,
+    141.16
+   ],
+   "verified": false
+  },
+  {
+   "page": 41,
+   "bbox": [
+    114.84,
+    138.84,
+    507.12,
+    148.81
+   ],
+   "text": "son, A., Goodman, P. H., Harris Jr, F. C., et al. (2007). Simulation of networks of spiking neurons:",
+   "block_id": "01-long-survey:p41:b2",
+   "block_bbox": [
+    114.84,
+    138.84,
+    507.12,
+    160.76
+   ],
+   "verified": false
+  },
+  {
+   "page": 45,
+   "bbox": [
+    104.88,
+    159.09,
+    252.24,
+    169.06
+   ],
+   "text": "Deville, Y. and Lau, K. K. (1994).",
+   "block_id": "01-long-survey:p45:b3",
+   "block_bbox": [
+    104.88,
+    158.92,
+    507.12,
+    181.01
+   ],
+   "verified": false
+  },
+  {
+   "page": 49,
+   "bbox": [
+    114.84,
+    150.35,
+    507.12,
+    160.49
+   ],
+   "text": "using long short-term memory recurrent neural networks for hybrid acoustic modelling. In Proc.",
+   "block_id": "01-long-survey:p49:b3",
+   "block_bbox": [
+    114.84,
+    150.35,
+    507.12,
+    172.45
+   ],
+   "verified": false
+  },
+  {
+   "page": 53,
+   "bbox": [
+    114.85,
+    445.84,
+    507.11,
+    455.98
+   ],
+   "text": "In Touretzky, D. S., Mozer, M. C., and Hasselmo, M. E., editors, Advances in Neural Information",
+   "block_id": "01-long-survey:p53:b21",
+   "block_bbox": [
+    114.85,
+    445.84,
+    507.11,
+    467.94
+   ],
+   "verified": false
+  },
+  {
+   "page": 57,
+   "bbox": [
+    114.84,
+    149.92,
+    507.12,
+    160.06
+   ],
+   "text": "in recurrent networks. In Tesauro, G., Touretzky, D., and Leen, T., editors, Advances in Neural",
+   "block_id": "01-long-survey:p57:b3",
+   "block_bbox": [
+    114.84,
+    149.92,
+    507.12,
+    172.01
+   ],
+   "verified": false
+  },
+  {
+   "page": 61,
+   "bbox": [
+    114.84,
+    119.07,
+    507.12,
+    129.21
+   ],
+   "text": "and Sejnowski, T., editors, Proceedings of the 1988 Connectionist Models Summer School, pages",
+   "block_id": "01-long-survey:p61:b1",
+   "block_bbox": [
+    114.84,
+    119.07,
+    507.12,
+    141.16
+   ],
+   "verified": false
+  },
+  {
+   "page": 65,
+   "bbox": [
+    114.84,
+    119.07,
+    507.12,
+    129.21
+   ],
+   "text": "tion. In Proceedings of the 28th International Conference on Machine Learning (ICML), pages",
+   "block_id": "01-long-survey:p65:b1",
+   "block_bbox": [
+    114.84,
+    119.07,
+    507.12,
+    141.16
+   ],
+   "verified": false
+  },
+  {
+   "page": 69,
+   "bbox": [
+    114.84,
+    151.12,
+    303.8,
+    161.09
+   ],
+   "text": "Different approaches in evolutionary robotics.",
+   "block_id": "01-long-survey:p69:b3",
+   "block_bbox": [
+    114.84,
+    150.95,
+    507.12,
+    185.0
+   ],
+   "verified": false
+  },
+  {
+   "page": 73,
+   "bbox": [
+    114.84,
+    119.07,
+    507.12,
+    129.21
+   ],
+   "text": "forcement learning method. In Proc. ECML-2005, pages 317–328. Springer-Verlag Berlin Heidel-",
+   "block_id": "01-long-survey:p73:b1",
+   "block_bbox": [
+    114.84,
+    119.07,
+    507.12,
+    141.16
+   ],
+   "verified": false
+  },
+  {
+   "page": 77,
+   "bbox": [
+    114.84,
+    150.95,
+    507.12,
+    161.09
+   ],
+   "text": "Goertzel, B. and Pennachin, C., editors, Artiﬁcial General Intelligence, pages 199–226. Springer",
+   "block_id": "01-long-survey:p77:b3",
+   "block_bbox": [
+    114.84,
+    150.95,
+    507.12,
+    173.04
+   ],
+   "verified": false
+  }
+ ]
+}

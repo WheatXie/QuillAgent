@@ -1,0 +1,144 @@
+{
+ "items": [
+  {
+   "doc": "02-formula",
+   "page": 3,
+   "bbox": [
+    180.54,
+    270.86,
+    504.29,
+    285.12
+   ],
+   "mineru": "\\begin{aligned} { \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } ) = D _ { K L } ( q _ { \\mathbf { \\phi } } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) | | p _ { \\mathbf { \\theta } } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) ) + \\mathcal { L } ( \\mathbf { \\theta } , \\mathbf { \\phi } ; \\mathbf { x } ^ { ( i ) } ) } \\\\ \\end{aligned}\\tag{1}",
+   "pymupdf": "log pθ(x(i)) = DKL(qφ(z|x(i))||pθ(z|x(i))) + L(θ, φ; x(i))\n(1)\nThe ﬁrst RHS term is the KL divergence of the approximate from the true posterior. Since this\nKL-divergence is non-negative, the second RHS term L(θ, φ; x(i)) is called the (variational) lower\nbound on the marginal likelihood of datapoint i, and can be written as:",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 3,
+   "bbox": [
+    238.68,
+    567.07,
+    504.29,
+    579.74
+   ],
+   "mineru": "\\widetilde { \\mathbf { z } } = g _ { \\phi } ( \\pmb { \\epsilon } , \\mathbf { x } ) \\quad \\mathrm { w i t h } \\quad \\pmb { \\epsilon } \\sim p ( \\pmb { \\epsilon } )\\tag{4}",
+   "pymupdf": "ez = gφ(ϵ, x)\nwith\nϵ ∼p(ϵ)\n(4)\nSee section 2.4 for general strategies for chosing such an approriate distribution p(ϵ) and function\ngφ(ϵ, x). We can now form Monte Carlo estimates of expectations of some function f(z) w.r.t.\nqφ(z|x) as follows:",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 3,
+   "bbox": [
+    178.7,
+    715.18,
+    504.29,
+    730.22
+   ],
+   "mineru": "\\begin{array} { r l } { \\mathrm { w h e r e ~ } } & { { } \\mathbf { z } ^ { ( i , l ) } = g _ { \\phi } ( \\pmb { \\epsilon } ^ { ( i , l ) } , \\mathbf { x } ^ { ( i ) } ) \\quad \\mathrm { a n d ~ } \\quad \\pmb { \\epsilon } ^ { ( l ) } \\sim p ( \\pmb { \\epsilon } ) } \\end{array}\\tag{6}",
+   "pymupdf": "where\nz(i,l) = gφ(ϵ(i,l), x(i))\nand\nϵ(l) ∼p(ϵ)\n(6)",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 5,
+   "bbox": [
+    223.99,
+    525.89,
+    504.29,
+    540.14
+   ],
+   "mineru": "\\log q _ { \\phi } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) = \\log \\mathcal { N } ( \\mathbf { z } ; \\pmb { \\mu } ^ { ( i ) } , \\pmb { \\sigma } ^ { 2 ( i ) } \\mathbf { I } )\\tag{9}",
+   "pymupdf": "log qφ(z|x(i)) = log N(z; µ(i), σ2(i)I)\n(9)",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 10,
+   "bbox": [
+    190.94,
+    668.45,
+    419.22,
+    728.64
+   ],
+   "mineru": "\\begin{aligned} { \\int q _ { \\mathbf { \\theta } } ( \\mathbf { z } ) \\operatorname { l o g } p ( \\mathbf { z } ) \\mathop { } \\mathopen { d } \\mathbf { z } } & { { } = \\int \\mathcal { N } ( \\mathbf { z } ; \\mathbf { \\mu } , \\mathbf { \\sigma } ^ { 2 } ) \\operatorname { l o g } \\mathcal { N } ( \\mathbf { z } ; \\mathbf { 0 } , \\mathbf { I } ) \\mathop { } \\mathopen { d } \\mathbf { z } } \\\\ { } & { { } = - \\frac { J } { 2 } \\operatorname { l o g } ( 2 \\pi ) - \\frac { 1 } { 2 } \\sum _ { j = 1 } ^ { J } ( \\mu _ { j } ^ { 2 } + \\sigma _ { j } ^ { 2 } ) } \\\\ \\end{aligned}",
+   "pymupdf": "N(z; µ, σ2) log N(z; 0, I) dz",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 11,
+   "bbox": [
+    201.35,
+    415.01,
+    504.29,
+    462.53
+   ],
+   "mineru": "\\begin{aligned} { \\operatorname { l o g } p ( \\mathbf { x } | \\mathbf { z } ) } & { { } = \\sum _ { i = 1 } ^ { D } x _ { i } \\operatorname { l o g } y _ { i } + ( 1 - x _ { i } ) \\cdot \\operatorname { l o g } ( 1 - y _ { i } ) } \\\\ { { ~ \\mathbf { w h e r e } ~ } \\mathbf { y } } & { { } = f _ { \\sigma } ( \\mathbf { W } _ { 2 } \\operatorname { t a n h } ( \\mathbf { W } _ { 1 } \\mathbf { z } + \\mathbf { b } _ { 1 } ) + \\mathbf { b } _ { 2 } ) } \\\\ \\end{aligned}\\tag{11}",
+   "pymupdf": "where y = fσ(W2 tanh(W1z + b1) + b2)\n(11)",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 12,
+   "bbox": [
+    170.14,
+    213.84,
+    440.64,
+    336.6
+   ],
+   "mineru": "\\begin{aligned} { \\frac { 1 } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } ) } } & { { } = \\frac { \\int q ( \\mathbf { z } ) \\: d \\mathbf { z } } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } ) } = \\frac { \\int q ( \\mathbf { z } ) \\frac { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } , \\mathbf { z } ) } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } , \\mathbf { z } ) } \\: d \\mathbf { z } } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } ) } } \\\\ { } & { { } = \\int \\frac { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } , \\mathbf { z } ) } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } ) } \\frac { q ( \\mathbf { z } ) } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } , \\mathbf { z } ) } \\: d \\mathbf { z } } \\\\ { } & { { } = \\int p _ { \\mathbf { \\theta } } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) \\frac { q ( \\mathbf { z } ) } { p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } , \\mathbf { z } ) } \\: d \\mathbf { z } } \\\\ { } & { { } \\simeq \\frac { 1 } { L } \\sum _ { l = 1 } ^ { L } \\frac { q ( \\mathbf { z } ^ { ( l ) } ) } { p _ { \\mathbf { \\theta } } ( \\mathbf { z } ) p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } | \\mathbf { z } ^ { ( l ) } ) } \\quad \\operatorname { w h e r e } \\quad \\mathbf { z } ^ { ( l ) } \\sim p _ { \\mathbf { \\theta } } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) . } \\\\ \\end{aligned}",
+   "pymupdf": "q(z(l))\npθ(z)pθ(x(i)|z(l))\nwhere\nz(l) ∼pθ(z|x(i))",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 12,
+   "bbox": [
+    181.15,
+    715.97,
+    504.29,
+    730.22
+   ],
+   "mineru": "\\begin{aligned} { \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } ) = D _ { K L } ( q _ { \\mathbf { \\phi } } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) | | p _ { \\mathbf { \\theta } } ( \\mathbf { z } | \\mathbf { x } ^ { ( i ) } ) ) + \\mathcal { L } ( \\mathbf { \\theta } , \\mathbf { \\phi } ; \\mathbf { x } ^ { ( i ) } ) } \\\\ \\end{aligned}\\tag{15}",
+   "pymupdf": "log pθ(x(i)) = DKL(qφ(z|x(i))||pθ(z|x(i))) + L(θ, φ; x(i))\n(15)",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 13,
+   "bbox": [
+    127.3,
+    259.78,
+    504.29,
+    313.63
+   ],
+   "mineru": "\\begin{aligned} { \\mathcal { L } ( \\mathbf { \\theta } , \\mathbf { \\phi } ; \\mathbf { x } ^ { ( i ) } ) } & { { } = \\int q _ { \\mathbf { \\phi } } ( \\mathbf { z } | \\mathbf { x } ) \\left( \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } | \\mathbf { z } ) + \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { z } ) - \\operatorname { l o g } q _ { \\mathbf { \\phi } } ( \\mathbf { z } | \\mathbf { x } ) \\right) \\: d \\mathbf { z } } \\\\ { } & { { } = \\int p ( \\mathbf { \\epsilon } ) \\left( \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } | \\mathbf { z } ) + \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { z } ) - \\operatorname { l o g } q _ { \\mathbf { \\phi } } ( \\mathbf { z } | \\mathbf { x } ) \\right) \\bigg | _ { \\mathbf { z } = g _ { \\mathbf { \\phi } } ( \\mathbf { \\epsilon } , \\mathbf { x } ^ { ( i ) } ) } d \\mathbf { \\epsilon } } \\\\ \\end{aligned}\\tag{18}",
+   "pymupdf": "log pθ(x(i)|z) + log pθ(z) −log qφ(z|x)",
+   "verified": false,
+   "gold": ""
+  },
+  {
+   "doc": "02-formula",
+   "page": 13,
+   "bbox": [
+    124.85,
+    464.11,
+    504.29,
+    478.37
+   ],
+   "mineru": "f _ { \\phi } ( \\mathbf { x } , \\mathbf { z } , \\mathbf { \\theta } ) = N \\cdot ( \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { x } | \\mathbf { z } ) + \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { z } ) - \\operatorname { l o g } q _ { \\mathbf { \\phi } } ( \\mathbf { z } | \\mathbf { x } ) ) + \\operatorname { l o g } p _ { \\mathbf { \\alpha } } ( \\mathbf { \\theta } ) - \\operatorname { l o g } q _ { \\mathbf { \\phi } } ( \\mathbf { \\theta } )\\tag{21}",
+   "pymupdf": "fφ(x, z, θ) = N · (log pθ(x|z) + log pθ(z) −log qφ(z|x)) + log pα(θ) −log qφ(θ)\n(21)",
+   "verified": false,
+   "gold": ""
+  }
+ ]
+}
