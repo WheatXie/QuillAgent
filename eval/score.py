@@ -35,6 +35,7 @@ KATEX_SCRIPT = EVAL_DIR / "katex_check.cjs"
 # 页眉页脚落在上下各 8% 的带状区里
 EDGE_BAND = 0.08
 # 同一串文字至少在这么多页重复，才算页眉页脚
+SKIP_IN_TEXT = {"formula", "table"}
 FURNITURE_MIN_PAGES = 3
 FURNITURE_RATIO = 0.5
 # 页码：纯阿拉伯数字或罗马数字，允许两侧有短线
@@ -77,6 +78,10 @@ def page_texts(payload: dict[str, Any]) -> tuple[dict[int, str], list[str]]:
 
     返回每页正文与一份被去掉的条目清单。两侧跑同一套清洗，
     所以 gold 里留着页眉页脚不影响公平。
+
+    公式块与表格块不进正文串：一边给 LaTeX、一边给 HTML、一边给原字符，
+    拼进同一串比下去只是比谁的表示形式更接近原文，不是比谁读得准。
+    这两类块的结构质量由 FS 与 TF1 单独衡量。
     """
     sizes = {int(k): v for k, v in payload["page_sizes"].items()}
     page_count = payload["page_count"]
@@ -98,6 +103,8 @@ def page_texts(payload: dict[str, Any]) -> tuple[dict[int, str], list[str]]:
     dropped: list[str] = []
     pages: dict[int, list[str]] = {}
     for block in payload["blocks"]:
+        if block["type"] in SKIP_IN_TEXT:
+            continue
         text = norm_space(block["text"])
         if not text:
             continue
@@ -617,7 +624,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--alias", action="append", help="只算指定样本")
     args = parser.parse_args(argv)
 
-    engines = ["pymupdf", "mineru"] if args.all or not args.engine else args.engine
+    engines = args.engine or ["pymupdf", "mineru"]
     aliases = [p.alias for p in PAPERS if not args.alias or p.alias in args.alias]
 
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
