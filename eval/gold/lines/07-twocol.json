@@ -4,168 +4,6 @@
   {
    "page": 1,
    "bbox": [
-    136.39,
-    152.38,
-    195.16,
-    164.33
-   ],
-   "text": "Kaiming He",
-   "block_id": "07-twocol:p1:b1",
-   "block_bbox": [
-    136.39,
-    152.38,
-    458.84,
-    195.03
-   ],
-   "verified": false
-  },
-  {
-   "page": 2,
-   "bbox": [
-    159.13,
-    146.26,
-    172.24,
-    154.42
-   ],
-   "text": "relu",
-   "block_id": "07-twocol:p2:b4",
-   "block_bbox": [
-    106.92,
-    137.82,
-    172.24,
-    154.42
-   ],
-   "verified": false
-  },
-  {
-   "page": 3,
-   "bbox": [
-    50.11,
-    74.4,
-    286.36,
-    84.36
-   ],
-   "text": "way networks have not demonstrated accuracy gains with",
-   "block_id": "07-twocol:p3:b0",
-   "block_bbox": [
-    50.11,
-    74.4,
-    286.36,
-    96.32
-   ],
-   "verified": false
-  },
-  {
-   "page": 4,
-   "bbox": [
-    52.73,
-    133.64,
-    67.36,
-    138.56
-   ],
-   "text": "output ",
-   "block_id": "07-twocol:p4:b62",
-   "block_bbox": [
-    50.85,
-    133.64,
-    68.04,
-    144.42
-   ],
-   "verified": false
-  },
-  {
-   "page": 5,
-   "bbox": [
-    127.91,
-    73.32,
-    188.78,
-    79.79
-   ],
-   "text": "layer name output size",
-   "block_id": "07-twocol:p5:b0",
-   "block_bbox": [
-    127.91,
-    73.32,
-    452.58,
-    88.64
-   ],
-   "verified": false
-  },
-  {
-   "page": 6,
-   "bbox": [
-    96.43,
-    74.78,
-    116.36,
-    82.75
-   ],
-   "text": "model",
-   "block_id": "07-twocol:p6:b0",
-   "block_bbox": [
-    96.43,
-    74.78,
-    240.04,
-    82.75
-   ],
-   "verified": false
-  },
-  {
-   "page": 7,
-   "bbox": [
-    50.11,
-    74.4,
-    286.36,
-    84.36
-   ],
-   "text": "34-layer net with this 3-layer bottleneck block, resulting in",
-   "block_id": "07-twocol:p7:b0",
-   "block_bbox": [
-    50.11,
-    74.4,
-    286.37,
-    108.27
-   ],
-   "verified": false
-  },
-  {
-   "page": 8,
-   "bbox": [
-    110.44,
-    162.91,
-    112.62,
-    167.27
-   ],
-   "text": "0",
-   "block_id": "07-twocol:p8:b0",
-   "block_bbox": [
-    108.6,
-    160.04,
-    237.62,
-    167.27
-   ],
-   "verified": false
-  },
-  {
-   "page": 9,
-   "bbox": [
-    68.37,
-    101.75,
-    286.36,
-    109.78
-   ],
-   "text": "cies with gradient descent is difﬁcult. IEEE Transactions on Neural",
-   "block_id": "07-twocol:p9:b2",
-   "block_bbox": [
-    54.1,
-    101.75,
-    286.37,
-    149.62
-   ],
-   "verified": false
-  },
-  {
-   "page": 1,
-   "bbox": [
     62.07,
     246.13,
     286.37,
@@ -179,169 +17,7 @@
     286.37,
     423.47
    ],
-   "verified": false
-  },
-  {
-   "page": 2,
-   "bbox": [
-    98.28,
-    107.01,
-    117.7,
-    116.82
-   ],
-   "text": "F(x)",
-   "block_id": "07-twocol:p2:b6",
-   "block_bbox": [
-    98.28,
-    107.01,
-    220.91,
-    121.61
-   ],
-   "verified": false
-  },
-  {
-   "page": 3,
-   "bbox": [
-    62.07,
-    147.64,
-    286.37,
-    158.3
-   ],
-   "text": "Let us consider H(x) as an underlying mapping to be",
-   "block_id": "07-twocol:p3:b3",
-   "block_bbox": [
-    50.11,
-    147.64,
-    286.37,
-    313.03
-   ],
-   "verified": false
-  },
-  {
-   "page": 4,
-   "bbox": [
-    52.73,
-    101.08,
-    67.36,
-    106.0
-   ],
-   "text": "output ",
-   "block_id": "07-twocol:p4:b63",
-   "block_bbox": [
-    50.85,
-    101.08,
-    68.04,
-    111.85
-   ],
-   "verified": false
-  },
-  {
-   "page": 5,
-   "bbox": [
-    131.63,
-    103.55,
-    152.73,
-    110.01
-   ],
-   "text": "conv2 x",
-   "block_id": "07-twocol:p5:b1",
-   "block_bbox": [
-    131.63,
-    103.55,
-    183.66,
-    110.07
-   ],
-   "verified": false
-  },
-  {
-   "page": 6,
-   "bbox": [
-    96.43,
-    87.24,
-    139.47,
-    95.21
-   ],
-   "text": "VGG-16 [40]",
-   "block_id": "07-twocol:p6:b1",
-   "block_bbox": [
-    96.43,
-    86.48,
-    233.28,
-    95.45
-   ],
-   "verified": false
-  },
-  {
-   "page": 7,
-   "bbox": [
-    62.07,
-    110.61,
-    286.36,
-    120.68
-   ],
-   "text": "101-layer and 152-layer ResNets: We construct 101-",
-   "block_id": "07-twocol:p7:b1",
-   "block_bbox": [
-    50.11,
-    110.61,
-    286.37,
-    180.46
-   ],
-   "verified": false
-  },
-  {
-   "page": 8,
-   "bbox": [
-    121.34,
-    140.07,
-    135.58,
-    144.43
-   ],
-   "text": "plain-20",
-   "block_id": "07-twocol:p8:b6",
-   "block_bbox": [
-    121.34,
-    140.07,
-    135.58,
-    160.62
-   ],
-   "verified": false
-  },
-  {
-   "page": 9,
-   "bbox": [
-    68.37,
-    151.12,
-    86.3,
-    159.09
-   ],
-   "text": "2000.",
-   "block_id": "07-twocol:p9:b3",
-   "block_bbox": [
-    54.1,
-    151.12,
-    286.36,
-    169.55
-   ],
-   "verified": false
-  },
-  {
-   "page": 1,
-   "bbox": [
-    62.07,
-    425.89,
-    286.36,
-    435.85
-   ],
-   "text": "The depth of representations is of central importance",
-   "block_id": "07-twocol:p1:b4",
-   "block_bbox": [
-    50.11,
-    425.89,
-    286.36,
-    519.54
-   ],
-   "verified": false
+   "verified": true
   },
   {
    "page": 2,
@@ -359,7 +35,331 @@
     286.36,
     204.06
    ],
-   "verified": false
+   "verified": true
+  },
+  {
+   "page": 3,
+   "bbox": [
+    50.11,
+    74.4,
+    286.36,
+    84.36
+   ],
+   "text": "way networks have not demonstrated accuracy gains with",
+   "block_id": "07-twocol:p3:b0",
+   "block_bbox": [
+    50.11,
+    74.4,
+    286.36,
+    96.32
+   ],
+   "verified": true
+  },
+  {
+   "page": 4,
+   "bbox": [
+    308.86,
+    74.28,
+    545.11,
+    84.36
+   ],
+   "text": "Residual Network. Based on the above plain network, we",
+   "block_id": "07-twocol:p4:b110",
+   "block_bbox": [
+    308.86,
+    74.28,
+    545.12,
+    227.83
+   ],
+   "verified": true
+  },
+  {
+   "page": 5,
+   "bbox": [
+    50.11,
+    544.8,
+    286.36,
+    554.84
+   ],
+   "text": "34-layer plain net has higher training error throughout the",
+   "block_id": "07-twocol:p5:b118",
+   "block_bbox": [
+    50.11,
+    544.8,
+    286.36,
+    590.7
+   ],
+   "verified": true
+  },
+  {
+   "page": 6,
+   "bbox": [
+    50.11,
+    563.06,
+    286.36,
+    573.02
+   ],
+   "text": "ResNet reduces the top-1 error by 3.5% (Table 2), resulting",
+   "block_id": "07-twocol:p6:b17",
+   "block_bbox": [
+    50.11,
+    563.06,
+    286.36,
+    608.89
+   ],
+   "verified": true
+  },
+  {
+   "page": 7,
+   "bbox": [
+    50.11,
+    74.4,
+    286.36,
+    84.36
+   ],
+   "text": "34-layer net with this 3-layer bottleneck block, resulting in",
+   "block_id": "07-twocol:p7:b0",
+   "block_bbox": [
+    50.11,
+    74.4,
+    286.37,
+    108.27
+   ],
+   "verified": true
+  },
+  {
+   "page": 8,
+   "bbox": [
+    50.11,
+    392.4,
+    286.36,
+    402.36
+   ],
+   "text": "networks such as FitNet [34] and Highway [41] (Table 6),",
+   "block_id": "07-twocol:p8:b40",
+   "block_bbox": [
+    50.11,
+    392.4,
+    286.36,
+    414.31
+   ],
+   "verified": true
+  },
+  {
+   "page": 9,
+   "bbox": [
+    68.37,
+    101.75,
+    286.36,
+    109.78
+   ],
+   "text": "cies with gradient descent is difﬁcult. IEEE Transactions on Neural",
+   "block_id": "07-twocol:p9:b2",
+   "block_bbox": [
+    54.1,
+    101.75,
+    286.37,
+    149.62
+   ],
+   "verified": true
+  },
+  {
+   "page": 1,
+   "bbox": [
+    62.07,
+    425.89,
+    286.36,
+    435.85
+   ],
+   "text": "The depth of representations is of central importance",
+   "block_id": "07-twocol:p1:b4",
+   "block_bbox": [
+    50.11,
+    425.89,
+    286.36,
+    519.54
+   ],
+   "verified": true
+  },
+  {
+   "page": 2,
+   "bbox": [
+    62.07,
+    207.5,
+    286.36,
+    217.46
+   ],
+   "text": "In this paper, we address the degradation problem by",
+   "block_id": "07-twocol:p2:b9",
+   "block_bbox": [
+    50.11,
+    207.5,
+    286.38,
+    360.92
+   ],
+   "verified": true
+  },
+  {
+   "page": 3,
+   "bbox": [
+    62.07,
+    147.64,
+    286.37,
+    158.3
+   ],
+   "text": "Let us consider H(x) as an underlying mapping to be",
+   "block_id": "07-twocol:p3:b3",
+   "block_bbox": [
+    50.11,
+    147.64,
+    286.37,
+    313.03
+   ],
+   "verified": true
+  },
+  {
+   "page": 4,
+   "bbox": [
+    320.82,
+    254.92,
+    545.11,
+    264.88
+   ],
+   "text": "Our implementation for ImageNet follows the practice",
+   "block_id": "07-twocol:p4:b112",
+   "block_bbox": [
+    308.86,
+    254.92,
+    545.13,
+    420.3
+   ],
+   "verified": true
+  },
+  {
+   "page": 5,
+   "bbox": [
+    62.07,
+    595.76,
+    286.36,
+    605.8
+   ],
+   "text": "We argue that this optimization difﬁculty is unlikely to",
+   "block_id": "07-twocol:p5:b119",
+   "block_bbox": [
+    50.11,
+    595.76,
+    286.38,
+    713.4
+   ],
+   "verified": true
+  },
+  {
+   "page": 6,
+   "bbox": [
+    62.07,
+    612.33,
+    286.36,
+    622.29
+   ],
+   "text": "Last, we also note that the 18-layer plain/residual nets",
+   "block_id": "07-twocol:p6:b18",
+   "block_bbox": [
+    50.11,
+    612.33,
+    286.37,
+    694.02
+   ],
+   "verified": true
+  },
+  {
+   "page": 7,
+   "bbox": [
+    62.07,
+    110.61,
+    286.36,
+    120.68
+   ],
+   "text": "101-layer and 152-layer ResNets: We construct 101-",
+   "block_id": "07-twocol:p7:b1",
+   "block_bbox": [
+    50.11,
+    110.61,
+    286.37,
+    180.46
+   ],
+   "verified": true
+  },
+  {
+   "page": 8,
+   "bbox": [
+    50.11,
+    422.24,
+    286.36,
+    432.31
+   ],
+   "text": "Analysis of Layer Responses. Fig. 7 shows the standard",
+   "block_id": "07-twocol:p8:b41",
+   "block_bbox": [
+    50.11,
+    422.24,
+    286.37,
+    587.74
+   ],
+   "verified": true
+  },
+  {
+   "page": 9,
+   "bbox": [
+    68.37,
+    171.04,
+    286.36,
+    179.01
+   ],
+   "text": "is in the details: an evaluation of recent feature encoding methods.",
+   "block_id": "07-twocol:p9:b4",
+   "block_bbox": [
+    54.1,
+    171.04,
+    286.37,
+    198.93
+   ],
+   "verified": true
+  },
+  {
+   "page": 1,
+   "bbox": [
+    62.07,
+    556.19,
+    286.36,
+    566.16
+   ],
+   "text": "Deep convolutional neural networks [22, 21] have led",
+   "block_id": "07-twocol:p1:b6",
+   "block_bbox": [
+    50.11,
+    556.19,
+    286.37,
+    685.71
+   ],
+   "verified": true
+  },
+  {
+   "page": 2,
+   "bbox": [
+    62.07,
+    364.36,
+    286.37,
+    375.02
+   ],
+   "text": "The formulation of F(x)+x can be realized by feedfor-",
+   "block_id": "07-twocol:p2:b10",
+   "block_bbox": [
+    50.12,
+    364.36,
+    286.38,
+    493.87
+   ],
+   "verified": true
   }
  ]
 }

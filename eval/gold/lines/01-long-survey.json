@@ -4,18 +4,18 @@
   {
    "page": 1,
    "bbox": [
-    256.8,
-    198.37,
-    355.2,
-    210.39
+    230.89,
+    240.27,
+    381.12,
+    252.23
    ],
-   "text": "J¨urgen Schmidhuber",
-   "block_id": "01-long-survey:p1:b2",
+   "text": "University of Lugano & SUPSI",
+   "block_id": "01-long-survey:p1:b3",
    "block_bbox": [
-    172.5,
-    198.37,
-    439.5,
-    238.28
+    228.67,
+    240.27,
+    383.33,
+    266.18
    ],
    "verified": false
   },
@@ -95,17 +95,17 @@
    "page": 21,
    "bbox": [
     104.88,
-    105.67,
-    125.8,
-    117.62
+    125.97,
+    507.12,
+    135.93
    ],
-   "text": "5.14",
-   "block_id": "01-long-survey:p21:b0",
+   "text": "In the decade around 2000, many practical and commercial pattern recognition applications were",
+   "block_id": "01-long-survey:p21:b1",
    "block_bbox": [
     104.88,
-    105.67,
-    505.96,
-    117.62
+    125.97,
+    507.12,
+    171.8
    ],
    "verified": false
   },
@@ -131,35 +131,35 @@
    "page": 29,
    "bbox": [
     104.88,
-    103.83,
-    112.06,
-    118.18
+    129.56,
+    507.12,
+    139.52
    ],
-   "text": "6",
-   "block_id": "01-long-survey:p29:b0",
+   "text": "So far we have focused on Deep Learning (DL) in supervised or unsupervised NNs. Such NNs learn",
+   "block_id": "01-long-survey:p29:b1",
    "block_bbox": [
     104.88,
-    103.83,
-    475.86,
-    118.18
+    129.56,
+    507.12,
+    199.29
    ],
    "verified": false
   },
   {
    "page": 33,
    "bbox": [
-    104.88,
-    107.29,
+    119.83,
+    131.03,
     507.12,
-    117.25
+    141.16
    ],
-   "text": "synapses or weights (Gomez et al., 2008); beneﬁts of this were shown on difﬁcult nonlinear POMDP",
-   "block_id": "01-long-survey:p33:b0",
+   "text": "Natural Evolution Strategies (NES) (Wierstra et al., 2008; Glasmachers et al., 2010; Sun et al.,",
+   "block_id": "01-long-survey:p33:b1",
    "block_bbox": [
     104.88,
-    107.29,
+    131.03,
     507.12,
-    129.21
+    177.03
    ],
    "verified": false
   },
@@ -220,18 +220,18 @@
   {
    "page": 49,
    "bbox": [
-    114.84,
-    150.35,
-    507.12,
-    160.49
+    104.88,
+    318.9,
+    348.79,
+    328.87
    ],
-   "text": "using long short-term memory recurrent neural networks for hybrid acoustic modelling. In Proc.",
-   "block_id": "01-long-survey:p49:b3",
+   "text": "Gers, F. A., Schraudolph, N., and Schmidhuber, J. (2002).",
+   "block_id": "01-long-survey:p49:b12",
    "block_bbox": [
-    114.84,
-    150.35,
+    104.88,
+    318.9,
     507.12,
-    172.45
+    340.82
    ],
    "verified": false
   },
@@ -293,17 +293,17 @@
    "page": 65,
    "bbox": [
     114.84,
-    119.07,
+    194.79,
     507.12,
-    129.21
+    204.92
    ],
-   "text": "tion. In Proceedings of the 28th International Conference on Machine Learning (ICML), pages",
-   "block_id": "01-long-survey:p65:b1",
+   "text": "for image segmentation with max-pooling convolutional networks. In International Conference on",
+   "block_id": "01-long-survey:p65:b5",
    "block_bbox": [
     114.84,
-    119.07,
+    194.79,
     507.12,
-    141.16
+    216.88
    ],
    "verified": false
   },
@@ -329,17 +329,17 @@
    "page": 73,
    "bbox": [
     114.84,
-    119.07,
+    194.58,
     507.12,
-    129.21
+    204.71
    ],
-   "text": "forcement learning method. In Proc. ECML-2005, pages 317–328. Springer-Verlag Berlin Heidel-",
-   "block_id": "01-long-survey:p73:b1",
+   "text": "visual input data in a real world application. In International Joint Conference on Neural Networks",
+   "block_id": "01-long-survey:p73:b5",
    "block_bbox": [
     114.84,
-    119.07,
+    194.58,
     507.12,
-    141.16
+    216.67
    ],
    "verified": false
   },

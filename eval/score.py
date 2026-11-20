@@ -366,6 +366,59 @@ def line_fit(gold_lines: dict[str, Any], pred: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def norm_tex(source: str) -> str:
+    """把 LaTeX 收成可比形式。
+
+    两个解析器写同一件事的方式差很多：MinerU 会输出
+    `\\operatorname { l o g }` 与多层 `{ \\mathbf { \\theta } }`，
+    人工写的 gold 是 `\\log`、`\\mathbf{\\theta}`。这些差异渲染出来是同一个东西，
+    逐字比会把语义正确的公式判低，所以先去壳再比。
+    """
+    text = source or ""
+    # 编号是版面元素，不属于公式本身
+    text = re.sub(r"\\tag\s*\{[^{}]*\}", "", text)
+    text = re.sub(r"\\(left|right)\s*", "", text)
+    text = re.sub(r"\\(boldsymbol|pmb|bm)(?![a-zA-Z])", r"\\mathbf", text)
+
+    def _operatorname(match: re.Match[str]) -> str:
+        name = re.sub(r"\s+", "", match.group(1))
+        # 单个字母拼起来的写法是识别产物，还原成标准命令
+        return f"\\{name}" if name.isalpha() else f"\\operatorname{{{name}}}"
+
+    text = re.sub(r"\\operatorname\s*\{([^{}]*)\}", _operatorname, text)
+    text = re.sub(r"\\(begin|end)\s*\{[^{}]*\}", "", text)
+    text = re.sub(r"\s+", "", text)
+    return text.replace("{", "").replace("}", "")
+
+
+def tex_tokens(text: str) -> list[str]:
+    """切成命令与单字符。`\\mathbf` 这种整体算一个 token。"""
+    return re.findall(r"\\[a-zA-Z]+|.", text)
+
+
+def tex_lcs(a: list[str], b: list[str]) -> int:
+    """最长公共子序列长度。公式的符号顺序有意义，重复符号少，LCS 比 3-gram 合适。"""
+    if not a or not b:
+        return 0
+    prev = [0] * (len(b) + 1)
+    for x in a:
+        cur = [0]
+        for j, y in enumerate(b, 1):
+            cur.append(prev[j - 1] + 1 if x == y else max(prev[j], cur[-1]))
+        prev = cur
+    return prev[-1]
+
+
+def tex_similarity(gold: str, pred: str) -> float:
+    """归一化后的 token 级 F1。"""
+    a = tex_tokens(norm_tex(gold))
+    b = tex_tokens(norm_tex(pred))
+    if not a or not b:
+        return 0.0
+    common = tex_lcs(a, b)
+    return 2 * common / (len(a) + len(b))
+
+
 def _katex(formulas: list[str]) -> list[dict[str, Any]]:
     if not formulas:
         return []
@@ -414,51 +467,88 @@ def formula_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> d
         out["FS_note"] = f"{len(gold_items)} 条公式待人工写 gold"
         return out
 
-    produced_norm = [norm_space(t) for t in produced]
+    # 按位置配对，不按字符串相似度挑最像的那条。
+    # 32 条产出对 10 条 gold，随便挑最像的总能碰上高分，那是自欺。
+    blocks = [b for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
     scores: list[float] = []
+    missed = 0
     for item in ready:
-        target = norm_space(item["gold"])
-        best = max((gram_dice(target, candidate) for candidate in produced_norm), default=0.0)
-        scores.append(best)
+        target = item.get("bbox")
+        if target:
+            partner = max(blocks, key=lambda b: _iou(b["bbox"], target), default=None)
+            if partner is None or _iou(partner["bbox"], target) < 0.3:
+                missed += 1
+                scores.append(0.0)
+                continue
+        else:
+            partner = blocks[0] if blocks else None
+            if partner is None:
+                scores.append(0.0)
+                continue
+        scores.append(tex_similarity(item["gold"], partner["text"]))
     out["FS"] = sum(scores) / len(scores)
-    out["FS_note"] = f"{len(scores)} 条已写 gold"
+    out["FS_note"] = (
+        f"{len(scores)} 条已写 gold"
+        + (f"，{missed} 条在产出里没找到同位置的公式块" if missed else "")
+    )
     return out
 
 
 def _cells_from_html(html: str) -> set[str]:
-    text = re.sub(r"<[^>]+>", " ", html or "")
-    return {norm_space(part) for part in text.split() if part.strip()}
+    """从表格 HTML 里取单元格。
+
+    不能按空白切全文：多词单元格（`Average Correlation`）会被拆成两格，
+    算 F1 时既多出假格又丢掉真格，两边都亏。
+    """
+    plain = re.sub(r"<[^>]+>", " ", html or "")
+    cells = {
+        squash(re.sub(r"<[^>]+>", "", inner))
+        for inner in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", html or "", re.S | re.I)
+    }
+    if not cells:
+        cells = {squash(part) for part in plain.split() if part.strip()}
+    return {c for c in cells if c}
 
 
 def table_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dict[str, Any]:
-    """TF1 表格还原。"""
+    """TF1 表格还原。单元格文本集合的 F1，按位置配对。"""
 
-    ready = [item for item in gold_items if str(item.get("gold", "")).strip()]
+    ready = [item for item in gold_items if item.get("cells") and not item.get("excluded")]
     if not ready:
         return {"TF1": None, "TF1_note": f"{len(gold_items)} 张表待人工写 gold"}
 
-    produced = [b["text"] for b in pred["blocks"] if b["type"] == "table" and b["text"].strip()]
+    blocks = [b for b in pred["blocks"] if b["type"] == "table" and b["text"].strip()]
     scores: list[float] = []
+    missed = 0
     for item in ready:
-        gold_cells = {norm_space(c) for c in str(item["gold"]).replace("\n", " ").split("|") if c.strip()}
+        gold_cells = {squash(c) for c in item["cells"] if c}
         if not gold_cells:
             continue
-        best = 0.0
-        for candidate in produced:
-            cells = _cells_from_html(candidate)
-            if not cells:
-                continue
-            inter = len(gold_cells & cells)
-            if not inter:
-                continue
-            precision = inter / len(cells)
-            recall = inter / len(gold_cells)
-            f1 = 2 * precision * recall / (precision + recall)
-            best = max(best, f1)
-        scores.append(best)
+        target = item.get("bbox")
+        partner = (
+            max(blocks, key=lambda b: _iou(b["bbox"], target), default=None) if target else None
+        )
+        if partner is None or _iou(partner["bbox"], target) < 0.3:
+            missed += 1
+            scores.append(0.0)
+            continue
+        cells = _cells_from_html(partner["text"])
+        if not cells:
+            scores.append(0.0)
+            continue
+        inter = len(gold_cells & cells)
+        precision = inter / len(cells)
+        recall = inter / len(gold_cells)
+        scores.append(2 * precision * recall / (precision + recall) if inter else 0.0)
     if not scores:
         return {"TF1": None, "TF1_note": "gold 里没有可比的单元格"}
-    return {"TF1": sum(scores) / len(scores), "TF1_note": f"{len(scores)} 张表已写 gold"}
+    return {
+        "TF1": sum(scores) / len(scores),
+        "TF1_note": (
+            f"{len(scores)} 张表已写 gold"
+            + (f"，{missed} 张在产出里没找到同位置的表格块" if missed else "")
+        ),
+    }
 
 
 def perf_metrics(pred: dict[str, Any]) -> dict[str, Any]:
