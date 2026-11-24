@@ -50,6 +50,7 @@ eval/gold/review/
 eval/gold/*.json
 !eval/gold/formulas.json
 !eval/gold/tables.json
+!eval/gold/tables2.json
 
 # MinerU 在仓库根留下的模型缓存与锁，别让它们混进提交
 blobs/

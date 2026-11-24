@@ -1,0 +1,1498 @@
+{
+ "doc": "03-table",
+ "source": "pdfplumber 0.11.11 text 策略",
+ "tables": [
+  {
+   "id": "03-table:t0",
+   "page": 3,
+   "bbox": [
+    80.17,
+    411.84,
+    543.46,
+    510.84
+   ],
+   "header_rows": 2,
+   "matrix": [
+    [
+     "Study",
+     "# Models",
+     "#Classification",
+     "#Regression",
+     "Median Dataset",
+     "Median #",
+     "Median # of",
+     "Meta-"
+    ],
+    [
+     "",
+     "",
+     "Datasets",
+     "Datasets",
+     "Size",
+     "Features",
+     "Categorical",
+     "Analysis"
+    ],
+    [
+     "[1]",
+     "7",
+     "22",
+     "33",
+     "17k",
+     "13",
+     "1",
+     "No"
+    ],
+    [
+     "[26]",
+     "12-19*",
+     "176",
+     "17",
+     "2k",
+     "21",
+     "0",
+     "Partial**"
+    ],
+    [
+     "[2]",
+     "6",
+     "9",
+     "2",
+     "11k",
+     "32",
+     "1",
+     "No"
+    ],
+    [
+     "[3]",
+     "19",
+     "4",
+     "1",
+     "20k",
+     "21",
+     "2",
+     "No"
+    ],
+    [
+     "[29]",
+     "5",
+     "181",
+     "119",
+     "12K",
+     "21",
+     "1",
+     "No"
+    ],
+    [
+     "Ours",
+     "20",
+     "54",
+     "57",
+     "5k",
+     "13",
+     "4",
+     "Yes"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t1",
+   "page": 4,
+   "bbox": [
+    52.63,
+    136.22,
+    523.87,
+    255.82
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Variable",
+     "Mean",
+     "STD",
+     "Min",
+     "25%",
+     "Median",
+     "75%",
+     "Max"
+    ],
+    [
+     "Number of Rows",
+     "18576",
+     "39874",
+     "43",
+     "673.75",
+     "4720",
+     "14057.5",
+     "245057"
+    ],
+    [
+     "Number of Columns",
+     "24.16",
+     "40.53",
+     "4",
+     "8.75",
+     "12.5",
+     "22.25",
+     "267"
+    ],
+    [
+     "Number of Numerical Columns",
+     "14.25",
+     "30.21",
+     "0",
+     "3",
+     "7",
+     "17",
+     "247"
+    ],
+    [
+     "Number of Categorical Columns",
+     "9.91",
+     "24.76",
+     "0",
+     "1",
+     "4",
+     "9",
+     "231"
+    ],
+    [
+     "Kurtosis",
+     "348.01",
+     "1129.66",
+     "-2711.83",
+     "-0.31",
+     "6.44",
+     "684.99",
+     "8901.75"
+    ],
+    [
+     "Average Correlation Between Features",
+     "0.08",
+     "0.12",
+     "-0.16",
+     "0.01",
+     "0.06",
+     "0.14",
+     "0.62"
+    ],
+    [
+     "Average Entropy",
+     "7.70",
+     "2.29",
+     "2.45",
+     "6.07",
+     "7.96",
+     "9.33",
+     "14.17"
+    ],
+    [
+     "Average Pearson to Target Feature",
+     "0.11",
+     "0.10",
+     "-0.19",
+     "0.04",
+     "0.09",
+     "0.18",
+     "0.44"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t2",
+   "page": 5,
+   "bbox": [
+    119.34,
+    394.42,
+    488.99,
+    582.12
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "19",
+     "4.9",
+     "4",
+     "50"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "15",
+     "5",
+     "4",
+     "47"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "13",
+     "7",
+     "6",
+     "28"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "11",
+     "6.7",
+     "6.5",
+     "28"
+    ],
+    [
+     "AutoGluon-DL",
+     "DL",
+     "11",
+     "6.6",
+     "7",
+     "32"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "10",
+     "7.5",
+     "8",
+     "23"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "7",
+     "5.9",
+     "5",
+     "39"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "6",
+     "8.8",
+     "9",
+     "13"
+    ],
+    [
+     "MLP",
+     "DL",
+     "6",
+     "7.9",
+     "8",
+     "17"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "5",
+     "6.4",
+     "6",
+     "34"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "4",
+     "10.1",
+     "11",
+     "9"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "4",
+     "9",
+     "10",
+     "12"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "10.7",
+     "11",
+     "1"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "13.1",
+     "14",
+     "0"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t3",
+   "page": 6,
+   "bbox": [
+    119.34,
+    136.22,
+    489.6,
+    396.0
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "AutoGluon",
+     "Other",
+     "39",
+     "4.8",
+     "4",
+     "58"
+    ],
+    [
+     "SVM",
+     "Other",
+     "10",
+     "12.4",
+     "14",
+     "15"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "7",
+     "9.7",
+     "10",
+     "13"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "7",
+     "6.6",
+     "5",
+     "35"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "6",
+     "6.9",
+     "6",
+     "33"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "6",
+     "8.6",
+     "8",
+     "18"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "5",
+     "7.7",
+     "7",
+     "23"
+    ],
+    [
+     "AutoGluon-DL",
+     "DL",
+     "5",
+     "8.7",
+     "8",
+     "21"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "4",
+     "11.5",
+     "11",
+     "11"
+    ],
+    [
+     "gplearn",
+     "Other",
+     "3",
+     "15",
+     "17",
+     "7"
+    ],
+    [
+     "MLP",
+     "DL",
+     "3",
+     "9.6",
+     "10",
+     "13"
+    ],
+    [
+     "LR",
+     "Other",
+     "3",
+     "11.6",
+     "13",
+     "16"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "3",
+     "8.4",
+     "8",
+     "19"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "3",
+     "8.5",
+     "8",
+     "20"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "3",
+     "11.6",
+     "12",
+     "10"
+    ],
+    [
+     "KNN",
+     "Other",
+     "2",
+     "12.1",
+     "13",
+     "12"
+    ],
+    [
+     "Decision Tree",
+     "Other",
+     "1",
+     "13.3",
+     "14",
+     "3"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "1",
+     "12.3",
+     "13",
+     "5"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "13.9",
+     "14",
+     "1"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "17.2",
+     "18",
+     "0"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t4",
+   "page": 7,
+   "bbox": [
+    119.34,
+    185.33,
+    489.6,
+    372.24
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "6",
+     "5.6",
+     "5",
+     "12"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "5",
+     "6.7",
+     "7",
+     "8"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "4",
+     "5.1",
+     "5",
+     "14"
+    ],
+    [
+     "AutoGluon-DL",
+     "DL",
+     "4",
+     "6.8",
+     "7.5",
+     "10"
+    ],
+    [
+     "MLP",
+     "DL",
+     "4",
+     "6.3",
+     "6",
+     "9"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "3",
+     "5.1",
+     "4",
+     "15"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "3",
+     "6.1",
+     "5.5",
+     "7"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "3",
+     "4.9",
+     "4",
+     "13"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "2",
+     "6.6",
+     "7.5",
+     "13"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "1",
+     "9.6",
+     "11",
+     "2"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "1",
+     "9.1",
+     "10",
+     "2"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "0",
+     "8.9",
+     "8.5",
+     "2"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "10.1",
+     "11",
+     "1"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "13.9",
+     "14",
+     "0"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t5",
+   "page": 8,
+   "bbox": [
+    104.65,
+    137.02,
+    502.45,
+    382.54
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Variable",
+     "Coefficient",
+     "Std Error",
+     "z-value",
+     "P"
+    ],
+    [
+     "Intercept",
+     "-0.8751",
+     "0.2345",
+     "-3.7315",
+     "0.0002"
+    ],
+    [
+     "Row count",
+     "-0.0195",
+     "0.5688",
+     "-0.0342",
+     "0.9727"
+    ],
+    [
+     "Row over Column",
+     "-1.5991",
+     "1.6984",
+     "-0.9415",
+     "0.3464"
+    ],
+    [
+     "Classification/Regression",
+     "0.5563",
+     "0.2590",
+     "2.1483",
+     "0.0317"
+    ],
+    [
+     "Cancor",
+     "-0.2067",
+     "0.2584",
+     "-0.8000",
+     "0.4237"
+    ],
+    [
+     "Kurtosis",
+     "0.8975",
+     "0.3987",
+     "2.2514",
+     "0.0244"
+    ],
+    [
+     "Average Asymmetry Of Features",
+     "-0.0316",
+     "0.2480",
+     "-0.1274",
+     "0.8986"
+    ],
+    [
+     "Average Pearson to Target Feature",
+     "0.5247",
+     "0.2984",
+     "1.7581",
+     "0.0787"
+    ],
+    [
+     "Standard Deviation Pearson To Target Feature",
+     "-0.2326",
+     "0.2772",
+     "-0.8390",
+     "0.4014"
+    ],
+    [
+     "Average Correlation Between Features",
+     "-0.1639",
+     "0.2501",
+     "-0.6552",
+     "0.5123"
+    ],
+    [
+     "Average Coefficient of Variation",
+     "-0.1087",
+     "0.4039",
+     "-0.2692",
+     "0.7878"
+    ],
+    [
+     "Standard Deviation Coefficient of Variation",
+     "-0.0320",
+     "0.4196",
+     "-0.0764",
+     "0.9391"
+    ],
+    [
+     "Average Coefficient of Anomaly",
+     "0.0588",
+     "0.2746",
+     "0.2140",
+     "0.8305"
+    ],
+    [
+     "Standard Deviation Coefficient of Anomaly",
+     "-0.2730",
+     "0.2859",
+     "-0.9550",
+     "0.3396"
+    ],
+    [
+     "Average Entropy",
+     "-0.2086",
+     "0.2708",
+     "-0.7704",
+     "0.4410"
+    ],
+    [
+     "Standard Deviation Entropy",
+     "0.1769",
+     "0.2572",
+     "0.6877",
+     "0.4916"
+    ],
+    [
+     "Columns after One Hot Encoding",
+     "-0.5745",
+     "0.3948",
+     "-1.4550",
+     "0.1457"
+    ],
+    [
+     "Rows over Columns after One Hot Encoding",
+     "1.7303",
+     "1.4779",
+     "1.1708",
+     "0.2417"
+    ],
+    [
+     "PCA",
+     "0.4624",
+     "0.2648",
+     "1.7462",
+     "0.0808"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行",
+    "末列表头原文是数学记号 P 带斜体下标，gold 简记为 P"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t6",
+   "page": 10,
+   "bbox": [
+    146.88,
+    137.02,
+    463.9,
+    518.76
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "3",
+     "4.1",
+     "3",
+     "5"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "2",
+     "3.3",
+     "3.5",
+     "5"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "1",
+     "4.5",
+     "4",
+     "3"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "1",
+     "4.3",
+     "3",
+     "6"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "1",
+     "6",
+     "6",
+     "2"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "1",
+     "8",
+     "9",
+     "2"
+    ],
+    [
+     "MLP",
+     "DL",
+     "1",
+     "8.1",
+     "8",
+     "1"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "0",
+     "5.7",
+     "4",
+     "4"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "0",
+     "13.2",
+     "13",
+     "0"
+    ],
+    [
+     "AutoGluon-DL",
+     "DL",
+     "0",
+     "6.9",
+     "7",
+     "1"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "0",
+     "7.3",
+     "9",
+     "1"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "10.8",
+     "11",
+     "0"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "13.8",
+     "14",
+     "0"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "0",
+     "14.5",
+     "14.5",
+     "0"
+    ],
+    [
+     "Sampled to 1,000 Rows",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "4",
+     "2.4",
+     "2",
+     "7"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "2",
+     "4.2",
+     "3",
+     "6"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "1",
+     "4.2",
+     "4",
+     "4"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "1",
+     "3.6",
+     "3.5",
+     "5"
+    ],
+    [
+     "AutoGluon-DL",
+     "DL",
+     "1",
+     "7.6",
+     "7.5",
+     "2"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "1",
+     "6.9",
+     "8.5",
+     "2"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "0",
+     "6.5",
+     "6",
+     "1"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "0",
+     "11.7",
+     "12",
+     "0"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "0",
+     "6.1",
+     "5.5",
+     "2"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "0",
+     "9.5",
+     "9",
+     "0"
+    ],
+    [
+     "MLP",
+     "DL",
+     "0",
+     "7.6",
+     "8",
+     "1"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "10.9",
+     "11",
+     "0"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "13.7",
+     "14",
+     "0"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "0",
+     "12.4",
+     "13.5",
+     "0"
+    ]
+   ],
+   "notes": [
+    "删掉 4 个全空行",
+    "p10 是两张表叠加，第 15 行是跨列小标题；上表的 Original 小标题在 bbox 之外"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t7",
+   "page": 16,
+   "bbox": [
+    78.95,
+    300.96,
+    567.32,
+    667.66
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Name",
+     "Description",
+     "Source"
+    ],
+    [
+     "Row count",
+     "The number of records (rows) in the dataset.",
+     "[42]"
+    ],
+    [
+     "Column count",
+     "The number of features (columns) in the dataset.",
+     "[42]"
+    ],
+    [
+     "Columns after One Hot Encoding",
+     "The number of columns after one-hot encoding categorical features.",
+     "[42]"
+    ],
+    [
+     "Numerical Features",
+     "The number of numerical features in the dataset.",
+     "[42]"
+    ],
+    [
+     "Categorical Features",
+     "The number of categorical features in the dataset.",
+     "[42]"
+    ],
+    [
+     "Classification/Regression",
+     "The type of task, whether classification or regression.",
+     "[43]"
+    ],
+    [
+     "Cancor",
+     "Canonical correlation for the best single combination of features.",
+     "[43]"
+    ],
+    [
+     "Kurtosis",
+     "The fourth standardized moment.",
+     "[43]"
+    ],
+    [
+     "Average Entropy",
+     "The average entropy of the features in the dataset.",
+     "[44]"
+    ],
+    [
+     "Standard Deviation Entropy",
+     "The standard deviation entropy of the features in the dataset.",
+     "[44]"
+    ],
+    [
+     "Row Over Column",
+     "The number of records divided by the number of features in the dataset.",
+     "[49]"
+    ],
+    [
+     "Average Asymmetry Of Features",
+     "The average value of Pearson’s asymmetry coefficient.",
+     "[44]"
+    ],
+    [
+     "Average Pearson to Target Feature",
+     "The average Pearson correlation score of all the features in the dataset and the target feature.",
+     "[44]"
+    ],
+    [
+     "Standard Deviation Pearson To Target Feature",
+     "The standard deviation of the Pearson correlation scores between all the features in the dataset and the target feature.",
+     "[44]"
+    ],
+    [
+     "Average Correlation Between Features",
+     "The average Pearson correlation score between all the features.",
+     "[44]"
+    ],
+    [
+     "Average Coefficient of Variation",
+     "The average value of the standard deviation divided by the mean of each feature for all the features in the dataset.",
+     "[44]"
+    ],
+    [
+     "Standard Deviation Coefficient of Variation",
+     "The standard deviation value of the standard deviation divided by the mean of each feature for all the features in the dataset.",
+     "[44]"
+    ],
+    [
+     "Average Coefficient of Anomaly",
+     "The average value of the mean divided by the standard deviation of each feature for all the features in the dataset.",
+     "[44]"
+    ],
+    [
+     "Standard Deviation Coefficient of Anomaly",
+     "The standard deviation value of the mean divided by the standard deviation of each feature for all the features in the dataset.",
+     "[44]"
+    ],
+    [
+     "PCA",
+     "The number of PCA components required to explain 99% of the vari- ance in the data.",
+     "[50]"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行",
+    "第 12 行并入上一行",
+    "第 15 行并入上一行",
+    "第 17 行并入上一行",
+    "第 19 行并入上一行",
+    "第 21 行并入上一行",
+    "第 23 行并入上一行",
+    "第 25 行并入上一行",
+    "第 27 行并入上一行",
+    "第 29 行并入上一行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t8",
+   "page": 17,
+   "bbox": [
+    118.73,
+    243.94,
+    488.99,
+    431.64
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "6",
+     "5.6",
+     "5",
+     "12"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "5",
+     "6.7",
+     "7",
+     "8"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "4",
+     "5.1",
+     "5",
+     "14"
+    ],
+    [
+     "AutoGluon-DL",
+     "DL",
+     "4",
+     "6.8",
+     "7.5",
+     "10"
+    ],
+    [
+     "MLP",
+     "DL",
+     "4",
+     "6.3",
+     "6",
+     "9"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "3",
+     "5.1",
+     "4",
+     "15"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "3",
+     "6.1",
+     "5.5",
+     "7"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "3",
+     "4.9",
+     "4",
+     "13"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "2",
+     "6.6",
+     "7.5",
+     "13"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "1",
+     "9.6",
+     "11",
+     "2"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "1",
+     "9.1",
+     "10",
+     "2"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "0",
+     "8.9",
+     "8.5",
+     "2"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "10.1",
+     "11",
+     "1"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "13.9",
+     "14",
+     "0"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  },
+  {
+   "id": "03-table:t9",
+   "page": 17,
+   "bbox": [
+    118.73,
+    478.37,
+    489.6,
+    662.9
+   ],
+   "header_rows": 1,
+   "matrix": [
+    [
+     "Model",
+     "Group",
+     "# Best",
+     "Average Rank",
+     "Median Rank",
+     "# in Top 3 Models"
+    ],
+    [
+     "Random Forest",
+     "TE",
+     "5",
+     "6.7",
+     "6",
+     "7"
+    ],
+    [
+     "H2O-GBM",
+     "TE",
+     "4",
+     "7.1",
+     "6",
+     "8"
+    ],
+    [
+     "MLP",
+     "DL",
+     "4",
+     "6.3",
+     "6",
+     "9"
+    ],
+    [
+     "TPOT",
+     "TE",
+     "3",
+     "5.2",
+     "5",
+     "13"
+    ],
+    [
+     "LightGBM",
+     "TE",
+     "3",
+     "4.9",
+     "4",
+     "12"
+    ],
+    [
+     "CatBoost",
+     "TE",
+     "3",
+     "5",
+     "5",
+     "11"
+    ],
+    [
+     "ResNet",
+     "DL",
+     "3",
+     "7.3",
+     "8",
+     "7"
+    ],
+    [
+     "AutoGluon",
+     "DL",
+     "2",
+     "6.8",
+     "7",
+     "9"
+    ],
+    [
+     "XGBoost",
+     "TE",
+     "1",
+     "6.6",
+     "7",
+     "10"
+    ],
+    [
+     "AdaBoost",
+     "TE",
+     "1",
+     "10.9",
+     "11",
+     "2"
+    ],
+    [
+     "H2O-DL",
+     "DL",
+     "1",
+     "10.6",
+     "11",
+     "2"
+    ],
+    [
+     "DCNV2",
+     "DL",
+     "1",
+     "8.2",
+     "8",
+     "2"
+    ],
+    [
+     "FT-Transformer",
+     "DL",
+     "0",
+     "10.7",
+     "11",
+     "1"
+    ],
+    [
+     "TabNet",
+     "DL",
+     "0",
+     "12.4",
+     "13",
+     "0"
+    ]
+   ],
+   "notes": [
+    "删掉 1 个全空行"
+   ],
+   "verified": false
+  }
+ ]
+}
