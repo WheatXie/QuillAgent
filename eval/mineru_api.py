@@ -48,8 +48,17 @@ def health() -> dict[str, Any]:
     return json.loads(body)
 
 
-def parse_pdf(pdf_path: Path, *, tier: str = "basic", timeout: float = 900.0) -> tuple[bytes, int]:
-    """跑一篇，返回 zip 字节与端到端墙钟毫秒。"""
+def parse_pdf(
+    pdf_path: Path,
+    *,
+    tier: str = "basic",
+    page_range: str = "",
+    timeout: float = 900.0,
+) -> tuple[bytes, int]:
+    """跑一篇，返回 zip 字节与端到端墙钟毫秒。
+
+    page_range 用服务端语法（`1-5,8`，1 基含端点），留空表示整篇。
+    """
     started = time.perf_counter()
 
     status, _, body = _request(
@@ -57,6 +66,7 @@ def parse_pdf(pdf_path: Path, *, tier: str = "basic", timeout: float = 900.0) ->
         "/v1/tasks",
         payload={
             "tier": tier,
+            "page_range": page_range,
             "files": [{"file_name": pdf_path.name, "bytes": pdf_path.stat().st_size}],
         },
     )
