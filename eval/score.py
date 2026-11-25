@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,7 @@ EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(EVAL_DIR))
 
 from papers import PAPERS  # noqa: E402
-from schema import read_run  # noqa: E402
+from schema import Block, RunPayload, read_json, read_run  # noqa: E402
 
 GOLD_DIR = EVAL_DIR / "gold"
 RUNS_DIR = EVAL_DIR / "runs"
@@ -73,7 +74,7 @@ def squash_index(text: str) -> tuple[str, list[int]]:
     return "".join(chars), index
 
 
-def page_texts(payload: dict[str, Any]) -> tuple[dict[int, str], list[str]]:
+def page_texts(payload: RunPayload) -> tuple[dict[int, str], list[str]]:
     """把块按页拼成文本，顺手去掉页眉、页脚、页码。
 
     返回每页正文与一份被去掉的条目清单。两侧跑同一套清洗，
@@ -159,7 +160,9 @@ def _sentences(text: str, lo: int = 40, hi: int = 200) -> list[str]:
     return [p.strip() for p in parts if lo <= len(p.strip()) <= hi]
 
 
-def char_accuracy(gold_pages: dict[int, str], pred_pages: dict[int, str], want: int = 60) -> dict[str, Any]:
+def char_accuracy(
+    gold_pages: dict[int, str], pred_pages: dict[int, str], want: int = 60
+) -> dict[str, Any]:
     """CA 字符准确率。
 
     抽句子，每句先在预测页里按前 20 字定位，再在定位处取 1.5 倍长度的窗口
@@ -201,7 +204,26 @@ def char_accuracy(gold_pages: dict[int, str], pred_pages: dict[int, str], want: 
     return {"CA": sum(scores) / len(scores) if scores else None, "CA_note": note}
 
 
-def _figure_covered(blocks: list[dict[str, Any]]) -> set[str]:
+def _bbox_of(item: Mapping[str, Any]) -> list[float] | None:
+    """取 gold 条目里的框，形状不对就当没有，别让一张脏数据毁掉整篇打分。"""
+    box = item.get("bbox")
+    if isinstance(box, list) and len(box) == 4:
+        return [float(v) for v in box]
+    return None
+
+
+def _pick(blocks: list[Block], target: list[float]) -> tuple[Block | None, float]:
+    """挑与目标框 IoU 最高的块，返回块和那个 IoU。"""
+    best: Block | None = None
+    best_iou = 0.0
+    for block in blocks:
+        overlap = _iou(block["bbox"], target)
+        if overlap > best_iou:
+            best, best_iou = block, overlap
+    return best, best_iou
+
+
+def _figure_covered(blocks: list[Block]) -> set[str]:
     """找出落在图片区域里的文字块。
 
     PyMuPDF 会把图例、坐标轴刻度一起抽成文字块，同一张图的图例在别处还有副本，
@@ -228,7 +250,7 @@ def _figure_covered(blocks: list[dict[str, Any]]) -> set[str]:
     return covered
 
 
-def reading_order(gold: dict[str, Any], pred: dict[str, Any], min_len: int = 30) -> dict[str, Any]:
+def reading_order(gold: RunPayload, pred: RunPayload, min_len: int = 30) -> dict[str, Any]:
     """RO 阅读顺序。
 
     取标准答案里相邻两块，看它们在预测里是否还前后一致。定位限定在同页，
@@ -244,9 +266,7 @@ def reading_order(gold: dict[str, Any], pred: dict[str, Any], min_len: int = 30)
     ]
     # 按字符位置比，不按块下标比。MinerU 一块就是整段，gold 一块是一行，
     # 块与块对不上号，只有文本流里的先后是可比的。
-    pred_text = "".join(
-        squash(b["text"]) for b in pred["blocks"] if b["id"] not in pred_covered
-    )
+    pred_text = "".join(squash(b["text"]) for b in pred["blocks"] if b["id"] not in pred_covered)
 
     positions: dict[int, float] = {}
     for i, block in enumerate(gold_blocks):
@@ -297,7 +317,7 @@ def _cover(box: list[float], target: list[float]) -> float:
     return (w * h) / area if area > 0 else 0.0
 
 
-def _locate(pred_blocks: list[dict], page: int, text: str) -> tuple[list[float], str] | None:
+def _locate(pred_blocks: Sequence[Block], page: int, text: str) -> tuple[list[float], str] | None:
     """在预测的同页里找与目标文字对应的框。
 
     先找完全同文的行框，找不到退回块框。两种粒度要分开记：有的引擎
@@ -318,7 +338,7 @@ def _locate(pred_blocks: list[dict], page: int, text: str) -> tuple[list[float],
     return None
 
 
-def line_fit(gold_lines: dict[str, Any], pred: dict[str, Any]) -> dict[str, Any]:
+def line_fit(gold_lines: Mapping[str, Any], pred: RunPayload) -> dict[str, Any]:
     """HL 行定位贴合。
 
     只认人工核对过的样本。gold/lines 里 verified 全为 false 时不计算，
@@ -438,6 +458,7 @@ def _katex(formulas: list[str]) -> list[dict[str, Any]]:
             capture_output=True,
             text=True,
             timeout=180,
+            check=False,
         )
     finally:
         Path(path).unlink(missing_ok=True)
@@ -446,7 +467,7 @@ def _katex(formulas: list[str]) -> list[dict[str, Any]]:
     return json.loads(result.stdout)["results"]
 
 
-def formula_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dict[str, Any]:
+def formula_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[str, Any]:
     """LC 公式可编译率与 FS 公式结构相似度。
 
     LC 只看预测自己产出的 LaTeX 能否编译，不需要标准答案；
@@ -460,9 +481,8 @@ def formula_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> d
         unsupported = sum(1 for r in results if r.get("kind") == "unsupported")
         out["LC"] = ok / len(produced)
         sample_err = next((r["error"] for r in results if not r.get("ok") and r.get("error")), "")
-        out["LC_note"] = (
-            f"{len(produced)} 条公式，编译通过 {ok}，KaTeX 不支持 {unsupported}"
-            + (f"；首个错误：{sample_err}" if sample_err else "")
+        out["LC_note"] = f"{len(produced)} 条公式，编译通过 {ok}，KaTeX 不支持 {unsupported}" + (
+            f"；首个错误：{sample_err}" if sample_err else ""
         )
     else:
         out["LC"] = None
@@ -480,10 +500,10 @@ def formula_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> d
     scores: list[float] = []
     missed = 0
     for item in ready:
-        target = item.get("bbox")
-        if target:
-            partner = max(blocks, key=lambda b: _iou(b["bbox"], target), default=None)
-            if partner is None or _iou(partner["bbox"], target) < 0.3:
+        target = _bbox_of(item)
+        if target is not None:
+            partner, overlap = _pick(blocks, target)
+            if partner is None or overlap < 0.3:
                 missed += 1
                 scores.append(0.0)
                 continue
@@ -494,9 +514,8 @@ def formula_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> d
                 continue
         scores.append(tex_similarity(item["gold"], partner["text"]))
     out["FS"] = sum(scores) / len(scores)
-    out["FS_note"] = (
-        f"{len(scores)} 条已写 gold"
-        + (f"，{missed} 条在产出里没找到同位置的公式块" if missed else "")
+    out["FS_note"] = f"{len(scores)} 条已写 gold" + (
+        f"，{missed} 条在产出里没找到同位置的公式块" if missed else ""
     )
     return out
 
@@ -517,7 +536,7 @@ def _cells_from_html(html: str) -> set[str]:
     return {c for c in cells if c}
 
 
-def table_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dict[str, Any]:
+def table_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[str, Any]:
     """TF1 表格还原。单元格文本集合的 F1，按位置配对。"""
 
     ready = [item for item in gold_items if item.get("cells") and not item.get("excluded")]
@@ -531,11 +550,9 @@ def table_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dic
         gold_cells = {squash(c) for c in item["cells"] if c}
         if not gold_cells:
             continue
-        target = item.get("bbox")
-        partner = (
-            max(blocks, key=lambda b: _iou(b["bbox"], target), default=None) if target else None
-        )
-        if partner is None or _iou(partner["bbox"], target) < 0.3:
+        target = _bbox_of(item)
+        partner, overlap = _pick(blocks, target) if target is not None else (None, 0.0)
+        if partner is None or overlap < 0.3:
             missed += 1
             scores.append(0.0)
             continue
@@ -558,7 +575,7 @@ def table_metrics(pred: dict[str, Any], gold_items: list[dict[str, Any]]) -> dic
     }
 
 
-def perf_metrics(pred: dict[str, Any]) -> dict[str, Any]:
+def perf_metrics(pred: RunPayload) -> dict[str, Any]:
     """PERF 性能。"""
     pages = pred["page_count"] or 1
     return {
@@ -571,6 +588,7 @@ def perf_metrics(pred: dict[str, Any]) -> dict[str, Any]:
 
 
 def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
+    """按篇判分：块级匹配、文字相似度、公式与表格各算一份。"""
     gold_path = GOLD_DIR / f"{alias}.json"
     lines_path = GOLD_DIR / "lines" / f"{alias}.json"
     if not gold_path.exists() or not pred_path.exists():
@@ -586,15 +604,13 @@ def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
     result.update(char_accuracy(gold_pages, pred_pages))
     result.update(reading_order(gold, pred))
     if lines_path.exists():
-        result.update(line_fit(read_run(lines_path), pred))
+        result.update(line_fit(read_json(lines_path), pred))
     else:
         result.update({"HL": None, "HL_note": "没有行样本文件"})
 
     formulas = _load_items("formulas.json")
     tables = _load_items("tables.json")
-    result.update(
-        formula_metrics(pred, [i for i in formulas if i.get("doc") == alias])
-    )
+    result.update(formula_metrics(pred, [i for i in formulas if i.get("doc") == alias]))
     result.update(table_metrics(pred, [i for i in tables if i.get("doc") == alias]))
     result.update(perf_metrics(pred))
     return result
@@ -618,6 +634,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """命令行入口：对一片产物判分，写出报告表。"""
     parser = argparse.ArgumentParser(description="八项指标打分")
     parser.add_argument("--engine", action="append", help="pymupdf 或 mineru，可重复")
     parser.add_argument("--all", action="store_true", help="两路都算并打对照表")
@@ -633,7 +650,11 @@ def main(argv: list[str] | None = None) -> int:
         results = [score_doc(alias, RUNS_DIR / engine / f"{alias}.json") for alias in aliases]
         ok = [r for r in results if "error" not in r]
         (REPORT_DIR / f"score-{engine}.json").write_text(
-            json.dumps({"engine": engine, "docs": results, "mean": summarize(ok)}, ensure_ascii=False, indent=1),
+            json.dumps(
+                {"engine": engine, "docs": results, "mean": summarize(ok)},
+                ensure_ascii=False,
+                indent=1,
+            ),
             encoding="utf-8",
         )
         table[engine] = summarize(ok)

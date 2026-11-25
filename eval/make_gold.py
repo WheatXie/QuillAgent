@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import fitz  # PyMuPDF
@@ -22,8 +23,8 @@ import fitz  # PyMuPDF
 EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(EVAL_DIR))
 
-from papers import PAPERS, CORPUS_DIR, Paper  # noqa: E402
-from schema import read_run, validate, write_run  # noqa: E402
+from papers import CORPUS_DIR, PAPERS, Paper  # noqa: E402
+from schema import Block, read_run, validate, write_run  # noqa: E402
 
 GOLD_DIR = EVAL_DIR / "gold"
 REVIEW_DIR = GOLD_DIR / "review" / "pages"
@@ -35,7 +36,7 @@ FORMULAS = 10
 TABLES = 10
 
 
-def _survey_lines(blocks: list[dict], want: int) -> list[dict]:
+def _survey_lines(blocks: Sequence[Block], want: int) -> list[dict]:
     """均匀抽行。
 
     只在正文块里抽：多行、每行够长、行宽够宽。图里的坐标轴标签和图例也会
@@ -246,7 +247,7 @@ def build(paper: Paper) -> dict[str, str]:
         {"doc": paper.alias, "samples": lines},  # type: ignore[arg-type]
     )
 
-    rendered = _render_pages(paper, [s["page"] for s in lines] + [p for p in (1, 2)])
+    rendered = _render_pages(paper, [*(s["page"] for s in lines), 1, 2])
     return {
         paper.alias: f"{len(payload['blocks'])} 块，行样本 {len(lines)} 条，渲染 {len(rendered)} 页"
     }
@@ -275,6 +276,7 @@ def mark_verified(alias: str, indexes: list[int] | None = None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """命令行入口：抽样页、渲染截图，写出待人工修订的 gold 初版。"""
     parser = argparse.ArgumentParser(description="生成标准答案初版")
     parser.add_argument("--alias", action="append", help="只做指定样本，可重复")
     parser.add_argument("--all", action="store_true", help="做全部八篇")
@@ -315,7 +317,9 @@ def main(argv: list[str] | None = None) -> int:
     for name, items in buckets.items():
         path = GOLD_DIR / f"{name}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=1), encoding="utf-8")
+        path.write_text(
+            json.dumps({"items": items}, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
         print(f"gold/{name}.json：{len(items)} 条待核对")
     return 0
 

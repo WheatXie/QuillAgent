@@ -5,6 +5,7 @@
 评测脚本在哪个虚拟环境里都能跑。
 """
 
+import io
 import json
 import time
 import urllib.request
@@ -34,7 +35,9 @@ def _request(
     """发一个请求，返回状态码、响应头和响应体。"""
     if not url.startswith("http"):
         url = DEFAULT_BASE + url
-    data = raw if raw is not None else (json.dumps(payload).encode() if payload is not None else None)
+    data = (
+        raw if raw is not None else (json.dumps(payload).encode() if payload is not None else None)
+    )
     merged = {"Content-Type": "application/json"} if payload is not None else {}
     merged.update(headers or {})
     request = urllib.request.Request(url, data=data, method=method, headers=merged)
@@ -80,8 +83,11 @@ def parse_pdf(
         raise MinerUError(f"任务 {task_id} 没有返回上传地址")
 
     status, _, body = _request(
-        "PUT", upload["url"], raw=pdf_path.read_bytes(),
-        headers=upload.get("headers") or {}, timeout=300.0,
+        "PUT",
+        upload["url"],
+        raw=pdf_path.read_bytes(),
+        headers=upload.get("headers") or {},
+        timeout=300.0,
     )
     if status != 200:
         raise MinerUError(f"上传失败 HTTP {status}: {body[:200]!r}")
@@ -125,6 +131,4 @@ def unpack(blob: bytes, out_dir: Path) -> dict[str, Path]:
 
 def _as_stream(blob: bytes):
     """zipfile 要一个 file-like。"""
-    import io
-
     return io.BytesIO(blob)

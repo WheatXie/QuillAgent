@@ -25,7 +25,12 @@ import mineru_api  # noqa: E402
 from convert import from_mineru, from_pymupdf  # noqa: E402
 from folio_api.parse import fast_parse  # noqa: E402
 from papers import PAPERS, find, paper_path  # noqa: E402
-from schema import summarize, validate, write_run  # noqa: E402
+from schema import (  # noqa: E402
+    RunPayload,
+    summarize,
+    validate,
+    write_run,
+)
 
 RUNS_DIR = EVAL_DIR / "runs"
 
@@ -35,11 +40,11 @@ def page_sizes_of(pdf_path: Path) -> dict[str, list[float]]:
     with pymupdf.open(pdf_path) as doc:
         return {
             str(index + 1): [round(page.rect.width, 2), round(page.rect.height, 2)]
-            for index, page in enumerate(doc)
+            for index, page in enumerate(doc.pages())
         }
 
 
-def run_pymupdf(paper_alias: str) -> dict:
+def run_pymupdf(paper_alias: str) -> RunPayload:
     """跑 PyMuPDF 一路。"""
     paper = find(paper_alias)
     pdf = paper_path(paper)
@@ -51,7 +56,7 @@ def run_pymupdf(paper_alias: str) -> dict:
     return payload
 
 
-def run_mineru(paper_alias: str, tier: str) -> dict:
+def run_mineru(paper_alias: str, tier: str) -> RunPayload:
     """跑 MinerU 一路，产物 zip 解到 _raw 下留着。"""
     paper = find(paper_alias)
     pdf = paper_path(paper)
@@ -62,16 +67,17 @@ def run_mineru(paper_alias: str, tier: str) -> dict:
     wall_ms = int((time.perf_counter() - wall_started) * 1000)
     middle_path = raw_dir / "middle_json.json"
     if not middle_path.is_file():
-        raise RuntimeError(f"{paper.alias} 的产物里没有 middle_json.json：{list(raw_dir.iterdir())}")
+        raise RuntimeError(
+            f"{paper.alias} 的产物里没有 middle_json.json：{list(raw_dir.iterdir())}"
+        )
     middle = json.loads(middle_path.read_text(encoding="utf-8"))
-    payload = from_mineru(
-        middle, paper.alias, tier=tier, elapsed_ms=duration_ms, wall_ms=wall_ms
-    )
+    payload = from_mineru(middle, paper.alias, tier=tier, elapsed_ms=duration_ms, wall_ms=wall_ms)
     write_run(RUNS_DIR / "mineru" / f"{paper.alias}.json", payload)
     return payload
 
 
 def main() -> int:
+    """命令行入口：按引擎跑一批样本，逐篇打印耗时与校验问题。"""
     parser = argparse.ArgumentParser(description="跑一批解析，产物落到 eval/runs")
     parser.add_argument("--engine", choices=("pymupdf", "mineru"), required=True)
     parser.add_argument("--tier", default="basic", help="MinerU 档位，默认 basic")
@@ -92,7 +98,7 @@ def main() -> int:
                 payload = run_pymupdf(alias)
             else:
                 payload = run_mineru(alias, args.tier)
-        except Exception as error:  # 单篇失败不该拖垮整批
+        except Exception as error:  # noqa: BLE001  单篇失败不该拖垮整批
             failed.append(f"{alias}: {error}")
             print(f"[失败] {alias} {error}", flush=True)
             continue
@@ -106,7 +112,9 @@ def main() -> int:
 
     # 记一份清单，方便复现这批产物是哪天、什么档位跑出来的
     manifest_path = RUNS_DIR / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    manifest = (
+        json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    )
     key = f"{args.engine}-{args.tier}" if args.engine == "mineru" else args.engine
     manifest[key] = {
         "engine": args.engine,

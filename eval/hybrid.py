@@ -24,7 +24,7 @@ EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(EVAL_DIR))
 
 from papers import PAPERS  # noqa: E402
-from schema import validate  # noqa: E402
+from schema import Block, RunPayload, validate  # noqa: E402
 
 RUNS = EVAL_DIR / "runs"
 HIT_TYPES = {"formula", "table"}
@@ -43,7 +43,7 @@ def _overlap(a: list[float], b: list[float]) -> float:
     return w * h / area
 
 
-def _merge_block_level(pm: dict[str, Any], mu: dict[str, Any], page: int) -> list[dict]:
+def _merge_block_level(pm: dict[str, Any], mu: dict[str, Any], page: int) -> list[Block]:
     """只把公式与表格块换成 MinerU 的，正文仍用 PyMuPDF 的行块。
 
     页级替换会把整页正文也换成 MinerU 的段落块，文字一致性和行坐标一起丢掉。
@@ -61,22 +61,23 @@ def _merge_block_level(pm: dict[str, Any], mu: dict[str, Any], page: int) -> lis
     out = []
     for index, block in enumerate(merged):
         copy = dict(block)
-        copy["id"] = f'{pm["doc"]}:p{page}:b{index}'
+        copy["id"] = f"{pm['doc']}:p{page}:b{index}"
         out.append(copy)
     return out
 
 
-def _merge_page(pm: dict[str, Any], mu: dict[str, Any], page: int, source: dict[str, Any]) -> list[dict]:
+def _merge_page(pm: dict[str, Any], page: int, source: dict[str, Any]) -> list[Block]:
     picked = [b for b in source["blocks"] if b["page"] == page]
     out = []
     for index, block in enumerate(picked):
         copy = dict(block)
-        copy["id"] = f'{pm["doc"]}:p{page}:b{index}'
+        copy["id"] = f"{pm['doc']}:p{page}:b{index}"
         out.append(copy)
     return out
 
 
-def build(alias: str, level: str = "block") -> dict[str, Any] | None:
+def build(alias: str, level: str = "block") -> RunPayload | None:
+    """逐页挑一路的块并重排 id，做成混合产物。"""
     pm_path = RUNS / "pymupdf" / f"{alias}.json"
     mu_path = RUNS / "mineru" / f"{alias}.json"
     if not (pm_path.exists() and mu_path.exists()):
@@ -84,22 +85,20 @@ def build(alias: str, level: str = "block") -> dict[str, Any] | None:
     pm = json.loads(pm_path.read_text(encoding="utf-8"))
     mu = json.loads(mu_path.read_text(encoding="utf-8"))
 
-    hit_pages = {
-        b["page"] for b in mu["blocks"] if b["type"] in HIT_TYPES
-    }
-    blocks: list[dict[str, Any]] = []
+    hit_pages = {b["page"] for b in mu["blocks"] if b["type"] in HIT_TYPES}
+    blocks: list[Block] = []
     for page in range(1, int(pm["page_count"]) + 1):
         if level == "block":
             blocks.extend(_merge_block_level(pm, mu, page))
         else:
             source = mu if page in hit_pages else pm
-            blocks.extend(_merge_page(pm, mu, page, source))
+            blocks.extend(_merge_page(pm, page, source))
 
     # 耗时按命中页占比摊 MinerU 的时间，再加 PyMuPDF 全篇的时间。
     # 真实调用会带上模型加载与收尾开销，这里是偏乐观的估计，报告里标出来。
     share = len(hit_pages) / max(1, int(pm["page_count"]))
     elapsed = int(pm["elapsed_ms"] + mu["elapsed_ms"] * share)
-    payload = {
+    payload: RunPayload = {
         "doc": pm["doc"],
         "engine": "hybrid",
         "tier": mu.get("tier", "-"),
@@ -108,9 +107,11 @@ def build(alias: str, level: str = "block") -> dict[str, Any] | None:
         "elapsed_ms": elapsed,
         "wall_ms": elapsed,
         "blocks": blocks,
-        "notes": [f"命中 {len(hit_pages)}/{pm['page_count']} 页走 MinerU",
-                  f"合并粒度 {level}",
-                  "耗时按页数占比摊算，未实测"],
+        "notes": [
+            f"命中 {len(hit_pages)}/{pm['page_count']} 页走 MinerU",
+            f"合并粒度 {level}",
+            "耗时按页数占比摊算，未实测",
+        ],
     }
     problems = validate(payload)
     if problems:
@@ -120,11 +121,16 @@ def build(alias: str, level: str = "block") -> dict[str, Any] | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """命令行入口：按篇生成混合产物，写进 eval/runs/hybrid。"""
     parser = argparse.ArgumentParser(description="按页混合两路解析")
     parser.add_argument("--alias", action="append")
     parser.add_argument("--all", action="store_true")
-    parser.add_argument("--level", choices=["block", "page"], default="block",
-                        help="block 只换公式与表格块，page 整页替换")
+    parser.add_argument(
+        "--level",
+        choices=["block", "page"],
+        default="block",
+        help="block 只换公式与表格块，page 整页替换",
+    )
     args = parser.parse_args(argv)
 
     targets = [p.alias for p in PAPERS if args.all or (args.alias and p.alias in args.alias)]
@@ -140,8 +146,10 @@ def main(argv: list[str] | None = None) -> int:
         (out_dir / f"{alias}.json").write_text(
             json.dumps(payload, ensure_ascii=False), encoding="utf-8"
         )
-        print(f"{alias}: {payload['page_count']} 页，{len(payload['blocks'])} 块，"
-              f"{payload['notes'][0]}，估计 {payload['elapsed_ms'] / 1000:.1f}s")
+        print(
+            f"{alias}: {payload['page_count']} 页，{len(payload['blocks'])} 块，"
+            f"{payload['notes'][0]}，估计 {payload['elapsed_ms'] / 1000:.1f}s"
+        )
     print(f"\n产物在 {out_dir.relative_to(EVAL_DIR.parent)}")
     return 0
 

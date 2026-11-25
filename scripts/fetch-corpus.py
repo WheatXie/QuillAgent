@@ -38,6 +38,7 @@ def fetch(url: str, dest: Path) -> int:
 
 
 def main() -> int:
+    """命令行入口：把评测用的论文从 arXiv 拉进 data/fixtures。"""
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()

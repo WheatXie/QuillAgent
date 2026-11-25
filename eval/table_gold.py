@@ -138,6 +138,7 @@ def _render_bbox(page_no: int, bbox: list[float], out: Path, pad: float = 6.0) -
 
 
 def build(annotate: bool = True) -> dict:
+    """从 MinerU 产物挑出表格，拼成待人工核对的 gold 结构。"""
     payload = json.loads((RUNS / "mineru" / f"{DOC}.json").read_text())
     blocks = [b for b in payload["blocks"] if b["type"] == "table"][:WANT]
 
@@ -205,6 +206,7 @@ def build(annotate: bool = True) -> dict:
 
 
 def main() -> None:
+    """命令行入口：生成表格 gold 并落盘。"""
     data = build(annotate="--no-annotate" not in sys.argv)
     print(f"{OUT}  {len(data['tables'])} 张")
     for t in data["tables"]:

@@ -53,6 +53,7 @@ def page_features(payload: dict[str, Any], page: int) -> dict[str, float]:
 
 
 def probe(alias: str) -> dict[str, Any] | None:
+    """逐页比两路的块数、字数与字号，判断谁更适合这一页。"""
     pm_path = RUNS / "pymupdf" / f"{alias}.json"
     mu_path = RUNS / "mineru" / f"{alias}.json"
     gold_path = GOLD_DIR / f"{alias}.json"
@@ -75,8 +76,16 @@ def probe(alias: str) -> dict[str, Any] | None:
         b = gram_dice(truth, mu_pages.get(page, ""))
         # U+FFFD 是解码失败的替换字符，MinerU 的中文识别会出这个
         weird = mu_pages.get(page, "").count("\ufffd")
-        rows.append({"page": page, "pm": a, "mu": b, "gap": b - a, "weird": weird,
-                     **page_features(pm, page)})
+        rows.append(
+            {
+                "page": page,
+                "pm": a,
+                "mu": b,
+                "gap": b - a,
+                "weird": weird,
+                **page_features(pm, page),
+            }
+        )
 
     if not rows:
         return None
@@ -86,16 +95,18 @@ def probe(alias: str) -> dict[str, Any] | None:
 
     def bucket(key: str, edges: list[float]) -> list[dict[str, Any]]:
         out = []
-        for lo, hi in zip(edges, edges[1:] + [math.inf]):
+        for lo, hi in zip(edges, [*edges[1:], math.inf], strict=False):
             picked = [r for r in rows if lo <= r[key] < hi]
             if not picked:
                 continue
-            out.append({
-                "range": f"[{lo}, {hi if hi != math.inf else 'inf'})",
-                "pages": len(picked),
-                "mu_better": sum(1 for r in picked if r["gap"] > 0.02),
-                "mean_gap": sum(r["gap"] for r in picked) / len(picked),
-            })
+            out.append(
+                {
+                    "range": f"[{lo}, {hi if hi != math.inf else 'inf'})",
+                    "pages": len(picked),
+                    "mu_better": sum(1 for r in picked if r["gap"] > 0.02),
+                    "mean_gap": sum(r["gap"] for r in picked) / len(picked),
+                }
+            )
         return out
 
     return {
@@ -113,6 +124,7 @@ def probe(alias: str) -> dict[str, Any] | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """命令行入口：打印逐页对比表与分页路由的判定结果。"""
     parser = argparse.ArgumentParser(description="逐页比较两路解析")
     parser.add_argument("--alias", action="append", help="只做指定样本，可重复")
     parser.add_argument("--all", action="store_true", help="做全部八篇")
@@ -129,13 +141,17 @@ def main(argv: list[str] | None = None) -> int:
     total = sum(r["pages"] for r in results)
     mu_better = sum(r["mu_better"] for r in results)
     pm_better = sum(r["pm_better"] for r in results)
-    print(f"{total} 页参与比较：MinerU 更好 {mu_better} 页，PyMuPDF 更好 {pm_better} 页，"
-          f"其余持平")
+    print(f"{total} 页参与比较：MinerU 更好 {mu_better} 页，PyMuPDF 更好 {pm_better} 页，其余持平")
     for r in results:
-        print(f"\n{r['doc']}: {r['pages']} 页，MinerU 好 {r['mu_better']}，"
-              f"PyMuPDF 好 {r['pm_better']}，平均差 {r['mean_gap']:+.3f}")
-        for label, key in (("数学符号密度", "by_math"), ("图注数", "by_caption"),
-                           ("图片面积占比", "by_figure")):
+        print(
+            f"\n{r['doc']}: {r['pages']} 页，MinerU 好 {r['mu_better']}，"
+            f"PyMuPDF 好 {r['pm_better']}，平均差 {r['mean_gap']:+.3f}"
+        )
+        for label, key in (
+            ("数学符号密度", "by_math"),
+            ("图注数", "by_caption"),
+            ("图片面积占比", "by_figure"),
+        ):
             cells = "；".join(
                 f"{b['range']} {b['pages']}页/胜{b['mu_better']}/{b['mean_gap']:+.3f}"
                 for b in r[key]

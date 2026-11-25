@@ -10,7 +10,7 @@ MinerU 那路来自服务返回 zip 里的 middle_json.json。
 import re
 from typing import Any
 
-from schema import RunPayload, make_block, make_line
+from schema import Block, RunPayload, make_block, make_line
 
 # 图注与表注的起头，两路都靠它把 caption 从正文里分出来
 _CAPTION_HEAD = re.compile(r"^(figure|fig\.|table|图|表)\s*[0-9]+", re.IGNORECASE)
@@ -48,7 +48,7 @@ def from_pymupdf(raw: dict[str, Any], doc: str, page_sizes: dict[str, list[float
     块 id 在这里重编成 `{doc}:p{page}:b{index}`，页内从 0 连续编号。
     原来的 id 里 index 有空洞，用来对应原文位置可以，做评测键不好用。
     """
-    blocks = []
+    blocks: list[Block] = []
     counters: dict[int, int] = {}
     skipped = 0
     for item in raw["blocks"]:
@@ -96,7 +96,7 @@ def from_pymupdf(raw: dict[str, Any], doc: str, page_sizes: dict[str, list[float
     }
 
 
-def _mineru_text(content: Any) -> str:
+def _mineru_text(content: object) -> str:
     """从 MinerU 的 content 取纯文本或结构化内容。
 
     字符串就直接用，表格是 HTML、公式是 LaTeX，都原样保留。
@@ -117,9 +117,9 @@ def _mineru_text(content: Any) -> str:
     return ""
 
 
-def _mineru_pages(middle: dict[str, Any]) -> dict[int, list[float]]:
+def _mineru_pages(middle: dict[str, Any]) -> dict[str, list[float]]:
     """每页的 pt 尺寸，MinerU 把它放在 extensions 里。"""
-    sizes: dict[int, list[float]] = {}
+    sizes: dict[str, list[float]] = {}
     layout = (middle.get("extensions") or {}).get("docvortex_layout") or {}
     for page in layout.get("pages") or []:
         idx = int(page["page_idx"]) + 1
@@ -148,7 +148,7 @@ def from_mineru(
     分开计分，整块混在一起就没法判断图注有没有被正确分离。
     """
     page_sizes = _mineru_pages(middle)
-    blocks = []
+    blocks: list[Block] = []
     page_count = len(middle.get("pages") or [])
 
     for page in middle.get("pages") or []:
@@ -177,12 +177,17 @@ def from_mineru(
                         continue
                     bbox = _scale_bbox(item.get("bbox") or block.get("bbox"), size)
                     blocks.append(
-                        make_block(doc=doc, page=page_no, index=index, bbox=bbox,
-                                   type="caption", text=text)
+                        make_block(
+                            doc=doc, page=page_no, index=index, bbox=bbox, type="caption", text=text
+                        )
                     )
                     index += 1
                 body = next(
-                    (i for i in content if isinstance(i, dict) and str(i.get("type", "")).endswith("_body")),
+                    (
+                        i
+                        for i in content
+                        if isinstance(i, dict) and str(i.get("type", "")).endswith("_body")
+                    ),
                     None,
                 )
                 kind = _MINERU_TYPE.get(raw_type, "text")
@@ -190,8 +195,9 @@ def from_mineru(
                     text = _mineru_text((body or {}).get("content"))
                     bbox = _scale_bbox((body or {}).get("bbox") or block.get("bbox"), size)
                     blocks.append(
-                        make_block(doc=doc, page=page_no, index=index, bbox=bbox,
-                                   type=kind, text=text)
+                        make_block(
+                            doc=doc, page=page_no, index=index, bbox=bbox, type=kind, text=text
+                        )
                     )
                     index += 1
                 continue
@@ -199,8 +205,6 @@ def from_mineru(
             text = _mineru_text(content)
             kind = _MINERU_TYPE.get(raw_type)
             if kind is None:
-                kind = _caption_kind(text) or "text"
-            if kind == "text":
                 kind = _caption_kind(text) or "text"
             if not text.strip() and kind not in ("figure", "table"):
                 continue

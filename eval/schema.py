@@ -7,7 +7,7 @@ MinerU 的 middle.json 都能直接对上，不做多余的换算。
 
 import json
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict, cast
 
 # 我们能检索并且要分别打分的块类型
 BlockType = Literal["title", "text", "formula", "table", "figure", "caption"]
@@ -92,9 +92,14 @@ def write_run(path: Path, payload: RunPayload) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def read_run(path: Path) -> RunPayload:
-    """读产物。"""
+def read_json(path: Path) -> Any:  # noqa: ANN401  JSON 的形状由调用方判断
+    """读任意 JSON 产物，形状由调用方判断。"""
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_run(path: Path) -> RunPayload:
+    """读一次解析的产物，形状不合约定由 validate 拦。"""
+    return cast(RunPayload, read_json(path))
 
 
 def validate(payload: RunPayload, *, bbox_tolerance: float = 2.0) -> list[str]:
@@ -104,7 +109,16 @@ def validate(payload: RunPayload, *, bbox_tolerance: float = 2.0) -> list[str]:
     给出一个看起来正常的分数。
     """
     problems: list[str] = []
-    for key in ("doc", "engine", "tier", "page_count", "page_sizes", "elapsed_ms", "wall_ms", "blocks"):
+    for key in (
+        "doc",
+        "engine",
+        "tier",
+        "page_count",
+        "page_sizes",
+        "elapsed_ms",
+        "wall_ms",
+        "blocks",
+    ):
         if key not in payload:
             problems.append(f"缺少字段 {key}")
     if problems:

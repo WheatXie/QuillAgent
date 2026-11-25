@@ -105,6 +105,7 @@ class _HTMLTable(HTMLParser):
 
 
 def from_mineru(html: str) -> list[list[str]]:
+    """把 MinerU 给的 HTML 表格摊成二维文本矩阵，跨行跨列按位置填。"""
     p = _HTMLTable()
     p.feed(html)
     return p.matrix()
@@ -120,11 +121,15 @@ def from_pymupdf(doc: pymupdf.Document, page_no: int, bbox: list[float]) -> list
     page = doc[page_no - 1]
     target = pymupdf.Rect(*bbox)
     found = page.find_tables(clip=target)
-    if not found.tables:
+    if not found or not found.tables:
         return []
     # 同一页可能有多张表，取与目标框重叠最多的那张，不取面积最大的
     table = max(found.tables, key=lambda t: (pymupdf.Rect(t.bbox) & target).get_area())
-    words = page.get_text("words")
+    # get_text("words") 的元素顺序是 x0,y0,x1,y1,词,块号,行号，这里只留能参与比较的部分
+    words = [
+        (float(w[0]), float(w[1]), float(w[2]), float(w[3]), str(w[4]))
+        for w in page.get_text("words")
+    ]
 
     def cell_text(rect: tuple[float, float, float, float] | None) -> str:
         if rect is None:
@@ -154,7 +159,7 @@ def normalize(matrix: list[list[str]], header_rows: int) -> list[list[str]]:
     for c in range(width):
         parts = [r[c] for r in head if c < len(r) and r[c]]
         merged.append(" ".join(parts))
-    return [merged] + matrix[header_rows:]
+    return [merged, *matrix[header_rows:]]
 
 
 def _row_key(row: list[str]) -> str:
@@ -200,6 +205,7 @@ def _fold(matrix: list[list[str]], header_rows: int) -> list[list[str]]:
 
 
 def tidy(matrix: list[list[str]], header_rows: int) -> list[list[str]]:
+    """对齐行列、合并表头，让两边的表格能逐格比较。"""
     return _fold(_trim_empty(matrix), header_rows)
 
 
@@ -260,7 +266,9 @@ def compare(gold: list[list[str]], pred: list[list[str]]) -> dict:
     num_exact = num_total = 0
     misses: list[dict] = []
 
-    sm = difflib.SequenceMatcher(None, [_row_key(r) for r in gold_rows], [_row_key(r) for r in pred_rows])
+    sm = difflib.SequenceMatcher(
+        None, [_row_key(r) for r in gold_rows], [_row_key(r) for r in pred_rows]
+    )
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "insert":
             continue
@@ -304,6 +312,7 @@ def compare(gold: list[list[str]], pred: list[list[str]]) -> dict:
 
 
 def main() -> None:
+    """命令行入口：把预测表格与 gold 逐格比对，打印命中率。"""
     gold_data = json.loads(GOLD.read_text())
     tables = [t for t in gold_data["tables"] if t["matrix"]]
     mineru = json.loads((RUNS / "mineru" / f"{DOC}.json").read_text())
@@ -348,7 +357,9 @@ def main() -> None:
     (REPORT / "table-score.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1))
 
     print(f"表格 {len(rows)} 张，二维对齐，逐格比")
-    print(f"{'表':<14}{'形状':<9}{'PyMuPDF 全对':<14}{'MinerU 全对':<12}{'PyMuPDF 数字':<13}{'MinerU 数字'}")
+    print(
+        f"{'表':<14}{'形状':<9}{'PyMuPDF 全对':<14}{'MinerU 全对':<12}{'PyMuPDF 数字':<13}{'MinerU 数字'}"
+    )
     for r in rows:
         pm, mu = r["pymupdf"], r["mineru"]
         shape = f"{r['shape'][0]}x{r['shape'][1]}"
@@ -359,7 +370,9 @@ def main() -> None:
     print()
     for eng in ("pymupdf", "mineru"):
         s = summary[eng]
-        print(f"{eng:<10} 全对率 {s['exact_rate']}  字符相似 {s['cell_sim']}  数字全对 {s['numeric_exact']}")
+        print(
+            f"{eng:<10} 全对率 {s['exact_rate']}  字符相似 {s['cell_sim']}  数字全对 {s['numeric_exact']}"
+        )
     print()
     print("MinerU 出错样本：")
     for m in next((r["mineru"]["misses"] for r in rows if r["mineru"]["misses"]), []):
