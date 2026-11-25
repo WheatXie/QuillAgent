@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
+  hasPayload,
+  type BlockOut,
   type BlocksPayload,
   type DirNode,
   type FileNode,
@@ -22,7 +24,10 @@ import { MetaPanel } from "@/shell/MetaPanel";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReaderPanel } from "@/shell/ReaderPanel";
 import { SidePanel } from "@/shell/SidePanel";
+import { anchorTopPercent, frameOf, rotationOf } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
+import { buildOutline, outlineRows, type OutlineEntry } from "@/shell/outline";
+import { useOutlineSpy } from "@/shell/useOutlineSpy";
 
 /** 事件回调的签名是 void：异步处理器在这里显式丢掉返回的 Promise，出错由处理器自己 catch */
 function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
@@ -52,6 +57,10 @@ function Shell() {
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
   const [metaView, setMetaView] = useState("outline");
+  // 跳转与高亮选中的块：只存 id，产物换版本时按 id 重新找，找不到自然就没高亮
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadDir, setUploadDir] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
@@ -99,8 +108,10 @@ function Shell() {
   // 解析中的文件每 1.5 秒刷新一次，状态变了就停
   useEffect(() => {
     if (!project) return;
+    // 补公式表格期间产物会换一版，状态也要继续轮询才能等到 ready/hybrid
     const waiting = tree.files.some(
-      (item) => item.status === "pending" || item.status === "parsing",
+      (item) =>
+        item.status === "pending" || item.status === "parsing" || item.status === "enriching",
     );
     if (!waiting) return;
     const timer = window.setInterval(() => {
@@ -115,9 +126,9 @@ function Shell() {
     [reading, tree],
   );
 
-  // 打开文件时拉解析产物；没到 ready 就等于没有产物
+  // 打开文件时拉解析产物；快通道那版落盘就得能用，不必等补结构跑完
   useEffect(() => {
-    if (!current || current.status !== "ready") return;
+    if (!current || !hasPayload(current.status)) return;
     const { id } = current;
     let live = true;
     api
@@ -134,7 +145,67 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 树每轮询都换新对象，只认「哪一篇」和「解析到哪一步」
   }, [current?.id, current?.status]);
 
-  const blocks = current?.status === "ready" && loaded?.id === current.id ? loaded.payload : null;
+  const blocks =
+    current && hasPayload(current.status) && loaded?.id === current.id ? loaded.payload : null;
+
+  const rows = useMemo(() => (blocks ? outlineRows(buildOutline(blocks)) : []), [blocks]);
+
+  const picked = useMemo(
+    () =>
+      blocks && pickedId ? (blocks.blocks.find((block) => block.id === pickedId) ?? null) : null,
+    [blocks, pickedId],
+  );
+
+  const highlighted = useMemo(() => (picked ? [picked] : []), [picked]);
+
+  const activeKey = useOutlineSpy({
+    viewport,
+    payload: blocks,
+    rows,
+    enabled: metaView === "outline" && rows.length > 0,
+  });
+
+  /** 打开文件就换上下文，上一份的高亮不该留到这一份 */
+  const openFile = useCallback((file: FileNode | null) => {
+    setReading(file);
+    setPickedId(null);
+  }, []);
+
+  /**
+   * 滚到页内某个纵向位置。scrollToPageArea 收的是相对页高的百分比，
+   * 单位换算和旋转都在 geometry 里做，这里只管拿到就滚。
+   */
+  const scrollToPoint = useCallback(
+    (page: number, topPt: number | null) => {
+      const view = viewer.current;
+      if (!view) return;
+      const frame = blocks ? frameOf(blocks, page) : null;
+      if (!blocks || !frame || topPt === null) {
+        view.scrollToPage(page, { behavior: "smooth" });
+        return;
+      }
+      const top = anchorTopPercent([0, topPt, frame.width, topPt], frame, rotationOf(blocks, page));
+      view.scrollToPageArea(page, { top }, { behavior: "smooth" });
+    },
+    [blocks],
+  );
+
+  const jumpOutline = useCallback(
+    (entry: OutlineEntry) => scrollToPoint(entry.page, entry.topPt),
+    [scrollToPoint],
+  );
+
+  const pickBlock = useCallback(
+    (block: BlockOut) => {
+      setPickedId(block.id);
+      scrollToPoint(block.page, block.bbox[1]);
+    },
+    [scrollToPoint],
+  );
+
+  const clearHighlight = useCallback(() => setPickedId(null), []);
+
+  const viewportReady = useCallback((element: HTMLDivElement | null) => setViewport(element), []);
 
   function createProject() {
     ask({
@@ -150,7 +221,7 @@ function Shell() {
           setProjects(await api.listProjects());
           setProject(created);
           setTree({ dirs: [], files: [] });
-          setReading(null);
+          openFile(null);
           setUploadDir(null);
         } catch (error) {
           fail(error, "新建项目失败");
@@ -163,7 +234,7 @@ function Shell() {
 
   async function switchProject(next: Project) {
     setProject(next);
-    setReading(null);
+    openFile(null);
     setExpanded([]);
     setUploadDir(null);
     try {
@@ -200,7 +271,7 @@ function Shell() {
       if (dirId)
         setExpanded((prev) => (prev.includes(`dir:${dirId}`) ? prev : [...prev, `dir:${dirId}`]));
       await loadTree(project.id);
-      setReading(row);
+      openFile(row);
     } catch (error) {
       fail(error, "上传失败");
     } finally {
@@ -280,7 +351,7 @@ function Shell() {
     api
       .deleteFile(item.id)
       .then(async () => {
-        if (reading?.id === item.id) setReading(null);
+        if (reading?.id === item.id) openFile(null);
         await loadTree(projectId);
         const id = toast({
           type: "info",
@@ -328,7 +399,7 @@ function Shell() {
             onShelfChange={setShelf}
             onExpandedChange={setExpanded}
             onPickFolder={setUploadDir}
-            onOpenFile={setReading}
+            onOpenFile={openFile}
             onSwitchProject={fire(switchProject)}
             onCreateProject={createProject}
             onCreateDir={createDir}
@@ -349,6 +420,10 @@ function Shell() {
             reading={current}
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
+            payload={blocks}
+            highlighted={highlighted}
+            onClearHighlight={clearHighlight}
+            onViewportReady={viewportReady}
           />
         </ResizablePanel>
 
@@ -356,13 +431,15 @@ function Shell() {
           <MetaPanel
             reading={current}
             blocks={blocks}
+            rows={rows}
+            activeKey={activeKey}
+            pickedId={pickedId}
             view={metaView}
             onViewChange={setMetaView}
             onRename={rename}
             onRemove={remove}
-            onJumpPage={(page: number) =>
-              viewer.current?.scrollToPage(page, { behavior: "smooth" })
-            }
+            onJumpOutline={jumpOutline}
+            onPickBlock={pickBlock}
           />
         </ResizablePanel>
       </ResizablePanels>

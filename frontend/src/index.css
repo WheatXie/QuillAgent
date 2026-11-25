@@ -422,6 +422,14 @@
   user-select: none;
 }
 
+/* 解析器那行说明：比事实值更弱，但得能读到，所以不塞进 tooltip */
+.metaNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
 /* 元信息和下面的目录之间要有一条线，两段内容才分得开 */
 .metaList {
   margin-top: var(--space-1);
@@ -460,7 +468,17 @@
 }
 
 .outlineRow:hover {
+  background: var(--surface-muted);
+}
+
+/* 当前所在章节：底色之外再提一档字重，只靠底色在长目录里不够明显 */
+.outlineRow[data-active="true"] {
   background: var(--accent-subtle);
+  font-weight: 500;
+}
+
+.outlineRow[data-active="true"] .outlineTitle {
+  color: var(--foreground);
 }
 
 .outlineTitle {
@@ -487,15 +505,42 @@
 
 .blockRow {
   display: flex;
+  width: 100%;
   flex-direction: column;
   gap: 3px;
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--duration-fast) var(--ease-standard);
 }
 
-.blockRow:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+/* 悬停是路过，选中是当前：两种底色分开，读的时候不会分不清 */
+.blockRow:hover {
+  background: var(--surface-muted);
+}
+
+.blockRow[data-selected="true"] {
+  background: var(--accent-subtle);
+}
+
+.blockRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 筛选开关与列表之间留一点距离，别和元信息挤在一起 */
+.blockFilter {
+  padding: var(--space-2) var(--space-1) 0;
+}
+
+/* 列表不虚拟化，一次只铺一屏 200 条，更多的用这个入口续上 */
+.blockMore {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0 var(--space-3);
 }
 
 .blockMeta {
@@ -522,27 +567,33 @@
   line-height: 1.5;
 }
 
-.blockType[data-tone="sky"] {
+.blockType[data-tone="sky"],
+.blockHighlight[data-tone="sky"] {
   --block-tone: var(--tone-sky);
 }
 
-.blockType[data-tone="violet"] {
+.blockType[data-tone="violet"],
+.blockHighlight[data-tone="violet"] {
   --block-tone: var(--tone-violet);
 }
 
-.blockType[data-tone="teal"] {
+.blockType[data-tone="teal"],
+.blockHighlight[data-tone="teal"] {
   --block-tone: var(--tone-teal);
 }
 
-.blockType[data-tone="orchid"] {
+.blockType[data-tone="orchid"],
+.blockHighlight[data-tone="orchid"] {
   --block-tone: var(--tone-orchid);
 }
 
-.blockType[data-tone="amber"] {
+.blockType[data-tone="amber"],
+.blockHighlight[data-tone="amber"] {
   --block-tone: var(--tone-amber);
 }
 
-.blockType[data-tone="rose"] {
+.blockType[data-tone="rose"],
+.blockHighlight[data-tone="rose"] {
   --block-tone: var(--tone-rose);
 }
 
@@ -557,6 +608,22 @@
 }
 
 /* 章节路径跟在正文下面一行，过长就截断，不占用列表高度 */
+/* 表格与公式在列表里只给一行摘要：源码在这里既读不懂也挤占三行正文空间 */
+.blockSummary {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 公式与表格摘要用等宽：LaTeX 里的 {} 和 _ 在比例字体里会挤成一团 */
+.blockSummaryMono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.01em;
+}
+
 .blockSection {
   overflow: hidden;
   color: var(--text-muted);
@@ -564,6 +631,21 @@
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 高亮层铺满整页框，色块自己不吃指针事件：页面上的点击、选区、拖拽照旧 */
+.blockHighlightLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 低饱和半透明填充，不描边不加粗。22% 在整页截图里几乎看不出来，
+   提到 30% 才够「扫一眼能看到」，又还没到影响读正文的程度 */
+.blockHighlight {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--block-tone) 30%, transparent);
 }
 
 /* 输入对话框：一个字段 + 右下角两个按钮 */

@@ -15,8 +15,13 @@ export interface DirNode {
   name: string;
 }
 
-/** 解析状态：排队、解析中、已解析、失败、需重解析 */
-export type ParseStatus = "pending" | "parsing" | "ready" | "failed" | "stale";
+/** 解析状态：排队、解析中、已解析、补公式表格、失败、需重解析 */
+export type ParseStatus = "pending" | "parsing" | "ready" | "enriching" | "failed" | "stale";
+
+/** 有没有块产物可读。enriching 期间快通道那一版已经落盘，读者不必等补结构跑完 */
+export function hasPayload(status: ParseStatus): boolean {
+  return status === "ready" || status === "enriching";
+}
 
 /** 项目里的一份文件 */
 export interface FileNode {
