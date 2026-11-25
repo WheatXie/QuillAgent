@@ -98,52 +98,6 @@ class HealthOut(TypedDict):
     projects_dir: str
 
 
-class LineOut(TypedDict):
-    """文字块里的一行，行框是画高亮的依据。"""
-
-    bbox: list[float]
-    text: str
-
-
-class BlockOut(TypedDict):
-    """一个文字块：页码、类型、块框、行、所属章节。"""
-
-    id: str
-    page: int
-    type: str
-    bbox: list[float]
-    text: str
-    lines: list[LineOut]
-    section: str
-
-
-class OutlineItemOut(TypedDict):
-    """PDF 自带大纲的一条，page 从 1 开始。"""
-
-    level: int
-    title: str
-    page: int
-
-
-class BlocksOut(TypedDict):
-    """一次解析的完整产物，落盘后原样返回给前端。"""
-
-    engine: str
-    page_count: int
-    page_size: list[float]
-    outline: list[OutlineItemOut]
-    blocks: list[BlockOut]
-    elapsed_ms: int
-
-
-class ParseSummary(TypedDict):
-    """解析完成后写进文件行的摘要。"""
-
-    page_count: int
-    block_count: int
-    elapsed_ms: int
-
-
 def iso(moment: datetime) -> str:
     """库里的时间是不带时区的 UTC，出网前补上时区并截到秒。"""
     return moment.replace(tzinfo=UTC).isoformat(timespec="seconds")

@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import schemas
+from .blocks import BlocksDoc
 from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
 from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
@@ -192,7 +193,9 @@ async def run_parse(file_id: str) -> None:
     await save_progress(file_id, status="parsing", progress=10, error="", engine_name="")
 
     try:
-        summary = await asyncio.to_thread(fast_parse, source, DERIVED_DIR / file_id)
+        summary = await asyncio.to_thread(
+            fast_parse, source, DERIVED_DIR / file_id, file_id=file_id, parse_revision=1
+        )
     # 解析失败要落状态，不能让任务静默消失，所以这里必须兜住所有异常
     except Exception as exc:  # noqa: BLE001
         await save_progress(
@@ -495,7 +498,7 @@ async def file_raw(file_id: str, session: SessionDep) -> FileResponse:
 
 
 @app.get("/api/files/{file_id}/blocks")
-async def file_blocks(file_id: str, session: SessionDep) -> schemas.BlocksOut:
+async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
     """解析产物：文字块、大纲、页面尺寸。"""
     row = await get_file(session, file_id)
     if not (DERIVED_DIR / file_id / "blocks.json").is_file():
