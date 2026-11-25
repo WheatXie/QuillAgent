@@ -48,7 +48,7 @@
   color: var(--foreground);
 }
 
-.shelfRailItem[aria-pressed='true'] {
+.shelfRailItem[aria-pressed="true"] {
   color: var(--foreground);
 }
 
@@ -137,7 +137,7 @@
 }
 
 /* 分隔条只留抓取区，不画线；hover 与拖动时只出现中间的把手 */
-.app .split > [role='separator'] {
+.app .split > [role="separator"] {
   flex: 0 0 8px;
   border: 0;
   background: transparent;
@@ -147,9 +147,9 @@
   --focus-outline: transparent;
 }
 
-.app .split > [role='separator']:hover,
-.app .split > [role='separator']:focus-visible,
-.app .split > [role='separator'][data-active] {
+.app .split > [role="separator"]:hover,
+.app .split > [role="separator"]:focus-visible,
+.app .split > [role="separator"][data-active] {
   background: transparent;
   box-shadow: none;
 }
@@ -245,7 +245,7 @@
   color: var(--foreground);
 }
 
-.metaSwitchButton[aria-pressed='true'] {
+.metaSwitchButton[aria-pressed="true"] {
   background: var(--accent-subtle);
   color: var(--foreground);
 }
@@ -297,23 +297,23 @@
   background: var(--text-muted);
 }
 
-.statusDot[data-tone='neutral'] {
+.statusDot[data-tone="neutral"] {
   background: var(--text-muted);
 }
 
-.statusDot[data-tone='info'] {
+.statusDot[data-tone="info"] {
   background: var(--info);
 }
 
-.statusDot[data-tone='success'] {
+.statusDot[data-tone="success"] {
   background: var(--success);
 }
 
-.statusDot[data-tone='danger'] {
+.statusDot[data-tone="danger"] {
   background: var(--danger);
 }
 
-.statusDot[data-tone='warning'] {
+.statusDot[data-tone="warning"] {
   background: var(--warning);
 }
 
@@ -417,7 +417,7 @@
   color: var(--foreground);
 }
 
-.metaName[data-panning='true'] {
+.metaName[data-panning="true"] {
   cursor: grabbing;
   user-select: none;
 }
@@ -522,27 +522,27 @@
   line-height: 1.5;
 }
 
-.blockType[data-tone='sky'] {
+.blockType[data-tone="sky"] {
   --block-tone: var(--tone-sky);
 }
 
-.blockType[data-tone='violet'] {
+.blockType[data-tone="violet"] {
   --block-tone: var(--tone-violet);
 }
 
-.blockType[data-tone='teal'] {
+.blockType[data-tone="teal"] {
   --block-tone: var(--tone-teal);
 }
 
-.blockType[data-tone='orchid'] {
+.blockType[data-tone="orchid"] {
   --block-tone: var(--tone-orchid);
 }
 
-.blockType[data-tone='amber'] {
+.blockType[data-tone="amber"] {
   --block-tone: var(--tone-amber);
 }
 
-.blockType[data-tone='rose'] {
+.blockType[data-tone="rose"] {
   --block-tone: var(--tone-rose);
 }
 

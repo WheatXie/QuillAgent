@@ -2,142 +2,138 @@
 
 /** 研究项目，磁盘上对应 data/projects/<id>/ */
 export interface Project {
-  id: string
-  name: string
-  path: string
-  file_count: number
-  created_at: string
+  id: string;
+  name: string;
+  path: string;
+  file_count: number;
+  created_at: string;
 }
 
 /** 项目里的虚拟文件夹 */
 export interface DirNode {
-  id: string
-  name: string
-  parent_id: string | null
+  id: string;
+  name: string;
 }
 
 /** 解析状态：排队、解析中、已解析、失败、需重解析 */
-export type ParseStatus = 'pending' | 'parsing' | 'ready' | 'failed' | 'stale'
+export type ParseStatus = "pending" | "parsing" | "ready" | "failed" | "stale";
 
 /** 项目里的一份文件 */
 export interface FileNode {
-  id: string
-  name: string
-  dir_id: string | null
-  size_bytes: number
-  status: ParseStatus
-  progress: number
-  error: string
-  engine: string
-  created_at: string
+  id: string;
+  name: string;
+  dir_id: string | null;
+  size_bytes: number;
+  status: ParseStatus;
+  progress: number;
+  error: string;
+  engine: string;
+  created_at: string;
 }
 
 /** 整棵树一次拿全，前端自己拼层级 */
 export interface Tree {
-  dirs: DirNode[]
-  files: FileNode[]
+  dirs: DirNode[];
+  files: FileNode[];
 }
 
 /** 解析产物：文字块、大纲、页面尺寸 */
 export interface BlocksPayload {
-  engine: string
-  page_count: number
-  page_size: [number, number]
-  outline: { level: number; title: string; page: number }[]
+  engine: string;
+  page_count: number;
+  page_size: [number, number];
+  outline: { level: number; title: string; page: number }[];
   blocks: {
-    id: string
-    page: number
-    type: string
-    bbox: [number, number, number, number]
-    text: string
-    lines: { bbox: [number, number, number, number]; text: string }[]
-    section: string
-  }[]
-  elapsed_ms: number
+    id: string;
+    page: number;
+    type: string;
+    bbox: [number, number, number, number];
+    text: string;
+    lines: { bbox: [number, number, number, number]; text: string }[];
+    section: string;
+  }[];
+  elapsed_ms: number;
 }
 
 async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const text = await response.text()
+    const text = await response.text();
     // 后端把原因写在 detail 里，直接拿来当提示，前端不用再拼状态码
-    let detail = text
+    let detail = text;
     try {
-      const body: unknown = JSON.parse(text)
-      if (body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string') {
-        detail = body.detail
+      const body: unknown = JSON.parse(text);
+      if (body && typeof body === "object" && "detail" in body && typeof body.detail === "string") {
+        detail = body.detail;
       }
     } catch {
       // 不是 JSON 就用原文
     }
-    throw new Error(detail || `请求失败（${response.status}）`)
+    throw new Error(detail || `请求失败（${response.status}）`);
   }
-  return response.json() as Promise<T>
+  return response.json() as Promise<T>;
 }
 
 async function send<T>(method: string, url: string, body?: unknown): Promise<T> {
   const response = await fetch(url, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  return parse<T>(response)
+  });
+  return parse<T>(response);
 }
 
 export const api = {
   /** 项目列表 */
-  listProjects: () => send<Project[]>('GET', '/api/projects'),
+  listProjects: () => send<Project[]>("GET", "/api/projects"),
 
   /** 新建项目，后端同时在磁盘上建目录 */
-  createProject: (name: string) => send<Project>('POST', '/api/projects', { name }),
+  createProject: (name: string) => send<Project>("POST", "/api/projects", { name }),
 
   /** 改项目名 */
   renameProject: (id: string, name: string) =>
-    send<Project>('PATCH', `/api/projects/${id}`, { name }),
+    send<Project>("PATCH", `/api/projects/${id}`, { name }),
 
   /** 删项目，磁盘目录与解析产物一起删 */
-  deleteProject: (id: string) => send<{ ok: boolean }>('DELETE', `/api/projects/${id}`),
+  deleteProject: (id: string) => send<{ ok: boolean }>("DELETE", `/api/projects/${id}`),
 
   /** 一次拿全整棵树 */
-  tree: (projectId: string) => send<Tree>('GET', `/api/projects/${projectId}/tree`),
+  tree: (projectId: string) => send<Tree>("GET", `/api/projects/${projectId}/tree`),
 
   /** 新建文件夹 */
-  createDir: (projectId: string, name: string, parentId?: string | null) =>
-    send<DirNode>('POST', `/api/projects/${projectId}/dirs`, {
-      name,
-      parent_id: parentId ?? null,
-    }),
+  createDir: (projectId: string, name: string) =>
+    send<DirNode>("POST", `/api/projects/${projectId}/dirs`, { name }),
 
   /** 改文件夹名 */
-  renameDir: (id: string, name: string) => send<DirNode>('PATCH', `/api/dirs/${id}`, { name }),
+  renameDir: (id: string, name: string) => send<DirNode>("PATCH", `/api/dirs/${id}`, { name }),
 
   /** 删文件夹，非空会被拒 */
-  deleteDir: (id: string) => send<{ ok: boolean }>('DELETE', `/api/dirs/${id}`),
+  deleteDir: (id: string) => send<{ ok: boolean }>("DELETE", `/api/dirs/${id}`),
 
   /** 上传 PDF，返回登记后的文件行 */
   upload: async (projectId: string, dirId: string | null, file: File): Promise<FileNode> => {
-    const form = new FormData()
-    if (dirId) form.append('dir_id', dirId)
-    form.append('file', file)
+    const form = new FormData();
+    if (dirId) form.append("dir_id", dirId);
+    form.append("file", file);
     const response = await fetch(`/api/projects/${projectId}/files`, {
-      method: 'POST',
+      method: "POST",
       body: form,
-    })
-    return parse<FileNode>(response)
+    });
+    return parse<FileNode>(response);
   },
 
   /** 改名或换文件夹 */
   updateFile: (id: string, patch: { name?: string; dir_id?: string | null }) =>
-    send<FileNode>('PATCH', `/api/files/${id}`, patch),
+    send<FileNode>("PATCH", `/api/files/${id}`, patch),
 
   /** 删除文件，五秒内可撤回 */
-  deleteFile: (id: string) => send<{ ok: boolean; id: string }>('DELETE', `/api/files/${id}`),
+  deleteFile: (id: string) => send<{ ok: boolean; id: string }>("DELETE", `/api/files/${id}`),
 
   /** 撤回删除 */
-  restoreFile: (id: string) => send<FileNode>('POST', `/api/files/${id}/restore`),
+  restoreFile: (id: string) => send<FileNode>("POST", `/api/files/${id}/restore`),
 
   /** 原文件地址，阅读器直接加载 */
   fileUrl: (id: string) => `/api/files/${id}/raw`,
 
   /** 解析产物 */
-  blocks: (id: string) => send<BlocksPayload>('GET', `/api/files/${id}/blocks`),
-}
+  blocks: (id: string) => send<BlocksPayload>("GET", `/api/files/${id}/blocks`),
+};

@@ -1,32 +1,42 @@
 /** 信息栏面板：文件元信息、目录与文字块的切换、以及文件级操作菜单 */
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import { AlignLeft, BookOpen, Ellipsis, HardDrive, Layers, ListTree, Pencil, Trash2 } from 'lucide-react'
-import type { BlocksPayload, FileNode } from '@/api'
-import { Badge } from '@/components/arc/badge/badge'
-import { DropdownMenu } from '@/components/arc/dropdown-menu/dropdown-menu'
-import { ScrollArea } from '@/components/arc/scroll-area/scroll-area'
-import { Tooltip } from '@/components/arc/tooltip/tooltip'
-import { STATUS, formatSize } from './model'
+import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  AlignLeft,
+  BookOpen,
+  Ellipsis,
+  HardDrive,
+  Layers,
+  ListTree,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import type { BlocksPayload, FileNode } from "@/api";
+import { Badge } from "@/components/arc/badge/badge";
+import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
+import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
+import { formatSize } from "./model";
+import { STATUS } from "./status";
 
 /** 文字块类型 → 共享 tone 家族里的颜色，只做分类，不表意 */
 const TYPE_TONE: Record<string, string> = {
-  text: 'sky',
-  title: 'violet',
-  image: 'amber',
-  table: 'teal',
-  list: 'orchid',
-  equation: 'rose',
-}
+  text: "sky",
+  title: "violet",
+  image: "amber",
+  table: "teal",
+  list: "orchid",
+  equation: "rose",
+};
 
 export interface MetaPanelProps {
-  reading: FileNode | null
-  blocks: BlocksPayload | null
-  section: string
-  onSectionChange: (value: string) => void
-  onRename: (file: FileNode) => void
-  onRemove: (file: FileNode) => void
+  reading: FileNode | null;
+  blocks: BlocksPayload | null;
+  section: string;
+  onSectionChange: (value: string) => void;
+  onRename: (file: FileNode) => void;
+  onRemove: (file: FileNode) => void;
   /** 点目录条目跳到对应页，阅读器自己滚过去 */
-  onJumpPage: (page: number) => void
+  onJumpPage: (page: number) => void;
 }
 
 /** 信息栏本体，改名和删除都收在标题栏的菜单里，不再占正面的位置 */
@@ -39,29 +49,29 @@ export function MetaPanel({
   onRemove,
   onJumpPage,
 }: MetaPanelProps) {
-  const nameRef = useRef<HTMLDivElement>(null)
+  const nameRef = useRef<HTMLDivElement>(null);
 
   /** 名字放不下时可以直接按住左右拖，触控板横向滑也行 */
   function panName(event: ReactPointerEvent<HTMLDivElement>) {
-    const element = nameRef.current
-    if (!element || element.scrollWidth <= element.clientWidth) return
-    const startX = event.clientX
-    const startLeft = element.scrollLeft
-    element.setPointerCapture(event.pointerId)
-    element.dataset.panning = 'true'
+    const element = nameRef.current;
+    if (!element || element.scrollWidth <= element.clientWidth) return;
+    const startX = event.clientX;
+    const startLeft = element.scrollLeft;
+    element.setPointerCapture(event.pointerId);
+    element.dataset.panning = "true";
 
     const move = (moveEvent: PointerEvent) => {
-      element.scrollLeft = startLeft - (moveEvent.clientX - startX)
-    }
+      element.scrollLeft = startLeft - (moveEvent.clientX - startX);
+    };
     const stop = () => {
-      element.removeEventListener('pointermove', move)
-      element.removeEventListener('pointerup', stop)
-      element.removeEventListener('pointercancel', stop)
-      delete element.dataset.panning
-    }
-    element.addEventListener('pointermove', move)
-    element.addEventListener('pointerup', stop)
-    element.addEventListener('pointercancel', stop)
+      element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerup", stop);
+      element.removeEventListener("pointercancel", stop);
+      delete element.dataset.panning;
+    };
+    element.addEventListener("pointermove", move);
+    element.addEventListener("pointerup", stop);
+    element.addEventListener("pointercancel", stop);
   }
 
   return (
@@ -74,9 +84,9 @@ export function MetaPanel({
               <button
                 type="button"
                 className="metaSwitchButton"
-                aria-pressed={section === 'outline'}
+                aria-pressed={section === "outline"}
                 aria-label="目录"
-                onClick={() => onSectionChange('outline')}
+                onClick={() => onSectionChange("outline")}
               >
                 <ListTree size={15} strokeWidth={1.8} />
               </button>
@@ -85,9 +95,9 @@ export function MetaPanel({
               <button
                 type="button"
                 className="metaSwitchButton"
-                aria-pressed={section === 'blocks'}
+                aria-pressed={section === "blocks"}
                 aria-label="文字块"
-                onClick={() => onSectionChange('blocks')}
+                onClick={() => onSectionChange("blocks")}
               >
                 <AlignLeft size={15} strokeWidth={1.8} />
               </button>
@@ -100,8 +110,14 @@ export function MetaPanel({
             label="当前文献操作"
             icon={<Ellipsis size={15} strokeWidth={1.9} />}
             items={[
-              { label: '改名', icon: <Pencil size={14} />, onSelect: () => onRename(reading) },
-              { label: '删除', icon: <Trash2 size={14} />, destructive: true, separatorBefore: true, onSelect: () => onRemove(reading) },
+              { label: "改名", icon: <Pencil size={14} />, onSelect: () => onRename(reading) },
+              {
+                label: "删除",
+                icon: <Trash2 size={14} />,
+                destructive: true,
+                separatorBefore: true,
+                onSelect: () => onRemove(reading),
+              },
             ]}
           />
         )}
@@ -120,18 +136,33 @@ export function MetaPanel({
             </div>
             <div className="metaFacts">
               <span className="metaFact" title="文件大小">
-                <HardDrive className="metaFactIcon" size={13} strokeWidth={1.7} aria-hidden="true" />
+                <HardDrive
+                  className="metaFactIcon"
+                  size={13}
+                  strokeWidth={1.7}
+                  aria-hidden="true"
+                />
                 <span className="metaFactValue">{formatSize(reading.size_bytes)}</span>
               </span>
               {blocks && (
                 <span className="metaFact" title="页数">
-                  <BookOpen className="metaFactIcon" size={13} strokeWidth={1.7} aria-hidden="true" />
+                  <BookOpen
+                    className="metaFactIcon"
+                    size={13}
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
                   <span className="metaFactValue">{blocks.page_count} 页</span>
                 </span>
               )}
               {blocks && (
                 <span className="metaFact" title="目录条目">
-                  <ListTree className="metaFactIcon" size={13} strokeWidth={1.7} aria-hidden="true" />
+                  <ListTree
+                    className="metaFactIcon"
+                    size={13}
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
                   <span className="metaFactValue">{blocks.outline.length} 章</span>
                 </span>
               )}
@@ -144,8 +175,12 @@ export function MetaPanel({
             </div>
           </div>
 
-          <ScrollArea className="cardBody cardBodyTight metaList" label="文献信息分区内容" fade={20}>
-            {section === 'outline' ? (
+          <ScrollArea
+            className="cardBody cardBodyTight metaList"
+            label="文献信息分区内容"
+            fade={20}
+          >
+            {section === "outline" ? (
               blocks && blocks.outline.length > 0 ? (
                 <ol className="outlineList">
                   {blocks.outline.map((item, index) => (
@@ -173,7 +208,7 @@ export function MetaPanel({
                     <div className="blockMeta">
                       <span className="blockPage">p{item.page}</span>
                       {/* 类型用共享 tone 家族上色，扫一眼就能分出正文、标题、图表 */}
-                      <span className="blockType" data-tone={TYPE_TONE[item.type] ?? 'sky'}>
+                      <span className="blockType" data-tone={TYPE_TONE[item.type] ?? "sky"}>
                         {item.type}
                       </span>
                     </div>
@@ -192,5 +227,5 @@ export function MetaPanel({
         </div>
       )}
     </aside>
-  )
+  );
 }

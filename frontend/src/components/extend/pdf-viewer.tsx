@@ -1,26 +1,21 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { createPluginRegistration, refreshPages } from "@embedpdf/core"
-import { EmbedPDF, useRegistry } from "@embedpdf/core/react"
-import type {
-  PdfDocumentObject,
-  PdfEngine,
-  Rect,
-  Rotation,
-} from "@embedpdf/models"
+import * as React from "react";
+import { createPluginRegistration, refreshPages } from "@embedpdf/core";
+import { EmbedPDF, useRegistry } from "@embedpdf/core/react";
+import type { PdfDocumentObject, PdfEngine, Rect, Rotation } from "@embedpdf/models";
 import {
   DocumentManagerPluginPackage,
   useActiveDocument,
   useDocumentManagerCapability,
-} from "@embedpdf/plugin-document-manager/react"
+} from "@embedpdf/plugin-document-manager/react";
 import {
   GlobalPointerProvider,
   InteractionManagerPluginPackage,
   PagePointerProvider,
-} from "@embedpdf/plugin-interaction-manager/react"
-import { RenderLayer, RenderPluginPackage } from "@embedpdf/plugin-render/react"
-import { Rotate, RotatePluginPackage } from "@embedpdf/plugin-rotate/react"
+} from "@embedpdf/plugin-interaction-manager/react";
+import { RenderLayer, RenderPluginPackage } from "@embedpdf/plugin-render/react";
+import { Rotate, RotatePluginPackage } from "@embedpdf/plugin-rotate/react";
 import {
   ScrollPluginPackage,
   ScrollStrategy,
@@ -29,26 +24,22 @@ import {
   type PageLayout,
   type ScrollerLayout,
   type VirtualItem,
-} from "@embedpdf/plugin-scroll/react"
-import {
-  SearchLayer,
-  SearchPluginPackage,
-  useSearch,
-} from "@embedpdf/plugin-search/react"
+} from "@embedpdf/plugin-scroll/react";
+import { SearchLayer, SearchPluginPackage, useSearch } from "@embedpdf/plugin-search/react";
 import {
   CopyToClipboard,
   SelectionPluginPackage,
   useSelectionCapability,
   useSelectionPlugin,
-} from "@embedpdf/plugin-selection/react"
+} from "@embedpdf/plugin-selection/react";
 import {
   ThumbImg,
   ThumbnailPluginPackage,
   useThumbnailCapability,
   useThumbnailPlugin,
   type ThumbMeta,
-} from "@embedpdf/plugin-thumbnail/react"
-import { TilingLayer, TilingPluginPackage } from "@embedpdf/plugin-tiling/react"
+} from "@embedpdf/plugin-thumbnail/react";
+import { TilingLayer, TilingPluginPackage } from "@embedpdf/plugin-tiling/react";
 import {
   useIsViewportGated,
   useViewportCapability,
@@ -56,275 +47,238 @@ import {
   useViewportRef,
   ViewportElementContext,
   ViewportPluginPackage,
-} from "@embedpdf/plugin-viewport/react"
-import {
-  useZoom,
-  ZoomMode,
-  ZoomPluginPackage,
-} from "@embedpdf/plugin-zoom/react"
-import { flushSync } from "react-dom"
+} from "@embedpdf/plugin-viewport/react";
+import { useZoom, ZoomMode, ZoomPluginPackage } from "@embedpdf/plugin-zoom/react";
+import { flushSync } from "react-dom";
 
-import { getPdfSourceUrl, loadSharedPdfEngine } from "@/lib/pdf-thumbnail-utils"
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
+import { getPdfSourceUrl, loadSharedPdfEngine } from "@/lib/pdf-thumbnail-utils";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import { ScrollArea } from "@/components/ui/scroll-area"
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DocumentViewerSidebarSkeleton,
   DocumentViewerThumbnailSidebar,
   useElementWidth,
   useInlineThumbnailSidebar,
-} from "@/components/extend/document-viewer-sidebar"
-import { IconPlaceholder } from "@/components/icon-placeholder"
+} from "@/components/extend/document-viewer-sidebar";
+import { IconPlaceholder } from "@/components/icon-placeholder";
 
 export type PDFViewerPageOverlayProps = {
-  pageNumber: number
-  pageWidth: number
-  pageHeight: number
-  scale: number
-  rotation: number
-}
+  pageNumber: number;
+  pageWidth: number;
+  pageHeight: number;
+  scale: number;
+  rotation: number;
+};
 export type PDFViewerHandle = {
-  scrollToPage: (pageNumber: number, options?: ScrollIntoViewOptions) => void
+  scrollToPage: (pageNumber: number, options?: ScrollIntoViewOptions) => void;
   scrollToPageArea: (
     pageNumber: number,
     area: {
-      top: number
-      left?: number
-      width?: number
-      height?: number
+      top: number;
+      left?: number;
+      width?: number;
+      height?: number;
     },
-    options?: ScrollToOptions
-  ) => void
-  getViewportElement: () => HTMLDivElement | null
-}
+    options?: ScrollToOptions,
+  ) => void;
+  getViewportElement: () => HTMLDivElement | null;
+};
 export type PDFViewerScrollAreaViewportResolver = (
-  container: HTMLDivElement
-) => HTMLDivElement | null
-export type PDFViewerZoomLevel = number | "fit-page" | "fit-width" | "automatic"
+  container: HTMLDivElement,
+) => HTMLDivElement | null;
+export type PDFViewerZoomLevel = number | "fit-page" | "fit-width" | "automatic";
 export type PDFViewerProps = {
-  className?: string
-  defaultZoom?: PDFViewerZoomLevel
+  className?: string;
+  defaultZoom?: PDFViewerZoomLevel;
   /** Optional name for PDF downloads. */
-  fileName?: string
-  resolveScrollAreaViewport?: PDFViewerScrollAreaViewportResolver
-  showDownload?: boolean
-  showToolbar?: boolean
-  showRotateControls?: boolean
-  showUpload?: boolean
+  fileName?: string;
+  resolveScrollAreaViewport?: PDFViewerScrollAreaViewportResolver;
+  showDownload?: boolean;
+  showToolbar?: boolean;
+  showRotateControls?: boolean;
+  showUpload?: boolean;
   /**
    * A path, URL, PDF data URL, or raw base64 string.
    * Raw base64 is recognized by the encoded %PDF- header.
    */
-  src?: string
-  toolbarActions?: React.ReactNode
-  pageClassName?: (pageNumber: number) => string | undefined
-  renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode
-  onActivePageChange?: (pageNumber: number) => void
-  onDocumentLoadSuccess?: (numPages: number) => void
-  onPdfUpload?: (file: File) => void
-  onPagePointerDown?: (
-    event: React.PointerEvent<HTMLDivElement>,
-    pageNumber: number
-  ) => void
-  onPagePointerMove?: (
-    event: React.PointerEvent<HTMLDivElement>,
-    pageNumber: number
-  ) => void
-  onPagePointerUp?: (
-    event: React.PointerEvent<HTMLDivElement>,
-    pageNumber: number
-  ) => void
-  onPagePointerCancel?: (
-    event: React.PointerEvent<HTMLDivElement>,
-    pageNumber: number
-  ) => void
-}
-const DEFAULT_ZOOM = 1
-const ZOOM_OPTIONS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
-const PAGE_GAP = 24
-const THUMBNAIL_PAGE_WIDTH = 92
-const THUMBNAIL_IMAGE_PADDING = 8
-const THUMBNAIL_WIDTH = THUMBNAIL_PAGE_WIDTH + THUMBNAIL_IMAGE_PADDING * 2
-const THUMBNAIL_LABEL_HEIGHT = 24
-const THUMBNAIL_GAP = 12
-const THUMBNAIL_PANE_PADDING_Y = 16
-const THUMBNAIL_SIDEBAR_WIDTH_CLASS = "w-40"
-const THUMBNAIL_SIDEBAR_CLOSED_CLASS = "-ml-40"
-const PAGE_BASE_RENDER_MAX_SCALE = 1
-const PAGE_BASE_RENDER_DPR = 1
-const PDF_SEARCH_DEBOUNCE_MS = 300
-const TEXT_SELECTION_BACKGROUND = "rgba(59, 130, 246, 0.14)"
+  src?: string;
+  toolbarActions?: React.ReactNode;
+  pageClassName?: (pageNumber: number) => string | undefined;
+  renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode;
+  onActivePageChange?: (pageNumber: number) => void;
+  onDocumentLoadSuccess?: (numPages: number) => void;
+  onPdfUpload?: (file: File) => void;
+  onPagePointerDown?: (event: React.PointerEvent<HTMLDivElement>, pageNumber: number) => void;
+  onPagePointerMove?: (event: React.PointerEvent<HTMLDivElement>, pageNumber: number) => void;
+  onPagePointerUp?: (event: React.PointerEvent<HTMLDivElement>, pageNumber: number) => void;
+  onPagePointerCancel?: (event: React.PointerEvent<HTMLDivElement>, pageNumber: number) => void;
+};
+const DEFAULT_ZOOM = 1;
+const ZOOM_OPTIONS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+const PAGE_GAP = 24;
+const THUMBNAIL_PAGE_WIDTH = 92;
+const THUMBNAIL_IMAGE_PADDING = 8;
+const THUMBNAIL_WIDTH = THUMBNAIL_PAGE_WIDTH + THUMBNAIL_IMAGE_PADDING * 2;
+const THUMBNAIL_LABEL_HEIGHT = 24;
+const THUMBNAIL_GAP = 12;
+const THUMBNAIL_PANE_PADDING_Y = 16;
+const THUMBNAIL_SIDEBAR_WIDTH_CLASS = "w-40";
+const THUMBNAIL_SIDEBAR_CLOSED_CLASS = "-ml-40";
+const PAGE_BASE_RENDER_MAX_SCALE = 1;
+const PAGE_BASE_RENDER_DPR = 1;
+const PDF_SEARCH_DEBOUNCE_MS = 300;
+const TEXT_SELECTION_BACKGROUND = "rgba(59, 130, 246, 0.14)";
 const THUMBNAIL_FOCUS_RING_CLASS =
-  "group-focus-visible/pdf-thumbnail-sidebar:ring-2 group-focus-visible/pdf-thumbnail-sidebar:ring-ring group-focus-visible/pdf-thumbnail-sidebar:ring-offset-1 group-focus-visible/pdf-thumbnail-sidebar:ring-offset-background"
-const DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR =
-  '[data-slot="scroll-area-viewport"]'
+  "group-focus-visible/pdf-thumbnail-sidebar:ring-2 group-focus-visible/pdf-thumbnail-sidebar:ring-ring group-focus-visible/pdf-thumbnail-sidebar:ring-offset-1 group-focus-visible/pdf-thumbnail-sidebar:ring-offset-background";
+const DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR = '[data-slot="scroll-area-viewport"]';
 const ZOOM_MODE_LABELS: Record<ZoomMode, string> = {
   [ZoomMode.FitPage]: "Fit page",
   [ZoomMode.FitWidth]: "Fit width",
   [ZoomMode.Automatic]: "Automatic",
-}
+};
 function toZoomLevel(level: PDFViewerZoomLevel): ZoomMode | number {
-  if (level === "fit-page") return ZoomMode.FitPage
-  if (level === "fit-width") return ZoomMode.FitWidth
-  if (level === "automatic") return ZoomMode.Automatic
-  return level
+  if (level === "fit-page") return ZoomMode.FitPage;
+  if (level === "fit-width") return ZoomMode.FitWidth;
+  if (level === "automatic") return ZoomMode.Automatic;
+  return level;
 }
 function isZoomMode(value: unknown): value is ZoomMode {
-  return (
-    value === ZoomMode.FitPage ||
-    value === ZoomMode.FitWidth ||
-    value === ZoomMode.Automatic
-  )
+  return value === ZoomMode.FitPage || value === ZoomMode.FitWidth || value === ZoomMode.Automatic;
 }
 function resolveDefaultScrollAreaViewport(container: HTMLDivElement) {
-  return container.querySelector<HTMLDivElement>(
-    DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR
-  )
+  return container.querySelector<HTMLDivElement>(DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR);
 }
-const PDFViewerScrollAreaResolverContext =
-  React.createContext<PDFViewerScrollAreaViewportResolver>(
-    resolveDefaultScrollAreaViewport
-  )
-type PageRotationDeltas = Map<number, Rotation>
-type ThumbnailSelectionMode = "replace" | "toggle" | "range"
+const PDFViewerScrollAreaResolverContext = React.createContext<PDFViewerScrollAreaViewportResolver>(
+  resolveDefaultScrollAreaViewport,
+);
+type PageRotationDeltas = Map<number, Rotation>;
+type ThumbnailSelectionMode = "replace" | "toggle" | "range";
 function getPageIndexRange(from: number, to: number): Set<number> {
-  const start = Math.min(from, to)
-  const end = Math.max(from, to)
-  const range = new Set<number>()
+  const start = Math.min(from, to);
+  const end = Math.max(from, to);
+  const range = new Set<number>();
   for (let pageIndex = start; pageIndex <= end; pageIndex += 1) {
-    range.add(pageIndex)
+    range.add(pageIndex);
   }
-  return range
+  return range;
 }
 function arePageIndexSetsEqual(left: Set<number>, right: Set<number>) {
-  if (left.size !== right.size) return false
+  if (left.size !== right.size) return false;
   for (const value of left) {
-    if (!right.has(value)) return false
+    if (!right.has(value)) return false;
   }
-  return true
+  return true;
 }
 function normalizeRotation(rotation: number): Rotation {
-  return (((rotation % 4) + 4) % 4) as Rotation
+  return ((rotation % 4) + 4) % 4;
 }
 function useSharedPdfEngine() {
-  const [engine, setEngine] = React.useState<PdfEngine | null>(null)
-  const [error, setError] = React.useState<Error | null>(null)
+  const [engine, setEngine] = React.useState<PdfEngine | null>(null);
+  const [error, setError] = React.useState<Error | null>(null);
   React.useEffect(() => {
-    let cancelled = false
+    let cancelled = false;
     loadSharedPdfEngine().then(
       (loadedEngine) => {
-        if (!cancelled) setEngine(loadedEngine)
+        if (!cancelled) setEngine(loadedEngine);
       },
       (loadError: Error) => {
-        if (!cancelled) setError(loadError)
-      }
-    )
+        if (!cancelled) setError(loadError);
+      },
+    );
     return () => {
-      cancelled = true
-    }
-  }, [])
-  return { engine, error }
+      cancelled = true;
+    };
+  }, []);
+  return { engine, error };
 }
 function rotationToDegrees(rotation: Rotation) {
-  return (rotation as number) * 90
+  return (rotation as number) * 90;
 }
 function normalizeDegrees(rotation: number) {
-  return ((rotation % 360) + 360) % 360
+  return ((rotation % 360) + 360) % 360;
 }
 function ensurePdfExtension(fileName: string) {
-  return fileName.toLowerCase().endsWith(".pdf") ? fileName : `${fileName}.pdf`
+  return fileName.toLowerCase().endsWith(".pdf") ? fileName : `${fileName}.pdf`;
 }
 function getPdfDownloadFileName(fileName: string | undefined, src: string) {
-  if (fileName?.trim()) return ensurePdfExtension(fileName.trim())
-  if (/^data:/i.test(src)) return "document.pdf"
-  const pathname = src.split(/[?#]/)[0] ?? ""
-  const rawName = pathname.split("/").pop() || "document.pdf"
+  if (fileName?.trim()) return ensurePdfExtension(fileName.trim());
+  if (/^data:/i.test(src)) return "document.pdf";
+  const pathname = src.split(/[?#]/)[0] ?? "";
+  const rawName = pathname.split("/").pop() || "document.pdf";
   try {
-    return ensurePdfExtension(decodeURIComponent(rawName))
+    return ensurePdfExtension(decodeURIComponent(rawName));
   } catch {
-    return ensurePdfExtension(rawName)
+    return ensurePdfExtension(rawName);
   }
 }
 function getRotatedPdfDownloadFileName(fileName: string) {
-  return fileName.replace(/\.pdf$/i, "-rotated.pdf")
+  return fileName.replace(/\.pdf$/i, "-rotated.pdf");
 }
 function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement("a")
-  anchor.href = url
-  anchor.download = fileName
-  anchor.rel = "noopener"
-  document.body.append(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.rel = "noopener";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 async function downloadPdfWithPageRotations({
   fileName,
   pageRotationDeltas,
   src,
 }: {
-  fileName: string
-  pageRotationDeltas: PageRotationDeltas
-  src: string
+  fileName: string;
+  pageRotationDeltas: PageRotationDeltas;
+  src: string;
 }) {
-  const response = await fetch(src)
+  const response = await fetch(src);
   if (!response.ok) {
-    throw new Error(`Failed to download PDF (${response.status})`)
+    throw new Error(`Failed to download PDF (${response.status})`);
   }
   if (pageRotationDeltas.size === 0) {
-    downloadBlob(await response.blob(), fileName)
-    return
+    downloadBlob(await response.blob(), fileName);
+    return;
   }
   const [{ PDFDocument, degrees }, pdfBytes] = await Promise.all([
     import("pdf-lib"),
     response.arrayBuffer(),
-  ])
-  const pdfDocument = await PDFDocument.load(pdfBytes)
+  ]);
+  const pdfDocument = await PDFDocument.load(pdfBytes);
   pdfDocument.getPages().forEach((page, pageIndex) => {
-    const rotationDelta = pageRotationDeltas.get(pageIndex)
-    if (!rotationDelta) return
+    const rotationDelta = pageRotationDeltas.get(pageIndex);
+    if (!rotationDelta) return;
     page.setRotation(
-      degrees(
-        normalizeDegrees(
-          page.getRotation().angle + rotationToDegrees(rotationDelta)
-        )
-      )
-    )
-  })
-  const nextPdfBytes = await pdfDocument.save()
-  const nextPdfBuffer = new ArrayBuffer(nextPdfBytes.byteLength)
-  new Uint8Array(nextPdfBuffer).set(nextPdfBytes)
+      degrees(normalizeDegrees(page.getRotation().angle + rotationToDegrees(rotationDelta))),
+    );
+  });
+  const nextPdfBytes = await pdfDocument.save();
+  const nextPdfBuffer = new ArrayBuffer(nextPdfBytes.byteLength);
+  new Uint8Array(nextPdfBuffer).set(nextPdfBytes);
   downloadBlob(
     new Blob([nextPdfBuffer], { type: "application/pdf" }),
-    getRotatedPdfDownloadFileName(fileName)
-  )
+    getRotatedPdfDownloadFileName(fileName),
+  );
 }
 function getThumbnailMetaForPage({
   page,
@@ -335,19 +289,19 @@ function getThumbnailMetaForPage({
   labelHeight,
   top,
 }: {
-  page: PdfDocumentObject["pages"][number]
-  pageIndex: number
-  rotation: Rotation
-  width: number
-  imagePadding: number
-  labelHeight: number
-  top: number
+  page: PdfDocumentObject["pages"][number];
+  pageIndex: number;
+  rotation: Rotation;
+  width: number;
+  imagePadding: number;
+  labelHeight: number;
+  top: number;
 }): ThumbMeta {
-  const innerWidth = Math.max(1, width - imagePadding * 2)
-  const pageWidth = rotation % 2 === 1 ? page.size.height : page.size.width
-  const pageHeight = rotation % 2 === 1 ? page.size.width : page.size.height
-  const imageHeight = Math.round(innerWidth * (pageHeight / pageWidth))
-  const wrapperHeight = imagePadding + imageHeight + imagePadding + labelHeight
+  const innerWidth = Math.max(1, width - imagePadding * 2);
+  const pageWidth = rotation % 2 === 1 ? page.size.height : page.size.width;
+  const pageHeight = rotation % 2 === 1 ? page.size.width : page.size.height;
+  const imageHeight = Math.round(innerWidth * (pageHeight / pageWidth));
+  const wrapperHeight = imagePadding + imageHeight + imagePadding + labelHeight;
   return {
     pageIndex,
     width: innerWidth,
@@ -356,7 +310,7 @@ function getThumbnailMetaForPage({
     top,
     labelHeight,
     padding: imagePadding,
-  }
+  };
 }
 function buildThumbnailLayout({
   basePageRotations,
@@ -368,23 +322,22 @@ function buildThumbnailLayout({
   labelHeight,
   paddingY,
 }: {
-  basePageRotations: Rotation[]
-  pageRotationDeltas: PageRotationDeltas
-  pdfDocument: PdfDocumentObject | null
-  width: number
-  gap: number
-  imagePadding: number
-  labelHeight: number
-  paddingY: number
+  basePageRotations: Rotation[];
+  pageRotationDeltas: PageRotationDeltas;
+  pdfDocument: PdfDocumentObject | null;
+  width: number;
+  gap: number;
+  imagePadding: number;
+  labelHeight: number;
+  paddingY: number;
 }) {
-  if (!pdfDocument) return null
-  let top = paddingY
+  if (!pdfDocument) return null;
+  let top = paddingY;
   const items = pdfDocument.pages.map((page, pageIndex) => {
-    const basePageRotation =
-      basePageRotations[pageIndex] ?? normalizeRotation(page.rotation)
+    const basePageRotation = basePageRotations[pageIndex] ?? normalizeRotation(page.rotation);
     const pageRotation = normalizeRotation(
-      basePageRotation + (pageRotationDeltas.get(pageIndex) ?? 0)
-    )
+      basePageRotation + (pageRotationDeltas.get(pageIndex) ?? 0),
+    );
     const meta = getThumbnailMetaForPage({
       page,
       pageIndex,
@@ -393,14 +346,14 @@ function buildThumbnailLayout({
       imagePadding,
       labelHeight,
       top,
-    })
-    top += meta.wrapperHeight + gap
-    return meta
-  })
+    });
+    top += meta.wrapperHeight + gap;
+    return meta;
+  });
   return {
     items,
     totalHeight: items.length ? top - gap + paddingY : paddingY * 2,
-  }
+  };
 }
 function getVisibleThumbnailItems({
   buffer,
@@ -408,34 +361,28 @@ function getVisibleThumbnailItems({
   items,
   scrollTop,
 }: {
-  buffer: number
-  clientHeight: number
-  items: ThumbMeta[]
-  scrollTop: number
+  buffer: number;
+  clientHeight: number;
+  items: ThumbMeta[];
+  scrollTop: number;
 }) {
-  if (items.length === 0) return []
-  if (clientHeight <= 0)
-    return items.slice(0, Math.min(items.length, buffer * 2))
-  const viewportBottom = scrollTop + clientHeight
-  let start = items.findIndex(
-    (item) => item.top + item.wrapperHeight >= scrollTop
-  )
-  if (start === -1) start = items.length - 1
-  let end = start
+  if (items.length === 0) return [];
+  if (clientHeight <= 0) return items.slice(0, Math.min(items.length, buffer * 2));
+  const viewportBottom = scrollTop + clientHeight;
+  let start = items.findIndex((item) => item.top + item.wrapperHeight >= scrollTop);
+  if (start === -1) start = items.length - 1;
+  let end = start;
   while (end < items.length && items[end].top <= viewportBottom) {
-    end += 1
+    end += 1;
   }
-  return items.slice(
-    Math.max(0, start - buffer),
-    Math.min(items.length, end + buffer)
-  )
+  return items.slice(Math.max(0, start - buffer), Math.min(items.length, end + buffer));
 }
 function PDFViewerLoadingSkeleton({
   sidebarOpen,
   sidebarInline,
 }: {
-  sidebarOpen: boolean
-  sidebarInline: boolean
+  sidebarOpen: boolean;
+  sidebarInline: boolean;
 }) {
   return (
     <div className="absolute inset-0 z-20 flex bg-muted/30">
@@ -449,7 +396,7 @@ function PDFViewerLoadingSkeleton({
         <InlineSpinner className="size-4" />
       </div>
     </div>
-  )
+  );
 }
 // Rendered while the engine or document is not ready: same frame and controls
 // as the full viewer, with document-dependent controls disabled.
@@ -466,33 +413,31 @@ function PDFViewerFallbackShell({
   toolbarActions,
   onUploadFile,
 }: {
-  className?: string
-  defaultZoom: PDFViewerZoomLevel
-  errorMessage?: string
-  showDownload: boolean
-  showRotateControls: boolean
-  showToolbar: boolean
-  showUpload: boolean
-  sidebarOpen: boolean
-  state: "loading" | "error" | "empty"
-  toolbarActions?: React.ReactNode
-  onUploadFile?: (file: File) => void
+  className?: string;
+  defaultZoom: PDFViewerZoomLevel;
+  errorMessage?: string;
+  showDownload: boolean;
+  showRotateControls: boolean;
+  showToolbar: boolean;
+  showUpload: boolean;
+  sidebarOpen: boolean;
+  state: "loading" | "error" | "empty";
+  toolbarActions?: React.ReactNode;
+  onUploadFile?: (file: File) => void;
 }) {
   return (
     <div
       data-slot="pdf-viewer"
       className={cn(
         "flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden bg-background",
-        className
+        className,
       )}
     >
       {showToolbar ? (
         <PDFViewerToolbar
           activePage={1}
           controlsDisabled
-          currentZoomLevel={
-            typeof defaultZoom === "number" ? defaultZoom : DEFAULT_ZOOM
-          }
+          currentZoomLevel={typeof defaultZoom === "number" ? defaultZoom : DEFAULT_ZOOM}
           zoomLevel={toZoomLevel(defaultZoom)}
           numPages={0}
           searchControl={
@@ -539,35 +484,24 @@ function PDFViewerFallbackShell({
         {state === "empty" ? (
           <div className="absolute inset-0 z-20 grid place-items-center bg-background p-6 text-center text-sm text-muted-foreground">
             <div className="max-w-sm space-y-3">
-              <div className="font-medium text-foreground">
-                Upload a PDF to preview
-              </div>
+              <div className="font-medium text-foreground">Upload a PDF to preview</div>
               <div>
-                Pass a PDF URL with the <code>src</code> prop or use the upload
-                control.
+                Pass a PDF URL with the <code>src</code> prop or use the upload control.
               </div>
             </div>
           </div>
         ) : null}
       </div>
     </div>
-  )
+  );
 }
-function ToolbarTooltip({
-  label,
-  children,
-}: {
-  label: string
-  children: React.ReactNode
-}) {
+function ToolbarTooltip({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={<span className="inline-flex">{children}</span>}
-      ></TooltipTrigger>
+      <TooltipTrigger render={<span className="inline-flex">{children}</span>}></TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
-  )
+  );
 }
 function PDFViewerFileActionsMenu({
   downloadDisabled,
@@ -577,15 +511,15 @@ function PDFViewerFileActionsMenu({
   showDownload = false,
   showUpload = false,
 }: {
-  downloadDisabled?: boolean
-  isPreparingDownload?: boolean
-  onDownload?: () => void
-  onUploadFile?: (file: File) => void
-  showDownload?: boolean
-  showUpload?: boolean
+  downloadDisabled?: boolean;
+  isPreparingDownload?: boolean;
+  onDownload?: () => void;
+  onUploadFile?: (file: File) => void;
+  showDownload?: boolean;
+  showUpload?: boolean;
 }) {
-  const inputRef = React.useRef<HTMLInputElement>(null)
-  if (!showDownload && !showUpload) return null
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  if (!showDownload && !showUpload) return null;
   return (
     <>
       {showUpload && onUploadFile ? (
@@ -596,10 +530,10 @@ function PDFViewerFileActionsMenu({
           className="sr-only"
           tabIndex={-1}
           onChange={(event) => {
-            const nextFile = event.target.files?.[0]
+            const nextFile = event.target.files?.[0];
             if (nextFile) {
-              onUploadFile(nextFile)
-              event.currentTarget.value = ""
+              onUploadFile(nextFile);
+              event.currentTarget.value = "";
             }
           }}
         />
@@ -607,12 +541,7 @@ function PDFViewerFileActionsMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open PDF actions"
-            >
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Open PDF actions">
               <IconPlaceholder
                 lucide="Ellipsis"
                 tabler="IconDots"
@@ -658,7 +587,7 @@ function PDFViewerFileActionsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
     </>
-  )
+  );
 }
 function PDFViewerPageNumberControl({
   activePage,
@@ -666,30 +595,30 @@ function PDFViewerPageNumberControl({
   numPages,
   onPageChange,
 }: {
-  activePage: number
-  controlsDisabled: boolean
-  numPages: number
-  onPageChange: (pageNumber: number) => void
+  activePage: number;
+  controlsDisabled: boolean;
+  numPages: number;
+  onPageChange: (pageNumber: number) => void;
 }) {
-  const inputRef = React.useRef<HTMLInputElement>(null)
-  const displayPage = numPages ? activePage : 1
-  const [isEditing, setIsEditing] = React.useState(false)
-  const [draftPage, setDraftPage] = React.useState(() => String(displayPage))
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const displayPage = numPages ? activePage : 1;
+  const [isEditing, setIsEditing] = React.useState(false);
+  const [draftPage, setDraftPage] = React.useState(() => String(displayPage));
   React.useEffect(() => {
-    if (!isEditing) return
-    inputRef.current?.focus()
-    inputRef.current?.select()
-  }, [isEditing])
+    if (!isEditing) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [isEditing]);
   const applyPageDraft = React.useCallback(
     (value: string) => {
-      const trimmedValue = value.trim()
-      if (!trimmedValue) return
-      const parsedPage = Number(trimmedValue)
-      if (!Number.isInteger(parsedPage)) return
-      onPageChange(Math.min(Math.max(parsedPage, 1), Math.max(numPages, 1)))
+      const trimmedValue = value.trim();
+      if (!trimmedValue) return;
+      const parsedPage = Number(trimmedValue);
+      if (!Number.isInteger(parsedPage)) return;
+      onPageChange(Math.min(Math.max(parsedPage, 1), Math.max(numPages, 1)));
     },
-    [numPages, onPageChange]
-  )
+    [numPages, onPageChange],
+  );
   return (
     <div className="flex items-center text-sm whitespace-nowrap text-primary">
       <span>Page</span>
@@ -702,18 +631,18 @@ function PDFViewerPageNumberControl({
           value={draftPage}
           onBlur={() => setIsEditing(false)}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            const nextValue = event.target.value
-            setDraftPage(nextValue)
-            applyPageDraft(nextValue)
+            const nextValue = event.target.value;
+            setDraftPage(nextValue);
+            applyPageDraft(nextValue);
           }}
           onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
             if (event.key === "Enter" || event.key === "Escape") {
-              event.currentTarget.blur()
+              event.currentTarget.blur();
             }
           }}
           className={cn(
             "h-8 px-2.5",
-            "mx-1 w-14 min-w-14 rounded-md [&_[data-slot=input]]:text-center"
+            "mx-1 w-14 min-w-14 rounded-md [&_[data-slot=input]]:text-center",
           )}
         />
       ) : (
@@ -725,8 +654,8 @@ function PDFViewerPageNumberControl({
           aria-label={`Current page ${displayPage}. Edit page number`}
           disabled={controlsDisabled || !numPages}
           onClick={() => {
-            setDraftPage(String(displayPage))
-            setIsEditing(true)
+            setDraftPage(String(displayPage));
+            setIsEditing(true);
           }}
         >
           {displayPage}
@@ -734,36 +663,36 @@ function PDFViewerPageNumberControl({
       )}
       <span>of {numPages || "–"}</span>
     </div>
-  )
+  );
 }
 function PDFViewerSearchControl({
   documentId,
   controlsDisabled,
 }: {
-  documentId: string
-  controlsDisabled: boolean
+  documentId: string;
+  controlsDisabled: boolean;
 }) {
-  const { state, provides } = useSearch(documentId)
-  const { provides: scroll } = useScroll(documentId)
-  const [searchDraft, setSearchDraft] = React.useState("")
-  const [searchQuery, setSearchQuery] = React.useState("")
-  const [isSearching, setIsSearching] = React.useState(false)
-  const providesRef = React.useRef(provides)
-  const scrollRef = React.useRef(scroll)
-  const searchRequestIdRef = React.useRef(0)
-  const hasActiveQuery = Boolean(searchQuery.trim())
+  const { state, provides } = useSearch(documentId);
+  const { provides: scroll } = useScroll(documentId);
+  const [searchDraft, setSearchDraft] = React.useState("");
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [isSearching, setIsSearching] = React.useState(false);
+  const providesRef = React.useRef(provides);
+  const scrollRef = React.useRef(scroll);
+  const searchRequestIdRef = React.useRef(0);
+  const hasActiveQuery = Boolean(searchQuery.trim());
   const resultLabel = isSearching
     ? "Searching"
     : !hasActiveQuery
       ? "No search"
       : state.total
         ? `${state.activeResultIndex + 1} / ${state.total}`
-        : "No results"
+        : "No results";
   const scrollToResult = React.useCallback(
     (index: number) => {
-      const result = state.results[index]
-      if (!result || !scroll) return
-      const firstRect = result.rects[0]
+      const result = state.results[index];
+      if (!result || !scroll) return;
+      const firstRect = result.rects[0];
       scroll.scrollToPage({
         pageNumber: result.pageIndex + 1,
         ...(firstRect
@@ -776,39 +705,39 @@ function PDFViewerSearchControl({
             }
           : {}),
         behavior: "auto",
-      })
+      });
     },
-    [scroll, state.results]
-  )
+    [scroll, state.results],
+  );
   React.useEffect(() => {
-    providesRef.current = provides
-    scrollRef.current = scroll
-  }, [provides, scroll])
+    providesRef.current = provides;
+    scrollRef.current = scroll;
+  }, [provides, scroll]);
   const runSearch = React.useCallback((rawQuery: string) => {
-    const query = rawQuery.trim()
-    const requestId = searchRequestIdRef.current + 1
-    searchRequestIdRef.current = requestId
-    setSearchQuery(query)
-    const searchProvider = providesRef.current
-    const scrollProvider = scrollRef.current
+    const query = rawQuery.trim();
+    const requestId = searchRequestIdRef.current + 1;
+    searchRequestIdRef.current = requestId;
+    setSearchQuery(query);
+    const searchProvider = providesRef.current;
+    const scrollProvider = scrollRef.current;
     if (!searchProvider) {
-      setIsSearching(false)
-      return
+      setIsSearching(false);
+      return;
     }
     if (!query) {
-      searchProvider.stopSearch()
-      setIsSearching(false)
-      return
+      searchProvider.stopSearch();
+      setIsSearching(false);
+      return;
     }
-    setIsSearching(true)
-    searchProvider.startSearch()
+    setIsSearching(true);
+    searchProvider.startSearch();
     searchProvider.searchAllPages(query).wait(
       (result) => {
-        if (searchRequestIdRef.current !== requestId) return
-        const firstResult = result.results[0]
+        if (searchRequestIdRef.current !== requestId) return;
+        const firstResult = result.results[0];
         if (firstResult && scrollProvider) {
-          searchProvider.goToResult(0)
-          const firstRect = firstResult.rects[0]
+          searchProvider.goToResult(0);
+          const firstRect = firstResult.rects[0];
           scrollProvider.scrollToPage({
             pageNumber: firstResult.pageIndex + 1,
             ...(firstRect
@@ -821,54 +750,53 @@ function PDFViewerSearchControl({
                 }
               : {}),
             behavior: "auto",
-          })
+          });
         }
-        setIsSearching(false)
+        setIsSearching(false);
       },
       () => {
-        if (searchRequestIdRef.current !== requestId) return
-        setIsSearching(false)
-      }
-    )
-  }, [])
+        if (searchRequestIdRef.current !== requestId) return;
+        setIsSearching(false);
+      },
+    );
+  }, []);
   React.useEffect(() => {
-    if (!searchDraft.trim()) return
+    if (!searchDraft.trim()) return;
     const timeoutId = window.setTimeout(() => {
-      runSearch(searchDraft)
-    }, PDF_SEARCH_DEBOUNCE_MS)
-    return () => window.clearTimeout(timeoutId)
-  }, [runSearch, searchDraft])
+      runSearch(searchDraft);
+    }, PDF_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [runSearch, searchDraft]);
   const handleSearchDraftChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
-      const nextDraft = event.target.value
-      setSearchDraft(nextDraft)
+      const nextDraft = event.target.value;
+      setSearchDraft(nextDraft);
       if (nextDraft.trim()) {
-        setIsSearching(true)
-        return
+        setIsSearching(true);
+        return;
       }
-      searchRequestIdRef.current += 1
-      setSearchQuery("")
-      setIsSearching(false)
-      provides?.stopSearch()
+      searchRequestIdRef.current += 1;
+      setSearchQuery("");
+      setIsSearching(false);
+      provides?.stopSearch();
     },
-    [provides]
-  )
+    [provides],
+  );
   const clearSearch = React.useCallback(() => {
-    searchRequestIdRef.current += 1
-    setSearchDraft("")
-    setSearchQuery("")
-    setIsSearching(false)
-    provides?.stopSearch()
-  }, [provides])
+    searchRequestIdRef.current += 1;
+    setSearchDraft("");
+    setSearchQuery("");
+    setIsSearching(false);
+    provides?.stopSearch();
+  }, [provides]);
   const navigate = React.useCallback(
     (direction: 1 | -1) => {
-      if (!provides || state.total === 0) return
-      const index =
-        direction === 1 ? provides.nextResult() : provides.previousResult()
-      scrollToResult(index)
+      if (!provides || state.total === 0) return;
+      const index = direction === 1 ? provides.nextResult() : provides.previousResult();
+      scrollToResult(index);
     },
-    [provides, scrollToResult, state.total]
-  )
+    [provides, scrollToResult, state.total],
+  );
   return (
     <Popover>
       <ToolbarTooltip label="Search text">
@@ -900,14 +828,14 @@ function PDFViewerSearchControl({
             value={searchDraft}
             onChange={handleSearchDraftChange}
             onKeyDown={(event) => {
-              if (event.key !== "Enter") return
-              event.preventDefault()
+              if (event.key !== "Enter") return;
+              event.preventDefault();
               if (event.shiftKey && state.total) {
-                navigate(-1)
+                navigate(-1);
               } else if (state.total) {
-                navigate(1)
+                navigate(1);
               } else if (searchDraft.trim()) {
-                runSearch(searchDraft)
+                runSearch(searchDraft);
               }
             }}
           />
@@ -916,9 +844,7 @@ function PDFViewerSearchControl({
               <div className="truncate">
                 {state.total ? (
                   <>
-                    <span className="text-primary">
-                      {state.activeResultIndex + 1}
-                    </span>
+                    <span className="text-primary">{state.activeResultIndex + 1}</span>
                     {` / ${state.total}`}
                   </>
                 ) : (
@@ -964,19 +890,14 @@ function PDFViewerSearchControl({
             </div>
           </div>
           <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={clearSearch}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={clearSearch}>
               Clear
             </Button>
           </div>
         </div>
       </PopoverContent>
     </Popover>
-  )
+  );
 }
 function PDFViewerToolbar({
   activePage,
@@ -999,34 +920,32 @@ function PDFViewerToolbar({
   onZoomChange,
   zoomLevel,
 }: {
-  activePage: number
-  controlsDisabled: boolean
-  currentZoomLevel: number
-  downloadDisabled?: boolean
-  isPreparingDownload?: boolean
-  numPages: number
-  searchControl: React.ReactNode
-  sidebarOpen: boolean
-  showDownload: boolean
-  showRotateControls: boolean
-  showUpload: boolean
-  toolbarActions?: React.ReactNode
-  onDownload?: () => void
-  onPageChange: (pageNumber: number) => void
-  onRotate: (direction: 1 | -1) => void
-  onToggleSidebar: () => void
-  onUploadFile?: (file: File) => void
-  onZoomChange: (zoomLevel: ZoomMode | number) => void
-  zoomLevel: ZoomMode | number
+  activePage: number;
+  controlsDisabled: boolean;
+  currentZoomLevel: number;
+  downloadDisabled?: boolean;
+  isPreparingDownload?: boolean;
+  numPages: number;
+  searchControl: React.ReactNode;
+  sidebarOpen: boolean;
+  showDownload: boolean;
+  showRotateControls: boolean;
+  showUpload: boolean;
+  toolbarActions?: React.ReactNode;
+  onDownload?: () => void;
+  onPageChange: (pageNumber: number) => void;
+  onRotate: (direction: 1 | -1) => void;
+  onToggleSidebar: () => void;
+  onUploadFile?: (file: File) => void;
+  onZoomChange: (zoomLevel: ZoomMode | number) => void;
+  zoomLevel: ZoomMode | number;
 }) {
   const selectValue = isZoomMode(zoomLevel)
     ? zoomLevel
-    : String(Number(currentZoomLevel.toFixed(2)))
+    : String(Number(currentZoomLevel.toFixed(2)));
   const zoomOptions = ZOOM_OPTIONS.includes(Number(currentZoomLevel.toFixed(2)))
     ? ZOOM_OPTIONS
-    : [...ZOOM_OPTIONS, Number(currentZoomLevel.toFixed(2))].sort(
-        (left, right) => left - right
-      )
+    : [...ZOOM_OPTIONS, Number(currentZoomLevel.toFixed(2))].sort((left, right) => left - right);
   return (
     <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1040,8 +959,7 @@ function PDFViewerToolbar({
               aria-pressed={sidebarOpen}
               data-active={sidebarOpen ? "" : undefined}
               className={cn(
-                sidebarOpen &&
-                  "bg-accent text-accent-foreground ring-1 ring-ring/40 ring-inset"
+                sidebarOpen && "bg-accent text-accent-foreground ring-1 ring-ring/40 ring-inset",
               )}
               disabled={controlsDisabled}
               onClick={onToggleSidebar}
@@ -1108,10 +1026,7 @@ function PDFViewerToolbar({
                   </Button>
                 </ToolbarTooltip>
               </div>
-              <Separator
-                orientation="vertical"
-                className="mx-1 h-4 self-center"
-              />
+              <Separator orientation="vertical" className="mx-1 h-4 self-center" />
             </>
           ) : null}
           <div className="flex flex-none items-center gap-1">
@@ -1121,14 +1036,12 @@ function PDFViewerToolbar({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Zoom out"
-                disabled={
-                  controlsDisabled || currentZoomLevel <= ZOOM_OPTIONS[0]
-                }
+                disabled={controlsDisabled || currentZoomLevel <= ZOOM_OPTIONS[0]}
                 onClick={() => {
                   const nextZoom = [...ZOOM_OPTIONS]
                     .reverse()
-                    .find((option) => option < currentZoomLevel)
-                  onZoomChange(nextZoom ?? ZOOM_OPTIONS[0])
+                    .find((option) => option < currentZoomLevel);
+                  onZoomChange(nextZoom ?? ZOOM_OPTIONS[0]);
                 }}
               >
                 <IconPlaceholder
@@ -1144,20 +1057,14 @@ function PDFViewerToolbar({
             <Select
               value={selectValue}
               onValueChange={(value) => {
-                const next = String(value)
-                onZoomChange(isZoomMode(next) ? next : Number(next))
+                const next = String(value);
+                onZoomChange(isZoomMode(next) ? next : Number(next));
               }}
               disabled={controlsDisabled}
               modal={false}
             >
-              <SelectTrigger
-                size="sm"
-                className="w-[104px] min-w-[104px]"
-                aria-label="Zoom level"
-              >
-                <SelectValue placeholder="Zoom">
-                  {Math.round(currentZoomLevel * 100)}%
-                </SelectValue>
+              <SelectTrigger size="sm" className="w-[104px] min-w-[104px]" aria-label="Zoom level">
+                <SelectValue placeholder="Zoom">{Math.round(currentZoomLevel * 100)}%</SelectValue>
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
                 {(Object.keys(ZOOM_MODE_LABELS) as ZoomMode[]).map((mode) => (
@@ -1179,16 +1086,11 @@ function PDFViewerToolbar({
                 size="icon-sm"
                 aria-label="Zoom in"
                 disabled={
-                  controlsDisabled ||
-                  currentZoomLevel >= ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]
+                  controlsDisabled || currentZoomLevel >= ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]
                 }
                 onClick={() => {
-                  const nextZoom = ZOOM_OPTIONS.find(
-                    (option) => option > currentZoomLevel
-                  )
-                  onZoomChange(
-                    nextZoom ?? ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]
-                  )
+                  const nextZoom = ZOOM_OPTIONS.find((option) => option > currentZoomLevel);
+                  onZoomChange(nextZoom ?? ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]);
                 }}
               >
                 <IconPlaceholder
@@ -1206,19 +1108,13 @@ function PDFViewerToolbar({
           {searchControl}
           {toolbarActions ? (
             <>
-              <Separator
-                orientation="vertical"
-                className="mx-1 h-4 self-center"
-              />
+              <Separator orientation="vertical" className="mx-1 h-4 self-center" />
               {toolbarActions}
             </>
           ) : null}
           {showDownload || showUpload ? (
             <>
-              <Separator
-                orientation="vertical"
-                className="mx-1 h-4 self-center"
-              />
+              <Separator orientation="vertical" className="mx-1 h-4 self-center" />
               <PDFViewerFileActionsMenu
                 downloadDisabled={downloadDisabled}
                 isPreparingDownload={isPreparingDownload}
@@ -1232,14 +1128,14 @@ function PDFViewerToolbar({
         </div>
       </TooltipProvider>
     </div>
-  )
+  );
 }
 function setPdfViewerRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
-  if (!ref) return
+  if (!ref) return;
   if (typeof ref === "function") {
-    ref(value)
+    ref(value);
   } else {
-    ref.current = value
+    ref.current = value;
   }
 }
 function PDFViewerScrollArea({
@@ -1249,37 +1145,34 @@ function PDFViewerScrollArea({
   viewportProps,
   viewportRef,
 }: {
-  children: React.ReactNode
-  className?: string
-  viewportClassName?: string
-  viewportProps?: React.HTMLAttributes<HTMLDivElement>
-  viewportRef?: React.Ref<HTMLDivElement>
+  children: React.ReactNode;
+  className?: string;
+  viewportClassName?: string;
+  viewportProps?: React.HTMLAttributes<HTMLDivElement>;
+  viewportRef?: React.Ref<HTMLDivElement>;
 }) {
-  const resolveScrollAreaViewport = React.useContext(
-    PDFViewerScrollAreaResolverContext
-  )
-  const containerRef = React.useRef<HTMLDivElement | null>(null)
-  const { className: viewportPropsClassName, ...resolvedViewportProps } =
-    viewportProps ?? {}
+  const resolveScrollAreaViewport = React.useContext(PDFViewerScrollAreaResolverContext);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const { className: viewportPropsClassName, ...resolvedViewportProps } = viewportProps ?? {};
   const setViewportRef = React.useCallback(
     (viewport: HTMLDivElement | null) => {
-      setPdfViewerRef(viewportRef, viewport)
+      setPdfViewerRef(viewportRef, viewport);
     },
-    [viewportRef]
-  )
+    [viewportRef],
+  );
   React.useLayoutEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-    const viewport = resolveScrollAreaViewport(container)
+    const container = containerRef.current;
+    if (!container) return;
+    const viewport = resolveScrollAreaViewport(container);
     if (!viewport) {
       console.error(
-        `PDFViewer could not resolve the scroll viewport. Add ${DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR} to your ScrollArea viewport or pass resolveScrollAreaViewport.`
-      )
-      return
+        `PDFViewer could not resolve the scroll viewport. Add ${DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR} to your ScrollArea viewport or pass resolveScrollAreaViewport.`,
+      );
+      return;
     }
-    setViewportRef(viewport)
-    return () => setViewportRef(null)
-  }, [resolveScrollAreaViewport, setViewportRef])
+    setViewportRef(viewport);
+    return () => setViewportRef(null);
+  }, [resolveScrollAreaViewport, setViewportRef]);
   return (
     <div
       ref={containerRef}
@@ -1290,17 +1183,13 @@ function PDFViewerScrollArea({
         <div
           {...resolvedViewportProps}
           data-slot="pdf-viewer-scroll-content"
-          className={cn(
-            "min-h-full",
-            viewportPropsClassName,
-            viewportClassName
-          )}
+          className={cn("min-h-full", viewportPropsClassName, viewportClassName)}
         >
           {children}
         </div>
       </ScrollArea>
     </div>
-  )
+  );
 }
 function PDFViewerThumbnails({
   basePageRotations,
@@ -1312,42 +1201,42 @@ function PDFViewerThumbnails({
   selectedPageIndexes,
   onSelectPage,
 }: {
-  basePageRotations: Rotation[]
-  documentId: string
-  activePage: number
-  pageCount: number
-  pageRotationDeltas: PageRotationDeltas
-  pdfDocument: PdfDocumentObject | null
-  selectedPageIndexes: Set<number>
-  onSelectPage: (pageNumber: number, mode: ThumbnailSelectionMode) => void
+  basePageRotations: Rotation[];
+  documentId: string;
+  activePage: number;
+  pageCount: number;
+  pageRotationDeltas: PageRotationDeltas;
+  pdfDocument: PdfDocumentObject | null;
+  selectedPageIndexes: Set<number>;
+  onSelectPage: (pageNumber: number, mode: ThumbnailSelectionMode) => void;
 }) {
-  const thumbnailListboxId = React.useId()
+  const thumbnailListboxId = React.useId();
   const activeDescendantId =
-    activePage > 0 ? `${thumbnailListboxId}-page-${activePage}` : undefined
+    activePage > 0 ? `${thumbnailListboxId}-page-${activePage}` : undefined;
   const handleKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (pageCount < 1) return
-      const currentPage = activePage > 0 ? activePage : 1
-      let nextPage: number | null = null
+      if (pageCount < 1) return;
+      const currentPage = activePage > 0 ? activePage : 1;
+      let nextPage: number | null = null;
       if (event.key === "ArrowDown") {
-        nextPage = Math.min(pageCount, currentPage + 1)
+        nextPage = Math.min(pageCount, currentPage + 1);
       } else if (event.key === "ArrowUp") {
-        nextPage = Math.max(1, currentPage - 1)
+        nextPage = Math.max(1, currentPage - 1);
       } else if (event.key === "Home") {
-        nextPage = 1
+        nextPage = 1;
       } else if (event.key === "End") {
-        nextPage = pageCount
+        nextPage = pageCount;
       } else if (event.key === " ") {
-        event.preventDefault()
-        onSelectPage(currentPage, "toggle")
-        return
+        event.preventDefault();
+        onSelectPage(currentPage, "toggle");
+        return;
       }
-      if (nextPage === null) return
-      event.preventDefault()
-      onSelectPage(nextPage, event.shiftKey ? "range" : "replace")
+      if (nextPage === null) return;
+      event.preventDefault();
+      onSelectPage(nextPage, event.shiftKey ? "range" : "replace");
     },
-    [activePage, onSelectPage, pageCount]
-  )
+    [activePage, onSelectPage, pageCount],
+  );
   return (
     <PDFViewerThumbnailScrollArea
       activeDescendantId={activeDescendantId}
@@ -1358,11 +1247,11 @@ function PDFViewerThumbnails({
       pdfDocument={pdfDocument}
     >
       {(meta: ThumbMeta) => {
-        const pageNumber = meta.pageIndex + 1
-        const isActive = pageNumber === activePage
-        const isSelected = selectedPageIndexes.has(meta.pageIndex)
-        const imagePadding = meta.padding ?? 0
-        const pageRotationDelta = pageRotationDeltas.get(meta.pageIndex) ?? 0
+        const pageNumber = meta.pageIndex + 1;
+        const isActive = pageNumber === activePage;
+        const isSelected = selectedPageIndexes.has(meta.pageIndex);
+        const imagePadding = meta.padding ?? 0;
+        const pageRotationDelta = pageRotationDeltas.get(meta.pageIndex) ?? 0;
         const thumbnailImageStyle: React.CSSProperties =
           pageRotationDelta % 2 === 1
             ? {
@@ -1377,15 +1266,12 @@ function PDFViewerThumbnails({
                     ? undefined
                     : `rotate(${rotationToDegrees(pageRotationDelta)}deg)`,
                 width: meta.width,
-              }
+              };
         return (
           <div
             key={meta.pageIndex}
             data-pdf-viewer-thumbnail={pageNumber}
-            className={cn(
-              "absolute right-0 left-0 flex justify-center",
-              isActive && "z-10"
-            )}
+            className={cn("absolute right-0 left-0 flex justify-center", isActive && "z-10")}
             style={{ top: meta.top, height: meta.wrapperHeight }}
           >
             <div
@@ -1403,15 +1289,15 @@ function PDFViewerThumbnails({
                 isActive || isSelected
                   ? "bg-sidebar-accent text-foreground"
                   : "text-muted-foreground",
-                isActive && THUMBNAIL_FOCUS_RING_CLASS
+                isActive && THUMBNAIL_FOCUS_RING_CLASS,
               )}
               onClick={(event) => {
                 const mode = event.shiftKey
                   ? "range"
                   : event.metaKey || event.ctrlKey
                     ? "toggle"
-                    : "replace"
-                onSelectPage(pageNumber, mode)
+                    : "replace";
+                onSelectPage(pageNumber, mode);
               }}
             >
               <span
@@ -1439,10 +1325,10 @@ function PDFViewerThumbnails({
               </span>
             </div>
           </div>
-        )
+        );
       }}
     </PDFViewerThumbnailScrollArea>
-  )
+  );
 }
 function PDFViewerThumbnailScrollArea({
   activeDescendantId,
@@ -1453,40 +1339,37 @@ function PDFViewerThumbnailScrollArea({
   pageRotationDeltas,
   pdfDocument,
 }: {
-  activeDescendantId?: string
-  basePageRotations: Rotation[]
-  children: (meta: ThumbMeta) => React.ReactNode
-  documentId: string
-  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
-  pageRotationDeltas: PageRotationDeltas
-  pdfDocument: PdfDocumentObject | null
+  activeDescendantId?: string;
+  basePageRotations: Rotation[];
+  children: (meta: ThumbMeta) => React.ReactNode;
+  documentId: string;
+  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>;
+  pageRotationDeltas: PageRotationDeltas;
+  pdfDocument: PdfDocumentObject | null;
 }) {
-  const { plugin: thumbnailPlugin } = useThumbnailPlugin()
-  const viewportRef = React.useRef<HTMLDivElement | null>(null)
+  const { plugin: thumbnailPlugin } = useThumbnailPlugin();
+  const viewportRef = React.useRef<HTMLDivElement | null>(null);
   const [viewportMetrics, setViewportMetrics] = React.useState({
     clientHeight: 0,
     scrollTop: 0,
-  })
+  });
   const thumbnailScope = React.useMemo(
     () => thumbnailPlugin?.provides().forDocument(documentId) ?? null,
-    [documentId, thumbnailPlugin]
-  )
+    [documentId, thumbnailPlugin],
+  );
   const windowState = React.useSyncExternalStore(
     React.useCallback(
       (onStoreChange) => {
-        if (!thumbnailScope) return () => undefined
-        return thumbnailScope.onWindow(() => onStoreChange())
+        if (!thumbnailScope) return () => undefined;
+        return thumbnailScope.onWindow(() => onStoreChange());
       },
-      [thumbnailScope]
+      [thumbnailScope],
     ),
-    React.useCallback(
-      () => thumbnailScope?.getWindow() ?? null,
-      [thumbnailScope]
-    ),
-    () => null
-  )
-  const hasWindowState = Boolean(windowState)
-  const paddingY = thumbnailPlugin?.cfg.paddingY ?? 0
+    React.useCallback(() => thumbnailScope?.getWindow() ?? null, [thumbnailScope]),
+    () => null,
+  );
+  const hasWindowState = Boolean(windowState);
+  const paddingY = thumbnailPlugin?.cfg.paddingY ?? 0;
   const thumbnailLayout = React.useMemo(
     () =>
       buildThumbnailLayout({
@@ -1499,71 +1382,65 @@ function PDFViewerThumbnailScrollArea({
         labelHeight: thumbnailPlugin?.cfg.labelHeight ?? THUMBNAIL_LABEL_HEIGHT,
         paddingY,
       }),
-    [
-      basePageRotations,
-      pageRotationDeltas,
-      pdfDocument,
-      paddingY,
-      thumbnailPlugin,
-    ]
-  )
+    [basePageRotations, pageRotationDeltas, pdfDocument, paddingY, thumbnailPlugin],
+  );
   const effectiveWindowState = React.useMemo(() => {
-    if (!thumbnailLayout) return windowState
+    if (!thumbnailLayout) return windowState;
     const items = getVisibleThumbnailItems({
       buffer: thumbnailPlugin?.cfg.buffer ?? 3,
       clientHeight: viewportMetrics.clientHeight,
       items: thumbnailLayout.items,
       scrollTop: viewportMetrics.scrollTop,
-    })
+    });
     return {
       start: items[0]?.pageIndex ?? -1,
       end: items.at(-1)?.pageIndex ?? -1,
       items,
       totalHeight: thumbnailLayout.totalHeight,
-    }
-  }, [thumbnailLayout, thumbnailPlugin, viewportMetrics, windowState])
+    };
+  }, [thumbnailLayout, thumbnailPlugin, viewportMetrics, windowState]);
   React.useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport || !thumbnailScope) return
+    const viewport = viewportRef.current;
+    if (!viewport || !thumbnailScope) return;
     const updateWindow = () => {
       setViewportMetrics({
         clientHeight: viewport.clientHeight,
         scrollTop: viewport.scrollTop,
-      })
-      thumbnailScope.updateWindow(viewport.scrollTop, viewport.clientHeight)
-    }
-    viewport.addEventListener("scroll", updateWindow)
-    const frame = window.requestAnimationFrame(updateWindow)
+      });
+      thumbnailScope.updateWindow(viewport.scrollTop, viewport.clientHeight);
+    };
+    viewport.addEventListener("scroll", updateWindow);
+    const frame = window.requestAnimationFrame(updateWindow);
     return () => {
-      window.cancelAnimationFrame(frame)
-      viewport.removeEventListener("scroll", updateWindow)
-    }
-  }, [thumbnailScope])
+      window.cancelAnimationFrame(frame);
+      viewport.removeEventListener("scroll", updateWindow);
+    };
+  }, [thumbnailScope]);
   React.useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport || !thumbnailScope) return
+    const viewport = viewportRef.current;
+    if (!viewport || !thumbnailScope) return;
     const resizeObserver = new ResizeObserver(() => {
       setViewportMetrics({
         clientHeight: viewport.clientHeight,
         scrollTop: viewport.scrollTop,
-      })
-      thumbnailScope.updateWindow(viewport.scrollTop, viewport.clientHeight)
-    })
-    resizeObserver.observe(viewport)
-    return () => resizeObserver.disconnect()
-  }, [thumbnailScope])
+      });
+      thumbnailScope.updateWindow(viewport.scrollTop, viewport.clientHeight);
+    });
+    resizeObserver.observe(viewport);
+    return () => resizeObserver.disconnect();
+  }, [thumbnailScope]);
   React.useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport || !thumbnailScope) return
-    thumbnailScope.updateWindow(viewport.scrollTop, viewport.clientHeight)
-  }, [thumbnailLayout, thumbnailScope, windowState])
+    const viewport = viewportRef.current;
+    if (!viewport || !thumbnailScope) return;
+    thumbnailScope.updateWindow(viewport.scrollTop, viewport.clientHeight);
+  }, [thumbnailLayout, thumbnailScope, windowState]);
   React.useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport || !thumbnailScope || !hasWindowState) return
+    const viewport = viewportRef.current;
+    if (!viewport || !thumbnailScope || !hasWindowState) return;
     return thumbnailScope.onScrollTo(({ top, behavior }) => {
-      viewport.scrollTo({ top, behavior })
-    })
-  }, [hasWindowState, thumbnailScope])
+      viewport.scrollTo({ top, behavior });
+    });
+  }, [hasWindowState, thumbnailScope]);
   return (
     <PDFViewerScrollArea
       className="h-full w-full"
@@ -1574,7 +1451,7 @@ function PDFViewerThumbnailScrollArea({
         "aria-multiselectable": true,
         onKeyDown,
         onMouseDown: (event) => {
-          event.currentTarget.focus({ preventScroll: true })
+          event.currentTarget.focus({ preventScroll: true });
         },
         role: "listbox",
         style: {
@@ -1585,28 +1462,25 @@ function PDFViewerThumbnailScrollArea({
       }}
       viewportRef={viewportRef}
     >
-      <div
-        className="relative"
-        style={{ height: effectiveWindowState?.totalHeight ?? 0 }}
-      >
+      <div className="relative" style={{ height: effectiveWindowState?.totalHeight ?? 0 }}>
         {effectiveWindowState?.items.map((meta) => children(meta))}
       </div>
     </PDFViewerScrollArea>
-  )
+  );
 }
 function PDFViewerScrollAreaViewport({
   children,
   className,
   documentId,
 }: {
-  children: React.ReactNode
-  className?: string
-  documentId: string
+  children: React.ReactNode;
+  className?: string;
+  documentId: string;
 }) {
-  const viewportRef = useViewportRef(documentId)
-  const { provides: viewport } = useViewportCapability()
-  const isGated = useIsViewportGated(documentId)
-  const viewportGap = viewport?.getViewportGap() ?? 0
+  const viewportRef = useViewportRef(documentId);
+  const { provides: viewport } = useViewportCapability();
+  const isGated = useIsViewportGated(documentId);
+  const viewportGap = viewport?.getViewportGap() ?? 0;
   return (
     <ViewportElementContext.Provider value={viewportRef}>
       <PDFViewerScrollArea
@@ -1622,43 +1496,43 @@ function PDFViewerScrollAreaViewport({
         {isGated ? null : children}
       </PDFViewerScrollArea>
     </ViewportElementContext.Provider>
-  )
+  );
 }
 // Captures the scrollable viewport element so the imperative handle can expose
 // it.
 function PDFViewerViewportBridge({
   viewportElementRef,
 }: {
-  viewportElementRef: React.MutableRefObject<HTMLDivElement | null>
+  viewportElementRef: React.MutableRefObject<HTMLDivElement | null>;
 }) {
-  const elementRef = useViewportElement()
+  const elementRef = useViewportElement();
   React.useEffect(() => {
-    viewportElementRef.current = elementRef?.current ?? null
-  })
-  return null
+    viewportElementRef.current = elementRef?.current ?? null;
+  });
+  return null;
 }
 function PDFViewerTextSelectionLayer({
   documentId,
   pageIndex,
   scale,
 }: {
-  documentId: string
-  pageIndex: number
-  scale: number
+  documentId: string;
+  pageIndex: number;
+  scale: number;
 }) {
-  const { plugin: selectionPlugin } = useSelectionPlugin()
-  const [rects, setRects] = React.useState<Rect[]>([])
+  const { plugin: selectionPlugin } = useSelectionPlugin();
+  const [rects, setRects] = React.useState<Rect[]>([]);
   React.useEffect(() => {
-    if (!selectionPlugin) return
+    if (!selectionPlugin) return;
     return selectionPlugin.registerSelectionOnPage({
       documentId,
       pageIndex,
       onRectsChange: ({ rects: nextRects }) => {
-        setRects(nextRects)
+        setRects(nextRects);
       },
-    })
-  }, [documentId, pageIndex, selectionPlugin])
-  if (!rects.length) return null
+    });
+  }, [documentId, pageIndex, selectionPlugin]);
+  if (!rects.length) return null;
   return (
     <>
       {rects.map((rect, index) => (
@@ -1675,147 +1549,132 @@ function PDFViewerTextSelectionLayer({
         />
       ))}
     </>
-  )
+  );
 }
-function PDFViewerSelectionReleaseGuard({
-  documentId,
-}: {
-  documentId: string
-}) {
-  const { plugin: selectionPlugin } = useSelectionPlugin()
-  const { provides: selection } = useSelectionCapability()
-  const lastSelectionModeIdRef = React.useRef<string | null>(null)
+function PDFViewerSelectionReleaseGuard({ documentId }: { documentId: string }) {
+  const { plugin: selectionPlugin } = useSelectionPlugin();
+  const { provides: selection } = useSelectionCapability();
+  const lastSelectionModeIdRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!selection) return
+    if (!selection) return;
     return selection.forDocument(documentId).onBeginSelection(({ modeId }) => {
-      lastSelectionModeIdRef.current = modeId
-    })
-  }, [documentId, selection])
+      lastSelectionModeIdRef.current = modeId;
+    });
+  }, [documentId, selection]);
   React.useEffect(() => {
-    if (!selection) return
-    let cleanupFrame = 0
+    if (!selection) return;
+    let cleanupFrame = 0;
     const finalizeIfStillSelecting = () => {
-      window.cancelAnimationFrame(cleanupFrame)
+      window.cancelAnimationFrame(cleanupFrame);
       cleanupFrame = window.requestAnimationFrame(() => {
-        const selectionState = selection.getState(documentId)
-        if (!selectionState.selecting) return
+        const selectionState = selection.getState(documentId);
+        if (!selectionState.selecting) return;
         if (selectionState.selection && selectionPlugin) {
           const pluginWithEndSelection = selectionPlugin as unknown as {
-            endSelection?: (documentId: string, modeId: string) => void
-          }
+            endSelection?: (documentId: string, modeId: string) => void;
+          };
           pluginWithEndSelection.endSelection?.(
             documentId,
-            lastSelectionModeIdRef.current ?? "pointerMode"
-          )
-          return
+            lastSelectionModeIdRef.current ?? "pointerMode",
+          );
+          return;
         }
         if (!selectionState.selection) {
-          selection.clear(documentId)
+          selection.clear(documentId);
         }
-      })
-    }
-    window.addEventListener("pointerup", finalizeIfStillSelecting)
-    window.addEventListener("pointercancel", finalizeIfStillSelecting)
-    window.addEventListener("blur", finalizeIfStillSelecting)
+      });
+    };
+    window.addEventListener("pointerup", finalizeIfStillSelecting);
+    window.addEventListener("pointercancel", finalizeIfStillSelecting);
+    window.addEventListener("blur", finalizeIfStillSelecting);
     return () => {
-      window.cancelAnimationFrame(cleanupFrame)
-      window.removeEventListener("pointerup", finalizeIfStillSelecting)
-      window.removeEventListener("pointercancel", finalizeIfStillSelecting)
-      window.removeEventListener("blur", finalizeIfStillSelecting)
-    }
-  }, [documentId, selection, selectionPlugin])
-  return null
+      window.cancelAnimationFrame(cleanupFrame);
+      window.removeEventListener("pointerup", finalizeIfStillSelecting);
+      window.removeEventListener("pointercancel", finalizeIfStillSelecting);
+      window.removeEventListener("blur", finalizeIfStillSelecting);
+    };
+  }, [documentId, selection, selectionPlugin]);
+  return null;
 }
 function isEditableCopyTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  return Boolean(target.closest("input, textarea, [contenteditable='true']"))
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest("input, textarea, [contenteditable='true']"));
 }
-function PDFViewerSelectionCopyShortcut({
-  documentId,
-}: {
-  documentId: string
-}) {
-  const { provides: selection } = useSelectionCapability()
+function PDFViewerSelectionCopyShortcut({ documentId }: { documentId: string }) {
+  const { provides: selection } = useSelectionCapability();
   React.useEffect(() => {
-    if (!selection) return
+    if (!selection) return;
     const copySelectedPdfText = (event: Event) => {
-      if (isEditableCopyTarget(event.target)) return
-      if (!selection.getState(documentId).selection) return
-      event.preventDefault()
-      selection.copyToClipboard(documentId)
-    }
+      if (isEditableCopyTarget(event.target)) return;
+      if (!selection.getState(documentId).selection) return;
+      event.preventDefault();
+      selection.copyToClipboard(documentId);
+    };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "c") return
-      if (!event.metaKey && !event.ctrlKey) return
-      copySelectedPdfText(event)
-    }
-    document.addEventListener("copy", copySelectedPdfText)
-    document.addEventListener("keydown", handleKeyDown)
+      if (event.key.toLowerCase() !== "c") return;
+      if (!event.metaKey && !event.ctrlKey) return;
+      copySelectedPdfText(event);
+    };
+    document.addEventListener("copy", copySelectedPdfText);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("copy", copySelectedPdfText)
-      document.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [documentId, selection])
-  return null
+      document.removeEventListener("copy", copySelectedPdfText);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [documentId, selection]);
+  return null;
 }
 function isQuarterTurn(rotation: Rotation) {
-  return rotation % 2 === 1
+  return rotation % 2 === 1;
 }
 function getRotatedDimensions({
   height,
   rotation,
   width,
 }: {
-  height: number
-  rotation: Rotation
-  width: number
+  height: number;
+  rotation: Rotation;
+  width: number;
 }) {
-  return isQuarterTurn(rotation)
-    ? { height: width, width: height }
-    : { height, width }
+  return isQuarterTurn(rotation) ? { height: width, width: height } : { height, width };
 }
 function getRotatedPageDimensions(page: PageLayout, rotation: Rotation) {
   return getRotatedDimensions({
     height: page.height,
     rotation,
     width: page.width,
-  })
+  });
 }
 function applyPageRotationDeltasToScrollerLayout({
   basePageRotations,
   layout,
   pageRotationDeltas,
 }: {
-  basePageRotations: Rotation[]
-  layout: ScrollerLayout
-  pageRotationDeltas: PageRotationDeltas
+  basePageRotations: Rotation[];
+  layout: ScrollerLayout;
+  pageRotationDeltas: PageRotationDeltas;
 }): ScrollerLayout {
-  if (pageRotationDeltas.size === 0) return layout
-  let maxWidth = 0
-  let maxHeight = 0
-  let offset = 0
-  const pageGap = layout.pageGap
-  let startSpacingAdjustment = 0
+  if (pageRotationDeltas.size === 0) return layout;
+  let maxWidth = 0;
+  let maxHeight = 0;
+  let offset = 0;
+  const pageGap = layout.pageGap;
+  let startSpacingAdjustment = 0;
   const items: VirtualItem[] = layout.items.map((item, itemIndex) => {
-    let pageOffset = 0
-    let itemWidth = 0
-    let itemHeight = 0
+    let pageOffset = 0;
+    let itemWidth = 0;
+    let itemHeight = 0;
     const pageLayouts = item.pageLayouts.map((page) => {
-      const basePageRotation =
-        basePageRotations[page.pageIndex] ?? normalizeRotation(0)
+      const basePageRotation = basePageRotations[page.pageIndex] ?? normalizeRotation(0);
       const pageRotation = normalizeRotation(
-        basePageRotation + (pageRotationDeltas.get(page.pageIndex) ?? 0)
-      )
-      const rotatedSize = getRotatedPageDimensions(page, pageRotation)
+        basePageRotation + (pageRotationDeltas.get(page.pageIndex) ?? 0),
+      );
+      const rotatedSize = getRotatedPageDimensions(page, pageRotation);
       const oldScrollAxisSize =
-        layout.strategy === ScrollStrategy.Horizontal
-          ? page.rotatedWidth
-          : page.rotatedHeight
+        layout.strategy === ScrollStrategy.Horizontal ? page.rotatedWidth : page.rotatedHeight;
       const newScrollAxisSize =
-        layout.strategy === ScrollStrategy.Horizontal
-          ? rotatedSize.width
-          : rotatedSize.height
+        layout.strategy === ScrollStrategy.Horizontal ? rotatedSize.width : rotatedSize.height;
       if (
         layout.startSpacing === 0 &&
         itemIndex === 0 &&
@@ -1824,8 +1683,8 @@ function applyPageRotationDeltasToScrollerLayout({
       ) {
         startSpacingAdjustment = Math.max(
           startSpacingAdjustment,
-          (oldScrollAxisSize - newScrollAxisSize) / 2
-        )
+          (oldScrollAxisSize - newScrollAxisSize) / 2,
+        );
       }
       const nextPageLayout = {
         ...page,
@@ -1833,26 +1692,25 @@ function applyPageRotationDeltasToScrollerLayout({
         rotatedWidth: rotatedSize.width,
         x: layout.strategy === ScrollStrategy.Horizontal ? 0 : pageOffset,
         y: layout.strategy === ScrollStrategy.Horizontal ? pageOffset : 0,
-      }
+      };
       pageOffset +=
-        (layout.strategy === ScrollStrategy.Horizontal
-          ? rotatedSize.height
-          : rotatedSize.width) + pageGap
+        (layout.strategy === ScrollStrategy.Horizontal ? rotatedSize.height : rotatedSize.width) +
+        pageGap;
       itemWidth =
         layout.strategy === ScrollStrategy.Horizontal
           ? Math.max(itemWidth, rotatedSize.width)
-          : itemWidth + rotatedSize.width
+          : itemWidth + rotatedSize.width;
       itemHeight =
         layout.strategy === ScrollStrategy.Horizontal
           ? itemHeight + rotatedSize.height
-          : Math.max(itemHeight, rotatedSize.height)
-      return nextPageLayout
-    })
+          : Math.max(itemHeight, rotatedSize.height);
+      return nextPageLayout;
+    });
     if (pageLayouts.length > 1) {
       if (layout.strategy === ScrollStrategy.Horizontal) {
-        itemHeight -= pageGap
+        itemHeight -= pageGap;
       } else {
-        itemWidth -= pageGap
+        itemWidth -= pageGap;
       }
     }
     const nextItem = {
@@ -1863,18 +1721,18 @@ function applyPageRotationDeltasToScrollerLayout({
       width: itemWidth,
       x: layout.strategy === ScrollStrategy.Horizontal ? offset : item.x,
       y: layout.strategy === ScrollStrategy.Horizontal ? item.y : offset,
-    }
+    };
     if (layout.strategy === ScrollStrategy.Horizontal) {
-      offset += itemWidth + pageGap
-      maxHeight = Math.max(maxHeight, itemHeight)
+      offset += itemWidth + pageGap;
+      maxHeight = Math.max(maxHeight, itemHeight);
     } else {
-      offset += itemHeight + pageGap
-      maxWidth = Math.max(maxWidth, itemWidth)
+      offset += itemHeight + pageGap;
+      maxWidth = Math.max(maxWidth, itemWidth);
     }
-    return nextItem
-  })
+    return nextItem;
+  });
   if (items.length > 0) {
-    offset -= pageGap
+    offset -= pageGap;
   }
   return {
     ...layout,
@@ -1884,18 +1742,12 @@ function applyPageRotationDeltasToScrollerLayout({
     totalHeight:
       layout.strategy === ScrollStrategy.Horizontal
         ? maxHeight
-        : layout.startSpacing +
-          startSpacingAdjustment +
-          offset +
-          layout.endSpacing,
+        : layout.startSpacing + startSpacingAdjustment + offset + layout.endSpacing,
     totalWidth:
       layout.strategy === ScrollStrategy.Horizontal
-        ? layout.startSpacing +
-          startSpacingAdjustment +
-          offset +
-          layout.endSpacing
+        ? layout.startSpacing + startSpacingAdjustment + offset + layout.endSpacing
         : maxWidth,
-  }
+  };
 }
 function PDFViewerScroller({
   documentId,
@@ -1903,53 +1755,53 @@ function PDFViewerScroller({
   basePageRotations,
   renderPage,
 }: {
-  documentId: string
-  pageRotationDeltas: PageRotationDeltas
-  basePageRotations: Rotation[]
-  renderPage: (props: PageLayout) => React.ReactNode
+  documentId: string;
+  pageRotationDeltas: PageRotationDeltas;
+  basePageRotations: Rotation[];
+  renderPage: (props: PageLayout) => React.ReactNode;
 }) {
-  const { plugin: scrollPlugin } = useScrollPlugin()
+  const { plugin: scrollPlugin } = useScrollPlugin();
   const [layoutData, setLayoutData] = React.useState<{
-    docId: string | null
-    layout: ScrollerLayout | null
-  }>({ docId: null, layout: null })
+    docId: string | null;
+    layout: ScrollerLayout | null;
+  }>({ docId: null, layout: null });
   React.useEffect(() => {
-    if (!scrollPlugin || !documentId) return
-    let frame = 0
+    if (!scrollPlugin || !documentId) return;
+    let frame = 0;
     const setCurrentLayout = () => {
       try {
         setLayoutData({
           docId: documentId,
           layout: scrollPlugin.getScrollerLayout(documentId),
-        })
+        });
       } catch {
-        setLayoutData({ docId: documentId, layout: null })
+        setLayoutData({ docId: documentId, layout: null });
       }
-    }
+    };
     const unsubscribe = scrollPlugin.onScrollerData(documentId, (layout) => {
-      setLayoutData({ docId: documentId, layout })
-    })
-    frame = window.requestAnimationFrame(setCurrentLayout)
+      setLayoutData({ docId: documentId, layout });
+    });
+    frame = window.requestAnimationFrame(setCurrentLayout);
     return () => {
-      window.cancelAnimationFrame(frame)
-      unsubscribe()
-      setLayoutData({ docId: null, layout: null })
-      scrollPlugin.clearLayoutReady(documentId)
-    }
-  }, [documentId, scrollPlugin])
+      window.cancelAnimationFrame(frame);
+      unsubscribe();
+      setLayoutData({ docId: null, layout: null });
+      scrollPlugin.clearLayoutReady(documentId);
+    };
+  }, [documentId, scrollPlugin]);
   const scrollerLayout = React.useMemo(() => {
-    if (layoutData.docId !== documentId || !layoutData.layout) return null
+    if (layoutData.docId !== documentId || !layoutData.layout) return null;
     return applyPageRotationDeltasToScrollerLayout({
       basePageRotations,
       layout: layoutData.layout,
       pageRotationDeltas,
-    })
-  }, [basePageRotations, documentId, layoutData, pageRotationDeltas])
+    });
+  }, [basePageRotations, documentId, layoutData, pageRotationDeltas]);
   React.useLayoutEffect(() => {
-    if (!scrollPlugin || !documentId || !scrollerLayout) return
-    scrollPlugin.setLayoutReady(documentId)
-  }, [documentId, scrollPlugin, scrollerLayout])
-  if (!scrollerLayout) return null
+    if (!scrollPlugin || !documentId || !scrollerLayout) return;
+    scrollPlugin.setLayoutReady(documentId);
+  }, [documentId, scrollPlugin, scrollerLayout]);
+  if (!scrollerLayout) return null;
   return (
     <div
       style={{
@@ -2036,31 +1888,31 @@ function PDFViewerScroller({
         }
       />
     </div>
-  )
+  );
 }
 type PDFViewerInnerProps = {
-  viewerRef: React.ForwardedRef<PDFViewerHandle>
-  pdfFile: string
-  documentId: string
-  document: PdfDocumentObject | null
-  defaultZoom: PDFViewerZoomLevel
-  className?: string
-  fileName?: string
-  showDownload: boolean
-  showToolbar: boolean
-  showRotateControls: boolean
-  showUpload: boolean
-  toolbarActions?: React.ReactNode
-  pageClassName?: (pageNumber: number) => string | undefined
-  renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode
-  onActivePageChange?: (pageNumber: number) => void
-  onPdfUpload?: (file: File) => void
-  onPagePointerDown?: PDFViewerProps["onPagePointerDown"]
-  onPagePointerMove?: PDFViewerProps["onPagePointerMove"]
-  onPagePointerUp?: PDFViewerProps["onPagePointerUp"]
-  onPagePointerCancel?: PDFViewerProps["onPagePointerCancel"]
-  onUploadFile: (file: File) => void
-}
+  viewerRef: React.ForwardedRef<PDFViewerHandle>;
+  pdfFile: string;
+  documentId: string;
+  document: PdfDocumentObject | null;
+  defaultZoom: PDFViewerZoomLevel;
+  className?: string;
+  fileName?: string;
+  showDownload: boolean;
+  showToolbar: boolean;
+  showRotateControls: boolean;
+  showUpload: boolean;
+  toolbarActions?: React.ReactNode;
+  pageClassName?: (pageNumber: number) => string | undefined;
+  renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode;
+  onActivePageChange?: (pageNumber: number) => void;
+  onPdfUpload?: (file: File) => void;
+  onPagePointerDown?: PDFViewerProps["onPagePointerDown"];
+  onPagePointerMove?: PDFViewerProps["onPagePointerMove"];
+  onPagePointerUp?: PDFViewerProps["onPagePointerUp"];
+  onPagePointerCancel?: PDFViewerProps["onPagePointerCancel"];
+  onUploadFile: (file: File) => void;
+};
 function PDFViewerInner({
   viewerRef,
   pdfFile,
@@ -2084,151 +1936,145 @@ function PDFViewerInner({
   onPagePointerCancel,
   onUploadFile,
 }: PDFViewerInnerProps) {
-  const { registry } = useRegistry()
-  const { state: scrollState, provides: scroll } = useScroll(documentId)
-  const { state: zoomState, provides: zoom } = useZoom(documentId)
-  const { provides: thumbnails } = useThumbnailCapability()
-  const { plugin: thumbnailPlugin } = useThumbnailPlugin()
-  const [sidebarOpen, setSidebarOpen] = React.useState(false)
-  const [isPreparingDownload, setIsPreparingDownload] = React.useState(false)
-  const [pageRotationDeltas, setPageRotationDeltas] =
-    React.useState<PageRotationDeltas>(() => new Map())
-  const [selectedPageIndexes, setSelectedPageIndexes] = React.useState<
-    Set<number>
-  >(() => new Set())
+  const { registry } = useRegistry();
+  const { state: scrollState, provides: scroll } = useScroll(documentId);
+  const { state: zoomState, provides: zoom } = useZoom(documentId);
+  const { provides: thumbnails } = useThumbnailCapability();
+  const { plugin: thumbnailPlugin } = useThumbnailPlugin();
+  const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [isPreparingDownload, setIsPreparingDownload] = React.useState(false);
+  const [pageRotationDeltas, setPageRotationDeltas] = React.useState<PageRotationDeltas>(
+    () => new Map(),
+  );
+  const [selectedPageIndexes, setSelectedPageIndexes] = React.useState<Set<number>>(
+    () => new Set(),
+  );
   const basePageRotations = React.useMemo(
-    () =>
-      pdfDocument?.pages.map((page) => normalizeRotation(page.rotation)) ?? [],
-    [pdfDocument]
-  )
-  const [viewerShellRef, viewerShellWidth] = useElementWidth<HTMLDivElement>()
-  const sidebarInline = useInlineThumbnailSidebar(viewerShellWidth)
-  const viewportElementRef = React.useRef<HTMLDivElement | null>(null)
-  const pageRotationDeltasRef = React.useRef(pageRotationDeltas)
-  const selectedPageIndexesRef = React.useRef(selectedPageIndexes)
-  const selectionAnchorPageIndexRef = React.useRef<number | null>(null)
-  const suppressActivePageSelectionSyncRef = React.useRef<number | null>(null)
-  const initializedSelectionDocumentRef = React.useRef<string | null>(null)
-  const activePage = scrollState.currentPage
-  const numPages = pdfDocument?.pageCount ?? 0
-  const isLoading = !pdfDocument
-  const controlsDisabled = !numPages
-  const downloadDisabled = controlsDisabled || isPreparingDownload
-  const thumbnailSidebarVisible = sidebarOpen && !isLoading
-  const currentZoomLevel = zoomState.currentZoomLevel
-  const alignedThumbnailSidebarDocumentRef = React.useRef<string | null>(null)
+    () => pdfDocument?.pages.map((page) => normalizeRotation(page.rotation)) ?? [],
+    [pdfDocument],
+  );
+  const [viewerShellRef, viewerShellWidth] = useElementWidth<HTMLDivElement>();
+  const sidebarInline = useInlineThumbnailSidebar(viewerShellWidth);
+  const viewportElementRef = React.useRef<HTMLDivElement | null>(null);
+  const pageRotationDeltasRef = React.useRef(pageRotationDeltas);
+  const selectedPageIndexesRef = React.useRef(selectedPageIndexes);
+  const selectionAnchorPageIndexRef = React.useRef<number | null>(null);
+  const suppressActivePageSelectionSyncRef = React.useRef<number | null>(null);
+  const initializedSelectionDocumentRef = React.useRef<string | null>(null);
+  const activePage = scrollState.currentPage;
+  const numPages = pdfDocument?.pageCount ?? 0;
+  const isLoading = !pdfDocument;
+  const controlsDisabled = !numPages;
+  const downloadDisabled = controlsDisabled || isPreparingDownload;
+  const thumbnailSidebarVisible = sidebarOpen && !isLoading;
+  const currentZoomLevel = zoomState.currentZoomLevel;
+  const alignedThumbnailSidebarDocumentRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    pageRotationDeltasRef.current = pageRotationDeltas
-  }, [pageRotationDeltas])
+    pageRotationDeltasRef.current = pageRotationDeltas;
+  }, [pageRotationDeltas]);
   React.useEffect(() => {
-    selectedPageIndexesRef.current = selectedPageIndexes
-  }, [selectedPageIndexes])
+    selectedPageIndexesRef.current = selectedPageIndexes;
+  }, [selectedPageIndexes]);
   React.useEffect(() => {
-    if (activePage > 0) onActivePageChange?.(activePage)
-  }, [activePage, onActivePageChange])
+    if (activePage > 0) onActivePageChange?.(activePage);
+  }, [activePage, onActivePageChange]);
   React.useEffect(() => {
-    if (activePage < 1 || numPages < 1) return
-    const activePageIndex = activePage - 1
-    const suppressedPageIndex = suppressActivePageSelectionSyncRef.current
-    suppressActivePageSelectionSyncRef.current = null
-    if (suppressedPageIndex === activePageIndex) return
-    const nextSelection = new Set([activePageIndex])
-    selectionAnchorPageIndexRef.current = activePageIndex
-    selectedPageIndexesRef.current = nextSelection
+    if (activePage < 1 || numPages < 1) return;
+    const activePageIndex = activePage - 1;
+    const suppressedPageIndex = suppressActivePageSelectionSyncRef.current;
+    suppressActivePageSelectionSyncRef.current = null;
+    if (suppressedPageIndex === activePageIndex) return;
+    const nextSelection = new Set([activePageIndex]);
+    selectionAnchorPageIndexRef.current = activePageIndex;
+    selectedPageIndexesRef.current = nextSelection;
     setSelectedPageIndexes((previousSelection) =>
-      arePageIndexSetsEqual(previousSelection, nextSelection)
-        ? previousSelection
-        : nextSelection
-    )
-  }, [activePage, numPages])
+      arePageIndexSetsEqual(previousSelection, nextSelection) ? previousSelection : nextSelection,
+    );
+  }, [activePage, numPages]);
   React.useEffect(() => {
-    if (
-      numPages < 1 ||
-      initializedSelectionDocumentRef.current === documentId
-    ) {
-      return
+    if (numPages < 1 || initializedSelectionDocumentRef.current === documentId) {
+      return;
     }
-    const initialPageIndex = Math.max(0, (activePage > 0 ? activePage : 1) - 1)
-    const initialSelection = new Set([initialPageIndex])
-    initializedSelectionDocumentRef.current = documentId
-    selectionAnchorPageIndexRef.current = initialPageIndex
-    selectedPageIndexesRef.current = initialSelection
-    setSelectedPageIndexes(initialSelection)
-  }, [activePage, documentId, numPages])
+    const initialPageIndex = Math.max(0, (activePage > 0 ? activePage : 1) - 1);
+    const initialSelection = new Set([initialPageIndex]);
+    initializedSelectionDocumentRef.current = documentId;
+    selectionAnchorPageIndexRef.current = initialPageIndex;
+    selectedPageIndexesRef.current = initialSelection;
+    setSelectedPageIndexes(initialSelection);
+  }, [activePage, documentId, numPages]);
   React.useEffect(() => {
     if (!thumbnailSidebarVisible) {
-      alignedThumbnailSidebarDocumentRef.current = null
-      return
+      alignedThumbnailSidebarDocumentRef.current = null;
+      return;
     }
     if (
       activePage < 1 ||
       !thumbnails ||
       alignedThumbnailSidebarDocumentRef.current === documentId
     ) {
-      return
+      return;
     }
-    alignedThumbnailSidebarDocumentRef.current = documentId
+    alignedThumbnailSidebarDocumentRef.current = documentId;
     const frame = window.requestAnimationFrame(() => {
-      thumbnails.forDocument(documentId).scrollToThumb(activePage - 1)
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [activePage, documentId, thumbnailSidebarVisible, thumbnails])
+      thumbnails.forDocument(documentId).scrollToThumb(activePage - 1);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activePage, documentId, thumbnailSidebarVisible, thumbnails]);
   // The zoom plugin only releases its viewport gate for mode-based zoom
   // levels (automatic/fit); with a numeric default the gate would never
   // lift, so apply the initial zoom explicitly once the document loads.
-  const initialZoomDocumentRef = React.useRef<string | null>(null)
+  const initialZoomDocumentRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!pdfDocument || !zoom) return
-    if (initialZoomDocumentRef.current === documentId) return
-    initialZoomDocumentRef.current = documentId
-    zoom.requestZoom(toZoomLevel(defaultZoom))
-  }, [defaultZoom, documentId, pdfDocument, zoom])
+    if (!pdfDocument || !zoom) return;
+    if (initialZoomDocumentRef.current === documentId) return;
+    initialZoomDocumentRef.current = documentId;
+    zoom.requestZoom(toZoomLevel(defaultZoom));
+  }, [defaultZoom, documentId, pdfDocument, zoom]);
   const scrollToPage = React.useCallback(
     (pageNumber: number, options?: ScrollIntoViewOptions) => {
       scroll?.scrollToPage({
         pageNumber,
         behavior: options?.behavior === "smooth" ? "smooth" : "auto",
-      })
+      });
     },
-    [scroll]
-  )
+    [scroll],
+  );
   const selectThumbnailPage = React.useCallback(
     (pageNumber: number, mode: ThumbnailSelectionMode) => {
-      const pageIndex = pageNumber - 1
-      if (pageIndex < 0 || pageIndex >= numPages) return
-      suppressActivePageSelectionSyncRef.current = pageIndex
+      const pageIndex = pageNumber - 1;
+      if (pageIndex < 0 || pageIndex >= numPages) return;
+      suppressActivePageSelectionSyncRef.current = pageIndex;
       setSelectedPageIndexes((previousSelection) => {
-        let nextSelection: Set<number>
+        let nextSelection: Set<number>;
         if (mode === "range") {
           const anchorPageIndex =
-            selectionAnchorPageIndexRef.current ??
-            (activePage > 0 ? activePage - 1 : pageIndex)
-          nextSelection = getPageIndexRange(anchorPageIndex, pageIndex)
+            selectionAnchorPageIndexRef.current ?? (activePage > 0 ? activePage - 1 : pageIndex);
+          nextSelection = getPageIndexRange(anchorPageIndex, pageIndex);
         } else if (mode === "toggle") {
-          nextSelection = new Set(previousSelection)
+          nextSelection = new Set(previousSelection);
           if (nextSelection.has(pageIndex)) {
-            nextSelection.delete(pageIndex)
+            nextSelection.delete(pageIndex);
           } else {
-            nextSelection.add(pageIndex)
+            nextSelection.add(pageIndex);
           }
-          selectionAnchorPageIndexRef.current = pageIndex
+          selectionAnchorPageIndexRef.current = pageIndex;
         } else {
-          nextSelection = new Set([pageIndex])
-          selectionAnchorPageIndexRef.current = pageIndex
+          nextSelection = new Set([pageIndex]);
+          selectionAnchorPageIndexRef.current = pageIndex;
         }
-        selectedPageIndexesRef.current = nextSelection
-        return nextSelection
-      })
-      scrollToPage(pageNumber)
+        selectedPageIndexesRef.current = nextSelection;
+        return nextSelection;
+      });
+      scrollToPage(pageNumber);
     },
-    [activePage, numPages, scrollToPage]
-  )
+    [activePage, numPages, scrollToPage],
+  );
   React.useImperativeHandle(
     viewerRef,
     () => ({
       scrollToPage,
       scrollToPageArea: (pageNumber, area, options) => {
-        const pageSize = pdfDocument?.pages[pageNumber - 1]?.size
+        const pageSize = pdfDocument?.pages[pageNumber - 1]?.size;
         scroll?.scrollToPage({
           pageNumber,
           ...(pageSize
@@ -2241,102 +2087,95 @@ function PDFViewerInner({
               }
             : {}),
           behavior: options?.behavior === "smooth" ? "smooth" : "auto",
-        })
+        });
       },
       getViewportElement: () => viewportElementRef.current,
     }),
-    [pdfDocument, scroll, scrollToPage]
-  )
+    [pdfDocument, scroll, scrollToPage],
+  );
   const handleDownload = React.useCallback(async () => {
-    if (!pdfFile || isPreparingDownload) return
-    setIsPreparingDownload(true)
+    if (!pdfFile || isPreparingDownload) return;
+    setIsPreparingDownload(true);
     try {
       await downloadPdfWithPageRotations({
         fileName: getPdfDownloadFileName(fileName, pdfFile),
         pageRotationDeltas,
         src: pdfFile,
-      })
+      });
     } catch (error) {
-      console.error(error)
+      console.error(error);
     } finally {
-      setIsPreparingDownload(false)
+      setIsPreparingDownload(false);
     }
-  }, [fileName, isPreparingDownload, pageRotationDeltas, pdfFile])
+  }, [fileName, isPreparingDownload, pageRotationDeltas, pdfFile]);
   const rotateSelectedPages = React.useCallback(
     (direction: -1 | 1) => {
-      if (!pdfDocument || !registry || activePage < 1) return
-      const documentState = registry.getStore().getState().core.documents[
-        documentId
-      ]
-      const currentDocument = documentState?.document ?? pdfDocument
-      const selectedTargetPageIndexes = Array.from(
-        selectedPageIndexesRef.current
-      ).filter((pageIndex) => currentDocument.pages[pageIndex])
-      const fallbackPageIndex = activePage - 1
+      if (!pdfDocument || !registry || activePage < 1) return;
+      const documentState = registry.getStore().getState().core.documents[documentId];
+      const currentDocument = documentState?.document ?? pdfDocument;
+      const selectedTargetPageIndexes = Array.from(selectedPageIndexesRef.current).filter(
+        (pageIndex) => currentDocument.pages[pageIndex],
+      );
+      const fallbackPageIndex = activePage - 1;
       const targetPageIndexes = (
-        selectedTargetPageIndexes.length
-          ? selectedTargetPageIndexes
-          : [fallbackPageIndex]
+        selectedTargetPageIndexes.length ? selectedTargetPageIndexes : [fallbackPageIndex]
       )
         .filter((pageIndex) => currentDocument.pages[pageIndex])
-        .sort((a, b) => a - b)
-      if (targetPageIndexes.length === 0) return
-      const previousDeltas = pageRotationDeltasRef.current
-      const nextDeltas = new Map(previousDeltas)
+        .sort((a, b) => a - b);
+      if (targetPageIndexes.length === 0) return;
+      const previousDeltas = pageRotationDeltasRef.current;
+      const nextDeltas = new Map(previousDeltas);
       const referencePageIndex =
         activePage > 0 && currentDocument.pages[activePage - 1]
           ? activePage - 1
-          : targetPageIndexes[0]
-      let scrollDelta = 0
+          : targetPageIndexes[0];
+      let scrollDelta = 0;
       for (const pageIndex of targetPageIndexes) {
-        const currentPage = currentDocument.pages[pageIndex]
-        if (!currentPage) continue
-        const previousDelta = previousDeltas.get(pageIndex) ?? 0
-        const nextDelta = normalizeRotation(previousDelta + direction)
+        const currentPage = currentDocument.pages[pageIndex];
+        if (!currentPage) continue;
+        const previousDelta = previousDeltas.get(pageIndex) ?? 0;
+        const nextDelta = normalizeRotation(previousDelta + direction);
         const basePageRotation =
-          basePageRotations[pageIndex] ??
-          normalizeRotation(currentPage.rotation)
-        const previousPageRotation = normalizeRotation(
-          basePageRotation + previousDelta
-        )
-        const nextPageRotation = normalizeRotation(basePageRotation + nextDelta)
+          basePageRotations[pageIndex] ?? normalizeRotation(currentPage.rotation);
+        const previousPageRotation = normalizeRotation(basePageRotation + previousDelta);
+        const nextPageRotation = normalizeRotation(basePageRotation + nextDelta);
         const previousRotatedSize = getRotatedDimensions({
           height: currentPage.size.height * currentZoomLevel,
           rotation: previousPageRotation,
           width: currentPage.size.width * currentZoomLevel,
-        })
+        });
         const nextRotatedSize = getRotatedDimensions({
           height: currentPage.size.height * currentZoomLevel,
           rotation: nextPageRotation,
           width: currentPage.size.width * currentZoomLevel,
-        })
-        const heightDelta = nextRotatedSize.height - previousRotatedSize.height
+        });
+        const heightDelta = nextRotatedSize.height - previousRotatedSize.height;
         if (pageIndex < referencePageIndex) {
-          scrollDelta += heightDelta
+          scrollDelta += heightDelta;
         } else if (pageIndex === referencePageIndex) {
-          scrollDelta += heightDelta / 2
+          scrollDelta += heightDelta / 2;
         }
         if (nextDelta) {
-          nextDeltas.set(pageIndex, nextDelta)
+          nextDeltas.set(pageIndex, nextDelta);
         } else {
-          nextDeltas.delete(pageIndex)
+          nextDeltas.delete(pageIndex);
         }
       }
-      const store = registry.getStore()
-      const viewport = viewportElementRef.current
-      pageRotationDeltasRef.current = nextDeltas
+      const store = registry.getStore();
+      const viewport = viewportElementRef.current;
+      pageRotationDeltasRef.current = nextDeltas;
       flushSync(() => {
-        setPageRotationDeltas(nextDeltas)
-        store.dispatchToCore(refreshPages(documentId, targetPageIndexes))
-      })
+        setPageRotationDeltas(nextDeltas);
+        store.dispatchToCore(refreshPages(documentId, targetPageIndexes));
+      });
       if (viewport && scrollDelta !== 0) {
-        viewport.scrollTop += scrollDelta
+        viewport.scrollTop += scrollDelta;
       }
-      ;(
+      (
         thumbnailPlugin as {
-          calculateWindowState?: (documentId: string) => void
+          calculateWindowState?: (documentId: string) => void;
         } | null
-      )?.calculateWindowState?.(documentId)
+      )?.calculateWindowState?.(documentId);
     },
     [
       activePage,
@@ -2346,31 +2185,27 @@ function PDFViewerInner({
       pdfDocument,
       registry,
       thumbnailPlugin,
-    ]
-  )
+    ],
+  );
   const handleUpload = React.useCallback(
     (file: File) => {
-      onUploadFile(file)
-      onPdfUpload?.(file)
+      onUploadFile(file);
+      onPdfUpload?.(file);
     },
-    [onPdfUpload, onUploadFile]
-  )
+    [onPdfUpload, onUploadFile],
+  );
   const renderPage = React.useCallback(
     (page: PageLayout) => {
-      const pageNumber = page.pageNumber
+      const pageNumber = page.pageNumber;
       const basePageRotation =
         basePageRotations[page.pageIndex] ??
         pdfDocument?.pages[page.pageIndex]?.rotation ??
-        normalizeRotation(0)
+        normalizeRotation(0);
       const pageRotation = normalizeRotation(
-        basePageRotation + (pageRotationDeltas.get(page.pageIndex) ?? 0)
-      )
+        basePageRotation + (pageRotationDeltas.get(page.pageIndex) ?? 0),
+      );
       return (
-        <Rotate
-          documentId={documentId}
-          pageIndex={page.pageIndex}
-          rotation={pageRotation}
-        >
+        <Rotate documentId={documentId} pageIndex={page.pageIndex} rotation={pageRotation}>
           <PagePointerProvider
             documentId={documentId}
             pageIndex={page.pageIndex}
@@ -2379,7 +2214,7 @@ function PDFViewerInner({
             data-pdf-viewer-page={pageNumber}
             className={cn(
               "relative border border-transparent bg-transparent shadow-xs select-none selection:bg-transparent selection:text-inherit",
-              pageClassName?.(pageNumber)
+              pageClassName?.(pageNumber),
             )}
             style={{ backgroundColor: "transparent" }}
             onPointerDown={(event: React.PointerEvent<HTMLDivElement>) =>
@@ -2395,10 +2230,7 @@ function PDFViewerInner({
               onPagePointerCancel?.(event, pageNumber)
             }
           >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-white"
-            />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-white" />
             <RenderLayer
               documentId={documentId}
               pageIndex={page.pageIndex}
@@ -2433,7 +2265,7 @@ function PDFViewerInner({
             })}
           </PagePointerProvider>
         </Rotate>
-      )
+      );
     },
     [
       basePageRotations,
@@ -2447,65 +2279,65 @@ function PDFViewerInner({
       renderPageOverlay,
       documentId,
       pdfDocument,
-    ]
-  )
+    ],
+  );
   // 当前缩放比例进一份 ref，滚轮换算要用，但不该让监听器跟着重建
-  const zoomLevelRef = React.useRef(1)
+  const zoomLevelRef = React.useRef(1);
   React.useEffect(() => {
-    zoomLevelRef.current = zoomState.currentZoomLevel
-  }, [zoomState.currentZoomLevel])
+    zoomLevelRef.current = zoomState.currentZoomLevel;
+  }, [zoomState.currentZoomLevel]);
 
   // 触控板捏合和 ctrl+滚轮都在阅读器内部放大，浏览器不再把整页放大
   React.useEffect(() => {
-    const shell = viewerShellRef.current
-    if (!shell || !zoom) return
-    let pending = 0
-    let frame = 0
-    let point = { vx: 0, vy: 0 }
+    const shell = viewerShellRef.current;
+    if (!shell || !zoom) return;
+    let pending = 0;
+    let frame = 0;
+    let point = { vx: 0, vy: 0 };
 
     const flush = () => {
-      frame = 0
-      const step = pending
-      pending = 0
-      if (!step) return
+      frame = 0;
+      const step = pending;
+      pending = 0;
+      if (!step) return;
       // 步长按当前比例折算：放得越大，同样的手势推进得越细
-      zoom.requestZoomBy(step * zoomLevelRef.current, point)
-    }
+      zoom.requestZoomBy(step * zoomLevelRef.current, point);
+    };
 
     const handleWheel = (event: WheelEvent) => {
       // 捏合在浏览器里就是带 ctrlKey 的 wheel，普通滚轮留给滚动
-      if (!event.ctrlKey || !event.cancelable) return
-      const viewport = viewportElementRef.current
-      if (!viewport) return
-      event.preventDefault()
-      const rect = viewport.getBoundingClientRect()
-      point = { vx: event.clientX - rect.left, vy: event.clientY - rect.top }
+      if (!event.ctrlKey || !event.cancelable) return;
+      const viewport = viewportElementRef.current;
+      if (!viewport) return;
+      event.preventDefault();
+      const rect = viewport.getBoundingClientRect();
+      point = { vx: event.clientX - rect.left, vy: event.clientY - rect.top };
       // 每帧合并一次，触控板的细碎事件不会把缩放打得一跳一跳。
       // 系数按「一格滚轮 120 约等于 10%」取，捏合的小增量则连续跟手
-      pending -= Math.max(-0.12, Math.min(0.12, event.deltaY * 0.0008))
-      if (frame === 0) frame = requestAnimationFrame(flush)
-    }
+      pending -= Math.max(-0.12, Math.min(0.12, event.deltaY * 0.0008));
+      if (frame === 0) frame = requestAnimationFrame(flush);
+    };
 
     // Safari 的捏合另走手势事件，不拦下来整页还是会被放大
-    const stopGesture = (event: Event) => event.preventDefault()
+    const stopGesture = (event: Event) => event.preventDefault();
 
-    shell.addEventListener("wheel", handleWheel, { passive: false })
-    shell.addEventListener("gesturestart", stopGesture)
-    shell.addEventListener("gesturechange", stopGesture)
+    shell.addEventListener("wheel", handleWheel, { passive: false });
+    shell.addEventListener("gesturestart", stopGesture);
+    shell.addEventListener("gesturechange", stopGesture);
     return () => {
-      shell.removeEventListener("wheel", handleWheel)
-      shell.removeEventListener("gesturestart", stopGesture)
-      shell.removeEventListener("gesturechange", stopGesture)
-      if (frame) cancelAnimationFrame(frame)
-    }
-  }, [zoom, documentId, viewerShellRef])
+      shell.removeEventListener("wheel", handleWheel);
+      shell.removeEventListener("gesturestart", stopGesture);
+      shell.removeEventListener("gesturechange", stopGesture);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [zoom, documentId, viewerShellRef]);
 
   return (
     <div
       data-slot="pdf-viewer"
       className={cn(
         "flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden bg-background",
-        className
+        className,
       )}
     >
       {showToolbar ? (
@@ -2528,11 +2360,11 @@ function PDFViewerInner({
           showRotateControls={showRotateControls}
           showUpload={showUpload}
           toolbarActions={toolbarActions}
-          onDownload={handleDownload}
-          onPageChange={scrollToPage}
+          onDownload={() => void handleDownload()}
+          onPageChange={(page) => void scrollToPage(page)}
           onRotate={rotateSelectedPages}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
-          onUploadFile={handleUpload}
+          onUploadFile={(file) => void handleUpload(file)}
           onZoomChange={(zoomLevel) => zoom?.requestZoom(zoomLevel)}
           zoomLevel={zoomState.zoomLevel}
         />
@@ -2542,10 +2374,7 @@ function PDFViewerInner({
         className="relative flex min-h-0 flex-1 overflow-hidden bg-muted/30"
       >
         {isLoading ? (
-          <PDFViewerLoadingSkeleton
-            sidebarInline={sidebarInline}
-            sidebarOpen={sidebarOpen}
-          />
+          <PDFViewerLoadingSkeleton sidebarInline={sidebarInline} sidebarOpen={sidebarOpen} />
         ) : null}
         <div className="flex h-full max-h-full min-h-0 w-full flex-1 overflow-hidden">
           <DocumentViewerThumbnailSidebar
@@ -2587,35 +2416,35 @@ function PDFViewerInner({
         </div>
       </div>
     </div>
-  )
+  );
 }
 function PDFViewerDocumentLoader({
   pdfFile,
   onDocumentLoadSuccess,
   ...innerProps
 }: {
-  pdfFile: string
-  onDocumentLoadSuccess?: (numPages: number) => void
+  pdfFile: string;
+  onDocumentLoadSuccess?: (numPages: number) => void;
 } & Omit<PDFViewerInnerProps, "pdfFile" | "documentId" | "document">) {
-  const { provides: documentManager } = useDocumentManagerCapability()
-  const { activeDocumentId, activeDocument } = useActiveDocument()
-  const [loadError, setLoadError] = React.useState(false)
-  const openedFileRef = React.useRef<string | null>(null)
-  const onDocumentLoadSuccessRef = React.useRef(onDocumentLoadSuccess)
+  const { provides: documentManager } = useDocumentManagerCapability();
+  const { activeDocumentId, activeDocument } = useActiveDocument();
+  const [loadError, setLoadError] = React.useState(false);
+  const openedFileRef = React.useRef<string | null>(null);
+  const onDocumentLoadSuccessRef = React.useRef(onDocumentLoadSuccess);
   React.useEffect(() => {
-    onDocumentLoadSuccessRef.current = onDocumentLoadSuccess
-  })
+    onDocumentLoadSuccessRef.current = onDocumentLoadSuccess;
+  });
   React.useEffect(() => {
-    if (!documentManager || !pdfFile) return
-    if (openedFileRef.current === pdfFile) return
-    openedFileRef.current = pdfFile
-    setLoadError(false)
+    if (!documentManager || !pdfFile) return;
+    if (openedFileRef.current === pdfFile) return;
+    openedFileRef.current = pdfFile;
+    setLoadError(false);
     const previousDocumentIds = documentManager
       .getOpenDocuments()
-      .map((openDocument) => openDocument.id)
+      .map((openDocument) => openDocument.id);
     const handleOpenError = () => {
-      if (openedFileRef.current === pdfFile) setLoadError(true)
-    }
+      if (openedFileRef.current === pdfFile) setLoadError(true);
+    };
     documentManager
       .openDocumentUrl({
         url: pdfFile,
@@ -2624,19 +2453,18 @@ function PDFViewerDocumentLoader({
       })
       .wait((response) => {
         response.task.wait((openedDocument) => {
-          onDocumentLoadSuccessRef.current?.(openedDocument.pageCount)
+          onDocumentLoadSuccessRef.current?.(openedDocument.pageCount);
           previousDocumentIds.forEach((documentIdToClose) => {
             documentManager.closeDocument(documentIdToClose).wait(
               () => undefined,
-              () => undefined
-            )
-          })
-        }, handleOpenError)
-      }, handleOpenError)
-  }, [documentManager, pdfFile])
-  const document =
-    activeDocument?.status === "loaded" ? activeDocument.document : null
-  const documentFailed = loadError || activeDocument?.status === "error"
+              () => undefined,
+            );
+          });
+        }, handleOpenError);
+      }, handleOpenError);
+  }, [documentManager, pdfFile]);
+  const document = activeDocument?.status === "loaded" ? activeDocument.document : null;
+  const documentFailed = loadError || activeDocument?.status === "error";
   if (!activeDocumentId || documentFailed || !pdfFile) {
     return (
       <PDFViewerFallbackShell
@@ -2650,11 +2478,11 @@ function PDFViewerDocumentLoader({
         state={!pdfFile ? "empty" : documentFailed ? "error" : "loading"}
         toolbarActions={innerProps.toolbarActions}
         onUploadFile={(file) => {
-          innerProps.onUploadFile(file)
-          innerProps.onPdfUpload?.(file)
+          innerProps.onUploadFile(file);
+          innerProps.onPdfUpload?.(file);
         }}
       />
-    )
+    );
   }
   return (
     <PDFViewerInner
@@ -2664,168 +2492,165 @@ function PDFViewerDocumentLoader({
       documentId={activeDocumentId}
       document={document}
     />
-  )
+  );
 }
-export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
-  function PDFViewer(
-    {
-      className,
-      defaultZoom = DEFAULT_ZOOM,
-      fileName,
-      resolveScrollAreaViewport,
-      showDownload = true,
-      showRotateControls = true,
-      showToolbar = true,
-      showUpload = true,
-      src,
-      toolbarActions,
-      pageClassName,
-      renderPageOverlay,
-      onActivePageChange,
-      onDocumentLoadSuccess,
-      onPdfUpload,
-      onPagePointerDown,
-      onPagePointerMove,
-      onPagePointerUp,
-      onPagePointerCancel,
+export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(function PDFViewer(
+  {
+    className,
+    defaultZoom = DEFAULT_ZOOM,
+    fileName,
+    resolveScrollAreaViewport,
+    showDownload = true,
+    showRotateControls = true,
+    showToolbar = true,
+    showUpload = true,
+    src,
+    toolbarActions,
+    pageClassName,
+    renderPageOverlay,
+    onActivePageChange,
+    onDocumentLoadSuccess,
+    onPdfUpload,
+    onPagePointerDown,
+    onPagePointerMove,
+    onPagePointerUp,
+    onPagePointerCancel,
+  },
+  ref,
+) {
+  const { engine, error: engineError } = useSharedPdfEngine();
+  const [uploadedPdfFile, setUploadedPdfFile] = React.useState<{
+    src: string | undefined;
+    url: string | null;
+  }>(() => ({ src, url: null }));
+  const uploadedPdfUrl = uploadedPdfFile.src === src ? uploadedPdfFile.url : null;
+  const pdfFile = React.useMemo(
+    () => uploadedPdfUrl ?? getPdfSourceUrl(src ?? ""),
+    [uploadedPdfUrl, src],
+  );
+  React.useEffect(
+    () => () => {
+      if (uploadedPdfUrl) URL.revokeObjectURL(uploadedPdfUrl);
     },
-    ref
-  ) {
-    const { engine, error: engineError } = useSharedPdfEngine()
-    const [uploadedPdfFile, setUploadedPdfFile] = React.useState<{
-      src: string | undefined
-      url: string | null
-    }>(() => ({ src, url: null }))
-    const uploadedPdfUrl =
-      uploadedPdfFile.src === src ? uploadedPdfFile.url : null
-    const pdfFile = React.useMemo(
-      () => uploadedPdfUrl ?? getPdfSourceUrl(src ?? ""),
-      [uploadedPdfUrl, src]
-    )
-    React.useEffect(
-      () => () => {
-        if (uploadedPdfUrl) URL.revokeObjectURL(uploadedPdfUrl)
-      },
-      [uploadedPdfUrl]
-    )
-    const handleUploadFile = React.useCallback(
-      (nextFile: File) => {
-        const nextUrl = URL.createObjectURL(nextFile)
-        setUploadedPdfFile({ src, url: nextUrl })
-      },
-      [src]
-    )
-    // Plugin registrations are created once per viewer instance.
-    const [plugins] = React.useState(() => [
-      createPluginRegistration(DocumentManagerPluginPackage),
-      createPluginRegistration(ViewportPluginPackage, {
-        viewportGap: PAGE_GAP,
-      }),
-      createPluginRegistration(ScrollPluginPackage, {
-        defaultPageGap: PAGE_GAP,
-        defaultBufferSize: 2,
-      }),
-      createPluginRegistration(RenderPluginPackage),
-      createPluginRegistration(TilingPluginPackage, {
-        tileSize: 768,
-        overlapPx: 2.5,
-        extraRings: 0,
-      }),
-      createPluginRegistration(InteractionManagerPluginPackage),
-      createPluginRegistration(SelectionPluginPackage, {
-        marquee: { enabled: false },
-      }),
-      createPluginRegistration(SearchPluginPackage, {
-        showAllResults: true,
-      }),
-      createPluginRegistration(ThumbnailPluginPackage, {
-        width: THUMBNAIL_WIDTH,
-        gap: THUMBNAIL_GAP,
-        imagePadding: THUMBNAIL_IMAGE_PADDING,
-        labelHeight: THUMBNAIL_LABEL_HEIGHT,
-        paddingY: THUMBNAIL_PANE_PADDING_Y,
-        buffer: 3,
-        autoScroll: true,
-        scrollBehavior: "auto",
-      }),
-      createPluginRegistration(ZoomPluginPackage, {
-        defaultZoomLevel: toZoomLevel(defaultZoom),
-        minZoom: ZOOM_OPTIONS[0],
-        maxZoom: ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1],
-      }),
-      createPluginRegistration(RotatePluginPackage),
-    ])
-    if (engineError) {
-      return (
-        <PDFViewerFallbackShell
-          className={className}
-          defaultZoom={defaultZoom}
-          errorMessage="Unable to load the PDF engine."
-          showDownload={showDownload}
-          showRotateControls={showRotateControls}
-          showToolbar={showToolbar}
-          showUpload={showUpload}
-          sidebarOpen={false}
-          state="error"
-          toolbarActions={toolbarActions}
-          onUploadFile={(file) => {
-            handleUploadFile(file)
-            onPdfUpload?.(file)
-          }}
-        />
-      )
-    }
-    if (!engine) {
-      return (
-        <PDFViewerFallbackShell
-          className={className}
-          defaultZoom={defaultZoom}
-          showDownload={showDownload}
-          showRotateControls={showRotateControls}
-          showToolbar={showToolbar}
-          showUpload={showUpload}
-          sidebarOpen={false}
-          state="loading"
-          toolbarActions={toolbarActions}
-          onUploadFile={(file) => {
-            handleUploadFile(file)
-            onPdfUpload?.(file)
-          }}
-        />
-      )
-    }
+    [uploadedPdfUrl],
+  );
+  const handleUploadFile = React.useCallback(
+    (nextFile: File) => {
+      const nextUrl = URL.createObjectURL(nextFile);
+      setUploadedPdfFile({ src, url: nextUrl });
+    },
+    [src],
+  );
+  // Plugin registrations are created once per viewer instance.
+  const [plugins] = React.useState(() => [
+    createPluginRegistration(DocumentManagerPluginPackage),
+    createPluginRegistration(ViewportPluginPackage, {
+      viewportGap: PAGE_GAP,
+    }),
+    createPluginRegistration(ScrollPluginPackage, {
+      defaultPageGap: PAGE_GAP,
+      defaultBufferSize: 2,
+    }),
+    createPluginRegistration(RenderPluginPackage),
+    createPluginRegistration(TilingPluginPackage, {
+      tileSize: 768,
+      overlapPx: 2.5,
+      extraRings: 0,
+    }),
+    createPluginRegistration(InteractionManagerPluginPackage),
+    createPluginRegistration(SelectionPluginPackage, {
+      marquee: { enabled: false },
+    }),
+    createPluginRegistration(SearchPluginPackage, {
+      showAllResults: true,
+    }),
+    createPluginRegistration(ThumbnailPluginPackage, {
+      width: THUMBNAIL_WIDTH,
+      gap: THUMBNAIL_GAP,
+      imagePadding: THUMBNAIL_IMAGE_PADDING,
+      labelHeight: THUMBNAIL_LABEL_HEIGHT,
+      paddingY: THUMBNAIL_PANE_PADDING_Y,
+      buffer: 3,
+      autoScroll: true,
+      scrollBehavior: "auto",
+    }),
+    createPluginRegistration(ZoomPluginPackage, {
+      defaultZoomLevel: toZoomLevel(defaultZoom),
+      minZoom: ZOOM_OPTIONS[0],
+      maxZoom: ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1],
+    }),
+    createPluginRegistration(RotatePluginPackage),
+  ]);
+  if (engineError) {
     return (
-      <PDFViewerScrollAreaResolverContext.Provider
-        value={resolveScrollAreaViewport ?? resolveDefaultScrollAreaViewport}
-      >
-        <EmbedPDF engine={engine} plugins={plugins}>
-          <PDFViewerDocumentLoader
-            viewerRef={ref}
-            pdfFile={pdfFile}
-            defaultZoom={defaultZoom}
-            className={className}
-            fileName={fileName}
-            showDownload={showDownload}
-            showToolbar={showToolbar}
-            showRotateControls={showRotateControls}
-            showUpload={showUpload}
-            toolbarActions={toolbarActions}
-            pageClassName={pageClassName}
-            renderPageOverlay={renderPageOverlay}
-            onActivePageChange={onActivePageChange}
-            onDocumentLoadSuccess={onDocumentLoadSuccess}
-            onPdfUpload={onPdfUpload}
-            onPagePointerDown={onPagePointerDown}
-            onPagePointerMove={onPagePointerMove}
-            onPagePointerUp={onPagePointerUp}
-            onPagePointerCancel={onPagePointerCancel}
-            onUploadFile={handleUploadFile}
-          />
-        </EmbedPDF>
-      </PDFViewerScrollAreaResolverContext.Provider>
-    )
+      <PDFViewerFallbackShell
+        className={className}
+        defaultZoom={defaultZoom}
+        errorMessage="Unable to load the PDF engine."
+        showDownload={showDownload}
+        showRotateControls={showRotateControls}
+        showToolbar={showToolbar}
+        showUpload={showUpload}
+        sidebarOpen={false}
+        state="error"
+        toolbarActions={toolbarActions}
+        onUploadFile={(file) => {
+          handleUploadFile(file);
+          onPdfUpload?.(file);
+        }}
+      />
+    );
   }
-)
+  if (!engine) {
+    return (
+      <PDFViewerFallbackShell
+        className={className}
+        defaultZoom={defaultZoom}
+        showDownload={showDownload}
+        showRotateControls={showRotateControls}
+        showToolbar={showToolbar}
+        showUpload={showUpload}
+        sidebarOpen={false}
+        state="loading"
+        toolbarActions={toolbarActions}
+        onUploadFile={(file) => {
+          handleUploadFile(file);
+          onPdfUpload?.(file);
+        }}
+      />
+    );
+  }
+  return (
+    <PDFViewerScrollAreaResolverContext.Provider
+      value={resolveScrollAreaViewport ?? resolveDefaultScrollAreaViewport}
+    >
+      <EmbedPDF engine={engine} plugins={plugins}>
+        <PDFViewerDocumentLoader
+          viewerRef={ref}
+          pdfFile={pdfFile}
+          defaultZoom={defaultZoom}
+          className={className}
+          fileName={fileName}
+          showDownload={showDownload}
+          showToolbar={showToolbar}
+          showRotateControls={showRotateControls}
+          showUpload={showUpload}
+          toolbarActions={toolbarActions}
+          pageClassName={pageClassName}
+          renderPageOverlay={renderPageOverlay}
+          onActivePageChange={onActivePageChange}
+          onDocumentLoadSuccess={onDocumentLoadSuccess}
+          onPdfUpload={onPdfUpload}
+          onPagePointerDown={onPagePointerDown}
+          onPagePointerMove={onPagePointerMove}
+          onPagePointerUp={onPagePointerUp}
+          onPagePointerCancel={onPagePointerCancel}
+          onUploadFile={handleUploadFile}
+        />
+      </EmbedPDF>
+    </PDFViewerScrollAreaResolverContext.Provider>
+  );
+});
 function InlineSpinner({ className, ...props }: InlineRegistryIconProps) {
   return (
     <IconPlaceholder
@@ -2839,9 +2664,8 @@ function InlineSpinner({ className, ...props }: InlineRegistryIconProps) {
       className={cn("size-4 animate-spin", className)}
       {...props}
     />
-  )
+  );
 }
-type InlineRegistryIconProps = Omit<
-  React.ComponentProps<"svg">,
-  "children" | "strokeWidth"
-> & { strokeWidth?: number }
+type InlineRegistryIconProps = Omit<React.ComponentProps<"svg">, "children" | "strokeWidth"> & {
+  strokeWidth?: number;
+};

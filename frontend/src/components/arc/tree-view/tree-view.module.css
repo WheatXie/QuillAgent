@@ -1,34 +1,180 @@
-.tree { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding: 0; border: 0; background: transparent; color: var(--foreground); overflow: hidden; }
+.tree {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  overflow: hidden;
+}
 /* Rows clip only while their height animates (Motion sets overflow), so the selection can glide between them unclipped. */
-.row { position: relative; display: flow-root; min-width: 0; height: 38px; }
-.item { position: relative; display: flex; width: 100%; min-width: 0; height: 36px; margin-top: 2px; align-items: center; gap: 8px; padding: 0 10px; padding-left: calc(10px + (var(--tree-depth) - 1) * 18px); border: 0; border-radius: 10px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); line-height: 1; text-align: left; cursor: pointer; outline: none; transition: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard); }
+.row {
+  position: relative;
+  display: flow-root;
+  min-width: 0;
+  height: 38px;
+}
+.item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  margin-top: 2px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  padding-left: calc(10px + (var(--tree-depth) - 1) * 18px);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
 /* Selection changes color only; a heavier weight would reflow the label. */
-.item[aria-selected="true"] { color: var(--foreground); }
-.selection { position: absolute; inset: 0; z-index: 0; border-radius: 10px; background: var(--surface-muted); }
+.item[aria-selected="true"] {
+  color: var(--foreground);
+}
+.selection {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
 /* 本地：选中行要压过悬停，「当前上传目标」得一眼认出来 */
-.item[aria-selected="true"] .selection { background: var(--accent-subtle); }
-.branch { position: absolute; top: 4px; bottom: 4px; left: calc(16.5px + (var(--tree-depth) - 2) * 18px); z-index: 1; width: 1px; background: var(--border); transform-origin: top; pointer-events: none; }
-.disclosure, .icon, .label { position: relative; z-index: 1; }
-.disclosure { display: grid; width: 14px; height: 16px; flex: 0 0 14px; place-items: center; color: var(--text-muted); }
-.icon { display: grid; width: 16px; height: 16px; flex: 0 0 16px; place-items: center; color: var(--text-muted); transition: color var(--duration-fast) var(--ease-standard); }
-.folder { color: var(--text-secondary); }
-.item[aria-expanded="true"] .folder, .item[aria-selected="true"] .folder { color: var(--foreground); }
-.folderGlyph { position: absolute; inset: 0; display: grid; place-items: center; }
-.typescript { color: color-mix(in oklab, #3178c6 78%, var(--foreground)); }
-.stylesheet { color: color-mix(in oklab, #8b6ace 73%, var(--foreground)); }
-.markdown { color: color-mix(in oklab, #38896b 74%, var(--foreground)); }
-.json { color: color-mix(in oklab, #c48637 78%, var(--foreground)); }
+.item[aria-selected="true"] .selection {
+  background: var(--accent-subtle);
+}
+.branch {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: calc(16.5px + (var(--tree-depth) - 2) * 18px);
+  z-index: 1;
+  width: 1px;
+  background: var(--border);
+  transform-origin: top;
+  pointer-events: none;
+}
+.disclosure,
+.icon,
+.label {
+  position: relative;
+  z-index: 1;
+}
+.disclosure {
+  display: grid;
+  width: 14px;
+  height: 16px;
+  flex: 0 0 14px;
+  place-items: center;
+  color: var(--text-muted);
+}
+.icon {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  place-items: center;
+  color: var(--text-muted);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.folder {
+  color: var(--text-secondary);
+}
+.item[aria-expanded="true"] .folder,
+.item[aria-selected="true"] .folder {
+  color: var(--foreground);
+}
+.folderGlyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.typescript {
+  color: color-mix(in oklab, #3178c6 78%, var(--foreground));
+}
+.stylesheet {
+  color: color-mix(in oklab, #8b6ace 73%, var(--foreground));
+}
+.markdown {
+  color: color-mix(in oklab, #38896b 74%, var(--foreground));
+}
+.json {
+  color: color-mix(in oklab, #c48637 78%, var(--foreground));
+}
 /* Its own line height: the row sets 1, and the clipped box (needed for the ellipsis) would cut descenders like g. */
-.label { min-width: 0; flex: 1 1 auto; overflow: hidden; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
-.trailing { position: relative; z-index: 1; display: flex; flex: none; align-items: center; margin-left: auto; transition: opacity var(--duration-instant) var(--ease-standard); }
+.label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trailing {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+  transition: opacity var(--duration-instant) var(--ease-standard);
+}
 /* 本地加的行内操作区：贴在行右端，悬停或聚焦才出现，出现时把状态点让开。 */
-.actions { position: absolute; top: 50%; right: 6px; z-index: 2; display: flex; align-items: center; gap: 2px; opacity: 0; transform: translateY(-50%); pointer-events: none; transition: opacity var(--duration-fast) var(--ease-standard); }
-.row:hover .actions, .row:focus-within .actions { opacity: 1; pointer-events: auto; }
-.row:hover .trailing, .row:focus-within .trailing { opacity: 0; }
+.actions {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.row:hover .actions,
+.row:focus-within .actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.row:hover .trailing,
+.row:focus-within .trailing {
+  opacity: 0;
+}
 /* 操作区出现时给标签让位，省略号和 ⋯ 不再叠在一起。 */
-.row:has(.actions):hover .label, .row:has(.actions):focus-within .label { padding-right: 26px; }
-@media (hover: hover) and (pointer: fine) { .item:hover { background: var(--surface-muted); color: var(--foreground); } }
-@media (prefers-reduced-motion: reduce) { .item, .icon, .actions, .trailing { transition: none; } }
+.row:has(.actions):hover .label,
+.row:has(.actions):focus-within .label {
+  padding-right: 26px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .item:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .icon,
+  .actions,
+  .trailing {
+    transition: none;
+  }
+}
 
 /* 拖拽落点：整行铺一层 accent 底，再压一圈内描边，和悬停区分开 */
 .item[data-drop] {

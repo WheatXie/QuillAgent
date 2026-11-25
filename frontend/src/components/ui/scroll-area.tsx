@@ -1,9 +1,9 @@
-"use client"
+"use client";
 
-import type React from "react"
-import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area"
+import type React from "react";
+import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 export function ScrollArea({
   className,
@@ -17,27 +17,27 @@ export function ScrollArea({
   viewportRef,
   ...props
 }: ScrollAreaPrimitive.Root.Props & {
-  orientation?: "vertical" | "horizontal" | "both"
-  scrollFade?: boolean
-  scrollbarGutter?: boolean
-  scrollbarOverflowOnly?: boolean
-  viewportClassName?: string
-  viewportProps?: ScrollAreaPrimitive.Viewport.Props
-  viewportRef?: React.Ref<HTMLDivElement>
+  orientation?: "vertical" | "horizontal" | "both";
+  scrollFade?: boolean;
+  scrollbarGutter?: boolean;
+  scrollbarOverflowOnly?: boolean;
+  viewportClassName?: string;
+  viewportProps?: ScrollAreaPrimitive.Viewport.Props;
+  viewportRef?: React.Ref<HTMLDivElement>;
 }): React.ReactElement {
   const {
     className: viewportPropsClassName,
     key: viewportKey,
     ref: viewportPropsRef,
     ...resolvedViewportProps
-  } = viewportProps ?? {}
+  } = viewportProps ?? {};
 
   return (
     <ScrollAreaPrimitive.Root
       className={cn(
         "size-full min-h-0",
         scrollbarOverflowOnly && "scrollbar-overflow-only",
-        className
+        className,
       )}
       {...props}
     >
@@ -52,38 +52,32 @@ export function ScrollArea({
           scrollbarGutter && orientation !== "vertical" && "pb-3.5",
           scrollbarGutter && orientation !== "horizontal" && "pe-3.5",
           viewportPropsClassName,
-          viewportClassName
+          viewportClassName,
         )}
         data-slot="scroll-area-viewport"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
-      {orientation !== "horizontal" ? (
-        <ScrollBar orientation="vertical" />
-      ) : null}
-      {orientation !== "vertical" ? (
-        <ScrollBar orientation="horizontal" />
-      ) : null}
+      {orientation !== "horizontal" ? <ScrollBar orientation="vertical" /> : null}
+      {orientation !== "vertical" ? <ScrollBar orientation="horizontal" /> : null}
       {orientation === "both" ? (
         <ScrollAreaPrimitive.Corner data-slot="scroll-area-corner" />
       ) : null}
     </ScrollAreaPrimitive.Root>
-  )
+  );
 }
 
-function composeRefs<T>(
-  ...refs: Array<React.Ref<T> | undefined>
-): React.RefCallback<T> {
+function composeRefs<T>(...refs: Array<React.Ref<T> | undefined>): React.RefCallback<T> {
   return (node) => {
     refs.forEach((ref) => {
-      if (!ref) return
+      if (!ref) return;
       if (typeof ref === "function") {
-        ref(node)
-        return
+        ref(node);
+        return;
       }
-      ref.current = node
-    })
-  }
+      ref.current = node;
+    });
+  };
 }
 
 export function ScrollBar({
@@ -95,7 +89,7 @@ export function ScrollBar({
     <ScrollAreaPrimitive.Scrollbar
       className={cn(
         "m-1 flex opacity-0 transition-opacity delay-300 data-hovering:opacity-100 data-hovering:delay-0 data-hovering:duration-100 data-scrolling:opacity-100 data-scrolling:delay-0 data-scrolling:duration-100 data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:flex-col data-[orientation=vertical]:w-1.5",
-        className
+        className,
       )}
       data-slot="scroll-area-scrollbar"
       orientation={orientation}
@@ -106,7 +100,7 @@ export function ScrollBar({
         data-slot="scroll-area-thumb"
       />
     </ScrollAreaPrimitive.Scrollbar>
-  )
+  );
 }
 
-export { ScrollAreaPrimitive }
+export { ScrollAreaPrimitive };

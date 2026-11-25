@@ -1,12 +1,9 @@
-import type React from "react"
+import type React from "react";
 
-import { cn } from "@/lib/utils"
-import { IconPlaceholder } from "@/components/icon-placeholder"
+import { cn } from "@/lib/utils";
+import { IconPlaceholder } from "@/components/icon-placeholder";
 
-export function Spinner({
-  className,
-  ...props
-}: React.ComponentProps<"svg">): React.ReactElement {
+export function Spinner({ className, ...props }: React.ComponentProps<"svg">): React.ReactElement {
   return (
     <IconPlaceholder
       lucide="Loader2"
@@ -19,5 +16,5 @@ export function Spinner({
       role="status"
       {...props}
     />
-  )
+  );
 }

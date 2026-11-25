@@ -511,9 +511,7 @@ const SETTINGS: RailEntry = {
 
 /** Parents are listed in breadcrumb order; the sizer row measures each label so the crumb can spring to width. */
 const PARENTS = [
-  ...new Set(
-    Object.values(PAGES).flatMap((page) => (page.parent ? [page.parent] : [])),
-  ),
+  ...new Set(Object.values(PAGES).flatMap((page) => (page.parent ? [page.parent] : []))),
 ];
 
 const bezier = (
@@ -555,15 +553,8 @@ interface RailTipProps {
 function RailTip({ enabled, label, note, children }: RailTipProps) {
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    if (!enabled && open) setOpen(false);
-  }, [enabled, open]);
-
   return (
-    <TooltipPrimitive.Root
-      open={enabled && open}
-      onOpenChange={(next) => setOpen(next && enabled)}
-    >
+    <TooltipPrimitive.Root open={enabled && open} onOpenChange={(next) => setOpen(next && enabled)}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
@@ -621,11 +612,7 @@ function RailItem({
     >
       <button
         type="button"
-        className={[
-          styles.item,
-          nested ? styles.nested : "",
-          lit ? styles.lit : "",
-        ].join(" ")}
+        className={[styles.item, nested ? styles.nested : "", lit ? styles.lit : ""].join(" ")}
         aria-current={current ? "page" : undefined}
         aria-expanded={expanded}
         aria-controls={controls}
@@ -640,12 +627,7 @@ function RailItem({
           />
         ) : null}
         {Icon ? (
-          <Icon
-            className={styles.icon}
-            size={16}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
+          <Icon className={styles.icon} size={16} strokeWidth={1.75} aria-hidden="true" />
         ) : null}
         <motion.span
           className={styles.label}
@@ -654,9 +636,7 @@ function RailItem({
           transition={restTransition}
         >
           {entry.label}
-          {entry.count ? (
-            <span className={styles.srOnly}>, {entry.count} unread</span>
-          ) : null}
+          {entry.count ? <span className={styles.srOnly}>, {entry.count} unread</span> : null}
         </motion.span>
         {entry.count ? (
           <>
@@ -729,9 +709,7 @@ function RailNav({
   const layoutId = `${variant}-active`;
   const restTransition = labelTransition(collapsed, reduce);
   const detailTransition = metaTransition(collapsed, reduce);
-  const heightTransition: Transition = reduce
-    ? INSTANT
-    : motionTokens.spring.smooth;
+  const heightTransition: Transition = reduce ? INSTANT : motionTokens.spring.smooth;
   const shared = { collapsed, tips, layoutId, reduce };
 
   return (
@@ -793,9 +771,7 @@ function RailNav({
                 }
                 const childId = `${baseId}-${variant}-${entry.id}-list`;
                 const expanded = Boolean(open[entry.id]) && !collapsed;
-                const holdsActive = entry.children.some(
-                  (child) => child.id === active,
-                );
+                const holdsActive = entry.children.some((child) => child.id === active);
                 return (
                   <li key={entry.id}>
                     <RailItem
@@ -899,12 +875,7 @@ function Brand({ collapsed, reduce }: CollapsibleTextProps) {
 function Profile({ collapsed, reduce }: CollapsibleTextProps) {
   return (
     <div className={styles.profile}>
-      <Avatar
-        name={teammate("emma").name}
-        src={teammate("emma").src}
-        size="sm"
-        status="online"
-      />
+      <Avatar name={teammate("emma").name} src={teammate("emma").src} size="sm" status="online" />
       <motion.span
         className={styles.stack}
         initial={false}
@@ -996,8 +967,7 @@ export function SidebarRail() {
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.isContentEditable ||
-          /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
       ) {
         return;
       }
@@ -1122,10 +1092,7 @@ export function SidebarRail() {
     },
   };
 
-  function onSheetDragEnd(
-    _event: PointerEvent | MouseEvent | TouchEvent,
-    info: PanInfo,
-  ) {
+  function onSheetDragEnd(_event: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) {
     sheetRef.current?.removeAttribute("data-dragging");
     window.setTimeout(() => {
       draggingRef.current = false;
@@ -1216,9 +1183,7 @@ export function SidebarRail() {
                 aria-keyshortcuts="["
                 onClick={() => {
                   setCollapsed((value) => !value);
-                  setAnnouncement(
-                    collapsed ? "Sidebar expanded" : "Sidebar collapsed",
-                  );
+                  setAnnouncement(collapsed ? "Sidebar expanded" : "Sidebar collapsed");
                 }}
               >
                 <RailGlyph collapsed={collapsed} reduce={reduce} />
@@ -1253,9 +1218,7 @@ export function SidebarRail() {
                         className={styles.crumbSwap}
                         initial={false}
                         animate={{ width: parentWidths[page.parent] ?? "auto" }}
-                        transition={
-                          reduce ? INSTANT : motionTokens.spring.morph
-                        }
+                        transition={reduce ? INSTANT : motionTokens.spring.morph}
                       >
                         <AnimatePresence mode="popLayout" initial={false}>
                           <motion.span
@@ -1288,11 +1251,7 @@ export function SidebarRail() {
                   </AnimatePresence>
                 </li>
               </ol>
-              <span
-                ref={sizerRef}
-                className={styles.crumbSizers}
-                aria-hidden="true"
-              >
+              <span ref={sizerRef} className={styles.crumbSizers} aria-hidden="true">
                 {PARENTS.map((parent) => (
                   <span key={parent} data-label={parent}>
                     {parent}
@@ -1329,11 +1288,7 @@ export function SidebarRail() {
             <div className={styles.stats}>
               {page.stats.map((stat, index) => (
                 <div key={index} className={styles.stat}>
-                  <AnimatedCounter
-                    value={stat.value}
-                    label={stat.label}
-                    suffix={stat.suffix}
-                  />
+                  <AnimatedCounter value={stat.value} label={stat.label} suffix={stat.suffix} />
                 </div>
               ))}
             </div>
@@ -1391,10 +1346,7 @@ export function SidebarRail() {
             {sheetOpen && section ? (
               <DialogPrimitive.Portal forceMount container={section}>
                 <DialogPrimitive.Overlay asChild forceMount>
-                  <motion.div
-                    className={styles.scrim}
-                    style={{ opacity: scrimOpacity }}
-                  />
+                  <motion.div className={styles.scrim} style={{ opacity: scrimOpacity }} />
                 </DialogPrimitive.Overlay>
                 <DialogPrimitive.Content
                   asChild
@@ -1405,9 +1357,7 @@ export function SidebarRail() {
                     menuButtonRef.current?.focus({ preventScroll: true });
                   }}
                   onOpenAutoFocus={(event) => {
-                    const current = sheetRef.current?.querySelector(
-                      "[aria-current='page']",
-                    );
+                    const current = sheetRef.current?.querySelector("[aria-current='page']");
                     if (current && !current.closest("[inert]")) {
                       event.preventDefault();
                       (current as HTMLElement).focus();

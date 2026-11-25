@@ -155,7 +155,9 @@ export default function UndoToastDemo() {
           )}
         />
       </section>
-      <p className={styles.note}>Archive a few in a row, then undo with the button or ⌘Z. Nothing is sent.</p>
+      <p className={styles.note}>
+        Archive a few in a row, then undo with the button or ⌘Z. Nothing is sent.
+      </p>
     </div>
   );
 }

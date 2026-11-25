@@ -215,7 +215,8 @@ export function UndoToast<T>({
   const reduced = useReducedMotion() ?? false;
   const platform = useSyncExternalStore(subscribeNothing, readPlatform, () => "");
   const keyHint = undoShortcut && platform ? (platform === "mac" ? "⌘Z" : "Ctrl Z") : "";
-  const keySpoken = undoShortcut && platform ? (platform === "mac" ? "Command Z" : "Control Z") : "";
+  const keySpoken =
+    undoShortcut && platform ? (platform === "mac" ? "Command Z" : "Control Z") : "";
   const uid = useId();
 
   const controlled = items !== undefined;
@@ -252,7 +253,17 @@ export function UndoToast<T>({
     controlled: boolean;
     reduced: boolean;
   }
-  const latest: Latest = { onItemsChange, getKey, actions, duration, onRemove, onUndo, onCommit, controlled, reduced };
+  const latest: Latest = {
+    onItemsChange,
+    getKey,
+    actions,
+    duration,
+    onRemove,
+    onUndo,
+    onCommit,
+    controlled,
+    reduced,
+  };
   const latestRef = useRef(latest);
   useLayoutEffect(() => {
     latestRef.current = latest;
@@ -269,11 +280,14 @@ export function UndoToast<T>({
   useInsertionEffect(() => progress.on("change", syncSeconds), [progress, syncSeconds]);
 
   /** Patch the fold state of the rows. The ref is the source of truth, so rapid removes never race. */
-  const updateStates = useCallback((producer: (current: Record<string, RowState>) => Record<string, RowState>) => {
-    const next = producer(statesRef.current);
-    statesRef.current = next;
-    setStates(next);
-  }, []);
+  const updateStates = useCallback(
+    (producer: (current: Record<string, RowState>) => Record<string, RowState>) => {
+      const next = producer(statesRef.current);
+      statesRef.current = next;
+      setStates(next);
+    },
+    [],
+  );
 
   /** Show a toast, or clear it. hideAfter keeps an id check so a newer toast is not closed by an old timer. */
   const showToast = useCallback((next: ToastState<T> | null, hideAfter = 0) => {
@@ -439,13 +453,16 @@ export function UndoToast<T>({
     const slot = [...row.querySelectorAll<HTMLElement>(FOCUSABLE)].indexOf(active);
     const usable = (candidate: HTMLLIElement) =>
       candidate.dataset.key !== key && !statesRef.current[candidate.dataset.key ?? ""];
-    const target = rows.slice(index + 1).find(usable) ?? rows.slice(0, index).reverse().find(usable);
+    const target =
+      rows.slice(index + 1).find(usable) ?? rows.slice(0, index).reverse().find(usable);
     if (target) {
       const focusable = [...target.querySelectorAll<HTMLElement>(FOCUSABLE)];
       (focusable[slot] ?? focusable[0])?.focus({ preventScroll: true });
       return;
     }
-    requestAnimationFrame(() => toastNodeRef.current?.querySelector("button")?.focus({ preventScroll: true }));
+    requestAnimationFrame(() =>
+      toastNodeRef.current?.querySelector("button")?.focus({ preventScroll: true }),
+    );
   }, []);
 
   /** Fold one row away and open or extend the toast. */
@@ -484,7 +501,9 @@ export function UndoToast<T>({
     const current = toastRef.current;
     if (!current || current.phase !== "pending") return;
     stopCountdown();
-    const insideToast = !!toastNodeRef.current?.contains(document.activeElement) || document.activeElement === document.body;
+    const insideToast =
+      !!toastNodeRef.current?.contains(document.activeElement) ||
+      document.activeElement === document.body;
     if (latestRef.current.onUndo) {
       showToast({ ...current, phase: "undoing" });
       try {
@@ -504,7 +523,9 @@ export function UndoToast<T>({
     const first = [...current.entries].sort((a, b) => a.index - b.index)[0];
     if (!first) return;
     requestAnimationFrame(() => {
-      const row = listRef.current?.querySelector<HTMLLIElement>(`:scope > li[data-key="${CSS.escape(first.key)}"]`);
+      const row = listRef.current?.querySelector<HTMLLIElement>(
+        `:scope > li[data-key="${CSS.escape(first.key)}"]`,
+      );
       row?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
     });
   }, [revert, showToast, startCountdown, stopCountdown]);
@@ -514,7 +535,11 @@ export function UndoToast<T>({
     if (current?.phase === "pending") void commit(current);
   }, [commit]);
 
-  useImperativeHandle(ref, () => ({ remove, undo: () => void undo(), commit: commitPending }), [remove, undo, commitPending]);
+  useImperativeHandle(ref, () => ({ remove, undo: () => void undo(), commit: commitPending }), [
+    remove,
+    undo,
+    commitPending,
+  ]);
 
   const pending = toast?.phase === "pending";
 
@@ -526,7 +551,9 @@ export function UndoToast<T>({
       if (event.key.toLowerCase() !== "z" || event.shiftKey || event.altKey || !meta) return;
       if (
         event.target instanceof Element &&
-        event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")
+        event.target.closest(
+          "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
+        )
       ) {
         return;
       }
@@ -618,7 +645,9 @@ export function UndoToast<T>({
                           }
                   }
                 >
-                  {flashKey ? <span key={flashKey} className={styles.flash} aria-hidden="true" /> : null}
+                  {flashKey ? (
+                    <span key={flashKey} className={styles.flash} aria-hidden="true" />
+                  ) : null}
                   {renderItem(item, {
                     remove: (kind) => remove(key, kind),
                     removed,
@@ -667,11 +696,16 @@ export function UndoToast<T>({
                       y: 12,
                       scale: 0.96,
                       filter: `blur(${motionTokens.blur.subtle}px)`,
-                      transition: { duration: motionTokens.duration.exit, ease: motionTokens.ease.exit },
+                      transition: {
+                        duration: motionTokens.duration.exit,
+                        ease: motionTokens.ease.exit,
+                      },
                     }
               }
               transition={
-                reduced ? { duration: motionTokens.duration.fast } : { ...motionTokens.spring.morph, filter: { duration: 0.24 } }
+                reduced
+                  ? { duration: motionTokens.duration.fast }
+                  : { ...motionTokens.spring.morph, filter: { duration: 0.24 } }
               }
             >
               <motion.div
@@ -727,15 +761,26 @@ export function UndoToast<T>({
                     <motion.span
                       key={message.key}
                       className={styles.messageFace}
-                      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, filter: `blur(${motionTokens.blur.subtle}px)` }}
+                      initial={
+                        reduced
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: 8, filter: `blur(${motionTokens.blur.subtle}px)` }
+                      }
                       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, filter: `blur(${motionTokens.blur.subtle}px)` }}
-                      transition={reduced ? still : { ...motionTokens.spring.snappy, filter: { duration: 0.18 } }}
+                      exit={
+                        reduced
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: -8, filter: `blur(${motionTokens.blur.subtle}px)` }
+                      }
+                      transition={
+                        reduced
+                          ? still
+                          : { ...motionTokens.spring.snappy, filter: { duration: 0.18 } }
+                      }
                     >
                       {message.count ? (
                         <>
-                          <Rolling value={message.count} reduced={reduced} />
-                          {" "}
+                          <Rolling value={message.count} reduced={reduced} />{" "}
                         </>
                       ) : null}
                       {message.text}
@@ -755,7 +800,11 @@ export function UndoToast<T>({
                       exit={
                         reduced
                           ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.9, filter: `blur(${motionTokens.blur.subtle}px)` }
+                          : {
+                              opacity: 0,
+                              scale: 0.9,
+                              filter: `blur(${motionTokens.blur.subtle}px)`,
+                            }
                       }
                       transition={reduced ? still : motionTokens.spring.snappy}
                       aria-keyshortcuts={undoShortcut ? "Meta+Z Control+Z" : undefined}
@@ -792,7 +841,13 @@ function Countdown({
     <span className={styles.countdown}>
       <svg viewBox="0 0 24 24" className={styles.ring}>
         <circle cx={12} cy={12} r={10} className={styles.ringTrack} />
-        <motion.circle cx={12} cy={12} r={10} className={styles.ringFill} style={{ pathLength: progress }} />
+        <motion.circle
+          cx={12}
+          cy={12}
+          r={10}
+          className={styles.ringFill}
+          style={{ pathLength: progress }}
+        />
       </svg>
       <span className={styles.seconds}>
         <Rolling value={seconds} reduced={reduced} />
@@ -809,9 +864,17 @@ function Rolling({ value, reduced }: { value: number; reduced: boolean }) {
         <motion.span
           key={value}
           className={styles.rollDigit}
-          initial={reduced ? { opacity: 0 } : { y: "80%", opacity: 0, filter: `blur(${motionTokens.blur.subtle}px)` }}
+          initial={
+            reduced
+              ? { opacity: 0 }
+              : { y: "80%", opacity: 0, filter: `blur(${motionTokens.blur.subtle}px)` }
+          }
           animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
-          exit={reduced ? { opacity: 0 } : { y: "-80%", opacity: 0, filter: `blur(${motionTokens.blur.subtle}px)` }}
+          exit={
+            reduced
+              ? { opacity: 0 }
+              : { y: "-80%", opacity: 0, filter: `blur(${motionTokens.blur.subtle}px)` }
+          }
           transition={reduced ? still : motionTokens.spring.snappy}
         >
           {value}
@@ -834,7 +897,14 @@ export function UndoToastRow({
   className,
 }: UndoToastRowProps) {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || !shortcuts || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (
+      event.target !== event.currentTarget ||
+      !shortcuts ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    )
+      return;
     const run = shortcuts[event.key] ?? shortcuts[event.key.toLowerCase()];
     if (!run) return;
     event.preventDefault();
@@ -894,7 +964,8 @@ function describeToast<T>(
   for (const entry of toast.entries) counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
   const kinds = [...counts.entries()];
   const single = total === 1;
-  const resolve = (kind: string): UndoAction => actions[kind] ?? { label: capitalize(kind), done: kind };
+  const resolve = (kind: string): UndoAction =>
+    actions[kind] ?? { label: capitalize(kind), done: kind };
 
   if (toast.phase === "undoing") return { key: "undoing", text: "Restoring…" };
   if (toast.phase === "restored") {
@@ -910,7 +981,10 @@ function describeToast<T>(
   }
   if (toast.retry) return { key: "retry", text: "Couldn't undo, try again" };
   if (kinds.length > 1) {
-    return { key: "mixed", text: kinds.map(([kind, count]) => `${count} ${resolve(kind).done}`).join(", ") };
+    return {
+      key: "mixed",
+      text: kinds.map(([kind, count]) => `${count} ${resolve(kind).done}`).join(", "),
+    };
   }
   const done = resolve(kinds[0][0]).done;
   return single

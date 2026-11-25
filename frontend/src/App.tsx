@@ -1,14 +1,35 @@
 /** 应用入口：只负责状态与数据流，壳层与三块面板各自独立 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type BlocksPayload, type DirNode, type FileNode, type Project, type Tree } from '@/api'
-import { ResizablePanel, ResizablePanels } from '@/components/arc/resizable-panels/resizable-panels'
-import { ToastStack, ToastStackProvider, useToastStack } from '@/components/arc/toast-stack/toast-stack'
-import type { PDFViewerHandle } from '@/components/extend/pdf-viewer'
-import { MetaPanel } from '@/shell/MetaPanel'
-import { PromptDialog, type PromptRequest } from '@/shell/PromptDialog'
-import { ReaderPanel } from '@/shell/ReaderPanel'
-import { SidePanel } from '@/shell/SidePanel'
-import { buildTree, type Shelf } from '@/shell/model'
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  api,
+  type BlocksPayload,
+  type DirNode,
+  type FileNode,
+  type Project,
+  type Tree,
+} from "@/api";
+import {
+  ResizablePanel,
+  ResizablePanels,
+} from "@/components/arc/resizable-panels/resizable-panels";
+import {
+  ToastStack,
+  ToastStackProvider,
+  useToastStack,
+} from "@/components/arc/toast-stack/toast-stack";
+import type { PDFViewerHandle } from "@/components/extend/pdf-viewer";
+import { MetaPanel } from "@/shell/MetaPanel";
+import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
+import { ReaderPanel } from "@/shell/ReaderPanel";
+import { SidePanel } from "@/shell/SidePanel";
+import { buildTree, type Shelf } from "@/shell/model";
+
+/** 事件回调的签名是 void：异步处理器在这里显式丢掉返回的 Promise，出错由处理器自己 catch */
+function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
+  return (...args: A) => {
+    void handler(...args);
+  };
+}
 
 export default function App() {
   return (
@@ -17,270 +38,279 @@ export default function App() {
       {/* 出错与删除都走同一条通知队列，右下角折叠成一条，悬停展开 */}
       <ToastStack position="top-center" />
     </ToastStackProvider>
-  )
+  );
 }
 
 function Shell() {
-  const { toast, update: updateToast } = useToastStack()
-  const [projects, setProjects] = useState<Project[]>([])
-  const [project, setProject] = useState<Project | null>(null)
-  const [tree, setTree] = useState<Tree>({ dirs: [], files: [] })
-  const [expanded, setExpanded] = useState<string[]>([])
-  const [reading, setReading] = useState<FileNode | null>(null)
-  const [blocks, setBlocks] = useState<BlocksPayload | null>(null)
-  const [shelf, setShelf] = useState<Shelf>('files')
-  const [section, setSection] = useState('outline')
-  const [busy, setBusy] = useState(false)
-  const [uploadDir, setUploadDir] = useState<string | null>(null)
-  const [prompt, setPrompt] = useState<PromptRequest | null>(null)
-  const seq = useRef(0)
-  const viewer = useRef<PDFViewerHandle>(null)
+  const { toast, update: updateToast } = useToastStack();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [project, setProject] = useState<Project | null>(null);
+  const [tree, setTree] = useState<Tree>({ dirs: [], files: [] });
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [reading, setReading] = useState<FileNode | null>(null);
+  // 解析产物跟着文件走：切走再切回来不用重拉
+  const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
+  const [shelf, setShelf] = useState<Shelf>("files");
+  const [section, setSection] = useState("outline");
+  const [busy, setBusy] = useState(false);
+  const [uploadDir, setUploadDir] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<PromptRequest | null>(null);
+  const seq = useRef(0);
+  const viewer = useRef<PDFViewerHandle>(null);
 
   // 出错不再挤在面板里，统一进通知栏
   const fail = useCallback(
-    (error: unknown, title = '操作没成功') => {
-      toast({ type: 'error', title, description: error instanceof Error ? error.message : undefined })
+    (error: unknown, title = "操作没成功") => {
+      toast({
+        type: "error",
+        title,
+        description: error instanceof Error ? error.message : undefined,
+      });
     },
     [toast],
-  )
+  );
 
   // 输入类操作统一走一个对话框，不再弹 window.prompt
-  function ask(request: Omit<PromptRequest, 'id'>) {
-    seq.current += 1
-    setPrompt({ ...request, id: seq.current })
+  function ask(request: Omit<PromptRequest, "id">) {
+    seq.current += 1;
+    setPrompt({ ...request, id: seq.current });
   }
 
   const loadTree = useCallback(async (projectId: string) => {
-    const next = await api.tree(projectId)
-    setTree(next)
-    return next
-  }, [])
+    const next = await api.tree(projectId);
+    setTree(next);
+    return next;
+  }, []);
 
   // 首次进来恢复最近一个项目
   useEffect(() => {
     api
       .listProjects()
       .then(async (list) => {
-        setProjects(list)
-        const last = list[0]
-        if (!last) return
-        setProject(last)
-        await loadTree(last.id)
+        setProjects(list);
+        const last = list[0];
+        if (!last) return;
+        setProject(last);
+        await loadTree(last.id);
       })
-      .catch((error: unknown) => fail(error, '读取项目失败'))
-  }, [loadTree, fail])
+      .catch((error: unknown) => fail(error, "读取项目失败"));
+  }, [loadTree, fail]);
 
   // 解析中的文件每 1.5 秒刷新一次，状态变了就停
   useEffect(() => {
-    if (!project) return
-    const waiting = tree.files.some((item) => item.status === 'pending' || item.status === 'parsing')
-    if (!waiting) return
+    if (!project) return;
+    const waiting = tree.files.some(
+      (item) => item.status === "pending" || item.status === "parsing",
+    );
+    if (!waiting) return;
     const timer = window.setInterval(() => {
-      loadTree(project.id).catch(() => undefined)
-    }, 1500)
-    return () => window.clearInterval(timer)
-  }, [project, tree, loadTree])
+      loadTree(project.id).catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [project, tree, loadTree]);
 
   // 打开的文件跟着树刷新：状态和进度都是最新的那一份
   const current = useMemo(
     () => (reading ? (tree.files.find((item) => item.id === reading.id) ?? reading) : null),
     [reading, tree],
-  )
+  );
 
-  // 打开文件时拉解析产物；没解析完就清空
+  // 打开文件时拉解析产物；没到 ready 就等于没有产物
   useEffect(() => {
-    if (!current || current.status !== 'ready') {
-      setBlocks(null)
-      return
-    }
-    let live = true
+    if (!current || current.status !== "ready") return;
+    const { id } = current;
+    let live = true;
     api
-      .blocks(current.id)
-      .then((data) => {
-        if (live) setBlocks(data)
+      .blocks(id)
+      .then((payload) => {
+        if (live) setLoaded({ id, payload });
       })
       .catch(() => {
-        if (live) setBlocks(null)
-      })
+        if (live) setLoaded(null);
+      });
     return () => {
-      live = false
-    }
-    // 只认「哪一篇」和「解析到哪一步」，树每轮询都换新对象，别让它触发重拉
-  }, [current?.id, current?.status])
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 树每轮询都换新对象，只认「哪一篇」和「解析到哪一步」
+  }, [current?.id, current?.status]);
+
+  const blocks = current?.status === "ready" && loaded?.id === current.id ? loaded.payload : null;
 
   function createProject() {
     ask({
-      title: '新建项目',
-      description: '项目在磁盘上有自己的目录，文件不会和别的项目混在一起。',
-      label: '项目名',
-      initial: '新的研究项目',
-      confirmLabel: '创建',
+      title: "新建项目",
+      description: "项目在磁盘上有自己的目录，文件不会和别的项目混在一起。",
+      label: "项目名",
+      initial: "新的研究项目",
+      confirmLabel: "创建",
       onConfirm: async (name) => {
-        setBusy(true)
+        setBusy(true);
         try {
-          const created = await api.createProject(name)
-          setProjects(await api.listProjects())
-          setProject(created)
-          setTree({ dirs: [], files: [] })
-          setReading(null)
-          setUploadDir(null)
+          const created = await api.createProject(name);
+          setProjects(await api.listProjects());
+          setProject(created);
+          setTree({ dirs: [], files: [] });
+          setReading(null);
+          setUploadDir(null);
         } catch (error) {
-          fail(error, '新建项目失败')
+          fail(error, "新建项目失败");
         } finally {
-          setBusy(false)
+          setBusy(false);
         }
       },
-    })
+    });
   }
 
   async function switchProject(next: Project) {
-    setProject(next)
-    setReading(null)
-    setExpanded([])
-    setUploadDir(null)
+    setProject(next);
+    setReading(null);
+    setExpanded([]);
+    setUploadDir(null);
     try {
-      await loadTree(next.id)
+      await loadTree(next.id);
     } catch (error) {
-      fail(error, '切换项目失败')
+      fail(error, "切换项目失败");
     }
   }
 
   // 文件夹只做一层：新建永远落在项目根目录
   function createDir() {
-    if (!project) return
+    if (!project) return;
     ask({
-      title: '新建文件夹',
-      label: '文件夹名',
-      initial: '新文件夹',
-      confirmLabel: '创建',
+      title: "新建文件夹",
+      label: "文件夹名",
+      initial: "新文件夹",
+      confirmLabel: "创建",
       onConfirm: async (name) => {
         try {
-          await api.createDir(project.id, name, null)
-          await loadTree(project.id)
+          await api.createDir(project.id, name);
+          await loadTree(project.id);
         } catch (error) {
-          fail(error, '新建文件夹失败')
+          fail(error, "新建文件夹失败");
         }
       },
-    })
+    });
   }
 
   async function upload(file: File, dirId: string | null) {
-    if (!project) return
-    setBusy(true)
+    if (!project) return;
+    setBusy(true);
     try {
-      const row = await api.upload(project.id, dirId, file)
-      if (dirId) setExpanded((prev) => (prev.includes(`dir:${dirId}`) ? prev : [...prev, `dir:${dirId}`]))
-      await loadTree(project.id)
-      setReading(row)
+      const row = await api.upload(project.id, dirId, file);
+      if (dirId)
+        setExpanded((prev) => (prev.includes(`dir:${dirId}`) ? prev : [...prev, `dir:${dirId}`]));
+      await loadTree(project.id);
+      setReading(row);
     } catch (error) {
-      fail(error, '上传失败')
+      fail(error, "上传失败");
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   function rename(item: FileNode) {
     ask({
-      title: '改名',
-      description: '只改显示名，解析产物留在原处。',
-      label: '文件名',
+      title: "改名",
+      description: "只改显示名，解析产物留在原处。",
+      label: "文件名",
       initial: item.name,
-      confirmLabel: '保存',
+      confirmLabel: "保存",
       onConfirm: async (name) => {
-        if (name === item.name) return
+        if (name === item.name) return;
         try {
-          await api.updateFile(item.id, { name })
-          if (project) await loadTree(project.id)
+          await api.updateFile(item.id, { name });
+          if (project) await loadTree(project.id);
         } catch (error) {
-          fail(error, '改名失败')
+          fail(error, "改名失败");
         }
       },
-    })
+    });
   }
 
   function renameDir(dir: DirNode) {
     ask({
-      title: '重命名文件夹',
-      label: '文件夹名',
+      title: "重命名文件夹",
+      label: "文件夹名",
       initial: dir.name,
-      confirmLabel: '保存',
+      confirmLabel: "保存",
       onConfirm: async (name) => {
-        if (name === dir.name) return
+        if (name === dir.name) return;
         try {
-          await api.renameDir(dir.id, name)
-          if (project) await loadTree(project.id)
+          await api.renameDir(dir.id, name);
+          if (project) await loadTree(project.id);
         } catch (error) {
-          fail(error, '重命名失败')
+          fail(error, "重命名失败");
         }
       },
-    })
+    });
   }
 
   // 文件夹删不掉时后端会说「不是空的」，原话进通知栏
   function removeDir(dir: DirNode) {
-    if (!project) return
+    if (!project) return;
     api
       .deleteDir(dir.id)
       .then(async () => {
-        await loadTree(project.id)
-        toast({ type: 'success', title: `已删除文件夹 ${dir.name}`, duration: 2500 })
+        await loadTree(project.id);
+        toast({ type: "success", title: `已删除文件夹 ${dir.name}`, duration: 2500 });
       })
-      .catch((error: unknown) => fail(error, '删不掉这个文件夹'))
+      .catch((error: unknown) => fail(error, "删不掉这个文件夹"));
   }
 
   // 拖进文件夹或拖回根目录，都只改 dir_id
   async function move(file: FileNode, dirId: string | null) {
-    if (!project) return
-    if (file.dir_id === dirId) return
+    if (!project) return;
+    if (file.dir_id === dirId) return;
     try {
-      await api.updateFile(file.id, { dir_id: dirId })
-      if (dirId) setExpanded((prev) => (prev.includes(`dir:${dirId}`) ? prev : [...prev, `dir:${dirId}`]))
-      await loadTree(project.id)
+      await api.updateFile(file.id, { dir_id: dirId });
+      if (dirId)
+        setExpanded((prev) => (prev.includes(`dir:${dirId}`) ? prev : [...prev, `dir:${dirId}`]));
+      await loadTree(project.id);
     } catch (error) {
-      fail(error, '移动失败')
+      fail(error, "移动失败");
     }
   }
 
   // 删除先落软删，五秒内点撤回能救回来
   function remove(item: FileNode) {
-    if (!project) return
-    const projectId = project.id
+    if (!project) return;
+    const projectId = project.id;
     // 名字太长会在通知里折成两行并断开单词，先截断到一行
-    const shortName = item.name.length > 16 ? `${item.name.slice(0, 16)}…` : item.name
+    const shortName = item.name.length > 16 ? `${item.name.slice(0, 16)}…` : item.name;
     api
       .deleteFile(item.id)
       .then(async () => {
-        if (reading?.id === item.id) setReading(null)
-        await loadTree(projectId)
+        if (reading?.id === item.id) setReading(null);
+        await loadTree(projectId);
         const id = toast({
-          type: 'info',
-          title: '文件已删除',
+          type: "info",
+          title: "文件已删除",
           description: shortName,
           duration: 8000,
           action: {
-            label: '撤回',
+            label: "撤回",
             onClick: () => {
               api
                 .restoreFile(item.id)
                 .then(async (restored) => {
                   updateToast(id, {
-                    type: 'success',
+                    type: "success",
                     title: `已恢复 ${restored.name.length > 16 ? `${restored.name.slice(0, 16)}…` : restored.name}`,
                     description: undefined,
                     action: undefined,
                     duration: 2000,
-                  })
-                  await loadTree(projectId)
+                  });
+                  await loadTree(projectId);
                 })
-                .catch((error: unknown) => fail(error, '恢复失败'))
+                .catch((error: unknown) => fail(error, "恢复失败"));
             },
           },
-        })
+        });
       })
-      .catch((error: unknown) => fail(error, '删除失败'))
+      .catch((error: unknown) => fail(error, "删除失败"));
   }
 
-  const nodes = useMemo(() => buildTree(tree), [tree])
+  const nodes = useMemo(() => buildTree(tree), [tree]);
 
   return (
     <div className="app">
@@ -299,15 +329,15 @@ function Shell() {
             onExpandedChange={setExpanded}
             onPickFolder={setUploadDir}
             onOpenFile={setReading}
-            onSwitchProject={switchProject}
+            onSwitchProject={fire(switchProject)}
             onCreateProject={createProject}
             onCreateDir={createDir}
             onRenameDir={renameDir}
             onRemoveDir={removeDir}
-            onUpload={upload}
-            onMove={move}
+            onUpload={fire(upload)}
+            onMove={fire(move)}
             onRefresh={() => {
-              if (project) loadTree(project.id).catch((error: unknown) => fail(error, '刷新失败'))
+              if (project) loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
             }}
             onRename={rename}
             onRemove={remove}
@@ -315,7 +345,11 @@ function Shell() {
         </ResizablePanel>
 
         <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
-          <ReaderPanel reading={current} src={current ? api.fileUrl(current.id) : ''} viewerRef={viewer} />
+          <ReaderPanel
+            reading={current}
+            src={current ? api.fileUrl(current.id) : ""}
+            viewerRef={viewer}
+          />
         </ResizablePanel>
 
         <ResizablePanel id="meta" label="文献信息" defaultSize={24} minSize={228} maxSize={380}>
@@ -326,11 +360,13 @@ function Shell() {
             onSectionChange={setSection}
             onRename={rename}
             onRemove={remove}
-            onJumpPage={(page: number) => viewer.current?.scrollToPage(page, { behavior: 'smooth' })}
+            onJumpPage={(page: number) =>
+              viewer.current?.scrollToPage(page, { behavior: "smooth" })
+            }
           />
         </ResizablePanel>
       </ResizablePanels>
       {prompt && <PromptDialog key={prompt.id} request={prompt} onClose={() => setPrompt(null)} />}
     </div>
-  )
+  );
 }
