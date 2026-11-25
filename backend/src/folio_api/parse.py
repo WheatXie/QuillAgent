@@ -179,6 +179,21 @@ def _block_of(
     return data, size
 
 
+def is_scanned(pdf_path: Path, *, probe_pages: int = 5, per_page: int = 50) -> bool:
+    """整篇几乎没有文字层就当扫描件。
+
+    不做 OCR 是产品边界。与其抽出一堆空块让阅读器白屏，不如在上传后立刻说清楚。
+    只抽前几页：真扫描件不会前五页有字后面没字。
+    """
+    with pymupdf.open(pdf_path) as doc:
+        pages = min(probe_pages, doc.page_count)
+        if pages <= 0:
+            return False
+        # get_text 的重载把返回值写成 union，默认取的是纯文本，这里显式收窄
+        chars = sum(len(cast(str, doc[index].get_text()).strip()) for index in range(pages))
+    return chars < per_page * pages
+
+
 def load_blocks(out_dir: Path) -> BlocksDoc:
     """读回 blocks.json，旧版产物就地补齐字段。文件不在就抛，由调用方决定怎么报。"""
     raw = cast(dict[str, Any], json.loads((out_dir / "blocks.json").read_text(encoding="utf-8")))

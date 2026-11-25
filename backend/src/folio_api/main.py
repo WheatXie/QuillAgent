@@ -25,7 +25,7 @@ from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
 from .merge import fuse
-from .parse import fast_parse, load_blocks
+from .parse import fast_parse, is_scanned, load_blocks
 
 # 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
 PURGE_DELAY_SECONDS = 10
@@ -201,6 +201,17 @@ async def run_parse(file_id: str) -> None:
             return
         source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
     await save_progress(file_id, status="parsing", progress=10, error="", engine_name="")
+
+    # 扫描件没有文字层，抽出来一堆空块只会让人以为程序坏了，直接说清楚
+    if await asyncio.to_thread(is_scanned, source):
+        await save_progress(
+            file_id,
+            status="failed",
+            progress=0,
+            error="这份 PDF 没有文字层，属于扫描件。扫描件不做 OCR，换电子版再上传。",
+            engine_name="",
+        )
+        return
 
     try:
         summary = await asyncio.to_thread(
@@ -601,6 +612,26 @@ async def file_raw(file_id: str, session: SessionDep) -> FileResponse:
     if not target.is_file():
         raise HTTPException(404, "磁盘上找不到这个文件")
     return FileResponse(target, media_type="application/pdf", filename=row.name)
+
+
+@app.post("/api/files/{file_id}/parse")
+async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
+    """重新解析一份文件。
+
+    有产物就只补公式表格那一层，没有就从头跑。MinerU 之前没开着、或者换过模型
+    想再试一次的，走这里，不用把文件删了重传。
+    """
+    row = await get_file(session, file_id)
+    if row.status in ("parsing", "enriching"):
+        raise HTTPException(409, "正在解析，等这一步做完")
+    ready = (DERIVED_DIR / file_id / "blocks.json").is_file()
+    row.status = "enriching" if ready else "pending"
+    row.parse_engine = "pymupdf" if ready else ""
+    row.error = ""
+    row.progress = 100 if ready else 0
+    await session.commit()
+    spawn(run_enrich(file_id) if ready else run_parse(file_id))
+    return schemas.file_out(row)
 
 
 @app.get("/api/files/{file_id}/blocks")
