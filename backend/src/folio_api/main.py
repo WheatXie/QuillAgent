@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import json
 import re
 import shutil
 from collections.abc import AsyncIterator, Coroutine
@@ -17,12 +18,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import schemas
+from . import mineru, schemas
 from .blocks import BlocksDoc
 from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
 from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
+from .merge import fuse
 from .parse import fast_parse, load_blocks
 
 # 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
@@ -33,6 +35,9 @@ CHUNK_SIZE = 1024 * 1024
 
 # 后台任务集合。只 create_task 不存引用的话，任务可能在中途被回收
 _BACKGROUND: set[asyncio.Task[None]] = set()
+
+# 同时交给 MinerU 的份数。它在一张卡上跑，并发两份不会更快，只会互相抢显存
+_MINERU_SLOTS = asyncio.Semaphore(2)
 
 # 文件名里不能出现的字符，统一换成下划线
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -161,17 +166,22 @@ async def save_progress(
     *,
     status: str,
     progress: int,
-    error: str,
+    error: str | None,
     engine_name: str,
 ) -> None:
-    """改解析状态相关的四列。行被删掉就跳过。"""
+    """改解析状态相关的四列。行被删掉就跳过。
+
+    error 传 None 表示这一列不动：二次解析开始时不能把「多少页多少块」这句
+    已经写好的结果擦掉，那是用户此刻唯一能看到的进展。
+    """
     async with SessionFactory() as session:
         row = await session.get(FileRow, file_id)
         if row is None:
             return
         row.status = status
         row.progress = progress
-        row.error = error
+        if error is not None:
+            row.error = error
         row.parse_engine = engine_name
         row.updated_at = utcnow()
         await session.commit()
@@ -214,6 +224,102 @@ async def run_parse(file_id: str) -> None:
         progress=100,
         error=detail,
         engine_name="pymupdf",
+    )
+    # 快通道已经能读了，接着去补公式与表格的结构，用户在读的时候它自己在跑
+    spawn(run_enrich(file_id))
+
+
+def enrich_once(source: Path, out: Path, primary: BlocksDoc, revision: int) -> BlocksDoc:
+    """跑一次 MinerU，把公式与表格融进主产物，成功才落盘。
+
+    先写临时文件再替换，中途失败不会留下半个 blocks.json。失败直接往外抛，
+    由调用方决定怎么记状态。
+    """
+    blob, elapsed = mineru.parse_pdf(source)
+    files = mineru.unpack(blob, out / "mineru")
+    middle = json.loads(files["middle_json.json"].read_text(encoding="utf-8"))
+    meta, blocks = mineru.blocks_from_middle(middle, revision=revision)
+    secondary: BlocksDoc = {
+        "file_id": primary["file_id"],
+        "parse_revision": revision,
+        "engine": "mineru",
+        "page_count": len(meta),
+        "pages": meta,
+        "outline": [],
+        "blocks": blocks,
+        "elapsed_ms": elapsed,
+    }
+    fused = fuse(primary, secondary)
+    fused["parse_revision"] = revision
+    staged = out / "blocks.json.tmp"
+    staged.write_text(json.dumps(fused, ensure_ascii=False), encoding="utf-8")
+    staged.replace(out / "blocks.json")
+    return fused
+
+
+async def run_enrich(file_id: str) -> None:
+    """MinerU 二次解析：把公式与表格补进已有产物。
+
+    这条路是加料不是重来：慢通道上任何一步不通都只放弃补结构，PyMuPDF 那一版
+    继续可用。产物换成功之后才算解析完成，块数会变，页数不会。
+    """
+    async with SessionFactory() as session:
+        row = await session.get(FileRow, file_id)
+        if row is None:
+            return
+        project = await session.get(Project, row.project_id)
+        if project is None:
+            return
+        source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
+
+    out = DERIVED_DIR / file_id
+    try:
+        primary = await asyncio.to_thread(load_blocks, out)
+    except (OSError, ValueError):
+        return
+    pages = int(primary["page_count"])
+    revision = int(primary["parse_revision"]) + 1
+
+    try:
+        await asyncio.to_thread(mineru.health, 2.0)
+    except (OSError, mineru.MinerUError):
+        await save_progress(
+            file_id,
+            status="ready",
+            progress=100,
+            error=f"{pages} 页 {len(primary['blocks'])} 块，只用 PyMuPDF（MinerU 没开着）",
+            engine_name="pymupdf",
+        )
+        return
+
+    await save_progress(
+        file_id,
+        status="enriching",
+        progress=100,
+        error=None,
+        engine_name="pymupdf",
+    )
+
+    try:
+        async with _MINERU_SLOTS:
+            fused = await asyncio.to_thread(enrich_once, source, out, primary, revision)
+    # 补结构失败只是少一层精度，不能把已经能读的产物弄坏，所以这里兜住所有异常
+    except Exception as exc:  # noqa: BLE001
+        await save_progress(
+            file_id,
+            status="ready",
+            progress=100,
+            error=f"{pages} 页 {len(primary['blocks'])} 块，补结构失败：{str(exc)[:160]}",
+            engine_name="pymupdf",
+        )
+        return
+
+    await save_progress(
+        file_id,
+        status="ready",
+        progress=100,
+        error=f"{pages} 页 {len(fused['blocks'])} 块，公式与表格由 MinerU 补全",
+        engine_name="hybrid",
     )
 
 

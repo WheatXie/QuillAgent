@@ -170,7 +170,7 @@ def match_key(block: Block) -> tuple[int, str, str]:
     return block["page"], squash(block["text"])[:MATCH_PREFIX], block["type"]
 
 
-_NUMBER_HEAD = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
+NUMBER_HEAD = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
 
 
 def title_level(text: str, size: float, body_size: float) -> int:
@@ -179,7 +179,7 @@ def title_level(text: str, size: float, body_size: float) -> int:
     先数编号里的点号，编号比字号可靠，论文层级几乎都写在编号里。没有编号的
     标题（摘要、致谢、参考文献）才退回字号相对正文的比例。
     """
-    match = _NUMBER_HEAD.match(text)
+    match = NUMBER_HEAD.match(text)
     if match:
         return min(6, match.group(1).count(".") + 1)
     if body_size <= 0:

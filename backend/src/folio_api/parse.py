@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, cast
@@ -11,6 +12,7 @@ from typing import Any, cast
 import pymupdf
 
 from .blocks import (
+    NUMBER_HEAD,
     Block,
     BlocksDoc,
     BlockType,
@@ -24,9 +26,18 @@ from .blocks import (
     upgrade_doc,
 )
 
-# 判定标题的两条线：字号不小于 13pt，且不超过两行
+# 判定标题的线：字号不小于 13pt，且不超过两行
 TITLE_MIN_SIZE = 13
 TITLE_MAX_LINES = 2
+# 正文 12pt 的会议版式里，13pt 这条线一个标题都兜不住，所以要拿正文字号作参照。
+# 1.15 是实测出来的：CVPR 正文 10pt、章节标题 12pt，比值 1.2；正文 9pt 的
+# 综述里小节标题 10.5pt，比值 1.17。取低一点不漏，误判由结尾标点挡掉。
+TITLE_RATIO = 1.15
+# 标题不会长到这个字数，也不会拿句号收尾，这两条用来挡住被放大排版的正文
+TITLE_MAX_CHARS = 120
+SENTENCE_ENDS = ("。", ".", "；", ";", "：", ":")
+# 页边的 arXiv 编号、DOI、ISSN 这些排得很大，字号判据会把它们当标题，大纲就脏了
+META_LINE = re.compile(r"^\s*(arxiv|doi|issn|isbn|https?://)\b", re.IGNORECASE)
 
 
 def _page_meta(page: pymupdf.Page, page_no: int) -> PageMeta:
@@ -84,6 +95,50 @@ def _kind_of(block: dict[str, Any]) -> tuple[str, float]:
     if size >= TITLE_MIN_SIZE and len(lines) <= TITLE_MAX_LINES:
         return "title", size
     return "text", size
+
+
+def _assign_title_levels(pairs: list[tuple[Block, float]], body_size: float) -> None:
+    """给标题定层级：编号优先，没有编号的按字号挂到最近的一层。
+
+    单看一个标题的字号定不了级。正文 10pt 的会议上，12pt 的章标题算第一级；
+    同样的 12pt 出现在正文 12pt 的期刊里只是小标题。所以先让带编号的标题把
+    各层的字号标出来，摘要、参考文献这类没编号的再就近归类。
+    """
+    anchors: dict[int, float] = {}
+    pending: list[tuple[Block, float]] = []
+    for block, size in pairs:
+        if block["type"] != "title":
+            continue
+        match = NUMBER_HEAD.match(block["text"])
+        if match:
+            level = min(6, match.group(1).count(".") + 1)
+            block["level"] = level
+            anchors[level] = max(anchors.get(level, 0.0), size)
+        else:
+            pending.append((block, size))
+
+    for block, size in pending:
+        if not anchors:
+            block["level"] = max(1, title_level(block["text"], size, body_size))
+            continue
+        # 同字号的两层取浅的那层，章节名通常不会比它的上级还大
+        block["level"] = min(anchors, key=lambda k: (abs(anchors[k] - size), k))
+
+
+def _looks_like_title(block: Block, size: float, body_size: float) -> bool:
+    """按字号相对正文的比例补判标题。
+
+    PyMuPDF 只给字号，先按 13pt 绝对线粗判一次，剩下的在这里补：比正文明显大、
+    不超过两行、不像一句话。宁可多认几个，漏掉的话大纲是空的。
+    """
+    if body_size <= 0 or size < body_size * TITLE_RATIO:
+        return False
+    if len(block["lines"]) > TITLE_MAX_LINES:
+        return False
+    text = block["text"].strip()
+    if not text or len(text) > TITLE_MAX_CHARS:
+        return False
+    return not text.endswith(SENTENCE_ENDS)
 
 
 def _block_of(
@@ -191,9 +246,13 @@ def fast_parse(
         pages, blocks, sizes, histogram = _collect(doc, _outline_paths(outline), parse_revision)
 
         body_size = max(histogram, key=lambda k: histogram[k]) if histogram else 0.0
-        for block, size in zip(blocks, sizes, strict=True):
-            if block["type"] == "title":
-                block["level"] = title_level(block["text"], size, body_size)
+        pairs = list(zip(blocks, sizes, strict=True))
+        for block, size in pairs:
+            if block["type"] == "title" and META_LINE.match(block["text"]):
+                block["type"] = "text"
+            elif block["type"] == "text" and _looks_like_title(block, size, body_size):
+                block["type"] = "title"
+        _assign_title_levels(pairs, body_size)
         assign_reading_order(blocks)
 
         payload: BlocksDoc = {

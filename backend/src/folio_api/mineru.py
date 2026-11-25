@@ -79,9 +79,12 @@ def _request(
         return response.status, dict(response.headers), response.read()
 
 
-def health() -> dict[str, Any]:
-    """服务健康状态，顺便确认版本。"""
-    _, _, body = _request("GET", "/v1/health", timeout=10)
+def health(timeout: float = 10.0) -> dict[str, Any]:
+    """服务健康状态，顺便确认版本。
+
+    二次解析前会用很短的超时探一次，服务没开着就不该让用户等十秒。
+    """
+    _, _, body = _request("GET", "/v1/health", timeout=timeout)
     return cast(dict[str, Any], json.loads(body))
 
 
