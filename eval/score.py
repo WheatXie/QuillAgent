@@ -536,43 +536,27 @@ def _cells_from_html(html: str) -> set[str]:
     return {c for c in cells if c}
 
 
-def table_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[str, Any]:
-    """TF1 表格还原。单元格文本集合的 F1，按位置配对。"""
+def table_metrics(pred: RunPayload) -> dict[str, Any]:
+    """TF1 表格还原，读二维对齐的独立报告。
 
-    ready = [item for item in gold_items if item.get("cells") and not item.get("excluded")]
-    if not ready:
-        return {"TF1": None, "TF1_note": f"{len(gold_items)} 张表待人工写 gold"}
+    口径在 eval/table_score.py：表格先归一成带边框的二维矩阵，再逐格比内容。
+    旧的一维单元格集合口径会反向惩罚「忠实保留两行表头」，已经作废。
 
-    blocks = [b for b in pred["blocks"] if b["type"] == "table" and b["text"].strip()]
-    scores: list[float] = []
-    missed = 0
-    for item in ready:
-        gold_cells = {squash(c) for c in item["cells"] if c}
-        if not gold_cells:
-            continue
-        target = _bbox_of(item)
-        partner, overlap = _pick(blocks, target) if target is not None else (None, 0.0)
-        if partner is None or overlap < 0.3:
-            missed += 1
-            scores.append(0.0)
-            continue
-        cells = _cells_from_html(partner["text"])
-        if not cells:
-            scores.append(0.0)
-            continue
-        inter = len(gold_cells & cells)
-        precision = inter / len(cells)
-        recall = inter / len(gold_cells)
-        scores.append(2 * precision * recall / (precision + recall) if inter else 0.0)
-    if not scores:
-        return {"TF1": None, "TF1_note": "gold 里没有可比的单元格"}
-    return {
-        "TF1": sum(scores) / len(scores),
-        "TF1_note": (
-            f"{len(scores)} 张表已写 gold"
-            + (f"，{missed} 张在产出里没找到同位置的表格块" if missed else "")
-        ),
-    }
+    PyMuPDF 这路不产 table 块，它没有可比的表格结构，返回 None 而不是 0，
+    免得把「没有这个能力」和「做得很差」混成一件事。
+    """
+    engine = str(pred["engine"])
+    if engine == "pymupdf":
+        return {"TF1": None, "TF1_note": "这一路不产表格块，无结构可比"}
+    report = REPORT_DIR / "table-score.json"
+    if not report.exists():
+        return {"TF1": None, "TF1_note": "先跑 eval/table_score.py 生成表格报告"}
+    summary = json.loads(report.read_text())
+    source = "mineru" if engine in ("mineru", "hybrid") else engine
+    value = (summary.get(source) or {}).get("exact_rate")
+    if value is None:
+        return {"TF1": None, "TF1_note": "报告里没有这一路的数"}
+    return {"TF1": float(value), "TF1_note": f"{summary.get('tables')} 张表二维对齐逐格比"}
 
 
 def perf_metrics(pred: RunPayload) -> dict[str, Any]:
@@ -609,9 +593,8 @@ def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
         result.update({"HL": None, "HL_note": "没有行样本文件"})
 
     formulas = _load_items("formulas.json")
-    tables = _load_items("tables.json")
     result.update(formula_metrics(pred, [i for i in formulas if i.get("doc") == alias]))
-    result.update(table_metrics(pred, [i for i in tables if i.get("doc") == alias]))
+    result.update(table_metrics(pred))
     result.update(perf_metrics(pred))
     return result
 
