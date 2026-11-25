@@ -52,7 +52,7 @@ class Project(Base):
 class Dir(Base):
     """项目里的虚拟文件夹。
 
-    注意：文件夹只存在于数据库和磁盘目录两层，父子关系以 parent_id 为准。
+    注意：文件夹只有一层，直接挂在项目根下，磁盘上就是项目目录的同名子目录。
     """
 
     __tablename__ = "dirs"
@@ -62,16 +62,8 @@ class Dir(Base):
         ForeignKey("projects.id", ondelete="CASCADE"),
         index=True,
     )
-    # 上一级文件夹，为空表示挂在项目根下
-    parent_id: Mapped[str | None] = mapped_column(
-        ForeignKey("dirs.id", ondelete="CASCADE"),
-        index=True,
-        default=None,
-    )
     # 文件夹名，同一级下不重名
     name: Mapped[str] = mapped_column(String(255))
-    # 删除时间，为空表示还在。撤回窗口过后才真正清掉
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     project: Mapped[Project] = relationship(back_populates="dirs")
@@ -107,7 +99,7 @@ class File(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     # 解析进度百分比，只对 parsing 有意义
     progress: Mapped[int] = mapped_column(Integer, default=0)
-    # 失败原因，给用户看的一句话
+    # 给用户看的一句话：成功时写页数、块数、耗时，失败时写原因
     error: Mapped[str] = mapped_column(String(500), default="")
     # 生成当前产物用的解析器：pymupdf / mineru / fused
     parse_engine: Mapped[str] = mapped_column(String(16), default="")

@@ -1,0 +1,10 @@
+{
+  "include": ["backend/src", "backend/migrations", "eval", "scripts"],
+  "exclude": ["**/.venv", "**/node_modules", "eval/.tools", "eval/runs", "eval/report"],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "standard",
+  "reportMissingTypeStubs": false,
+  "reportUnnecessaryTypeIgnoreComment": true
+}

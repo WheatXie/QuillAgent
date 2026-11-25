@@ -1,0 +1,80 @@
+# Python 静态检查的唯一配置。全部 Python 代码从仓库根一次跑完：
+#   backend/.venv/bin/ruff check .
+#   backend/.venv/bin/ruff format .
+# 规则集按"能不能机器判定"来选：能机器判定的进这里，写进 AGENTS.md 的口头规则越少越好。
+
+line-length = 100
+target-version = "py313"
+src = ["backend/src", "eval", "scripts"]
+
+[lint]
+# 默认只开 pyflakes 与少量 pycodestyle；下面按类别补齐。
+select = [
+    "E4",    # import 相关：重复导入、import 顺序错误
+    "E7",    # 语句层错误：if/else 里混用 tab
+    "E9",    # 运行期错误：语法、缩进
+    "F",     # pyflakes：未定义名、未使用导入与变量、空 f-string
+    "I",     # isort：导入分组与排序
+    "UP",    # pyupgrade：老写法换成当前版本语法
+    "B",     # bugbear：可变默认值、except 里直接 raise、循环变量被覆盖
+    "SIM",   # 可以简化的写法
+    "ASYNC", # 异步编程坑：阻塞调用、未 await、asyncio 专属 API 用错
+    "C4",    # 推导式与生成器的多余写法
+    "C901",  # 圈复杂度上限
+    "PL",    # pylint 子集：复杂度、分支、参数、语句数、局部导入
+    "RUF",   # ruff 自有：多余 noqa、隐式字符串拼接、可变类属性
+    "RET",   # 多余的 else / return None
+    "ARG",   # 未使用的参数
+    "TID",   # 导入风格：禁止相对导入、禁止别名兜底
+    "PTH",   # 用 pathlib，不用 os.path
+    "T20",   # 禁止 print
+    "ANN",   # 类型注解：公共接口必须有
+    "ERA",   # 注释掉的代码
+    "BLE",   # 裸 except Exception 需要显式豁免
+    "ISC",   # 隐式字符串拼接
+    "PIE",   # 无意义的 pass / 多余的 else
+    "N",     # 命名规范
+    "D100",  # 模块缺 docstring
+    "D101",  # 公共类缺 docstring
+    "D102",  # 公共方法缺 docstring
+    "D103",  # 公共函数缺 docstring
+    "D104",  # 包缺 docstring
+]
+ignore = [
+    # 中文 docstring 以全角句号收尾，pydocstyle 的英文标点约定不适用
+    "D400",
+    "D415",
+    "D205",
+    # 注释和 docstring 用中文标点，全角逗号冒号在这里不是错误
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # 本项目用 Annotated 表达 FastAPI 依赖，不需要 B008 的替代写法警告
+    "ANN204",
+]
+
+[lint.flake8-annotations]
+allow-star-arg-any = true
+mypy-init-return = true
+suppress-none-returning = true
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 5
+max-branches = 8
+max-statements = 30
+max-locals = 12
+max-returns = 5
+allow-dunder-method-names = []
+
+[lint.isort]
+known-first-party = ["folio_api"]
+
+[lint.per-file-ignores]
+# 迁移脚本由 Alembic 生成，改它等于改历史
+"backend/migrations/**" = ["D", "ANN", "E501", "PLR", "ARG", "N", "UP", "TID", "ISC", "ERA"]
+# 评测与一次性脚本是命令行程序：print 是输出手段，路径引导需要函数内导入，判分口径里的数字比较不设常量
+"eval/**" = ["T201", "PLR0913", "PLR0912", "PLR0915", "PLR2004", "C901", "ANN001", "ANN201", "ANN202"]
+"scripts/**" = ["T201", "PLR2004", "ANN201", "ANN401"]

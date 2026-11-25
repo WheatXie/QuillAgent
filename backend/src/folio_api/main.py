@@ -4,41 +4,77 @@
 """
 
 import asyncio
-import json
 import re
 import shutil
+from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, AsyncGenerator
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
+from . import schemas
 from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
-from .db.engine import engine, get_session
-from .db.models import Dir, File as FileRow, Project, new_id, utcnow
-from .parse import fast_parse
+from .db.engine import SessionFactory, engine, get_session
+from .db.models import Dir, Project, new_id, utcnow
+from .db.models import File as FileRow
+from .parse import fast_parse, load_blocks
 
-# 上传分块大小，1MB
+# 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
+PURGE_DELAY_SECONDS = 10
+
+# 上传时每次读多少字节，PDF 动辄几十兆，不能一次读进内存
 CHUNK_SIZE = 1024 * 1024
+
+# 后台任务集合。只 create_task 不存引用的话，任务可能在中途被回收
+_BACKGROUND: set[asyncio.Task[None]] = set()
+
 # 文件名里不能出现的字符，统一换成下划线
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
+type SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+def spawn(work: Coroutine[Any, Any, None]) -> None:
+    """把协程丢到后台跑，并一直持有它的引用。"""
+    task = asyncio.create_task(work)
+    _BACKGROUND.add(task)
+    task.add_done_callback(_BACKGROUND.discard)
+
+
+async def purge_file(session: AsyncSession, row: FileRow) -> None:
+    """删掉一份文件的记录、回收站残渣和解析产物。"""
+    file_id = row.id
+    await session.delete(row)
+    await session.commit()
+    shutil.rmtree(TRASH_DIR / file_id, ignore_errors=True)
+    shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)
+
+
+async def sweep_trash() -> None:
+    """启动时清掉上次遗留的软删行。
+
+    撤回窗口不跨重启：进程起来时还挂着 deleted_at 的文件，用户早就没 toast 可点了。
+    """
+    async with SessionFactory() as session:
+        rows = await session.scalars(select(FileRow).where(FileRow.deleted_at.is_not(None)))
+        for row in rows.all():
+            await purge_file(session, row)
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-    """启动时建好数据目录，并把上次没扫完的删除任务收尾。"""
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """起服务前备好数据目录并清回收站，退出前等后台任务收尾。"""
     for path in (PROJECTS_DIR, DERIVED_DIR, TRASH_DIR):
         path.mkdir(parents=True, exist_ok=True)
     await sweep_trash()
     yield
+    if _BACKGROUND:
+        await asyncio.gather(*_BACKGROUND, return_exceptions=True)
     await engine.dispose()
 
 
@@ -55,84 +91,96 @@ app.add_middleware(
 
 def clean_name(name: str) -> str:
     """清洗文件名，去掉路径分隔符和控制字符。"""
-    return BAD_NAME.sub("_", (name or "").strip()).strip(". ") or "未命名"
+    return BAD_NAME.sub("_", name.strip()).strip(". ") or "未命名"
 
 
-def project_dir(project: Project) -> Path:
+def project_folder(project: Project) -> Path:
     """项目对应的磁盘目录。"""
     return Path(project.path)
 
 
+def dir_folder(project: Project, folder: Dir | None) -> Path:
+    """项目里某个文件夹的位置，None 就是项目根。"""
+    return project_folder(project) if folder is None else project_folder(project) / folder.name
+
+
 async def unique_name(session: AsyncSession, project_id: str, dir_id: str | None, name: str) -> str:
-    """同一层级内重名时加序号，像系统那样。"""
+    """同一层里重名时加序号，像系统桌面那样从 (2) 开始。"""
     taken = (
-        await session.execute(
+        await session.scalars(
             select(FileRow.name).where(
                 FileRow.project_id == project_id,
                 FileRow.dir_id == dir_id,
                 FileRow.deleted_at.is_(None),
             )
         )
-    ).scalars().all()
+    ).all()
     if name not in taken:
         return name
-    stem, dot, suffix = name.rpartition(".")
-    if not dot:
-        stem, suffix = name, ""
-    index = 2
-    while True:
-        candidate = f"{stem} ({index}){'' if not suffix else '.' + suffix}"
+    suffix = Path(name).suffix
+    stem = name[: -len(suffix)] if suffix else name
+    for index in range(2, 1000):
+        candidate = f"{stem} ({index}){suffix}"
         if candidate not in taken:
             return candidate
-        index += 1
-
-
-def file_json(row: FileRow) -> dict[str, Any]:
-    """文件的对外字段。磁盘路径不出网。"""
-    return {
-        "id": row.id,
-        "name": row.name,
-        "dir_id": row.dir_id,
-        "size_bytes": row.size_bytes,
-        "status": row.status,
-        "progress": row.progress,
-        "error": row.error,
-        "engine": row.parse_engine,
-        "created_at": row.created_at.replace(tzinfo=UTC).isoformat(timespec="seconds"),
-    }
-
-
-def dir_json(row: Dir) -> dict[str, Any]:
-    """文件夹的对外字段。"""
-    return {"id": row.id, "name": row.name, "parent_id": row.parent_id}
-
-
-def project_json(row: Project, file_count: int = 0) -> dict[str, Any]:
-    """项目的对外字段。"""
-    return {
-        "id": row.id,
-        "name": row.name,
-        "path": row.path,
-        "file_count": file_count,
-        "created_at": row.created_at.replace(tzinfo=UTC).isoformat(timespec="seconds"),
-    }
+    raise HTTPException(409, "同名文件太多，换一个名字")
 
 
 async def get_project(session: AsyncSession, project_id: str) -> Project:
     """取项目，不存在就 404。"""
-    project = await session.get(Project, project_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="项目不存在")
-    return project
+    row = await session.get(Project, project_id)
+    if row is None:
+        raise HTTPException(404, "项目不存在")
+    return row
+
+
+async def get_dir(session: AsyncSession, dir_id: str) -> Dir:
+    """取文件夹，不存在就 404。"""
+    row = await session.get(Dir, dir_id)
+    if row is None:
+        raise HTTPException(404, "文件夹不存在")
+    return row
+
+
+async def get_file(session: AsyncSession, file_id: str) -> FileRow:
+    """取文件，软删中的也算不存在。"""
+    row = await session.get(FileRow, file_id)
+    if row is None or row.deleted_at is not None:
+        raise HTTPException(404, "文件不存在")
+    return row
+
+
+async def dir_of(session: AsyncSession, dir_id: str | None) -> Dir | None:
+    """取文件所在的文件夹。根目录下的文件没有文件夹行，返回 None。"""
+    return None if dir_id is None else await session.get(Dir, dir_id)
+
+
+async def save_progress(
+    file_id: str,
+    *,
+    status: str,
+    progress: int,
+    error: str,
+    engine_name: str,
+) -> None:
+    """改解析状态相关的四列。行被删掉就跳过。"""
+    async with SessionFactory() as session:
+        row = await session.get(FileRow, file_id)
+        if row is None:
+            return
+        row.status = status
+        row.progress = progress
+        row.error = error
+        row.parse_engine = engine_name
+        row.updated_at = utcnow()
+        await session.commit()
 
 
 async def run_parse(file_id: str) -> None:
-    """后台解析一个文件：PyMuPDF 快速抽块，产物写 data/derived/<id>/。
+    """后台解析一个文件：PyMuPDF 抽块，产物写 data/derived/<id>/blocks.json。
 
     注意：这是快速通道，公式与表格的精细结构化留给 MinerU 二次补。
     """
-    from .db.engine import SessionFactory
-
     async with SessionFactory() as session:
         row = await session.get(FileRow, file_id)
         if row is None:
@@ -140,235 +188,188 @@ async def run_parse(file_id: str) -> None:
         project = await session.get(Project, row.project_id)
         if project is None:
             return
-        row.status = "parsing"
-        row.progress = 10
-        await session.commit()
-        source = await folder_of(session, project, row.dir_id) / row.name
-        out_dir = DERIVED_DIR / row.id
+        source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
+    await save_progress(file_id, status="parsing", progress=10, error="", engine_name="")
 
     try:
-        result = await asyncio.to_thread(fast_parse, source, out_dir)
-    except Exception as exc:  # 解析失败要落状态，不能让任务静默消失
-        async with SessionFactory() as session:
-            row = await session.get(FileRow, file_id)
-            if row is not None:
-                row.status = "failed"
-                row.progress = 0
-                row.error = str(exc)[:500]
-                await session.commit()
+        summary = await asyncio.to_thread(fast_parse, source, DERIVED_DIR / file_id)
+    # 解析失败要落状态，不能让任务静默消失，所以这里必须兜住所有异常
+    except Exception as exc:  # noqa: BLE001
+        await save_progress(
+            file_id,
+            status="failed",
+            progress=0,
+            error=str(exc)[:400],
+            engine_name="pymupdf",
+        )
         return
 
-    async with SessionFactory() as session:
-        row = await session.get(FileRow, file_id)
-        if row is not None:
-            row.status = "ready"
-            row.progress = 100
-            row.parse_engine = "pymupdf"
-            row.error = f"{result['page_count']} 页 {result['block_count']} 块 {result['elapsed_ms']}ms"
-            await session.commit()
+    detail = f"{summary['page_count']} 页 {summary['block_count']} 块 {summary['elapsed_ms']}ms"
+    await save_progress(
+        file_id,
+        status="ready",
+        progress=100,
+        error=detail,
+        engine_name="pymupdf",
+    )
 
 
-async def folder_of(session: AsyncSession, project: Project, dir_id: str | None) -> Path:
-    """文件夹在磁盘上的位置，dir_id 为空就是项目根。"""
-    folder = project_dir(project)
-    if not dir_id:
-        return folder
-    node = await session.get(Dir, dir_id)
-    if node is None:
-        return folder
-    for part in await dir_parts(session, node):
-        folder = folder / part
-    return folder
+def schedule_purge(file_id: str) -> None:
+    """撤回窗口结束后真删。窗口内调 restore 会把 deleted_at 清掉，任务自己退出。"""
 
+    async def worker() -> None:
+        await asyncio.sleep(PURGE_DELAY_SECONDS)
+        async with SessionFactory() as session:
+            row = await session.get(FileRow, file_id)
+            if row is None or row.deleted_at is None:
+                return
+            await purge_file(session, row)
 
-async def sweep_trash() -> None:
-    """启动时清掉过期的软删记录，避免撤回窗口里重启留下垃圾。"""
-    from .db.engine import SessionFactory
-
-    async with SessionFactory() as session:
-        rows = (
-            await session.execute(select(FileRow).where(FileRow.deleted_at.is_not(None)))
-        ).scalars().all()
-        for row in rows:
-            trash = TRASH_DIR / row.id
-            if trash.exists():
-                shutil.rmtree(trash, ignore_errors=True)
-            derived = DERIVED_DIR / row.id
-            if derived.exists():
-                shutil.rmtree(derived, ignore_errors=True)
-            await session.delete(row)
-        await session.commit()
+    spawn(worker())
 
 
 @app.get("/api/health")
-def health() -> dict[str, Any]:
+async def health() -> schemas.HealthOut:
     """探活，顺带返回项目目录。"""
     return {"ok": True, "projects_dir": str(PROJECTS_DIR)}
 
 
 @app.get("/api/projects")
-async def list_projects(session: SessionDep) -> list[dict[str, Any]]:
+async def list_projects(session: SessionDep) -> list[schemas.ProjectOut]:
     """项目列表，带上文件数。"""
-    projects = (await session.execute(select(Project).order_by(Project.created_at))).scalars().all()
-    rows = (
-        await session.execute(
-            select(FileRow.project_id).where(FileRow.deleted_at.is_(None))
-        )
-    ).scalars().all()
-    counts: dict[str, int] = {}
-    for project_id in rows:
-        counts[project_id] = counts.get(project_id, 0) + 1
-    return [project_json(item, counts.get(item.id, 0)) for item in projects]
+    projects = await session.scalars(select(Project).order_by(Project.created_at))
+    counted = await session.execute(
+        select(FileRow.project_id, func.count())
+        .where(FileRow.deleted_at.is_(None))
+        .group_by(FileRow.project_id),
+    )
+    counts = dict(counted.all())
+    return [schemas.project_out(row, counts.get(row.id, 0)) for row in projects.all()]
 
 
 @app.post("/api/projects")
-async def create_project(payload: dict[str, Any], session: SessionDep) -> dict[str, Any]:
-    """新建项目，同时在磁盘上建目录。"""
-    name = str(payload.get("name") or "").strip() or f"未命名项目 {datetime.now(UTC).date()}"
-    project = Project(id=new_id(), name=name, path="")
-    project.path = str(PROJECTS_DIR / project.id)
-    project_dir(project).mkdir(parents=True, exist_ok=True)
-    session.add(project)
+async def create_project(form: schemas.CreateProject, session: SessionDep) -> schemas.ProjectOut:
+    """新建项目，同时在磁盘上建目录。目录名是 id，改项目名不用动文件。"""
+    name = clean_name(form.name)
+    clash = await session.scalars(select(Project).where(Project.name == name))
+    if clash.first() is not None:
+        raise HTTPException(409, "项目已存在")
+    project_id = new_id()
+    row = Project(id=project_id, name=name, path=str(PROJECTS_DIR / project_id))
+    project_folder(row).mkdir(parents=True, exist_ok=True)
+    session.add(row)
     await session.commit()
-    return project_json(project)
+    return schemas.project_out(row)
 
 
 @app.patch("/api/projects/{project_id}")
 async def rename_project(
-    project_id: str, payload: dict[str, Any], session: SessionDep
-) -> dict[str, Any]:
+    project_id: str,
+    form: schemas.RenameProject,
+    session: SessionDep,
+) -> schemas.ProjectOut:
     """改项目名。磁盘目录名是 id，不跟着变。"""
-    project = await get_project(session, project_id)
-    name = str(payload.get("name") or "").strip()
-    if name:
-        project.name = name
-        project.updated_at = utcnow()
-        await session.commit()
-    return project_json(project)
+    row = await get_project(session, project_id)
+    name = clean_name(form.name)
+    clash = await session.scalars(select(Project).where(Project.name == name))
+    other = clash.first()
+    if other is not None and other.id != project_id:
+        raise HTTPException(409, "项目已存在")
+    row.name = name
+    row.updated_at = utcnow()
+    await session.commit()
+    return schemas.project_out(row)
 
 
 @app.delete("/api/projects/{project_id}")
-async def delete_project(project_id: str, session: SessionDep) -> dict[str, Any]:
+async def delete_project(project_id: str, session: SessionDep) -> schemas.OkOut:
     """删项目，磁盘目录与解析产物一起删。"""
-    project = await get_project(session, project_id)
-    rows = (
-        await session.execute(select(FileRow.id).where(FileRow.project_id == project_id))
-    ).scalars().all()
-    await session.delete(project)
+    row = await get_project(session, project_id)
+    file_ids = (
+        await session.scalars(select(FileRow.id).where(FileRow.project_id == project_id))
+    ).all()
+    folder = project_folder(row)
+    await session.delete(row)
     await session.commit()
     # 数据库删干净后再动磁盘，顺序反了会留下无主目录
-    shutil.rmtree(project_dir(project), ignore_errors=True)
-    for file_id in rows:
+    shutil.rmtree(folder, ignore_errors=True)
+    for file_id in file_ids:
         shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)
+        shutil.rmtree(TRASH_DIR / file_id, ignore_errors=True)
     return {"ok": True}
 
 
 @app.get("/api/projects/{project_id}/tree")
-async def project_tree(project_id: str, session: SessionDep) -> dict[str, Any]:
+async def project_tree(project_id: str, session: SessionDep) -> schemas.TreeOut:
     """整棵树一次给全：文件夹与文件平铺，前端自己拼层级。"""
     await get_project(session, project_id)
-    dirs = (
-        await session.execute(
-            select(Dir).where(Dir.project_id == project_id, Dir.deleted_at.is_(None))
-        )
-    ).scalars().all()
-    files = (
-        await session.execute(
-            select(FileRow).where(
-                FileRow.project_id == project_id,
-                FileRow.deleted_at.is_(None),
-            )
-        )
-    ).scalars().all()
+    dirs = await session.scalars(select(Dir).where(Dir.project_id == project_id))
+    files = await session.scalars(
+        select(FileRow).where(FileRow.project_id == project_id, FileRow.deleted_at.is_(None)),
+    )
     return {
-        "dirs": [dir_json(item) for item in dirs],
-        "files": [file_json(item) for item in files],
+        "dirs": [schemas.dir_out(row) for row in dirs.all()],
+        "files": [schemas.file_out(row) for row in files.all()],
     }
 
 
 @app.post("/api/projects/{project_id}/dirs")
 async def create_dir(
-    project_id: str, payload: dict[str, Any], session: SessionDep
-) -> dict[str, Any]:
-    """在项目里新建文件夹。"""
+    project_id: str,
+    form: schemas.CreateDir,
+    session: SessionDep,
+) -> schemas.DirOut:
+    """在项目里新建文件夹。只有一层，磁盘上就是项目目录下的同名子目录。"""
     project = await get_project(session, project_id)
-    name = clean_name(str(payload.get("name") or ""))
-    parent_id = payload.get("parent_id") or None
-    # 文件夹只做一层：再往下就没有意义，界面也不再提供入口
-    if parent_id is not None:
-        raise HTTPException(400, "文件夹只支持一层，不能再套")
-    row = Dir(project_id=project_id, parent_id=parent_id, name=name)
+    name = clean_name(form.name)
+    clash = await session.scalars(select(Dir).where(Dir.project_id == project_id, Dir.name == name))
+    if clash.first() is not None:
+        raise HTTPException(409, "文件夹已存在")
+    (project_folder(project) / name).mkdir(parents=True, exist_ok=True)
+    row = Dir(id=new_id(), project_id=project_id, name=name)
     session.add(row)
-    await session.flush()
-    # 磁盘目录跟着建，嵌套按父目录逐级拼
-    target = project_dir(project)
-    for part in await dir_parts(session, row):
-        target = target / part
-    target.mkdir(parents=True, exist_ok=True)
     await session.commit()
-    return dir_json(row)
-
-
-async def dir_parts(session: AsyncSession, row: Dir) -> list[str]:
-    """从根到当前文件夹的名字序列，用来拼磁盘路径。"""
-    parts = [row.name]
-    cursor = row
-    while cursor.parent_id:
-        parent = await session.get(Dir, cursor.parent_id)
-        if parent is None:
-            break
-        parts.insert(0, parent.name)
-        cursor = parent
-    return parts
+    return schemas.dir_out(row)
 
 
 @app.patch("/api/dirs/{dir_id}")
-async def rename_dir(dir_id: str, payload: dict[str, Any], session: SessionDep) -> dict[str, Any]:
+async def rename_dir(dir_id: str, form: schemas.RenameDir, session: SessionDep) -> schemas.DirOut:
     """改文件夹名，磁盘目录一起改。"""
-    row = await session.get(Dir, dir_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="文件夹不存在")
+    row = await get_dir(session, dir_id)
+    name = clean_name(form.name)
+    if name == row.name:
+        return schemas.dir_out(row)
+    clash = await session.scalars(
+        select(Dir).where(Dir.project_id == row.project_id, Dir.name == name),
+    )
+    other = clash.first()
+    if other is not None and other.id != dir_id:
+        raise HTTPException(409, "文件夹已存在")
     project = await get_project(session, row.project_id)
-    name = clean_name(str(payload.get("name") or ""))
-    if name and name != row.name:
-        old = project_dir(project)
-        for part in await dir_parts(session, row):
-            old = old / part
-        row.name = name
-        new = project_dir(project)
-        for part in await dir_parts(session, row):
-            new = new / part
-        if old.exists():
-            old.rename(new)
-        await session.commit()
-    return dir_json(row)
+    old_folder = dir_folder(project, row)
+    row.name = name
+    new_folder = dir_folder(project, row)
+    if old_folder.exists():
+        old_folder.rename(new_folder)
+    await session.commit()
+    return schemas.dir_out(row)
 
 
 @app.delete("/api/dirs/{dir_id}")
-async def delete_dir(dir_id: str, session: SessionDep) -> dict[str, Any]:
-    """删文件夹。要求里面是空的，避免误删一堆论文。"""
-    row = await session.get(Dir, dir_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="文件夹不存在")
-    files = (
-        await session.execute(
-            select(FileRow.id).where(FileRow.dir_id == dir_id, FileRow.deleted_at.is_(None))
-        )
-    ).scalars().all()
-    subdirs = (
-        await session.execute(
-            select(Dir.id).where(Dir.parent_id == dir_id, Dir.deleted_at.is_(None))
-        )
-    ).scalars().all()
-    if files or subdirs:
-        raise HTTPException(status_code=409, detail="文件夹不是空的，先清空再删")
+async def delete_dir(dir_id: str, session: SessionDep) -> schemas.OkOut:
+    """删文件夹。
+
+    注意：文件夹没有撤回窗口，所以里面还有文件（含撤回中的）就一律拒绝，先清空再删。
+    """
+    row = await get_dir(session, dir_id)
+    left = await session.scalars(select(FileRow.id).where(FileRow.dir_id == dir_id))
+    if left.first() is not None:
+        raise HTTPException(409, "文件夹不是空的，先清空再删")
     project = await get_project(session, row.project_id)
-    target = project_dir(project)
-    for part in await dir_parts(session, row):
-        target = target / part
-    row.deleted_at = utcnow()
+    folder = dir_folder(project, row)
+    await session.delete(row)
     await session.commit()
-    shutil.rmtree(target, ignore_errors=True)
+    shutil.rmtree(folder, ignore_errors=True)
     return {"ok": True}
 
 
@@ -376,25 +377,20 @@ async def delete_dir(dir_id: str, session: SessionDep) -> dict[str, Any]:
 async def upload_file(
     project_id: str,
     session: SessionDep,
-    dir_id: str = Form(""),
-    file: UploadFile = File(...),
-) -> dict[str, Any]:
-    """上传一份文件到项目里，落盘后用原名登记，随后自动排队解析。"""
+    file: Annotated[UploadFile, File()],
+    dir_id: Annotated[str, Form()] = "",
+) -> schemas.FileOut:
+    """上传一份 PDF，落盘后用原名登记，随后自动排队解析。"""
     project = await get_project(session, project_id)
     name = clean_name(file.filename or "未命名.pdf")
     if not name.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="只接收 PDF 文件")
-
-    folder = project_dir(project)
-    if dir_id:
-        row = await session.get(Dir, dir_id)
-        if row is None or row.project_id != project_id:
-            raise HTTPException(status_code=404, detail="文件夹不存在")
-        for part in await dir_parts(session, row):
-            folder = folder / part
+        raise HTTPException(400, "只接收 PDF 文件")
+    folder_row = await dir_of(session, dir_id or None)
+    if folder_row is not None and folder_row.project_id != project_id:
+        raise HTTPException(404, "文件夹不存在")
+    folder = dir_folder(project, folder_row)
     folder.mkdir(parents=True, exist_ok=True)
-
-    name = await unique_name(session, project_id, dir_id or None, name)
+    name = await unique_name(session, project_id, folder_row.id if folder_row else None, name)
     target = folder / name
     size = 0
     with target.open("wb") as out:
@@ -403,39 +399,42 @@ async def upload_file(
             out.write(chunk)
 
     row = FileRow(
+        id=new_id(),
         project_id=project_id,
-        dir_id=dir_id or None,
+        dir_id=folder_row.id if folder_row else None,
         name=name,
         size_bytes=size,
         status="pending",
     )
     session.add(row)
     await session.commit()
-
-    # 上传即入库即排队，用户不需要点解析
-    asyncio.create_task(run_parse(row.id))
-    return file_json(row)
+    # 上传即入库即排队，用户不需要再点一次解析
+    spawn(run_parse(row.id))
+    return schemas.file_out(row)
 
 
 @app.patch("/api/files/{file_id}")
 async def move_or_rename_file(
-    file_id: str, payload: dict[str, Any], session: SessionDep
-) -> dict[str, Any]:
+    file_id: str,
+    patch: schemas.PatchFile,
+    session: SessionDep,
+) -> schemas.FileOut:
     """改文件名或换文件夹。只动磁盘路径，解析产物按 id 不动。"""
-    row = await session.get(FileRow, file_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="文件不存在")
+    row = await get_file(session, file_id)
     project = await get_project(session, row.project_id)
+    # 字段缺席表示不动，显式 null 表示挪回项目根
+    target_dir_id = patch.dir_id if "dir_id" in patch.model_fields_set else row.dir_id
+    folder_row = await dir_of(session, target_dir_id)
+    if target_dir_id is not None and folder_row is None:
+        raise HTTPException(404, "文件夹不存在")
+    if folder_row is not None and folder_row.project_id != row.project_id:
+        raise HTTPException(404, "文件夹不存在")
+    old_folder = dir_folder(project, await dir_of(session, row.dir_id))
+    new_folder = dir_folder(project, folder_row)
 
-    old_dir = row.dir_id
-    new_dir = payload.get("dir_id", old_dir) or None
-    new_name = clean_name(str(payload.get("name") or row.name))
+    new_name = clean_name(patch.name) if patch.name is not None else row.name
     if new_name != row.name:
-        new_name = await unique_name(session, row.project_id, new_dir, new_name)
-
-    old_folder = await folder_of(session, project, old_dir)
-    new_folder = await folder_of(session, project, new_dir)
-
+        new_name = await unique_name(session, row.project_id, target_dir_id, new_name)
     source = old_folder / row.name
     target = new_folder / new_name
     if source != target:
@@ -443,91 +442,62 @@ async def move_or_rename_file(
         if source.exists():
             source.rename(target)
     row.name = new_name
-    row.dir_id = new_dir
+    row.dir_id = target_dir_id
     row.updated_at = utcnow()
     await session.commit()
-    return file_json(row)
+    return schemas.file_out(row)
 
 
 @app.delete("/api/files/{file_id}")
-async def delete_file(file_id: str, session: SessionDep) -> dict[str, Any]:
-    """删除文件，先软删并挪到回收目录，五秒内可以撤回。"""
-    row = await session.get(FileRow, file_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="文件不存在")
+async def delete_file(file_id: str, session: SessionDep) -> schemas.FileOut:
+    """删文件：挪到回收目录并落软删，撤回窗口过后才真删。"""
+    row = await get_file(session, file_id)
     project = await get_project(session, row.project_id)
-
-    folder = await folder_of(session, project, row.dir_id)
-    source = folder / row.name
+    source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
     stash = TRASH_DIR / row.id
     stash.mkdir(parents=True, exist_ok=True)
     if source.exists():
         source.rename(stash / row.name)
-
     row.deleted_at = utcnow()
+    row.updated_at = utcnow()
     await session.commit()
     schedule_purge(row.id)
-    return {"ok": True, "id": row.id}
+    return schemas.file_out(row)
 
 
 @app.post("/api/files/{file_id}/restore")
-async def restore_file(file_id: str, session: SessionDep) -> dict[str, Any]:
-    """撤回删除，文件放回原处。"""
+async def restore_file(file_id: str, session: SessionDep) -> schemas.FileOut:
+    """撤回删除，文件放回原处。超时之后再点会 404。"""
     row = await session.get(FileRow, file_id)
     if row is None or row.deleted_at is None:
-        raise HTTPException(status_code=404, detail="没有待撤回的删除")
+        raise HTTPException(404, "没有待撤回的删除")
     project = await get_project(session, row.project_id)
-
-    folder = await folder_of(session, project, row.dir_id)
+    folder = dir_folder(project, await dir_of(session, row.dir_id))
     folder.mkdir(parents=True, exist_ok=True)
-    stash = TRASH_DIR / row.id / row.name
-    if stash.exists():
-        stash.rename(folder / row.name)
+    stashed = TRASH_DIR / row.id / row.name
+    if stashed.exists():
+        stashed.rename(folder / row.name)
     row.deleted_at = None
+    row.updated_at = utcnow()
     await session.commit()
-    return file_json(row)
-
-
-def schedule_purge(file_id: str) -> None:
-    """撤回窗口结束后真删：记录、磁盘残渣、解析产物。"""
-
-    async def worker() -> None:
-        from .db.engine import SessionFactory
-
-        await asyncio.sleep(6)
-        async with SessionFactory() as session:
-            row = await session.get(FileRow, file_id)
-            if row is None or row.deleted_at is None:
-                return
-            await session.delete(row)
-            await session.commit()
-        shutil.rmtree(TRASH_DIR / file_id, ignore_errors=True)
-        shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)
-
-    asyncio.create_task(worker())
+    return schemas.file_out(row)
 
 
 @app.get("/api/files/{file_id}/raw")
 async def file_raw(file_id: str, session: SessionDep) -> FileResponse:
     """原文件，阅读器从这里加载。"""
-    row = await session.get(FileRow, file_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="文件不存在")
+    row = await get_file(session, file_id)
     project = await get_project(session, row.project_id)
-    folder = await folder_of(session, project, row.dir_id)
-    target = folder / row.name
-    if not target.exists():
-        raise HTTPException(status_code=404, detail="磁盘上找不到这个文件")
+    target = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
+    if not target.is_file():
+        raise HTTPException(404, "磁盘上找不到这个文件")
     return FileResponse(target, media_type="application/pdf", filename=row.name)
 
 
 @app.get("/api/files/{file_id}/blocks")
-async def file_blocks(file_id: str, session: SessionDep) -> dict[str, Any]:
+async def file_blocks(file_id: str, session: SessionDep) -> schemas.BlocksOut:
     """解析产物：文字块、大纲、页面尺寸。"""
-    row = await session.get(FileRow, file_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="文件不存在")
-    target = DERIVED_DIR / file_id / "blocks.json"
-    if not target.exists():
-        raise HTTPException(status_code=409, detail=f"这个文件还没解析完（{row.status}）")
-    return json.loads(target.read_text(encoding="utf-8"))
+    row = await get_file(session, file_id)
+    if not (DERIVED_DIR / file_id / "blocks.json").is_file():
+        raise HTTPException(409, f"这个文件还没解析完（{row.status}）")
+    return await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)

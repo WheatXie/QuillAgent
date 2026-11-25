@@ -8,7 +8,6 @@ Create Date: 2026-11-17 16:49:19.350432
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-
 from alembic import op
 
 revision: str = "6d737e010fb0"
@@ -90,9 +89,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_messages")),
     )
     with op.batch_alter_table("messages", schema=None) as batch_op:
-        batch_op.create_index(
-            batch_op.f("ix_messages_session_id"), ["session_id"], unique=False
-        )
+        batch_op.create_index(batch_op.f("ix_messages_session_id"), ["session_id"], unique=False)
 
     # 旧的两张表已经没有对应代码，直接删；先删子表再删父表
     with op.batch_alter_table("documents", schema=None) as batch_op:

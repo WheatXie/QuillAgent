@@ -3,7 +3,9 @@
 from collections.abc import AsyncIterator
 
 from sqlalchemy import event
+from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import ConnectionPoolEntry
 
 from folio_api import config
 
@@ -11,7 +13,7 @@ engine = create_async_engine(config.DATABASE_URL)
 
 
 @event.listens_for(engine.sync_engine, "connect")
-def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+def _set_sqlite_pragmas(dbapi_connection: DBAPIConnection, _record: ConnectionPoolEntry) -> None:
     """每条新连接都设一遍 pragma，SQLite 的默认值不适合并发读写。"""
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")  # 读不挡写，SSE 长连接时必需

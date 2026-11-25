@@ -3,11 +3,11 @@
 import asyncio
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from alembic import context
 from folio_api import config as app_config
 from folio_api.db import models  # noqa: F401  导入即注册表模型
 from folio_api.db.base import Base
