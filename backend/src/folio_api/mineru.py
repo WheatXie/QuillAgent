@@ -22,6 +22,7 @@ from .blocks import (
     MarkupFormat,
     PageMeta,
     assign_reading_order,
+    is_meta_line,
     new_block_id,
     title_level,
 )
@@ -375,7 +376,13 @@ def blocks_from_middle(
         # MinerU 不给字号，正文基准取块文本长度的中位数，只用来给标题定级
         base = float(sorted(len(block["text"]) for block in body)[len(body) // 2])
         for block in blocks:
-            if block["type"] == "title":
-                block["level"] = title_level(block["text"], float(len(block["text"])), base)
+            if block["type"] != "title":
+                continue
+            # arXiv 编号一类排在页边的行，版面模型也当标题，先纠正再定级
+            if is_meta_line(block["text"]):
+                block["type"] = "text"
+                block["level"] = 0
+                continue
+            block["level"] = title_level(block["text"], float(len(block["text"])), base)
     assign_reading_order(blocks)
     return pages, blocks

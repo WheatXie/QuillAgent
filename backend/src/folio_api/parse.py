@@ -4,7 +4,6 @@
 """
 
 import json
-import re
 import time
 from pathlib import Path
 from typing import Any, cast
@@ -21,6 +20,7 @@ from .blocks import (
     PageMeta,
     ParseSummary,
     assign_reading_order,
+    is_meta_line,
     new_block_id,
     title_level,
     upgrade_doc,
@@ -36,8 +36,6 @@ TITLE_RATIO = 1.15
 # 标题不会长到这个字数，也不会拿句号收尾，这两条用来挡住被放大排版的正文
 TITLE_MAX_CHARS = 120
 SENTENCE_ENDS = ("。", ".", "；", ";", "：", ":")
-# 页边的 arXiv 编号、DOI、ISSN 这些排得很大，字号判据会把它们当标题，大纲就脏了
-META_LINE = re.compile(r"^\s*(arxiv|doi|issn|isbn|https?://)\b", re.IGNORECASE)
 
 
 def _page_meta(page: pymupdf.Page, page_no: int) -> PageMeta:
@@ -263,7 +261,7 @@ def fast_parse(
         body_size = max(histogram, key=lambda k: histogram[k]) if histogram else 0.0
         pairs = list(zip(blocks, sizes, strict=True))
         for block, size in pairs:
-            if block["type"] == "title" and META_LINE.match(block["text"]):
+            if block["type"] == "title" and is_meta_line(block["text"]):
                 block["type"] = "text"
             elif block["type"] == "text" and _looks_like_title(block, size, body_size):
                 block["type"] = "title"

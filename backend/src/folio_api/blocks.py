@@ -172,6 +172,15 @@ def match_key(block: Block) -> tuple[int, str, str]:
 
 NUMBER_HEAD = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
 
+# 页边编号与出处行。字号往往比正文大，两路解析都会把它认成标题，
+# 所以判定放在这一处，谁产出的块都过一遍。
+META_LINE = re.compile(r"^\s*(arxiv|doi|issn|isbn|https?://)\b", re.IGNORECASE)
+
+
+def is_meta_line(text: str) -> bool:
+    """这行是不是页边编号、DOI 一类不该当标题的内容。"""
+    return bool(META_LINE.match(text))
+
 
 def title_level(text: str, size: float, body_size: float) -> int:
     """估一个标题的层级，最深到六层。
