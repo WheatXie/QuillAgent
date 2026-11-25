@@ -118,11 +118,20 @@ export function MetaPanel({
   onPickBlock,
 }: MetaPanelProps) {
   const nameRef = useRef<HTMLDivElement>(null);
+  const outlineRef = useRef<HTMLOListElement>(null);
   // 筛选栏只在文字块视图里存在，用回调 ref 拿节点，切视图才会重新接上观察器
   const [filterNode, setFilterNode] = useState<HTMLDivElement | null>(null);
   const [filter, setFilter] = useState<BlockFilter>("all");
   // 四档筛选在 228px 的最窄面板里塞不下（实测轨道要 247px），窄了换成下拉，别让选项被裁掉
   const [narrow, setNarrow] = useState(false);
+
+  // 读到第 28 页时选中行可能落在列表视口外，看不见就不知道自己读到哪。
+  // 用 nearest 而不是 center：只在真的看不见时挪最小的一段，别跟用户翻目录的动作抢
+  useEffect(() => {
+    if (!activeKey) return;
+    const row = outlineRef.current?.querySelector('[data-active="true"]');
+    row?.scrollIntoView({ block: "nearest" });
+  }, [activeKey]);
 
   useEffect(() => {
     if (!filterNode) return;
@@ -288,7 +297,7 @@ export function MetaPanel({
               fade={20}
             >
               {rows.length > 0 ? (
-                <ol className="outlineList">
+                <ol className="outlineList" ref={outlineRef}>
                   {rows.map(({ entry, depth }) => (
                     <li key={entry.key}>
                       <button

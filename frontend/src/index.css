@@ -459,6 +459,8 @@
   align-items: baseline;
   gap: var(--space-2);
   padding: 5px 6px;
+  /* scrollIntoView 用 nearest 贴边挪，留一点余量，选中行不至于顶着视口边缘 */
+  scroll-margin-block: 6px;
   border: 0;
   border-radius: 7px;
   background: transparent;
