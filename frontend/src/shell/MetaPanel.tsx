@@ -1,5 +1,5 @@
 /** 信息栏面板：文件元信息、目录与文字块的切换、以及文件级操作菜单 */
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
   AlignLeft,
   BookOpen,
@@ -10,7 +10,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import type { BlocksPayload, FileNode } from "@/api";
+import { pageMeta, type BlockOut, type BlockType, type BlocksPayload, type FileNode } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
@@ -18,21 +18,40 @@ import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { formatSize } from "./model";
 import { STATUS } from "./status";
 
-/** 文字块类型 → 共享 tone 家族里的颜色，只做分类，不表意 */
-const TYPE_TONE: Record<string, string> = {
-  text: "sky",
+/** 分类色取自共享 tone 家族，只有六种，十二种块类型按语义合并 */
+type BlockTone = "sky" | "violet" | "teal" | "orchid" | "amber" | "rose";
+
+/** 文字块类型 → 颜色。只做分类，不表意，十二种都要给到 */
+const TYPE_TONE: Record<BlockType, BlockTone> = {
   title: "violet",
-  image: "amber",
+  text: "sky",
+  formula: "rose",
   table: "teal",
-  list: "orchid",
-  equation: "rose",
+  figure: "amber",
+  caption: "orchid",
+  reference: "teal",
+  list: "sky",
+  aside: "violet",
+  footnote: "amber",
+  header: "orchid",
+  page_number: "rose",
 };
+
+/** 页签提示带上该页尺寸：每页尺寸可能不同，只能按页码去 pages 里查 */
+function pageHint(doc: BlocksPayload, page: number): string {
+  const meta = pageMeta(doc, page);
+  if (!meta) return `第 ${page} 页`;
+  const width = Math.round(meta.width);
+  const height = Math.round(meta.height);
+  return `第 ${page} 页 · ${width}×${height}pt`;
+}
 
 export interface MetaPanelProps {
   reading: FileNode | null;
   blocks: BlocksPayload | null;
-  section: string;
-  onSectionChange: (value: string) => void;
+  /** 当前显示目录还是文字块 */
+  view: string;
+  onViewChange: (value: string) => void;
   onRename: (file: FileNode) => void;
   onRemove: (file: FileNode) => void;
   /** 点目录条目跳到对应页，阅读器自己滚过去 */
@@ -43,13 +62,19 @@ export interface MetaPanelProps {
 export function MetaPanel({
   reading,
   blocks,
-  section,
-  onSectionChange,
+  view,
+  onViewChange,
   onRename,
   onRemove,
   onJumpPage,
 }: MetaPanelProps) {
   const nameRef = useRef<HTMLDivElement>(null);
+
+  // reading_order 是合并后重算的顺序，source_order 只是解析器给的原始顺序，列表一律按前者排
+  const ordered = useMemo<BlockOut[]>(
+    () => (blocks ? [...blocks.blocks].sort((a, b) => a.reading_order - b.reading_order) : []),
+    [blocks],
+  );
 
   /** 名字放不下时可以直接按住左右拖，触控板横向滑也行 */
   function panName(event: ReactPointerEvent<HTMLDivElement>) {
@@ -84,9 +109,9 @@ export function MetaPanel({
               <button
                 type="button"
                 className="metaSwitchButton"
-                aria-pressed={section === "outline"}
+                aria-pressed={view === "outline"}
                 aria-label="目录"
-                onClick={() => onSectionChange("outline")}
+                onClick={() => onViewChange("outline")}
               >
                 <ListTree size={15} strokeWidth={1.8} />
               </button>
@@ -95,9 +120,9 @@ export function MetaPanel({
               <button
                 type="button"
                 className="metaSwitchButton"
-                aria-pressed={section === "blocks"}
+                aria-pressed={view === "blocks"}
                 aria-label="文字块"
-                onClick={() => onSectionChange("blocks")}
+                onClick={() => onViewChange("blocks")}
               >
                 <AlignLeft size={15} strokeWidth={1.8} />
               </button>
@@ -180,7 +205,7 @@ export function MetaPanel({
             label="文献信息分区内容"
             fade={20}
           >
-            {section === "outline" ? (
+            {view === "outline" ? (
               blocks && blocks.outline.length > 0 ? (
                 <ol className="outlineList">
                   {blocks.outline.map((item, index) => (
@@ -203,16 +228,24 @@ export function MetaPanel({
               )
             ) : blocks ? (
               <div className="blockList">
-                {blocks.blocks.slice(0, 200).map((item) => (
+                {ordered.slice(0, 200).map((item) => (
                   <div key={item.id} className="blockRow">
                     <div className="blockMeta">
-                      <span className="blockPage">p{item.page}</span>
+                      <span className="blockPage" title={pageHint(blocks, item.page)}>
+                        p{item.page}
+                      </span>
                       {/* 类型用共享 tone 家族上色，扫一眼就能分出正文、标题、图表 */}
-                      <span className="blockType" data-tone={TYPE_TONE[item.type] ?? "sky"}>
+                      <span className="blockType" data-tone={TYPE_TONE[item.type]}>
                         {item.type}
                       </span>
                     </div>
                     <span className="blockText">{item.text || `(${item.type})`}</span>
+                    {/* 章节路径从一级排到当前节，压成一行展示，层级信息留给 tooltip */}
+                    {item.section_path.length > 0 && (
+                      <span className="blockSection" title={item.section_path.join(" / ")}>
+                        {item.section_path.join(" / ")}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

@@ -51,7 +51,7 @@ function Shell() {
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
-  const [section, setSection] = useState("outline");
+  const [metaView, setMetaView] = useState("outline");
   const [busy, setBusy] = useState(false);
   const [uploadDir, setUploadDir] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
@@ -356,8 +356,8 @@ function Shell() {
           <MetaPanel
             reading={current}
             blocks={blocks}
-            section={section}
-            onSectionChange={setSection}
+            view={metaView}
+            onViewChange={setMetaView}
             onRename={rename}
             onRemove={remove}
             onJumpPage={(page: number) =>

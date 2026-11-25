@@ -556,6 +556,16 @@
   -webkit-line-clamp: 3;
 }
 
+/* 章节路径跟在正文下面一行，过长就截断，不占用列表高度 */
+.blockSection {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 输入对话框：一个字段 + 右下角两个按钮 */
 .dialogForm {
   display: flex;

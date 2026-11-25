@@ -1,4 +1,4 @@
-/** 后端接口封装，字段与 backend/src/folio_api/main.py 一致。 */
+/** 后端接口封装，字段与 backend/src/folio_api/main.py 一致；解析产物见 backend/src/folio_api/blocks.py。 */
 
 /** 研究项目，磁盘上对应 data/projects/<id>/ */
 export interface Project {
@@ -37,22 +37,100 @@ export interface Tree {
   files: FileNode[];
 }
 
-/** 解析产物：文字块、大纲、页面尺寸 */
+/** 块类型。前六种两路解析器都能出，其余来自 MinerU 版面类型或本地推断 */
+export type BlockType =
+  | "title"
+  | "text"
+  | "formula"
+  | "table"
+  | "figure"
+  | "caption"
+  | "reference"
+  | "list"
+  | "aside"
+  | "footnote"
+  | "header"
+  | "page_number";
+
+/** 一次解析用的引擎，融合产物单独记 */
+export type Engine = "pymupdf" | "mineru" | "hybrid";
+
+/** 单个块的内容与坐标来自哪一路，融合块两者可以不同 */
+export type SourceEngine = "pymupdf" | "mineru";
+
+/** markup 的写法：公式给 LaTeX，表格给 HTML */
+export type MarkupFormat = "latex" | "html";
+
+/** 类型是解析器给的还是本地推断的 */
+export type BlockOrigin = "parser" | "inferred";
+
+/** 所有坐标共用的坐标系：pt、左上原点、y 向下 */
+export type CoordinateSpace = "page_pt_top_left";
+
+/** 四元组框，顺序是左上右下 */
+export type BBox = readonly [number, number, number, number];
+
+/** 块内的一行，行框是引用落到具体行的唯一依据 */
+export interface LineOut {
+  bbox: BBox;
+  text: string;
+}
+
+/** 一页的尺寸与朝向，坐标换算的前提。同一份产物里每页可能不同 */
+export interface PageMeta {
+  page: number;
+  width: number;
+  height: number;
+  rotation: number;
+  coordinate_space: CoordinateSpace;
+}
+
+/** PDF 自带大纲的一条，page 从 1 开始 */
+export interface OutlineItem {
+  level: number;
+  title: string;
+  page: number;
+}
+
+/** 一个内容块。id 是身份，source_order 是解析器原始顺序，reading_order 是合并后重算的阅读顺序 */
+export interface BlockOut {
+  id: string;
+  page: number;
+  source_order: number;
+  reading_order: number;
+  type: BlockType;
+  level: number;
+  bbox: BBox;
+  rects: BBox[];
+  lines: LineOut[];
+  text: string;
+  markup: string;
+  markup_format: MarkupFormat | null;
+  cells: string[][] | null;
+  asset_ref: string | null;
+  section_path: string[];
+  content_source: SourceEngine;
+  geometry_source: SourceEngine;
+  type_source: BlockOrigin;
+  replaced_block_ids: string[];
+  parse_revision: number;
+}
+
+/** 解析产物：GET /api/files/{file_id}/blocks 原样返回，落盘结构即前端结构 */
 export interface BlocksPayload {
-  engine: string;
+  file_id: string;
+  parse_revision: number;
+  engine: Engine;
   page_count: number;
-  page_size: [number, number];
-  outline: { level: number; title: string; page: number }[];
-  blocks: {
-    id: string;
-    page: number;
-    type: string;
-    bbox: [number, number, number, number];
-    text: string;
-    lines: { bbox: [number, number, number, number]; text: string }[];
-    section: string;
-  }[];
+  pages: PageMeta[];
+  outline: OutlineItem[];
+  blocks: BlockOut[];
   elapsed_ms: number;
+}
+
+/** 按页码取页面尺寸。多页尺寸可能不同，任何一处取尺寸都要按页码查，不能拿首页顶替 */
+export function pageMeta(doc: BlocksPayload, page: number): PageMeta | null {
+  return doc.pages.find((meta) => meta.page === page) ?? null;
 }
 
 async function parse<T>(response: Response): Promise<T> {
