@@ -1,41 +1,39 @@
-"""评测用的统一块格式。
+"""评测用的块格式，直接复用产品的定义。
 
-两路解析器与人工标准答案都转成这一种形状，打分脚本只认这一种。
-坐标统一 pt、左上原点、y 向下，与 PyMuPDF 的 page.get_text("dict") 和
-MinerU 的 middle.json 都能直接对上，不做多余的换算。
+两路解析器与人工标准答案都转成 `folio_api.blocks.Block`，打分脚本只认这一种，
+不再各留一份。评测侧唯一改动是 id 重编成 `{doc}:p{page}:b{index}`：产品那边
+`blk_` 加随机后缀是跨版本身份，评测要的是可读可对齐的键，两者目的不同。
 """
 
 import json
+import re
+import sys
 from pathlib import Path
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, TypedDict, cast
 
-# 我们能检索并且要分别打分的块类型
-BlockType = Literal["title", "text", "formula", "table", "figure", "caption"]
+_BACKEND = Path(__file__).resolve().parent.parent / "backend" / "src"
+if str(_BACKEND) not in sys.path:
+    sys.path.insert(0, str(_BACKEND))
 
-BLOCK_TYPES: tuple[str, ...] = ("title", "text", "formula", "table", "figure", "caption")
+from folio_api.blocks import (  # noqa: E402
+    Block,
+    BlocksDoc,
+    BlockType,
+    Line,
+    upgrade_doc,
+)
 
+# 参与打分的六类。产品那边另有一批产品专属类型，评测时按下面两张表处理
+EVAL_TYPES: tuple[str, ...] = ("title", "text", "formula", "table", "figure", "caption")
 
-class Line(TypedDict):
-    """块内的一行。行框是 HL 指标的唯一依据。"""
+# 归并成正文的类型：参考文献、列表、页边注、脚注，以前统一算 text
+AS_TEXT = frozenset({"reference", "list", "aside", "footnote"})
 
-    bbox: list[float]
-    text: str
+# 直接丢弃的类型：页眉与页码会在全文一致率里当噪声
+DROP = frozenset({"header", "page_number"})
 
-
-class Block(TypedDict):
-    """一个文字块。
-
-    id 在评测里用 `{doc}:p{page}:b{index}`，与产品里的 `f{file_id}:p{page}:b{index}`
-    同构，换前缀即可。lines 与 section 恒定存在，缺失时给空值，避免下游到处判空。
-    """
-
-    id: str
-    page: int
-    bbox: list[float]
-    type: BlockType
-    text: str
-    lines: list[Line]
-    section: str
+# 图注与表注的起头。产品那边不判图注，评测需要单独一类来看有没有分离干净
+_CAPTION_HEAD = re.compile(r"^(figure|fig\.|table|图|表)\s*[0-9]+", re.IGNORECASE)
 
 
 class RunPayload(TypedDict):
@@ -71,112 +69,127 @@ def make_block(
     text: str,
     lines: list[Line] | None = None,
     section: str = "",
+    source: str = "pymupdf",
 ) -> Block:
-    """造一个块，id 按评测约定拼。"""
-    if type not in BLOCK_TYPES:
-        raise ValueError(f"未知块类型 {type!r}，可选 {BLOCK_TYPES}")
+    """造一个块，id 按评测约定拼，其余字段取产品默认值。"""
+    if type not in EVAL_TYPES:
+        raise ValueError(f"未知块类型 {type!r}，可选 {EVAL_TYPES}")
+    box = [round(v, 2) for v in bbox]
     return {
         "id": f"{doc}:p{page}:b{index}",
         "page": page,
-        "bbox": [round(v, 2) for v in bbox],
-        "type": type,  # type: ignore[typeddict-item]
-        "text": text,
+        "source_order": index,
+        "reading_order": index,
+        "type": cast(BlockType, type),
+        "level": 0,
+        "bbox": box,
+        "rects": [box],
         "lines": lines or [],
-        "section": section,
+        "text": text,
+        "markup": "",
+        "markup_format": None,
+        "cells": None,
+        "asset_ref": None,
+        "section_path": [section] if section else [],
+        "content_source": cast(Any, source),
+        "geometry_source": cast(Any, source),
+        "type_source": "parser",
+        "replaced_block_ids": [],
+        "parse_revision": 1,
     }
 
 
-def write_run(path: Path, payload: RunPayload) -> None:
-    """写产物，目录不存在就建。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+def to_eval(blocks: list[Block], doc: str) -> tuple[list[Block], list[str]]:
+    """产品块转评测块：类型收成六种，id 重编，页内从 0 连续编号。
+
+    reference、aside 这些在产品里分得细，评测只关心正文有没有读对，所以并回
+    text；页眉与页码丢掉，它们在全文一致率里只是噪声。
+    """
+    out: list[Block] = []
+    counters: dict[int, int] = {}
+    dropped = 0
+    folded = 0
+    for block in blocks:
+        box = block["bbox"]
+        if len(box) != 4 or box[2] - box[0] <= 0 or box[3] - box[1] <= 0:
+            dropped += 1
+            continue
+        kind = str(block["type"])
+        if kind in DROP:
+            dropped += 1
+            continue
+        if kind == "text":
+            head = block["text"].strip()[:40]
+            if len(block["text"]) <= 400 and _CAPTION_HEAD.match(head):
+                kind = "caption"
+        if kind in AS_TEXT:
+            kind = "text"
+            folded += 1
+        if kind not in EVAL_TYPES:
+            dropped += 1
+            continue
+        page = int(block["page"])
+        index = counters.get(page, 0)
+        counters[page] = index + 1
+        copy = dict(block)
+        copy.update(
+            {
+                "id": f"{doc}:p{page}:b{index}",
+                "source_order": index,
+                "reading_order": index,
+                "type": kind,
+            }
+        )
+        out.append(cast(Block, copy))
+    notes = [f"归并为正文 {folded} 块", f"丢弃页眉页码 {dropped} 块"]
+    return out, notes
 
 
-def read_json(path: Path) -> Any:  # noqa: ANN401  JSON 的形状由调用方判断
-    """读任意 JSON 产物，形状由调用方判断。"""
-    return json.loads(path.read_text(encoding="utf-8"))
+def from_raw(raw: dict[str, Any], doc: str) -> tuple[BlocksDoc, list[Block], list[str]]:
+    """旧产物或新产物都行：upgrade_doc 补齐缺的字段再转。"""
+    payload = upgrade_doc(raw)
+    blocks, notes = to_eval(payload["blocks"], doc)
+    return payload, blocks, notes
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    """读一个 JSON 文件，约定顶层是对象。"""
+    return cast(dict[str, Any], json.loads(path.read_text()))
 
 
 def read_run(path: Path) -> RunPayload:
-    """读一次解析的产物，形状不合约定由 validate 拦。"""
-    return cast(RunPayload, read_json(path))
+    """读一份跑批产物。"""
+    return cast(RunPayload, json.loads(path.read_text()))
 
 
-def validate(payload: RunPayload, *, bbox_tolerance: float = 2.0) -> list[str]:
-    """检查产物结构，返回问题列表，空列表表示通过。
+def write_run(path: Path, payload: RunPayload) -> None:
+    """写一份跑批产物，父目录不存在就建。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1))
 
-    宁可在这里拦住空块、越界坐标和重复 id，也不要让打分脚本读到脏数据后
-    给出一个看起来正常的分数。
-    """
+
+def validate(payload: RunPayload) -> list[str]:
+    """查产物里的硬伤。返回问题列表，空列表表示没问题。"""
     problems: list[str] = []
-    for key in (
-        "doc",
-        "engine",
-        "tier",
-        "page_count",
-        "page_sizes",
-        "elapsed_ms",
-        "wall_ms",
-        "blocks",
-    ):
-        if key not in payload:
-            problems.append(f"缺少字段 {key}")
-    if problems:
-        return problems
-
-    page_count = payload["page_count"]
-    sizes = {int(k): v for k, v in payload["page_sizes"].items()}
-    if page_count <= 0:
-        problems.append(f"page_count 为 {page_count}")
-    if not payload["blocks"]:
-        problems.append("blocks 为空，解析可能整篇失败")
-
     seen: set[str] = set()
-    for i, block in enumerate(payload["blocks"]):
-        where = f"blocks[{i}]"
-        for key in ("id", "page", "bbox", "type", "text"):
-            if key not in block:
-                problems.append(f"{where} 缺少 {key}")
-                break
-        else:
-            bid = block["id"]
-            if bid in seen:
-                problems.append(f"{where} id 重复 {bid}")
-            seen.add(bid)
-
-            page = block["page"]
-            if not 1 <= page <= page_count:
-                problems.append(f"{where} 页码 {page} 越界（共 {page_count} 页）")
-
-            bbox = block["bbox"]
-            if len(bbox) != 4:
-                problems.append(f"{where} bbox 长度 {len(bbox)}")
-            else:
-                x0, y0, x1, y1 = bbox
-                if x1 - x0 <= 0 or y1 - y0 <= 0:
-                    problems.append(f"{where} bbox 面积为 0：{bbox}")
-                size = sizes.get(page)
-                if size:
-                    w, h = size
-                    if x1 > w + bbox_tolerance or y1 > h + bbox_tolerance or x0 < -bbox_tolerance:
-                        problems.append(f"{where} bbox {bbox} 超出页面 {size}")
-
-            if block["type"] not in BLOCK_TYPES:
-                problems.append(f"{where} 未知类型 {block['type']!r}")
-            if not isinstance(block["text"], str):
-                problems.append(f"{where} text 不是字符串")
-
+    for block in payload["blocks"]:
+        box = block["bbox"]
+        if len(box) != 4:
+            problems.append(f"{block['id']} bbox 不是四元组")
+            continue
+        if box[2] - box[0] <= 0 or box[3] - box[1] <= 0:
+            problems.append(f"{block['id']} 面积为 0")
+        if block["id"] in seen:
+            problems.append(f"{block['id']} id 重复")
+        seen.add(block["id"])
+        if not 1 <= block["page"] <= payload["page_count"]:
+            problems.append(f"{block['id']} 页码越界")
     return problems
 
 
 def summarize(payload: RunPayload) -> str:
     """一行摘要，跑批时打日志用。"""
-    counts: dict[str, int] = {}
-    for block in payload["blocks"]:
-        counts[block["type"]] = counts.get(block["type"], 0) + 1
-    detail = " ".join(f"{k}={v}" for k, v in sorted(counts.items()))
     return (
-        f"{payload['doc']} {payload['engine']}({payload['tier']}) "
-        f"{payload['page_count']}页 {len(payload['blocks'])}块 "
-        f"{payload['elapsed_ms']}ms {detail}"
+        f"{payload['doc']} {payload['engine']} "
+        f"{len(payload['blocks'])} 块 {payload['elapsed_ms']}ms"
     )

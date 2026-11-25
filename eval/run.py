@@ -49,7 +49,7 @@ def run_pymupdf(paper_alias: str) -> RunPayload:
     paper = find(paper_alias)
     pdf = paper_path(paper)
     raw_dir = RUNS_DIR / "pymupdf" / "_raw" / paper.alias
-    fast_parse(pdf, raw_dir)
+    fast_parse(pdf, raw_dir, file_id=paper.alias, parse_revision=1)
     raw = json.loads((raw_dir / "blocks.json").read_text(encoding="utf-8"))
     payload = from_pymupdf(raw, paper.alias, page_sizes_of(pdf))
     write_run(RUNS_DIR / "pymupdf" / f"{paper.alias}.json", payload)
