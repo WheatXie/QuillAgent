@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   hasPayload,
-  type BlockOut,
   type BlocksPayload,
   type DirNode,
   type FileNode,
@@ -56,9 +55,6 @@ function Shell() {
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
-  const [metaView, setMetaView] = useState("outline");
-  // 跳转与高亮选中的块：只存 id，产物换版本时按 id 重新找，找不到自然就没高亮
-  const [pickedId, setPickedId] = useState<string | null>(null);
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,25 +146,16 @@ function Shell() {
 
   const rows = useMemo(() => (blocks ? outlineRows(buildOutline(blocks)) : []), [blocks]);
 
-  const picked = useMemo(
-    () =>
-      blocks && pickedId ? (blocks.blocks.find((block) => block.id === pickedId) ?? null) : null,
-    [blocks, pickedId],
-  );
-
-  const highlighted = useMemo(() => (picked ? [picked] : []), [picked]);
-
   const activeKey = useOutlineSpy({
     viewport,
     payload: blocks,
     rows,
-    enabled: metaView === "outline" && rows.length > 0,
+    enabled: rows.length > 0,
   });
 
-  /** 打开文件就换上下文，上一份的高亮不该留到这一份 */
+  /** 打开文件就换上下文 */
   const openFile = useCallback((file: FileNode | null) => {
     setReading(file);
-    setPickedId(null);
   }, []);
 
   /**
@@ -194,16 +181,6 @@ function Shell() {
     (entry: OutlineEntry) => scrollToPoint(entry.page, entry.topPt),
     [scrollToPoint],
   );
-
-  const pickBlock = useCallback(
-    (block: BlockOut) => {
-      setPickedId(block.id);
-      scrollToPoint(block.page, block.bbox[1]);
-    },
-    [scrollToPoint],
-  );
-
-  const clearHighlight = useCallback(() => setPickedId(null), []);
 
   const viewportReady = useCallback((element: HTMLDivElement | null) => setViewport(element), []);
 
@@ -420,9 +397,6 @@ function Shell() {
             reading={current}
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
-            payload={blocks}
-            highlighted={highlighted}
-            onClearHighlight={clearHighlight}
             onViewportReady={viewportReady}
           />
         </ResizablePanel>
@@ -433,13 +407,9 @@ function Shell() {
             blocks={blocks}
             rows={rows}
             activeKey={activeKey}
-            pickedId={pickedId}
-            view={metaView}
-            onViewChange={setMetaView}
             onRename={rename}
             onRemove={remove}
             onJumpOutline={jumpOutline}
-            onPickBlock={pickBlock}
           />
         </ResizablePanel>
       </ResizablePanels>

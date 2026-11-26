@@ -217,39 +217,6 @@
   font-weight: 500;
 }
 
-.metaSwitch {
-  display: flex;
-  flex: none;
-  gap: 2px;
-  margin-left: auto;
-}
-
-/* 只有两种读法，用一对图标切换，比一条占满宽度的药丸更省地方 */
-.metaSwitchButton {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
-.metaSwitchButton:hover {
-  background: var(--surface-muted);
-  color: var(--foreground);
-}
-
-.metaSwitchButton[aria-pressed="true"] {
-  background: var(--accent-subtle);
-  color: var(--foreground);
-}
-
 /* 上传目标在场时把项目标记让出来，三个操作按钮不能被挤出去 */
 .cardHead[data-target] .projectMark {
   display: none;
@@ -346,11 +313,7 @@
   min-height: 0;
 }
 
-/* 信息栏：先元信息，再分区切换，最后是可滚动的目录或文字块 */
-.metaCard {
-  container: meta / inline-size;
-}
-
+/* 信息栏：先元信息，最后是可滚动的目录 */
 .metaHead {
   display: flex;
   flex-direction: column;
@@ -496,158 +459,6 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.blockList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: 0 var(--space-1);
-}
-
-.blockRow {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  gap: 3px;
-  padding: 6px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  transition: background var(--duration-fast) var(--ease-standard);
-}
-
-/* 悬停是路过，选中是当前：两种底色分开，读的时候不会分不清 */
-.blockRow:hover {
-  background: var(--surface-muted);
-}
-
-.blockRow[data-selected="true"] {
-  background: var(--accent-subtle);
-}
-
-.blockRow:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* 筛选开关与列表之间留一点距离，别和元信息挤在一起 */
-.blockFilter {
-  padding: var(--space-2) var(--space-1) 0;
-}
-
-/* 列表不虚拟化，一次只铺一屏 200 条，更多的用这个入口续上 */
-.blockMore {
-  display: flex;
-  justify-content: center;
-  padding: var(--space-2) 0 var(--space-3);
-}
-
-.blockMeta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 2px;
-}
-
-.blockPage {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 分类色只出现在类型标签上，不给正文上色 */
-.blockType {
-  padding: 0 5px;
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--block-tone) 22%, var(--surface));
-  color: color-mix(in oklab, var(--block-tone) 92%, var(--foreground));
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.5;
-}
-
-.blockType[data-tone="sky"],
-.blockHighlight[data-tone="sky"] {
-  --block-tone: var(--tone-sky);
-}
-
-.blockType[data-tone="violet"],
-.blockHighlight[data-tone="violet"] {
-  --block-tone: var(--tone-violet);
-}
-
-.blockType[data-tone="teal"],
-.blockHighlight[data-tone="teal"] {
-  --block-tone: var(--tone-teal);
-}
-
-.blockType[data-tone="orchid"],
-.blockHighlight[data-tone="orchid"] {
-  --block-tone: var(--tone-orchid);
-}
-
-.blockType[data-tone="amber"],
-.blockHighlight[data-tone="amber"] {
-  --block-tone: var(--tone-amber);
-}
-
-.blockType[data-tone="rose"],
-.blockHighlight[data-tone="rose"] {
-  --block-tone: var(--tone-rose);
-}
-
-.blockText {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-/* 章节路径跟在正文下面一行，过长就截断，不占用列表高度 */
-/* 表格与公式在列表里只给一行摘要：源码在这里既读不懂也挤占三行正文空间 */
-.blockSummary {
-  display: block;
-  overflow: hidden;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 公式与表格摘要用等宽：LaTeX 里的 {} 和 _ 在比例字体里会挤成一团 */
-.blockSummaryMono {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  letter-spacing: 0.01em;
-}
-
-.blockSection {
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 高亮层铺满整页框，色块自己不吃指针事件：页面上的点击、选区、拖拽照旧 */
-.blockHighlightLayer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-/* 低饱和半透明填充，不描边不加粗。22% 在整页截图里几乎看不出来，
-   提到 30% 才够「扫一眼能看到」，又还没到影响读正文的程度 */
-.blockHighlight {
-  position: absolute;
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--block-tone) 30%, transparent);
 }
 
 /* 输入对话框：一个字段 + 右下角两个按钮 */
