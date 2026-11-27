@@ -74,3 +74,30 @@ export function anchorTopPercent(box: BBox, frame: FrameSize, rotation: number):
   if (!raw) return 0;
   return Math.min(100, Math.max(0, raw.v0 * 100));
 }
+
+/** 页内叠加层用的百分比框，坐标系与阅读器的页容器一致：未旋转、左上原点 */
+export interface PageBoxPercent {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * 把块坐标换到叠加层能直接用的百分比框。缩放只改页的像素尺寸，
+ * 百分比不变，所以高亮在任意缩放下都贴着同一行。
+ */
+export function pageBoxPercent(
+  box: BBox,
+  frame: FrameSize,
+  rotation: number,
+): PageBoxPercent | null {
+  const raw = rawBox(box, frame, quarterTurn(rotation));
+  if (!raw) return null;
+  return {
+    left: raw.u0 * 100,
+    top: raw.v0 * 100,
+    width: Math.max(0, (raw.u1 - raw.u0) * 100),
+    height: Math.max(0, (raw.v1 - raw.v0) * 100),
+  };
+}

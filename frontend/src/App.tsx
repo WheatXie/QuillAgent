@@ -23,6 +23,7 @@ import { MetaPanel } from "@/shell/MetaPanel";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReaderPanel } from "@/shell/ReaderPanel";
 import { SidePanel } from "@/shell/SidePanel";
+import { findEvidence, type EvidenceHit } from "@/shell/evidence";
 import { anchorTopPercent, frameOf, rotationOf } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
 import { buildOutline, outlineRows, type OutlineEntry } from "@/shell/outline";
@@ -52,6 +53,8 @@ function Shell() {
   const [tree, setTree] = useState<Tree>({ dirs: [], files: [] });
   const [expanded, setExpanded] = useState<string[]>([]);
   const [reading, setReading] = useState<FileNode | null>(null);
+  // 「看原文」定位到的证据行；换文件就清掉，不让旧高亮留在新文档上
+  const [evidenceMark, setEvidenceMark] = useState<EvidenceHit | null>(null);
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
@@ -144,6 +147,12 @@ function Shell() {
   const blocks =
     current && hasPayload(current.status) && loaded?.id === current.id ? loaded.payload : null;
 
+  // 只有样本文件名与第 5 页行文字同时对上才给入口，解析缺失时返回 null
+  const evidence = useMemo(
+    () => (current ? findEvidence(current, blocks) : null),
+    [current, blocks],
+  );
+
   const rows = useMemo(() => (blocks ? outlineRows(buildOutline(blocks)) : []), [blocks]);
 
   const activeKey = useOutlineSpy({
@@ -153,10 +162,20 @@ function Shell() {
     enabled: rows.length > 0,
   });
 
-  /** 打开文件就换上下文 */
-  const openFile = useCallback((file: FileNode | null) => {
-    setReading(file);
-  }, []);
+  /**
+   * 打开文件就换上下文。同一篇重复点进来直接返回：阅读器不重跑，
+   * 收回的就绪信号没人补，入口会永久消失。空值和换文件仍照常换上下文。
+   */
+  const openFile = useCallback(
+    (file: FileNode | null) => {
+      if (file && file.id === reading?.id) return;
+      setReading(file);
+      setEvidenceMark(null);
+      // 旧阅读器马上会被替换，就绪信号先收回，别让入口在新文档挂上前可点
+      setViewport(null);
+    },
+    [reading?.id],
+  );
 
   /**
    * 滚到页内某个纵向位置。scrollToPageArea 收的是相对页高的百分比，
@@ -181,6 +200,19 @@ function Shell() {
     (entry: OutlineEntry) => scrollToPoint(entry.page, entry.topPt),
     [scrollToPoint],
   );
+
+  // 阅读器交回滚动容器才算文档挂上、能真正跳转；沿用现有信号，不另加状态
+  const readerReady = viewport !== null;
+
+  // 入口和目录条目共用页内跳转：先记下要高亮的行框，再滚到同一条行框的上边
+  const showEvidence = useCallback(() => {
+    if (!evidence || !readerReady) return;
+    setEvidenceMark(evidence);
+    scrollToPoint(evidence.page, evidence.bbox[1]);
+  }, [evidence, readerReady, scrollToPoint]);
+
+  // 产物换了一版或这次没核验上，旧高亮就不再画，避免指着一段不再成立的文字
+  const activeEvidence = evidence ? evidenceMark : null;
 
   const viewportReady = useCallback((element: HTMLDivElement | null) => setViewport(element), []);
 
@@ -398,6 +430,7 @@ function Shell() {
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
             onViewportReady={viewportReady}
+            highlight={activeEvidence}
           />
         </ResizablePanel>
 
@@ -407,9 +440,13 @@ function Shell() {
             blocks={blocks}
             rows={rows}
             activeKey={activeKey}
+            evidence={evidence}
+            evidenceActive={activeEvidence !== null}
+            readerReady={readerReady}
             onRename={rename}
             onRemove={remove}
             onJumpOutline={jumpOutline}
+            onShowEvidence={showEvidence}
           />
         </ResizablePanel>
       </ResizablePanels>

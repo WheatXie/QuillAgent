@@ -1,9 +1,15 @@
 /** 阅读区面板：有文件时铺阅读器，没文件时是空态 */
-import { useEffect, type RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { FileText } from "lucide-react";
 import type { FileNode } from "@/api";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { PDFViewer, type PDFViewerHandle } from "@/components/extend/pdf-viewer";
+import {
+  PDFViewer,
+  type PDFViewerHandle,
+  type PDFViewerPageOverlayProps,
+} from "@/components/extend/pdf-viewer";
+import { pageBoxPercent } from "./geometry";
+import type { EvidenceHit } from "./evidence";
 
 export interface ReaderPanelProps {
   reading: FileNode | null;
@@ -12,16 +18,27 @@ export interface ReaderPanelProps {
   viewerRef: RefObject<PDFViewerHandle | null>;
   /** 滚动容器交给上层，目录跟随滚动要量页的位置 */
   onViewportReady: (element: HTMLDivElement | null) => void;
+  /** 「看原文」定位到的证据行，换文件时上层会清空 */
+  highlight: EvidenceHit | null;
 }
 
 /** 阅读区本体，文件名由阅读器自己的工具栏承担，不再单开一条标签 */
-export function ReaderPanel({ reading, src, viewerRef, onViewportReady }: ReaderPanelProps) {
+export function ReaderPanel({
+  reading,
+  src,
+  viewerRef,
+  onViewportReady,
+  highlight,
+}: ReaderPanelProps) {
+  // 哪一份 src 的文档已经挂上；换文件后要等新的 onDocumentLoadSuccess
+  const [readySrc, setReadySrc] = useState<string | null>(null);
+
   /**
    * 滚动容器要等阅读器把文档挂上之后才存在，onDocumentLoadSuccess 那一刻拿到的是 null，
    * 所以按帧找一次，找到就交出去；换了文档还要重新找，容器可能整个重建。
    */
   useEffect(() => {
-    if (!reading) {
+    if (!reading || readySrc !== src) {
       onViewportReady(null);
       return;
     }
@@ -38,7 +55,30 @@ export function ReaderPanel({ reading, src, viewerRef, onViewportReady }: Reader
     return () => {
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
-  }, [reading, src, viewerRef, onViewportReady]);
+  }, [reading, readySrc, src, viewerRef, onViewportReady]);
+
+  // 只给命中页画一条行框：百分比定位，阅读器缩放时页尺寸变了但比例不变
+  const renderOverlay = useCallback(
+    ({ pageNumber }: PDFViewerPageOverlayProps) => {
+      if (!highlight || highlight.page !== pageNumber) return null;
+      const box = pageBoxPercent(highlight.bbox, highlight.frame, highlight.rotation);
+      if (!box) return null;
+      return (
+        <div
+          className="evidenceHighlight"
+          data-evidence-highlight={pageNumber}
+          aria-hidden="true"
+          style={{
+            left: `${box.left}%`,
+            top: `${box.top}%`,
+            width: `${box.width}%`,
+            height: `${box.height}%`,
+          }}
+        />
+      );
+    },
+    [highlight],
+  );
 
   if (!reading) {
     return (
@@ -63,10 +103,10 @@ export function ReaderPanel({ reading, src, viewerRef, onViewportReady }: Reader
           fileName={reading.name}
           showUpload={false}
           className="viewer"
+          renderPageOverlay={renderOverlay}
           onDocumentLoadSuccess={() => {
-            // 加载成功这一刻容器有时还没挂上，拿到空值就交给下面的轮询，别把已有容器清掉
-            const element = viewerRef.current?.getViewportElement();
-            if (element) onViewportReady(element);
+            // 新文档真正挂上才放行；容器由上面的轮询等这个信号后再交出去
+            setReadySrc(src);
           }}
         />
       </div>

@@ -393,6 +393,70 @@
   line-height: 1.4;
 }
 
+/* 「看原文」：引文放在入口里当上下文，动作本身交给 Arc Button 的 ghost 档 */
+.evidenceEntry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.evidenceEntry[data-active="true"] {
+  border-color: var(--border-strong);
+}
+
+/* 全宽行按钮：左对齐、方一点的圆角，和目录行同一套尺度。
+   选择器带上容器，才压得过组件 CSS 里同权重的 .button 默认值 */
+.evidenceEntry .evidenceTrigger {
+  justify-content: flex-start;
+  padding-inline: var(--space-2);
+  border-radius: 7px;
+  color: var(--foreground);
+}
+
+/* 已定位时压过 ghost 的 hover / active 底，和目录选中同一套表达 */
+.evidenceEntry[data-active="true"] .evidenceTrigger,
+.evidenceEntry[data-active="true"] .evidenceTrigger:hover:not(:disabled),
+.evidenceEntry[data-active="true"] .evidenceTrigger:active:not(:disabled) {
+  background: var(--accent-subtle);
+  color: var(--foreground);
+}
+
+.evidenceTriggerIcon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.evidenceEntryPage {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.evidenceQuote {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+/* 证据行高亮：画在页内叠加层上，百分比定位，缩放只改页尺寸所以始终贴着原行。
+   PDF 纸面始终是白的、不跟主题反色，所以这一处固定用纸面墨色，深色下不会变成白上白 */
+.evidenceHighlight {
+  --evidence-ink: oklch(24% 0 0);
+  position: absolute;
+  z-index: 1;
+  border-bottom: 2px solid color-mix(in oklab, var(--evidence-ink) 55%, transparent);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--evidence-ink) 18%, transparent);
+  pointer-events: none;
+}
+
 /* 元信息和下面的目录之间要有一条线，两段内容才分得开 */
 .metaList {
   margin-top: var(--space-1);

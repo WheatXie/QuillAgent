@@ -1,10 +1,22 @@
 /** 信息栏面板：文件元信息、目录、以及文件级操作菜单 */
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { BookOpen, Cpu, Ellipsis, HardDrive, Layers, ListTree, Pencil, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  Cpu,
+  Ellipsis,
+  HardDrive,
+  Layers,
+  ListTree,
+  Pencil,
+  Quote,
+  Trash2,
+} from "lucide-react";
 import type { BlocksPayload, FileNode } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
+import { Button } from "@/components/arc/button/button";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
+import { EVIDENCE, type EvidenceHit } from "./evidence";
 import { formatSize } from "./model";
 import type { OutlineEntry, OutlineRow } from "./outline";
 import { engineInfo, STATUS } from "./status";
@@ -16,10 +28,18 @@ export interface MetaPanelProps {
   rows: readonly OutlineRow[];
   /** 目录里当前所在章节的 key */
   activeKey: string | null;
+  /** 样本证据核验通过时才有值，普通文件为 null，入口随之隐藏 */
+  evidence: EvidenceHit | null;
+  /** 「看原文」的高亮是否正显示着 */
+  evidenceActive: boolean;
+  /** 阅读器文档已挂上、滚动容器可用；未就绪时入口禁用并说明原因 */
+  readerReady: boolean;
   onRename: (file: FileNode) => void;
   onRemove: (file: FileNode) => void;
   /** 点目录条目跳到该章节所在位置，书签条目没有坐标时退到页顶 */
   onJumpOutline: (entry: OutlineEntry) => void;
+  /** 跳到证据行并画高亮 */
+  onShowEvidence: () => void;
 }
 
 /** 信息栏本体，改名和删除都收在标题栏的菜单里，不再占正面的位置 */
@@ -28,9 +48,13 @@ export function MetaPanel({
   blocks,
   rows,
   activeKey,
+  evidence,
+  evidenceActive,
+  readerReady,
   onRename,
   onRemove,
   onJumpOutline,
+  onShowEvidence,
 }: MetaPanelProps) {
   const nameRef = useRef<HTMLDivElement>(null);
   const outlineRef = useRef<HTMLOListElement>(null);
@@ -152,6 +176,30 @@ export function MetaPanel({
             {/* 混合产物两路各管一段，光写「混合」看不出谁做了什么，这句话得能读到而不是只在 tooltip 里 */}
             {engine && <p className="metaNote">{engine.hint}</p>}
           </div>
+
+          {/* 证据入口只服务这一篇样本：文件名与行文字都对上、阅读器也能跳了才出现 */}
+          {evidence && readerReady && (
+            <div className="evidenceEntry" data-active={evidenceActive ? "true" : undefined}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="evidenceTrigger"
+                aria-label={`看原文：第 ${evidence.page} 页的证据行`}
+                onClick={onShowEvidence}
+              >
+                <Quote
+                  className="evidenceTriggerIcon"
+                  size={13}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                看原文
+                <span className="evidenceEntryPage">第 {evidence.page} 页</span>
+              </Button>
+              <p className="evidenceQuote">“{EVIDENCE.quote}”</p>
+            </div>
+          )}
 
           <ScrollArea
             className="cardBody cardBodyTight metaList"
