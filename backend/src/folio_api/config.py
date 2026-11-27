@@ -29,7 +29,10 @@ TRASH_DIR = DATA_DIR / "trash"
 # 解析服务地址，MinerU 原生进程默认跑在 8010
 PARSER_URL = os.environ.get("FOLIO_PARSER_URL") or "http://127.0.0.1:8010"
 
-# 数据库地址，默认用数据目录下的 SQLite 文件
+# 数据库地址，留空即回退到数据目录下的 SQLite 文件；填 postgresql+asyncpg:// 才走 PostgreSQL
 DATABASE_URL = os.environ.get("FOLIO_DATABASE_URL") or (
     f"sqlite+aiosqlite:///{DATA_DIR / 'folio.db'}"
 )
+
+# SQLite 独有的连接级 PRAGMA 只在它上面执行，PostgreSQL 不认识这些语句
+DATABASE_IS_SQLITE = DATABASE_URL.startswith("sqlite")

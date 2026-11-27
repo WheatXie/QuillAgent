@@ -9,17 +9,25 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 from folio_api import config
 
-engine = create_async_engine(config.DATABASE_URL)
+engine = create_async_engine(
+    config.DATABASE_URL,
+    # PG 容器重启会断掉池里的连接；先探活再取用，重启后的第一个请求不会打到死连接上
+    pool_pre_ping=not config.DATABASE_IS_SQLITE,
+)
 
 
-@event.listens_for(engine.sync_engine, "connect")
-def _set_sqlite_pragmas(dbapi_connection: DBAPIConnection, _record: ConnectionPoolEntry) -> None:
-    """每条新连接都设一遍 pragma，SQLite 的默认值不适合并发读写。"""
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA journal_mode=WAL")  # 读不挡写，SSE 长连接时必需
-    cursor.execute("PRAGMA foreign_keys=ON")  # SQLite 默认关闭外键
-    cursor.execute("PRAGMA busy_timeout=5000")  # 写锁冲突时等 5 秒再报错
-    cursor.close()
+if config.DATABASE_IS_SQLITE:
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_sqlite_pragmas(
+        dbapi_connection: DBAPIConnection, _record: ConnectionPoolEntry
+    ) -> None:
+        """每条新连接都设一遍 pragma，SQLite 的默认值不适合并发读写。"""
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")  # 读不挡写，SSE 长连接时必需
+        cursor.execute("PRAGMA foreign_keys=ON")  # SQLite 默认关闭外键
+        cursor.execute("PRAGMA busy_timeout=5000")  # 写锁冲突时等 5 秒再报错
+        cursor.close()
 
 
 SessionFactory = async_sessionmaker(engine, expire_on_commit=False)

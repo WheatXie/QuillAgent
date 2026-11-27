@@ -1,0 +1,30 @@
+# 本地 PostgreSQL，替掉开发期的 SQLite 单文件
+# 起停：docker compose -f docker-compose.postgres.yml up -d
+# 后端通过 postgresql+asyncpg://folio:folio@127.0.0.1:5432/folio 连它
+
+services:
+  postgres:
+    # 用本机已拉过的镜像，不从网络重下
+    image: postgres:17-alpine
+    container_name: folio-postgres
+    ports:
+      # 只绑回环，不把开发库暴露到局域网
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: folio
+      POSTGRES_PASSWORD: folio
+      POSTGRES_DB: folio
+    volumes:
+      # 命名卷，容器重建数据还在
+      - folio-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # 服务端能接受连接才算健康；镜像自带 pg_isready
+      test: ["CMD-SHELL", "pg_isready -U folio -d folio"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  folio-postgres-data:
