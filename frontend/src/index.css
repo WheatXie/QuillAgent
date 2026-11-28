@@ -136,6 +136,14 @@
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-1);
 }
 
+/* 三卡最小值加两条 8px 拖拽槽正好是 832，视口再窄外侧留白就没有余量：
+   让掉 4+8 的左右留白，右卡右缘才落在视口内，大屏布局不受影响 */
+@media (max-width: 843px) {
+  .split {
+    padding-inline: 0;
+  }
+}
+
 /* 分隔条只留抓取区，不画线；hover 与拖动时只出现中间的把手 */
 .app .split > [role="separator"] {
   flex: 0 0 8px;
@@ -537,4 +545,143 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* 图标列最下面的模型接入入口，永远贴着栏底 */
+.shelfRailBottom {
+  display: flex;
+  margin-top: auto;
+}
+
+/* 会话行右侧的时间：装饰性数字，列宽稳定 */
+.sessionTime {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sessionLoading,
+.chatLoading {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+/* 对话：中间卡整块交给 chat-thread，滚动、贴底与输入框由组件自己管 */
+.chatBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.chatThread {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 会话标题一行，超长截断，全名在 title 里 */
+.chatTitle {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 模型接入：一列表单，行宽控制在可读长度 */
+.settingsScroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.settingsSurface {
+  display: flex;
+  max-width: 560px;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-inline: auto;
+  padding: var(--space-2) var(--space-3) var(--space-6);
+}
+
+.settingsLede {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+/* 协议是固定值，不占一个控件的重量：一行字段说明就够 */
+.settingRow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settingLabel {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.settingValue {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.settingHint {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.settingsActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.settingsResult {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.settingsResult[data-tone="success"] {
+  color: var(--success);
+}
+
+.settingsResult[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.settingsNote {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.settingsBadge {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.settingsError {
+  display: flex;
+  max-width: 40ch;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.settingsAlert {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  text-align: center;
 }

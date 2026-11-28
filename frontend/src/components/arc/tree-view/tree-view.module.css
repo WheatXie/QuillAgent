@@ -152,8 +152,9 @@
   opacity: 1;
   pointer-events: auto;
 }
-.row:hover .trailing,
-.row:focus-within .trailing {
+/* 只有存在行内操作区时，悬停才把右侧内容让出来；会话列表没有操作区，时间要一直在。 */
+.row:has(.actions):hover .trailing,
+.row:has(.actions):focus-within .trailing {
   opacity: 0;
 }
 /* 操作区出现时给标签让位，省略号和 ⋯ 不再叠在一起。 */

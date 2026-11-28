@@ -19,7 +19,9 @@ import {
   useToastStack,
 } from "@/components/arc/toast-stack/toast-stack";
 import type { PDFViewerHandle } from "@/components/extend/pdf-viewer";
+import { ChatPanel } from "@/shell/ChatPanel";
 import { MetaPanel } from "@/shell/MetaPanel";
+import { ModelSettings } from "@/shell/ModelSettings";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReaderPanel } from "@/shell/ReaderPanel";
 import { SidePanel } from "@/shell/SidePanel";
@@ -28,6 +30,7 @@ import { anchorTopPercent, frameOf, rotationOf } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
 import { buildOutline, outlineRows, type OutlineEntry } from "@/shell/outline";
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
+import { useSessions } from "@/shell/useSessions";
 
 /** 事件回调的签名是 void：异步处理器在这里显式丢掉返回的 Promise，出错由处理器自己 catch */
 function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
@@ -58,6 +61,8 @@ function Shell() {
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
+  // 设置页盖住中间卡，返回时回到原来的阅读或会话
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,6 +82,9 @@ function Shell() {
     },
     [toast],
   );
+
+  // 会话数据挂在项目下；切到会话页才拉列表，选中与失败草稿留在这里
+  const sessions = useSessions(project?.id ?? null, shelf === "sessions", fail);
 
   // 输入类操作统一走一个对话框，不再弹 window.prompt
   function ask(request: Omit<PromptRequest, "id">) {
@@ -169,6 +177,8 @@ function Shell() {
   const openFile = useCallback(
     (file: FileNode | null) => {
       if (file && file.id === reading?.id) return;
+      // 点开文件就把中间卡从设置页还回阅读区
+      if (file) setSettingsOpen(false);
       setReading(file);
       setEvidenceMark(null);
       // 旧阅读器马上会被替换，就绪信号先收回，别让入口在新文档挂上前可点
@@ -230,6 +240,8 @@ function Shell() {
           setProjects(await api.listProjects());
           setProject(created);
           setTree({ dirs: [], files: [] });
+          sessions.reset();
+          setSettingsOpen(false);
           openFile(null);
           setUploadDir(null);
         } catch (error) {
@@ -243,6 +255,8 @@ function Shell() {
 
   async function switchProject(next: Project) {
     setProject(next);
+    sessions.reset();
+    setSettingsOpen(false);
     openFile(null);
     setExpanded([]);
     setUploadDir(null);
@@ -405,7 +419,16 @@ function Shell() {
             expanded={expanded}
             uploadDir={uploadDir}
             busy={busy}
-            onShelfChange={setShelf}
+            sessions={sessions.sessions}
+            selectedSessionId={sessions.selected?.id ?? null}
+            sessionLoading={sessions.listLoading}
+            sessionCreating={sessions.creating}
+            settingsOpen={settingsOpen}
+            onOpenSettings={() => setSettingsOpen((open) => !open)}
+            onShelfChange={(next) => {
+              setSettingsOpen(false);
+              setShelf(next);
+            }}
             onExpandedChange={setExpanded}
             onPickFolder={setUploadDir}
             onOpenFile={openFile}
@@ -421,17 +444,34 @@ function Shell() {
             }}
             onRename={rename}
             onRemove={remove}
+            onSelectSession={sessions.select}
+            onCreateSession={() => void sessions.create()}
           />
         </ResizablePanel>
 
         <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
-          <ReaderPanel
-            reading={current}
-            src={current ? api.fileUrl(current.id) : ""}
-            viewerRef={viewer}
-            onViewportReady={viewportReady}
-            highlight={activeEvidence}
-          />
+          {settingsOpen ? (
+            <ModelSettings onBack={() => setSettingsOpen(false)} />
+          ) : shelf === "sessions" ? (
+            <ChatPanel
+              hasProject={project !== null}
+              session={sessions.selected}
+              messages={sessions.messages}
+              attempt={sessions.attempt}
+              loading={sessions.messageLoading}
+              sending={sessions.sending}
+              onSend={sessions.send}
+              onRetry={sessions.retry}
+            />
+          ) : (
+            <ReaderPanel
+              reading={current}
+              src={current ? api.fileUrl(current.id) : ""}
+              viewerRef={viewer}
+              onViewportReady={viewportReady}
+              highlight={activeEvidence}
+            />
+          )}
         </ResizablePanel>
 
         <ResizablePanel id="meta" label="文献信息" defaultSize={24} minSize={228} maxSize={380}>

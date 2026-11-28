@@ -1,25 +1,28 @@
 /** 侧栏面板：图标列在左缘，项目切换在标题栏，文件树在正文；改名、删除、移动都不占正面位置 */
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   Ellipsis,
   Eye,
   FolderPlus,
+  MessageSquare,
   Pencil,
   RefreshCw,
+  SquarePen,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
-import type { DirNode, FileNode, Project, Tree } from "@/api";
+import type { DirNode, FileNode, Project, Session, Tree } from "@/api";
 import { ContextMenu, type ContextMenuItem } from "@/components/arc/context-menu/context-menu";
 import { DropdownMenu, type DropdownItem } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
-import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { TreeView, type TreeNode } from "@/components/arc/tree-view/tree-view";
 import { ShelfRail } from "./ActivityRail";
+import { IconAction } from "./IconAction";
 import type { Shelf } from "./model";
+import { formatSessionTime } from "./useSessions";
 
 export interface SidePanelProps {
   shelf: Shelf;
@@ -30,7 +33,13 @@ export interface SidePanelProps {
   expanded: string[];
   uploadDir: string | null;
   busy: boolean;
+  sessions: Session[];
+  selectedSessionId: string | null;
+  sessionLoading: boolean;
+  sessionCreating: boolean;
+  settingsOpen: boolean;
   onShelfChange: (shelf: Shelf) => void;
+  onOpenSettings: () => void;
   onExpandedChange: (ids: string[]) => void;
   onPickFolder: (dirId: string | null) => void;
   onOpenFile: (file: FileNode) => void;
@@ -44,6 +53,8 @@ export interface SidePanelProps {
   onRefresh: () => void;
   onRename: (file: FileNode) => void;
   onRemove: (file: FileNode) => void;
+  onSelectSession: (sessionId: string) => void;
+  onCreateSession: () => void;
 }
 
 /** 右键菜单只是坐标加当次要显示的项目 */
@@ -160,12 +171,28 @@ export function SidePanel(props: SidePanelProps) {
 
   return (
     <aside className="card shelfCard" aria-label="文件与会话">
-      <ShelfRail shelf={shelf} onChange={props.onShelfChange} />
+      <ShelfRail
+        shelf={shelf}
+        onChange={props.onShelfChange}
+        settingsOpen={props.settingsOpen}
+        onOpenSettings={props.onOpenSettings}
+      />
 
       <div className="shelfMain">
         <header className="cardHead" data-target={targetDir ? "true" : undefined}>
           {shelf === "sessions" ? (
-            <span className="cardTitle">会话</span>
+            <>
+              <span className="cardTitle">会话</span>
+              <div className="headActions">
+                <IconAction
+                  label="新建会话"
+                  onClick={props.onCreateSession}
+                  disabled={!project || props.sessionCreating}
+                >
+                  <SquarePen size={15} strokeWidth={1.8} />
+                </IconAction>
+              </div>
+            </>
           ) : (
             <>
               <DropdownMenu
@@ -332,9 +359,38 @@ export function SidePanel(props: SidePanelProps) {
               )}
             </div>
           </ScrollArea>
+        ) : props.sessions.length > 0 ? (
+          <ScrollArea className="cardBody" label="会话列表" fade={20}>
+            <TreeView
+              nodes={props.sessions.map<TreeNode>((session) => ({
+                id: session.id,
+                label: session.title,
+                kind: "file",
+                icon: <MessageSquare size={16} strokeWidth={1.7} />,
+                trailing: (
+                  <span className="sessionTime">{formatSessionTime(session.updated_at)}</span>
+                ),
+              }))}
+              selectedId={props.selectedSessionId}
+              onSelect={(node) => props.onSelectSession(node.id)}
+              aria-label="会话列表"
+            />
+          </ScrollArea>
         ) : (
           <div className="cardBody cardBodyCentered">
-            <EmptyState title="还没有会话" description="会话功能还没开放，先留个位置" />
+            {props.sessionLoading ? (
+              <p className="sessionLoading">正在读取会话…</p>
+            ) : project ? (
+              <EmptyState
+                title="还没有会话"
+                description="标题栏的 + 新建一个，提问后自动用你的问题命名"
+              />
+            ) : (
+              <EmptyState
+                title="还没有项目"
+                description="先在文件页新建一个项目，再回来开一个会话"
+              />
+            )}
           </div>
         )}
       </div>
@@ -358,32 +414,5 @@ export function SidePanel(props: SidePanelProps) {
         onClose={() => setMenu(null)}
       />
     </aside>
-  );
-}
-
-/** 标题栏里的图标按钮，悬停出说明 */
-function IconAction({
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip content={label}>
-      <button
-        type="button"
-        className="iconAction"
-        aria-label={label}
-        onClick={onClick}
-        disabled={disabled}
-      >
-        {children}
-      </button>
-    </Tooltip>
   );
 }

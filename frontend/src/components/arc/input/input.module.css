@@ -60,7 +60,8 @@
   line-height: var(--leading-body);
 }
 .description {
-  color: var(--text-muted);
+  /* 12px 说明文字要过 4.5:1，--text-muted 对白底只有 4.11:1，这里升一档 */
+  color: var(--text-secondary);
 }
 .error {
   color: var(--danger);

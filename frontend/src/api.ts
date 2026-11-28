@@ -138,6 +138,56 @@ export function pageMeta(doc: BlocksPayload, page: number): PageMeta | null {
   return doc.pages.find((meta) => meta.page === page) ?? null;
 }
 
+/** 一次与 AI 的对话，属于某个项目，消息单独按会话拉 */
+export interface Session {
+  id: string;
+  project_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 消息的角色：本阶段只有用户与助手两种 */
+export type MessageRole = "user" | "assistant";
+
+/** 会话里的一条消息。refs 留给后续指向文件与文字块，本阶段恒为空 */
+export interface Message {
+  id: string;
+  session_id: string;
+  role: MessageRole;
+  content: string;
+  refs: unknown[];
+  created_at: string;
+}
+
+/** 一轮成功后的回执：会话、用户消息、助手消息 */
+export interface Turn {
+  session: Session;
+  user: Message;
+  assistant: Message;
+}
+
+/** 模型设置的读取结果，Key 只回是否已配置 */
+export interface ModelSettings {
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+}
+
+/** 连接测试结果，latency_ms 是整条请求的墙钟毫秒 */
+export interface ModelTest {
+  ok: boolean;
+  model: string;
+  latency_ms: number;
+}
+
+/** 保存设置的表单。api_key 缺席表示沿用旧 Key，空串表示清空 */
+export interface ModelSettingsInput {
+  base_url: string;
+  model: string;
+  api_key?: string;
+}
+
 async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const text = await response.text();
@@ -156,11 +206,17 @@ async function parse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-async function send<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function send<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   return parse<T>(response);
 }
@@ -219,4 +275,32 @@ export const api = {
 
   /** 解析产物 */
   blocks: (id: string) => send<BlocksPayload>("GET", `/api/files/${id}/blocks`),
+
+  /** 项目下的会话，最近用过的在前 */
+  listSessions: (projectId: string, signal?: AbortSignal) =>
+    send<Session[]>("GET", `/api/projects/${projectId}/sessions`, undefined, signal),
+
+  /** 新建空会话，不带请求体 */
+  createSession: (projectId: string) =>
+    send<Session>("POST", `/api/projects/${projectId}/sessions`),
+
+  /** 会话的完整消息历史，按写入顺序 */
+  listMessages: (sessionId: string, signal?: AbortSignal) =>
+    send<Message[]>("GET", `/api/sessions/${sessionId}/messages`, undefined, signal),
+
+  /** 发一轮对话，等模型完整回复后一次拿回两条消息 */
+  sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
+    send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
+
+  /** 读模型设置，Key 不回传 */
+  getModelSettings: (signal?: AbortSignal) =>
+    send<ModelSettings>("GET", "/api/model-settings", undefined, signal),
+
+  /** 保存模型设置；不带 api_key 时后端按同源规则决定是否沿用旧 Key */
+  saveModelSettings: (form: ModelSettingsInput) =>
+    send<ModelSettings>("PUT", "/api/model-settings", form),
+
+  /** 用表单当前值发一条短消息，确认推理通路 */
+  testModelSettings: (form: Partial<ModelSettingsInput> = {}) =>
+    send<ModelTest>("POST", "/api/model-settings/test", form),
 };
