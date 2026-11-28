@@ -38,6 +38,7 @@ tools/mineru/*.log
 data/projects/
 data/derived/
 data/trash/
+data/model-settings.json*
 data/*.db-wal
 data/*.db-shm
 

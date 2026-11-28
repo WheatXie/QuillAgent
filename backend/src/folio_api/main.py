@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import mineru, schemas
+from .agent.routes import router as agent_router
 from .blocks import BlocksDoc
 from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
 from .db.engine import SessionFactory, engine, get_session
@@ -641,3 +642,7 @@ async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
     if not (DERIVED_DIR / file_id / "blocks.json").is_file():
         raise HTTPException(409, f"这个文件还没解析完（{row.status}）")
     return await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
+
+
+# S2.2 的会话、消息、回合与模型设置接口，路由与实现都在 agent/ 下
+app.include_router(agent_router)

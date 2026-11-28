@@ -5,11 +5,12 @@
 """
 
 from datetime import UTC, datetime
-from typing import TypedDict
+from typing import Any, TypedDict
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
-from .db.models import Dir, File, Project
+from .db.models import Dir, File, Message, Project, Session
+from .model_providers.settings import ModelSettings
 
 
 class CreateProject(BaseModel):
@@ -45,6 +46,40 @@ class PatchFile(BaseModel):
 
     name: str | None = None
     dir_id: str | None = None
+
+
+class CreateTurn(BaseModel):
+    """发一轮对话的请求体。空白内容不收。"""
+
+    content: str = Field(min_length=1, max_length=8000)
+
+    @field_validator("content")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        """只有空白字符的内容不算提问。"""
+        if not value.strip():
+            raise ValueError("内容不能为空")
+        return value
+
+
+class SaveModelSettings(BaseModel):
+    """保存模型设置的请求体。
+
+    api_key 缺席表示沿用旧 Key，但只在协议、主机、端口都没变时沿用；换主机要
+    重新给 Key。传空串表示清掉 Key。
+    """
+
+    base_url: str = Field(min_length=1, max_length=2048)
+    model: str = Field(min_length=1, max_length=200)
+    api_key: str | None = None
+
+
+class TestModelSettings(BaseModel):
+    """测试连接的请求体，字段都可选，缺的用已保存值。"""
+
+    base_url: str | None = None
+    model: str | None = None
+    api_key: str | None = None
 
 
 class ProjectOut(TypedDict):
@@ -98,6 +133,51 @@ class HealthOut(TypedDict):
     projects_dir: str
 
 
+class SessionOut(TypedDict):
+    """会话的对外字段。消息不在这里，单独按会话拉。"""
+
+    id: str
+    project_id: str
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class MessageOut(TypedDict):
+    """一条消息的对外字段。refs 后续放文件、块、标注的指向。"""
+
+    id: str
+    session_id: str
+    role: str
+    content: str
+    refs: list[Any]
+    created_at: str
+
+
+class TurnOut(TypedDict):
+    """一轮成功后的完整回执，用户与助手两条消息都在。"""
+
+    session: SessionOut
+    user: MessageOut
+    assistant: MessageOut
+
+
+class ModelSettingsOut(TypedDict):
+    """模型设置的读取结果。Key 不出网，只回是否已配置。"""
+
+    base_url: str
+    model: str
+    has_api_key: bool
+
+
+class ModelTestOut(TypedDict):
+    """连接测试结果，latency_ms 是整条请求的墙钟耗时。"""
+
+    ok: bool
+    model: str
+    latency_ms: int
+
+
 def iso(moment: datetime) -> str:
     """库里的时间是不带时区的 UTC，出网前补上时区并截到秒。"""
     return moment.replace(tzinfo=UTC).isoformat(timespec="seconds")
@@ -131,4 +211,45 @@ def file_out(row: File) -> FileOut:
         "error": row.error,
         "engine": row.parse_engine,
         "created_at": iso(row.created_at),
+    }
+
+
+def session_out(row: Session) -> SessionOut:
+    """拼会话的对外字段。"""
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "title": row.title,
+        "created_at": iso(row.created_at),
+        "updated_at": iso(row.updated_at),
+    }
+
+
+def message_out(row: Message) -> MessageOut:
+    """拼消息的对外字段。"""
+    return {
+        "id": row.id,
+        "session_id": row.session_id,
+        "role": row.role,
+        "content": row.content,
+        "refs": list(row.refs or []),
+        "created_at": iso(row.created_at),
+    }
+
+
+def turn_out(session: Session, user: Message, assistant: Message) -> TurnOut:
+    """拼一轮对话的回执。"""
+    return {
+        "session": session_out(session),
+        "user": message_out(user),
+        "assistant": message_out(assistant),
+    }
+
+
+def model_settings_out(current: ModelSettings) -> ModelSettingsOut:
+    """拼模型设置的读取结果，Key 只折成布尔值。"""
+    return {
+        "base_url": current.base_url,
+        "model": current.model,
+        "has_api_key": bool(current.api_key),
     }
