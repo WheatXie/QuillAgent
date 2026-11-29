@@ -162,6 +162,12 @@ class TurnOut(TypedDict):
     assistant: MessageOut
 
 
+class StreamTurn(CreateTurn):
+    """流式回合的请求体：内容照旧，可以临时换一个模型。"""
+
+    model: str | None = None
+
+
 class ModelSettingsOut(TypedDict):
     """模型设置的读取结果。Key 不出网，只回是否已配置。"""
 

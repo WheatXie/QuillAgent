@@ -5,16 +5,19 @@
 """
 
 import asyncio
-from collections.abc import Sequence
-from dataclasses import dataclass
+import threading
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from typing import cast
 
-from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from folio_api import schemas
 from folio_api.db.engine import SessionFactory
 from folio_api.db.models import Message, Project, Session, new_id, utcnow
+from folio_api.errors import ApiError, ErrorCode
 from folio_api.model_providers.client import (
     CHAT_TIMEOUT,
     ChatMessage,
@@ -22,7 +25,9 @@ from folio_api.model_providers.client import (
     ProviderConfigError,
     ProviderError,
     ProviderTimeoutError,
+    StreamEvent,
     complete,
+    stream_complete,
 )
 from folio_api.model_providers.settings import ModelSettings, SettingsError, load_settings
 
@@ -75,7 +80,7 @@ def _history_of(rows: Sequence[Message]) -> list[ChatMessage]:
 async def create_session(db: AsyncSession, project_id: str) -> Session:
     """在项目里新建一个空会话，首轮对话后再用用户文字命名。"""
     if await db.get(Project, project_id) is None:
-        raise HTTPException(404, "项目不存在")
+        raise ApiError(ErrorCode.PROJECT_MISSING, 404, "项目不存在")
     row = Session(id=new_id(), project_id=project_id, title="新会话")
     db.add(row)
     await db.commit()
@@ -85,7 +90,7 @@ async def create_session(db: AsyncSession, project_id: str) -> Session:
 async def list_sessions(db: AsyncSession, project_id: str) -> list[Session]:
     """项目下的会话，最近用过的排前面。"""
     if await db.get(Project, project_id) is None:
-        raise HTTPException(404, "项目不存在")
+        raise ApiError(ErrorCode.PROJECT_MISSING, 404, "项目不存在")
     rows = await db.scalars(
         select(Session)
         .where(Session.project_id == project_id)
@@ -97,7 +102,7 @@ async def list_sessions(db: AsyncSession, project_id: str) -> list[Session]:
 async def list_messages(db: AsyncSession, session_id: str) -> list[Message]:
     """会话的全部消息，按写入顺序。UI 用它一次拉完整历史。"""
     if await db.get(Session, session_id) is None:
-        raise HTTPException(404, "会话不存在")
+        raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
     rows = await db.scalars(
         select(Message)
         .where(Message.session_id == session_id)
@@ -110,7 +115,7 @@ async def run_turn(session_id: str, content: str) -> TurnResult:
     """跑一轮对话。同一会话已有回合在跑时立即回 409。"""
     lock = _lock_for(session_id)
     if lock.locked():
-        raise HTTPException(409, "这个会话正在生成回复，等这一轮结束再发")
+        raise ApiError(ErrorCode.SESSION_BUSY, 409, "上一轮未完成")
     async with lock:
         return await _turn_locked(session_id, content)
 
@@ -129,9 +134,9 @@ def _load_settings() -> ModelSettings:
     try:
         settings = load_settings()
     except SettingsError as exc:
-        raise HTTPException(500, str(exc)) from exc
+        raise ApiError(ErrorCode.SETTINGS_UNREADABLE, 500, str(exc)) from exc
     if not settings.configured:
-        raise HTTPException(412, "还没配置模型，先在设置里填 API 地址、模型和 Key")
+        raise ApiError(ErrorCode.MODEL_NOT_CONFIGURED, 412, "未配置模型")
     return settings
 
 
@@ -143,7 +148,7 @@ async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
     async with SessionFactory() as db:
         row = await db.get(Session, session_id)
         if row is None:
-            raise HTTPException(404, "会话不存在")
+            raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
         rows = (
             await db.scalars(
                 select(Message)
@@ -163,13 +168,13 @@ async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> st
     try:
         return await asyncio.to_thread(complete, settings, messages, timeout=CHAT_TIMEOUT)
     except ProviderConfigError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_BAD_REQUEST, 400, str(exc)) from exc
     except ProviderAuthError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_REJECTED, 502, str(exc)) from exc
     except ProviderTimeoutError as exc:
-        raise HTTPException(504, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_TIMEOUT, 504, str(exc)) from exc
     except ProviderError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_UNREACHABLE, 502, str(exc)) from exc
 
 
 async def _write_turn(
@@ -184,7 +189,7 @@ async def _write_turn(
     async with SessionFactory() as db:
         row = await db.get(Session, session_id)
         if row is None:
-            raise HTTPException(404, "会话在生成期间被删掉了")
+            raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
         user = Message(
             id=new_id(),
             session_id=session_id,
@@ -207,3 +212,115 @@ async def _write_turn(
         db.add_all([user, assistant])
         await db.commit()
         return TurnResult(session=row, user=user, assistant=assistant)
+
+
+async def prepare_stream(session_id: str) -> None:
+    """流式开跑前的检查：会话还在、没人占用、模型已配置。
+
+    检查放在返回 SSE 之前做，这样 404 / 409 / 412 走正常状态码，不会变成半截流。
+    """
+    async with SessionFactory() as db:
+        if await db.get(Session, session_id) is None:
+            raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
+    if _lock_for(session_id).locked():
+        raise ApiError(ErrorCode.SESSION_BUSY, 409, "上一轮未完成")
+    _load_settings()
+
+
+def _start_pump(
+    settings: ModelSettings,
+    messages: list[ChatMessage],
+    loop: asyncio.AbstractEventLoop,
+) -> tuple[asyncio.Queue[tuple[str, object]], threading.Event]:
+    """起一个线程读上游，把事件丢回事件循环的队列。"""
+    queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
+    stop = threading.Event()
+
+    def pump() -> None:
+        """线程里读上游，把每段事件交回事件循环。"""
+        try:
+            for event in stream_complete(
+                settings,
+                messages,
+                timeout=CHAT_TIMEOUT,
+                should_stop=stop.is_set,
+            ):
+                loop.call_soon_threadsafe(queue.put_nowait, ("event", event))
+        except ProviderError as exc:
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", str(exc)))
+        except Exception as exc:  # noqa: BLE001 - 线程里的意外不能让队列卡住
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", f"上游中断：{exc}"))
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, ("end", None))
+
+    threading.Thread(target=pump, name="folio-stream", daemon=True).start()
+    return queue, stop
+
+
+async def _prepare(
+    session_id: str, content: str, model: str | None
+) -> tuple[list[ChatMessage], bool, ModelSettings]:
+    """取历史、定模型、把这一句用户输入接到最后。"""
+    messages, first_turn = await _read_history(session_id)
+    settings = _load_settings()
+    if model:
+        settings = replace(settings, model=model)
+    messages.append({"role": "user", "content": content})
+    return messages, first_turn, settings
+
+
+async def _relay(
+    queue: asyncio.Queue[tuple[str, object]],
+) -> AsyncIterator[dict[str, object] | str]:
+    """把队列交出去：事件转成 SSE 字典，出错时交出一条消息串，结束就返回。"""
+    while True:
+        kind, payload = await queue.get()
+        if kind == "end":
+            return
+        if kind == "error":
+            yield str(payload)
+            return
+        event = cast(StreamEvent, payload)
+        yield {"type": event["type"], "delta": event["delta"]}
+
+
+async def stream_turn(
+    session_id: str,
+    content: str,
+    *,
+    model: str | None = None,
+) -> AsyncIterator[dict[str, object]]:
+    """跑一轮流式对话，边生成边推事件，结束时两条消息一起落库。
+
+    事件形状：{type: reasoning|text, delta}、{type: error, message}、{type: done, session, user, assistant}。
+    思考与正文先到前端，落库在收尾那一步；中途断开不写半轮。
+    """
+    lock = _lock_for(session_id)
+    if lock.locked():
+        raise ApiError(ErrorCode.SESSION_BUSY, 409, "上一轮未完成")
+    async with lock:
+        messages, first_turn, settings = await _prepare(session_id, content, model)
+        queue, stop = _start_pump(settings, messages, asyncio.get_running_loop())
+
+        parts: list[str] = []
+        failure: str | None = None
+        try:
+            async for item in _relay(queue):
+                if isinstance(item, str):
+                    failure = item
+                    break
+                if item["type"] == "text":
+                    parts.append(cast(str, item["delta"]))
+                yield item
+        finally:
+            stop.set()
+
+        if failure is not None:
+            yield {"type": "error", "message": failure}
+            return
+        reply = "".join(parts).strip()
+        if not reply:
+            yield {"type": "error", "message": "模型没有返回内容"}
+            return
+        result = await _write_turn(session_id, content, reply, first_turn=first_turn)
+        yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}

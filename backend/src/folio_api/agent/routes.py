@@ -5,13 +5,17 @@ OpenAI Chat Completions，密钥不经过任何读取接口。
 """
 
 import asyncio
+import json
+from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from folio_api import schemas
 from folio_api.db.engine import get_session
+from folio_api.errors import ApiError, ErrorCode
 from folio_api.model_providers import client, settings
 
 from . import service
@@ -21,20 +25,20 @@ router = APIRouter(prefix="/api")
 type SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-def _settings_error(exc: settings.SettingsError) -> HTTPException:
-    """设置错误分两类：用户填错 400，文件读写失败 500。"""
+def _settings_error(exc: settings.SettingsError) -> ApiError:
+    """设置错误分两类：用户填错是业务校验失败，文件读写失败是服务侧问题。"""
     if isinstance(exc, settings.SettingsInvalidError):
-        return HTTPException(400, str(exc))
-    return HTTPException(500, str(exc))
+        return ApiError(ErrorCode.SETTINGS_INVALID, 400, str(exc))
+    return ApiError(ErrorCode.SETTINGS_UNREADABLE, 500, str(exc))
 
 
-def _provider_error(exc: client.ProviderError) -> HTTPException:
-    """上游错误分三类：配置问题 400、超时 504、其余 502。"""
+def _provider_error(exc: client.ProviderError) -> ApiError:
+    """上游错误分三类：配置问题、超时、其余不可用，各自的 code 前端要分开讲。"""
     if isinstance(exc, client.ProviderConfigError):
-        return HTTPException(400, str(exc))
+        return ApiError(ErrorCode.PROVIDER_BAD_REQUEST, 400, str(exc))
     if isinstance(exc, client.ProviderTimeoutError):
-        return HTTPException(504, str(exc))
-    return HTTPException(502, str(exc))
+        return ApiError(ErrorCode.PROVIDER_TIMEOUT, 504, str(exc))
+    return ApiError(ErrorCode.PROVIDER_UNREACHABLE, 502, str(exc))
 
 
 @router.get("/projects/{project_id}/sessions")
@@ -60,6 +64,44 @@ async def create_turn(session_id: str, form: schemas.CreateTurn) -> schemas.Turn
     """发一轮对话，同步等模型完整回复；用户与助手两条消息一起落库。"""
     result = await service.run_turn(session_id, form.content)
     return schemas.turn_out(result.session, result.user, result.assistant)
+
+
+@router.post("/sessions/{session_id}/turns/stream")
+async def create_stream_turn(
+    session_id: str,
+    form: schemas.StreamTurn,
+) -> StreamingResponse:
+    """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
+
+    检查和落库都在 service 里；断开连接时上游线程会收手，不写半轮。
+    """
+    await service.prepare_stream(session_id)
+
+    async def events() -> AsyncIterator[bytes]:
+        async for event in service.stream_turn(session_id, form.content, model=form.model):
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/model-settings/models")
+async def list_models(
+    base_url: str | None = None,
+    api_key: str | None = None,
+) -> list[str]:
+    """拉上游的模型列表。给了地址与 Key 就用表单里的，否则用已保存的。"""
+    try:
+        current = settings.resolve_list_settings(base_url=base_url, api_key=api_key)
+    except settings.SettingsError as exc:
+        raise _settings_error(exc) from exc
+    try:
+        return await asyncio.to_thread(client.list_models, current)
+    except client.ProviderError as exc:
+        raise _provider_error(exc) from exc
 
 
 @router.get("/model-settings")
@@ -100,7 +142,7 @@ async def test_model_settings(
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc
     try:
-        elapsed = await asyncio.to_thread(client.test_connection, current)
+        reply, elapsed = await asyncio.to_thread(client.test_connection, current)
     except client.ProviderError as exc:
         raise _provider_error(exc) from exc
-    return {"ok": True, "model": current.model, "latency_ms": elapsed}
+    return {"ok": True, "model": current.model, "latency_ms": elapsed, "reply": reply[:200]}
