@@ -2,7 +2,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
   BookOpen,
-  Cpu,
   Ellipsis,
   HardDrive,
   Layers,
@@ -19,7 +18,7 @@ import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { EVIDENCE, type EvidenceHit } from "./evidence";
 import { formatSize } from "./model";
 import type { OutlineEntry, OutlineRow } from "./outline";
-import { engineInfo, STATUS } from "./status";
+import { STATUS } from "./status";
 
 export interface MetaPanelProps {
   reading: FileNode | null;
@@ -66,8 +65,6 @@ export function MetaPanel({
     const row = outlineRef.current?.querySelector('[data-active="true"]');
     row?.scrollIntoView({ block: "nearest" });
   }, [activeKey]);
-
-  const engine = blocks ? engineInfo(blocks.engine) : null;
 
   /** 名字放不下时可以直接按住左右拖，触控板横向滑也行 */
   function panName(event: ReactPointerEvent<HTMLDivElement>) {
@@ -166,15 +163,7 @@ export function MetaPanel({
                   <span className="metaFactValue">{blocks.blocks.length} 块</span>
                 </span>
               )}
-              {engine && (
-                <span className="metaFact" title="解析器">
-                  <Cpu className="metaFactIcon" size={13} strokeWidth={1.7} aria-hidden="true" />
-                  <span className="metaFactValue">{engine.label}</span>
-                </span>
-              )}
             </div>
-            {/* 混合产物两路各管一段，光写「混合」看不出谁做了什么，这句话得能读到而不是只在 tooltip 里 */}
-            {engine && <p className="metaNote">{engine.hint}</p>}
           </div>
 
           {/* 证据入口只服务这一篇样本：文件名与行文字都对上、阅读器也能跳了才出现 */}
@@ -226,17 +215,13 @@ export function MetaPanel({
                 ))}
               </ol>
             ) : (
-              <p className="placeholderNote">
-                {blocks
-                  ? "这篇 PDF 没有书签，解析产物里也没找到标题块。"
-                  : "解析完成后这里列出目录。"}
-              </p>
+              <p className="placeholderNote">{blocks ? "无大纲" : "解析中"}</p>
             )}
           </ScrollArea>
         </>
       ) : (
         <div className="cardBody cardBodyCentered">
-          <p className="placeholderNote">选一篇论文后，这里显示它的大小、页数与目录。</p>
+          <p className="placeholderNote">未选择文档</p>
         </div>
       )}
     </aside>

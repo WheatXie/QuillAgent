@@ -57,6 +57,12 @@ export interface ResizablePanelsProps {
   children: ReactNode;
   /** Called with each pane's share in percent after a resize settles. */
   onLayoutChange?: (sizes: number[]) => void;
+  /** 外部请求的宽度，按 id 给 px。传新的数组即生效一次，用于切换视图时放宽某一栏。 */
+  requestSizes?: { id: string; size: number }[] | null;
+  /** 折叠状态变化时回调被折叠的 pane id，外部据此决定要不要画「唤出」按钮。 */
+  onCollapsedChange?: (ids: string[]) => void;
+  /** 传一个带 id 的新对象就展开那条折叠的 pane，用于从别处把它叫回来。 */
+  expandRequest?: { id: string } | null;
   className?: string;
 }
 
@@ -132,6 +138,9 @@ export function ResizablePanels({
   label,
   children,
   onLayoutChange,
+  requestSizes,
+  onCollapsedChange,
+  expandRequest,
   className,
 }: ResizablePanelsProps) {
   const configs = Children.toArray(children)
@@ -299,6 +308,73 @@ export function ResizablePanels({
     if (mode === "before" && a > 0) restoreSizes.current[handle] = a;
     if (mode === "after" && b > 0) restoreSizes.current[handle + 1] = b;
   }
+
+  /** 把外部要的 px 宽度落成一次过渡：差额按现有宽度比例摊给别的 pane，组总宽不变。 */
+  function applySizes(wanted: { id: string; size: number }[]) {
+    if (!available) return;
+    begin(configs.map((_, index) => index));
+    // 以屏幕实际宽度为基准：窗口刚变过时 sizes 里留的可能是上一档的像素
+    const base = panelRefs.current
+      .slice(0, count)
+      .map((node) => node?.getBoundingClientRect().width ?? 0);
+    const total = base.reduce((sum, width) => sum + width, 0) || available;
+    const target = [...base];
+    for (const request of wanted) {
+      const index = configs.findIndex((config) => config.id === request.id);
+      if (index < 0) continue;
+      const next = clamp(request.size, minOf(index), maxOf(index));
+      const delta = next - target[index];
+      if (Math.abs(delta) < 0.5) continue;
+      target[index] = next;
+      // 折叠着的 pane 宽度是 0，不该被当成可让出空间的邻居
+      const others = target
+        .map((_, spot) => spot)
+        .filter((spot) => spot !== index && !collapsed[spot] && target[spot] > 0);
+      const rest = others.reduce((sum, spot) => sum + target[spot], 0) || 1;
+      others.forEach((spot) => {
+        target[spot] = Math.max(minOf(spot), target[spot] - (delta * target[spot]) / rest);
+      });
+    }
+    // flex-grow 是相对权重：总和要跟可用宽度同量级，落到屏幕才是请求的像素
+    const sum = target.reduce((acc, width) => acc + width, 0);
+    glide(sum > 0 ? target.map((width) => (width * total) / sum) : target);
+  }
+
+  // 外部请求只在引用变化时生效一次；拖拽仍归内部所有。
+  const lastRequest = useRef(requestSizes);
+  useEffect(() => {
+    // 组还没量到宽度时不标记为已处理，等 available 到位再落一次
+    if (!requestSizes || !available || lastRequest.current === requestSizes) return;
+    lastRequest.current = requestSizes;
+    applySizes(requestSizes);
+    // applySizes 读的是当次渲染的 sizes 与 available，两者变了都不该重放上一次请求
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestSizes, available]);
+
+  const collapsedKey = configs
+    .filter((_, index) => collapsed[index])
+    .map((config) => config.id)
+    .join();
+  const reportCollapsed = useRef(onCollapsedChange);
+  useEffect(() => {
+    reportCollapsed.current = onCollapsedChange;
+  }, [onCollapsedChange]);
+  useEffect(() => {
+    reportCollapsed.current?.(collapsedKey ? collapsedKey.split(",") : []);
+  }, [collapsedKey]);
+
+  // 被折叠的 pane 从它左边那条分隔条的 after 侧展开；最左那一条只能从自己这条 before 侧展开。
+  const lastExpand = useRef(expandRequest);
+  useEffect(() => {
+    if (!expandRequest || lastExpand.current === expandRequest) return;
+    lastExpand.current = expandRequest;
+    const index = configs.findIndex((config) => config.id === expandRequest.id);
+    if (index < 0 || !collapsed[index]) return;
+    if (index > 0) restore(index - 1, "after");
+    else restore(0, "before");
+    // restore 依赖当次渲染的 sizes 与 collapsed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandRequest]);
 
   function modeOf(handle: number): Mode {
     return collapsed[handle] ? "before" : collapsed[handle + 1] ? "after" : "open";

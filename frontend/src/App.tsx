@@ -19,9 +19,11 @@ import {
   useToastStack,
 } from "@/components/arc/toast-stack/toast-stack";
 import type { PDFViewerHandle } from "@/components/extend/pdf-viewer";
-import { ChatPanel } from "@/shell/ChatPanel";
+import type { ChatEffort, ChatRespond } from "@/components/arc/ai-chat/ai-chat";
 import { MetaPanel } from "@/shell/MetaPanel";
-import { ModelSettings } from "@/shell/ModelSettings";
+import { SessionsPanel } from "@/shell/SessionsPanel";
+import { SettingsDialog } from "@/shell/SettingsDialog";
+import { toChatModels } from "@/shell/modelMarks";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReaderPanel } from "@/shell/ReaderPanel";
 import { SidePanel } from "@/shell/SidePanel";
@@ -30,7 +32,17 @@ import { anchorTopPercent, frameOf, rotationOf } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
 import { buildOutline, outlineRows, type OutlineEntry } from "@/shell/outline";
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
+import { noticeOf } from "@/shell/failureNotice";
 import { useSessions } from "@/shell/useSessions";
+
+/** 思考强度与思考开关只进提示：换了上游模型也不该改变它们的语义 */
+function withPrefs(text: string, effort: ChatEffort, thinking: boolean): string {
+  const parts = [text];
+  if (effort === "fast") parts.push("（先给结论，越短越好。）");
+  if (effort === "deep") parts.push("（把推理步骤写清楚，再给结论。）");
+  if (!thinking) parts.push("（不用写思考过程，直接回答。）");
+  return parts.join("\n\n");
+}
 
 /** 事件回调的签名是 void：异步处理器在这里显式丢掉返回的 Promise，出错由处理器自己 catch */
 function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
@@ -39,6 +51,7 @@ function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
   };
 }
 
+/** 造一个统一的失败出口：业务码决定提示语气与后续动作，没登记的码退回后端原话 */
 export default function App() {
   return (
     <ToastStackProvider duration={5000}>
@@ -61,8 +74,21 @@ function Shell() {
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
-  // 设置页盖住中间卡，返回时回到原来的阅读或会话
+  /** 切到会话时把左卡放宽到 ai-chat 能正常排版的位置，文件视图不动 */
+  const changeShelf = (next: Shelf) => {
+    setShelf(next);
+    if (next === "sessions") setShelfRequest([{ id: "shelf", size: 380 }]);
+  };
+  // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 会话卡要给 ai-chat 腾出可读宽度；信息栏折起来时靠一个按钮叫回来
+  const [shelfRequest, setShelfRequest] = useState<{ id: string; size: number }[] | null>(null);
+  const [metaHidden, setMetaHidden] = useState(false);
+  const [expandRequest, setExpandRequest] = useState<{ id: string } | null>(null);
+  const [modelIds, setModelIds] = useState<string[]>([]);
+  const [modelId, setModelId] = useState("");
+  const [effort, setEffort] = useState<ChatEffort>("balanced");
+  const [thinking, setThinking] = useState(true);
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,19 +98,98 @@ function Shell() {
   const viewer = useRef<PDFViewerHandle>(null);
 
   // 出错不再挤在面板里，统一进通知栏
-  const fail = useCallback(
-    (error: unknown, title = "操作没成功") => {
-      toast({
-        type: "error",
-        title,
-        description: error instanceof Error ? error.message : undefined,
-      });
-    },
-    [toast],
-  );
+  /** 统一的失败出口：业务码决定提示语气与后续动作，没登记的码退回后端原话 */
+  // 不是 memo：它只被事件与只跑一次的挂载流程用，identity 抖动不该牵动 effect
+  const fail = (error: unknown, title = "操作失败") => {
+    const notice = noticeOf(error, title);
+    if (!notice) return;
+    if (notice.openSettings) setSettingsOpen(true);
+    toast({ type: notice.type, title: notice.title, description: notice.description });
+  };
 
   // 会话数据挂在项目下；切到会话页才拉列表，选中与失败草稿留在这里
   const sessions = useSessions(project?.id ?? null, shelf === "sessions", fail);
+
+  // 模型清单与默认模型：进来拉一次，设置里改完再拉
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const [config, ids] = await Promise.all([
+          api.getModelSettings(),
+          api.listModels({}).catch(() => [] as string[]),
+        ]);
+        if (!live) return;
+        setModelId((current) => current || config.model);
+        setModelIds(ids);
+      } catch (error) {
+        if (live) fail(error, "设置读取失败");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const chatModels = useMemo(
+    () => toChatModels(modelIds.length ? modelIds : modelId ? [modelId] : []),
+    [modelIds, modelId],
+  );
+
+  // 偏好放 ref：改它不该让已经在跑的对话换掉 respond 的身份
+  const prefs = useRef({ effort, thinking });
+  useEffect(() => {
+    prefs.current = { effort, thinking };
+  }, [effort, thinking]);
+  const sessionsRef = useRef(sessions);
+  useEffect(() => {
+    sessionsRef.current = sessions;
+  }, [sessions]);
+
+  /** 一轮对话：没有会话就先建，然后按 SSE 把推理与正文流给 ai-chat */
+  const respond = useCallback<ChatRespond>(
+    async function* (messages, options) {
+      const projectId = project?.id ?? null;
+      if (!projectId) {
+        yield { type: "error", message: "未选择项目" };
+        return;
+      }
+      const last = [...messages].reverse().find((item) => item.role === "user");
+      const text = last?.content?.trim() ?? "";
+      if (!text) return;
+      const scope = sessionsRef.current;
+      let sessionId = scope.selected?.id ?? null;
+      try {
+        if (!sessionId) {
+          const created = await api.createSession(projectId);
+          sessionId = created.id;
+          scope.select(created.id);
+        }
+        const stream = api.streamTurn(
+          sessionId,
+          {
+            content: withPrefs(text, prefs.current.effort, prefs.current.thinking),
+            model: options.model.id,
+          },
+          options.signal,
+        );
+        for await (const event of stream) {
+          if (event.type === "reasoning" || event.type === "text") yield event;
+          else if (event.type === "error") {
+            yield { type: "error", message: event.message };
+            return;
+          } else scope.refresh();
+        }
+      } catch (error) {
+        if (options.signal.aborted) return;
+        yield {
+          type: "error",
+          message: error instanceof Error ? error.message : "回答失败",
+        };
+      }
+    },
+    [project?.id],
+  );
 
   // 输入类操作统一走一个对话框，不再弹 window.prompt
   function ask(request: Omit<PromptRequest, "id">) {
@@ -110,7 +215,7 @@ function Shell() {
         await loadTree(last.id);
       })
       .catch((error: unknown) => fail(error, "读取项目失败"));
-  }, [loadTree, fail]);
+  }, [loadTree]);
 
   // 解析中的文件每 1.5 秒刷新一次，状态变了就停
   useEffect(() => {
@@ -174,18 +279,15 @@ function Shell() {
    * 打开文件就换上下文。同一篇重复点进来直接返回：阅读器不重跑，
    * 收回的就绪信号没人补，入口会永久消失。空值和换文件仍照常换上下文。
    */
-  const openFile = useCallback(
-    (file: FileNode | null) => {
-      if (file && file.id === reading?.id) return;
-      // 点开文件就把中间卡从设置页还回阅读区
-      if (file) setSettingsOpen(false);
-      setReading(file);
-      setEvidenceMark(null);
-      // 旧阅读器马上会被替换，就绪信号先收回，别让入口在新文档挂上前可点
-      setViewport(null);
-    },
-    [reading?.id],
-  );
+  function openFile(file: FileNode | null) {
+    if (file && file.id === reading?.id) return;
+    // 点开文件就把中间卡从设置页还回阅读区
+    if (file) setSettingsOpen(false);
+    setReading(file);
+    setEvidenceMark(null);
+    // 旧阅读器马上会被替换，就绪信号先收回，别让入口在新文档挂上前可点
+    setViewport(null);
+  }
 
   /**
    * 滚到页内某个纵向位置。scrollToPageArea 收的是相对页高的百分比，
@@ -408,73 +510,94 @@ function Shell() {
 
   return (
     <div className="app">
-      <ResizablePanels label="工作区" className="split">
-        <ResizablePanel id="shelf" label="文件与会话" defaultSize={22} minSize={208} maxSize={420}>
-          <SidePanel
-            shelf={shelf}
-            projects={projects}
-            project={project}
-            tree={tree}
-            nodes={nodes}
-            expanded={expanded}
-            uploadDir={uploadDir}
-            busy={busy}
-            sessions={sessions.sessions}
-            selectedSessionId={sessions.selected?.id ?? null}
-            sessionLoading={sessions.listLoading}
-            sessionCreating={sessions.creating}
-            settingsOpen={settingsOpen}
-            onOpenSettings={() => setSettingsOpen((open) => !open)}
-            onShelfChange={(next) => {
-              setSettingsOpen(false);
-              setShelf(next);
-            }}
-            onExpandedChange={setExpanded}
-            onPickFolder={setUploadDir}
-            onOpenFile={openFile}
-            onSwitchProject={fire(switchProject)}
-            onCreateProject={createProject}
-            onCreateDir={createDir}
-            onRenameDir={renameDir}
-            onRemoveDir={removeDir}
-            onUpload={fire(upload)}
-            onMove={fire(move)}
-            onRefresh={() => {
-              if (project) loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
-            }}
-            onRename={rename}
-            onRemove={remove}
-            onSelectSession={sessions.select}
-            onCreateSession={() => void sessions.create()}
-          />
-        </ResizablePanel>
-
-        <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
-          {settingsOpen ? (
-            <ModelSettings onBack={() => setSettingsOpen(false)} />
-          ) : shelf === "sessions" ? (
-            <ChatPanel
+      <ResizablePanels
+        label="工作区"
+        className="split"
+        requestSizes={shelfRequest}
+        expandRequest={expandRequest}
+        onCollapsedChange={(ids) => setMetaHidden(ids.includes("meta"))}
+      >
+        <ResizablePanel
+          id="shelf"
+          label="文件与会话"
+          defaultSize={22}
+          /* 会话模式里 ai-chat 要 300px 以上才排得开，文件树 208 够用 */
+          minSize={shelf === "sessions" ? 300 : 208}
+          maxSize={420}
+        >
+          {shelf === "sessions" ? (
+            <SessionsPanel
+              shelf={shelf}
+              onShelfChange={changeShelf}
               hasProject={project !== null}
+              sessions={sessions.sessions}
               session={sessions.selected}
               messages={sessions.messages}
-              attempt={sessions.attempt}
-              loading={sessions.messageLoading}
-              sending={sessions.sending}
-              onSend={sessions.send}
-              onRetry={sessions.retry}
+              models={chatModels}
+              modelId={modelId}
+              respond={respond}
+              onSelect={sessions.select}
+              onCreate={() => void sessions.create()}
+              onModel={setModelId}
+              onPrefs={(next) => {
+                setEffort(next.effort);
+                setThinking(next.thinking);
+              }}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           ) : (
-            <ReaderPanel
-              reading={current}
-              src={current ? api.fileUrl(current.id) : ""}
-              viewerRef={viewer}
-              onViewportReady={viewportReady}
-              highlight={activeEvidence}
+            <SidePanel
+              shelf={shelf}
+              projects={projects}
+              project={project}
+              tree={tree}
+              nodes={nodes}
+              expanded={expanded}
+              uploadDir={uploadDir}
+              busy={busy}
+              settingsOpen={settingsOpen}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onShelfChange={changeShelf}
+              onExpandedChange={setExpanded}
+              onPickFolder={setUploadDir}
+              onOpenFile={openFile}
+              onSwitchProject={fire(switchProject)}
+              onCreateProject={createProject}
+              onCreateDir={createDir}
+              onRenameDir={renameDir}
+              onRemoveDir={removeDir}
+              onUpload={fire(upload)}
+              onMove={fire(move)}
+              onRefresh={() => {
+                if (project)
+                  loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+              }}
+              onRename={rename}
+              onRemove={remove}
             />
           )}
         </ResizablePanel>
 
-        <ResizablePanel id="meta" label="文献信息" defaultSize={24} minSize={228} maxSize={380}>
+        <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
+          <ReaderPanel
+            reading={current}
+            src={current ? api.fileUrl(current.id) : ""}
+            viewerRef={viewer}
+            onViewportReady={viewportReady}
+            highlight={activeEvidence}
+            metaHidden={metaHidden}
+            onShowMeta={() => setExpandRequest({ id: "meta" })}
+          />
+        </ResizablePanel>
+
+        <ResizablePanel
+          id="meta"
+          label="文献信息"
+          defaultSize={24}
+          minSize={228}
+          maxSize={380}
+          collapsible
+        >
           <MetaPanel
             reading={current}
             blocks={blocks}
@@ -490,6 +613,18 @@ function Shell() {
           />
         </ResizablePanel>
       </ResizablePanels>
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        modelId={modelId}
+        onModelId={setModelId}
+        effort={effort}
+        thinking={thinking}
+        onPrefs={(next) => {
+          setEffort(next.effort);
+          setThinking(next.thinking);
+        }}
+      />
       {prompt && <PromptDialog key={prompt.id} request={prompt} onClose={() => setPrompt(null)} />}
     </div>
   );

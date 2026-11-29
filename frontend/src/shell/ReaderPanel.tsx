@@ -1,8 +1,9 @@
 /** 阅读区面板：有文件时铺阅读器，没文件时是空态 */
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import { FileText } from "lucide-react";
+import { FileText, PanelRightOpen } from "lucide-react";
 import type { FileNode } from "@/api";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import {
   PDFViewer,
   type PDFViewerHandle,
@@ -20,6 +21,9 @@ export interface ReaderPanelProps {
   onViewportReady: (element: HTMLDivElement | null) => void;
   /** 「看原文」定位到的证据行，换文件时上层会清空 */
   highlight: EvidenceHit | null;
+  /** 信息栏被折起来时，这里出一个小按钮把它叫回来 */
+  metaHidden: boolean;
+  onShowMeta: () => void;
 }
 
 /** 阅读区本体，文件名由阅读器自己的工具栏承担，不再单开一条标签 */
@@ -29,6 +33,8 @@ export function ReaderPanel({
   viewerRef,
   onViewportReady,
   highlight,
+  metaHidden,
+  onShowMeta,
 }: ReaderPanelProps) {
   // 哪一份 src 的文档已经挂上；换文件后要等新的 onDocumentLoadSuccess
   const [readySrc, setReadySrc] = useState<string | null>(null);
@@ -80,36 +86,42 @@ export function ReaderPanel({
     [highlight],
   );
 
-  if (!reading) {
-    return (
-      <main className="card" aria-label="阅读区">
-        <div className="stageBody emptyStage">
-          <EmptyState
-            title="选一篇论文开始读"
-            description="左侧文件树点开 PDF，解析结果进右侧信息栏"
-            icon={<FileText size={20} strokeWidth={1.7} />}
-          />
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main className="card" aria-label="阅读区">
-      <div className="stageBody">
-        <PDFViewer
-          ref={viewerRef}
-          src={src}
-          fileName={reading.name}
-          showUpload={false}
-          className="viewer"
-          renderPageOverlay={renderOverlay}
-          onDocumentLoadSuccess={() => {
-            // 新文档真正挂上才放行；容器由上面的轮询等这个信号后再交出去
-            setReadySrc(src);
-          }}
-        />
-      </div>
+      {metaHidden && (
+        <Tooltip content="显示文献信息" side="left">
+          <button
+            type="button"
+            className="readerRestore"
+            aria-label="显示文献信息"
+            onClick={onShowMeta}
+          >
+            <PanelRightOpen size={16} strokeWidth={1.8} />
+          </button>
+        </Tooltip>
+      )}
+      {reading ? (
+        <div className="stageBody">
+          <PDFViewer
+            ref={viewerRef}
+            src={src}
+            fileName={reading.name}
+            showUpload={false}
+            /* 阅读区是主体：默认按卡宽铺满，窗口窄了也不出现横向裁切 */
+            defaultZoom="fit-width"
+            className="viewer"
+            renderPageOverlay={renderOverlay}
+            onDocumentLoadSuccess={() => {
+              // 新文档真正挂上才放行；容器由上面的轮询等这个信号后再交出去
+              setReadySrc(src);
+            }}
+          />
+        </div>
+      ) : (
+        <div className="stageBody emptyStage">
+          <EmptyState title="未选择文档" icon={<FileText size={20} strokeWidth={1.7} />} />
+        </div>
+      )}
     </main>
   );
 }

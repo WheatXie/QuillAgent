@@ -28,7 +28,8 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: var(--space-2) 0;
+  /* 卡上圆角 26px：第一枚图标要避开弧线，否则被裁掉一半 */
+  padding: 14px 0 var(--space-2);
   /* 一条 1px 的发丝线就够，和 VS Code 一样把图标列和内容分开 */
   border-right: 1px solid var(--border);
 }
@@ -174,6 +175,7 @@
 
 /* 卡片：面板的实体，圆角与控制件同档，靠底色和极淡描边浮在画布上 */
 .card {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -191,6 +193,22 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
+}
+
+/* 动作按钮不参与收缩：挤的时候先换掉它们，而不是把项目名压没 */
+.cardHead > .headActions {
+  flex: 0 0 auto;
+}
+
+/* 项目名让位：空间不够时名字截断，菜单本身保留 */
+.cardHead > button {
+  min-width: 0;
+}
+
+/* 放不下三个图标时收成一个菜单：项目名比三个动作更值得留在标题栏 */
+.headMore {
+  display: none;
+  margin-left: auto;
 }
 
 .cardTitle {
@@ -240,6 +258,16 @@
   align-items: center;
   gap: 2px;
   margin-left: auto;
+}
+
+@container shelf (max-width: 260px) {
+  .headActions {
+    display: none;
+  }
+
+  .headMore {
+    display: flex;
+  }
 }
 
 .iconAction {
@@ -473,6 +501,8 @@
 /* 元信息和下面的目录之间要有一条线，两段内容才分得开 */
 .metaList {
   margin-top: var(--space-1);
+  /* 首行 hover 会贴着这条线，留 6px 让它们分开 */
+  padding-top: 6px;
   border-top: 1px solid var(--border);
 }
 
@@ -798,4 +828,221 @@
   font-size: var(--text-sm);
   line-height: 1.5;
   text-align: center;
+}
+
+/* 会话卡：图标列在左缘，ai-chat 撑满剩下那条 */
+.card.sessionsCard {
+  flex-direction: row;
+}
+.sessionsBody {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* ai-chat 自带 dvh 高度与底色，放进卡片里改成铺满、透出卡片底 */
+.chatSurface {
+  height: 100%;
+  background: transparent;
+  --chat-height: 100%;
+  --chat-column: 100%;
+}
+
+/* 设置弹窗：左侧分区目录，右侧那一区的内容。对话框自带 440px 宽，这里放宽 */
+.settingsDialog.settingsDialog {
+  width: min(94vw, 880px);
+  max-width: 880px;
+}
+
+/* 图放大到整屏：默认弹窗 440px 太窄，画布要能铺开 */
+/* 阅读器工具栏不换行：窗口窄了就横滚，保持 48px 一行 */
+.viewer > div:first-child {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.viewer > div:first-child > div {
+  flex: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.viewer > div:first-child::-webkit-scrollbar {
+  display: none;
+}
+
+.diagramDialog.diagramDialog {
+  width: min(92vw, 1080px);
+  max-width: 1080px;
+}
+/* 弹窗高度写死：切分区时内容区自己滚，窗口不跟着跳 */
+.settingsShell {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: var(--space-5);
+  /* 固定高度，切标签页不抖；视口太矮时整体收窄，内容区自己滚 */
+  height: clamp(380px, 63vh, 596px);
+}
+.settingsNav {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--border);
+}
+.settingsNavItem {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+.settingsNavItem:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.settingsNavItem[aria-current="page"] {
+  background: var(--accent-subtle);
+  color: var(--foreground);
+  font-weight: 500;
+}
+/* 滚动条位置恒定，切分区不横向抖 */
+.settingsPane {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-2);
+  scrollbar-gutter: stable;
+}
+
+/* 模型清单：一行一个，带品牌 Logo 与供应商，选中用底色不用描边 */
+.modelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.modelHeadMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.modelList {
+  display: flex;
+  max-height: 248px;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  list-style: none;
+}
+.modelRow {
+  display: flex;
+  width: 100%;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.modelRow:hover {
+  background: var(--surface-muted);
+}
+.modelRow[data-active] {
+  background: var(--accent-subtle);
+}
+.modelLogo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.modelLogo svg {
+  width: 100%;
+  height: 100%;
+}
+.modelName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modelProvider {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.modelChecked {
+  flex: none;
+  color: var(--accent-strong);
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 信息栏折起来之后，阅读区右上角留一个把它叫回来的按钮 */
+.readerRestore {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+.readerRestore:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+/* 分段控件按内容宽排，别被设置页的栅格拉满整行 */
+.settingsPane :where([class*="segmented"]) {
+  width: fit-content;
+}
+
+/* mermaid 工具条按钮给到 28px 热区，14px 图标撑不出可点的面 */
+:where([class*="diagram-canvas"]) button[class*="tool"] {
+  min-width: 28px;
+  height: 28px;
 }

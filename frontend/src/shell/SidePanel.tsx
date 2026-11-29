@@ -5,15 +5,13 @@ import {
   Ellipsis,
   Eye,
   FolderPlus,
-  MessageSquare,
   Pencil,
   RefreshCw,
-  SquarePen,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
-import type { DirNode, FileNode, Project, Session, Tree } from "@/api";
+import type { DirNode, FileNode, Project, Tree } from "@/api";
 import { ContextMenu, type ContextMenuItem } from "@/components/arc/context-menu/context-menu";
 import { DropdownMenu, type DropdownItem } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
@@ -22,7 +20,6 @@ import { TreeView, type TreeNode } from "@/components/arc/tree-view/tree-view";
 import { ShelfRail } from "./ActivityRail";
 import { IconAction } from "./IconAction";
 import type { Shelf } from "./model";
-import { formatSessionTime } from "./useSessions";
 
 export interface SidePanelProps {
   shelf: Shelf;
@@ -33,10 +30,6 @@ export interface SidePanelProps {
   expanded: string[];
   uploadDir: string | null;
   busy: boolean;
-  sessions: Session[];
-  selectedSessionId: string | null;
-  sessionLoading: boolean;
-  sessionCreating: boolean;
   settingsOpen: boolean;
   onShelfChange: (shelf: Shelf) => void;
   onOpenSettings: () => void;
@@ -53,8 +46,6 @@ export interface SidePanelProps {
   onRefresh: () => void;
   onRename: (file: FileNode) => void;
   onRemove: (file: FileNode) => void;
-  onSelectSession: (sessionId: string) => void;
-  onCreateSession: () => void;
 }
 
 /** 右键菜单只是坐标加当次要显示的项目 */
@@ -112,7 +103,7 @@ export function SidePanel(props: SidePanelProps) {
   const dirItems = (dir: DirNode): ContextMenuItem[] => [
     {
       id: "upload",
-      label: "上传到这里",
+      label: "上传",
       icon: <Upload size={14} />,
       onSelect: () => {
         props.onPickFolder(dir.id);
@@ -121,13 +112,13 @@ export function SidePanel(props: SidePanelProps) {
     },
     {
       id: "rename",
-      label: "重命名文件夹",
+      label: "重命名",
       icon: <Pencil size={14} />,
       onSelect: () => props.onRenameDir(dir),
     },
     {
       id: "remove",
-      label: "删除文件夹",
+      label: "删除",
       icon: <Trash2 size={14} />,
       destructive: true,
       onSelect: () => props.onRemoveDir(dir),
@@ -180,219 +171,188 @@ export function SidePanel(props: SidePanelProps) {
 
       <div className="shelfMain">
         <header className="cardHead" data-target={targetDir ? "true" : undefined}>
-          {shelf === "sessions" ? (
-            <>
-              <span className="cardTitle">会话</span>
-              <div className="headActions">
-                <IconAction
-                  label="新建会话"
-                  onClick={props.onCreateSession}
-                  disabled={!project || props.sessionCreating}
-                >
-                  <SquarePen size={15} strokeWidth={1.8} />
-                </IconAction>
-              </div>
-            </>
-          ) : (
-            <>
-              <DropdownMenu
-                appearance="ghost"
-                align="start"
-                label={project ? project.name : "选择项目"}
-                icon={
-                  <span className="projectMark" aria-hidden="true">
-                    {(project?.name ?? "未").slice(0, 1).toUpperCase()}
-                  </span>
-                }
-                items={projectItems}
-              />
-              {/* 只有从菜单里明确点过「上传到这里」才出现，点文件夹本身不再改上传目标 */}
-              {targetDir && (
-                <button
-                  type="button"
-                  className="uploadTarget"
-                  title={`上传到「${targetDir}」，点击改回项目根目录`}
-                  onClick={() => props.onPickFolder(null)}
-                >
-                  <Upload size={11} strokeWidth={1.9} aria-hidden="true" />
-                  <span className="uploadTargetName">{targetDir}</span>
-                  <X size={11} strokeWidth={2.2} aria-hidden="true" className="uploadTargetX" />
-                </button>
-              )}
-              <div className="headActions">
-                <IconAction
-                  label={targetDir ? `上传 PDF 到「${targetDir}」` : "上传 PDF 到项目根目录"}
-                  onClick={() => fileInput.current?.click()}
-                  disabled={!project || busy}
-                >
-                  <Upload size={15} strokeWidth={1.8} />
-                </IconAction>
-                <IconAction label="新建文件夹" onClick={props.onCreateDir} disabled={!project}>
-                  <FolderPlus size={15} strokeWidth={1.8} />
-                </IconAction>
-                <IconAction label="刷新" onClick={props.onRefresh} disabled={!project}>
-                  <RefreshCw size={15} strokeWidth={1.8} />
-                </IconAction>
-              </div>
-            </>
+          <DropdownMenu
+            appearance="ghost"
+            align="start"
+            label={project ? project.name : "选择项目"}
+            icon={
+              <span className="projectMark" aria-hidden="true">
+                {(project?.name ?? "未").slice(0, 1).toUpperCase()}
+              </span>
+            }
+            items={projectItems}
+          />
+          {/* 只有从菜单里明确点过「上传到这里」才出现，点文件夹本身不再改上传目标 */}
+          {targetDir && (
+            <button
+              type="button"
+              className="uploadTarget"
+              title={targetDir ? `上传到「${targetDir}」` : "上传到项目根目录"}
+              onClick={() => props.onPickFolder(null)}
+            >
+              <Upload size={11} strokeWidth={1.9} aria-hidden="true" />
+              <span className="uploadTargetName">{targetDir}</span>
+              <X size={11} strokeWidth={2.2} aria-hidden="true" className="uploadTargetX" />
+            </button>
           )}
+          <div className="headActions">
+            <IconAction
+              label="上传 PDF"
+              onClick={() => fileInput.current?.click()}
+              disabled={!project || busy}
+            >
+              <Upload size={15} strokeWidth={1.8} />
+            </IconAction>
+            <IconAction label="新建文件夹" onClick={props.onCreateDir} disabled={!project}>
+              <FolderPlus size={15} strokeWidth={1.8} />
+            </IconAction>
+            <IconAction label="刷新" onClick={props.onRefresh} disabled={!project}>
+              <RefreshCw size={15} strokeWidth={1.8} />
+            </IconAction>
+          </div>
+          {/* 卡窄到放不下三个图标时收成一个菜单，项目名优先留出空间 */}
+          <div className="headMore">
+            <DropdownMenu
+              appearance="icon"
+              label="更多操作"
+              icon={<Ellipsis size={15} strokeWidth={1.8} />}
+              items={[
+                {
+                  label: targetDir ? `上传到「${targetDir}」` : "上传 PDF",
+                  icon: <Upload size={15} strokeWidth={1.8} />,
+                  onSelect: () => fileInput.current?.click(),
+                  disabled: !project || busy,
+                },
+                {
+                  label: "新建文件夹",
+                  icon: <FolderPlus size={15} strokeWidth={1.8} />,
+                  onSelect: props.onCreateDir,
+                  disabled: !project,
+                },
+                {
+                  label: "刷新",
+                  icon: <RefreshCw size={15} strokeWidth={1.8} />,
+                  onSelect: props.onRefresh,
+                  disabled: !project,
+                },
+              ]}
+            />
+          </div>
         </header>
 
-        {shelf === "files" ? (
-          <ScrollArea className="cardBody" label="文件树" fade={20}>
-            <div
-              className="treeSurface"
-              onContextMenu={(event) => {
-                event.preventDefault();
-                setMenu({ x: event.clientX, y: event.clientY, items: blankItems });
-              }}
-              onDragOver={(event) => {
-                if (dragging) event.preventDefault();
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                dropOnRoot();
-              }}
-            >
-              {nodes.length > 0 ? (
-                <TreeView
-                  nodes={nodes}
-                  expandedIds={expanded}
-                  dropTargetId={overId}
-                  onExpandedChange={props.onExpandedChange}
-                  onSelect={(node) => {
-                    if (node.id.startsWith("dir:")) {
-                      // 打开文件夹含义就是展开，不承担「上传去哪」的语义
-                      const open = expanded.includes(node.id);
-                      props.onExpandedChange(
-                        open ? expanded.filter((id) => id !== node.id) : [...expanded, node.id],
-                      );
-                      return;
-                    }
+        <ScrollArea className="cardBody" label="文件树" fade={20}>
+          <div
+            className="treeSurface"
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMenu({ x: event.clientX, y: event.clientY, items: blankItems });
+            }}
+            onDragOver={(event) => {
+              if (dragging) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              dropOnRoot();
+            }}
+          >
+            {nodes.length > 0 ? (
+              <TreeView
+                nodes={nodes}
+                expandedIds={expanded}
+                dropTargetId={overId}
+                onExpandedChange={props.onExpandedChange}
+                onSelect={(node) => {
+                  if (node.id.startsWith("dir:")) {
+                    // 打开文件夹含义就是展开，不承担「上传去哪」的语义
+                    const open = expanded.includes(node.id);
+                    props.onExpandedChange(
+                      open ? expanded.filter((id) => id !== node.id) : [...expanded, node.id],
+                    );
+                    return;
+                  }
+                  const file = tree.files.find((item) => item.id === node.id.slice(5));
+                  if (file) props.onOpenFile(file);
+                }}
+                onNodeContextMenu={(node, event) => {
+                  if (node.id.startsWith("file:")) {
                     const file = tree.files.find((item) => item.id === node.id.slice(5));
-                    if (file) props.onOpenFile(file);
-                  }}
-                  onNodeContextMenu={(node, event) => {
-                    if (node.id.startsWith("file:")) {
-                      const file = tree.files.find((item) => item.id === node.id.slice(5));
-                      if (file)
-                        setMenu({ x: event.clientX, y: event.clientY, items: fileItems(file) });
-                      return;
-                    }
-                    const dir = tree.dirs.find((item) => item.id === node.id.slice(4));
-                    if (dir) setMenu({ x: event.clientX, y: event.clientY, items: dirItems(dir) });
-                  }}
-                  onNodeDragStart={(node) => {
-                    setDragging(node.id);
-                    setMenu(null);
-                  }}
-                  onNodeDragOver={(node) => {
-                    if (!dragging || !node.id.startsWith("dir:")) return;
-                    setOverId(node.id);
-                  }}
-                  onNodeDrop={dropOn}
-                  onNodeDragEnd={() => {
-                    setDragging(null);
-                    setOverId(null);
-                  }}
-                  renderActions={(node) => {
-                    if (node.id.startsWith("file:")) {
-                      const file = tree.files.find((item) => item.id === node.id.slice(5));
-                      if (!file) return null;
-                      return (
-                        <DropdownMenu
-                          appearance="icon"
-                          label="文件操作"
-                          icon={<Ellipsis size={15} strokeWidth={1.9} />}
-                          items={[
-                            {
-                              label: "改名",
-                              icon: <Pencil size={14} />,
-                              onSelect: () => props.onRename(file),
-                            },
-                            {
-                              label: "删除",
-                              icon: <Trash2 size={14} />,
-                              destructive: true,
-                              separatorBefore: true,
-                              onSelect: () => props.onRemove(file),
-                            },
-                          ]}
-                        />
-                      );
-                    }
-                    const dir = tree.dirs.find((item) => item.id === node.id.slice(4));
-                    if (!dir) return null;
+                    if (file)
+                      setMenu({ x: event.clientX, y: event.clientY, items: fileItems(file) });
+                    return;
+                  }
+                  const dir = tree.dirs.find((item) => item.id === node.id.slice(4));
+                  if (dir) setMenu({ x: event.clientX, y: event.clientY, items: dirItems(dir) });
+                }}
+                onNodeDragStart={(node) => {
+                  setDragging(node.id);
+                  setMenu(null);
+                }}
+                onNodeDragOver={(node) => {
+                  if (!dragging || !node.id.startsWith("dir:")) return;
+                  setOverId(node.id);
+                }}
+                onNodeDrop={dropOn}
+                onNodeDragEnd={() => {
+                  setDragging(null);
+                  setOverId(null);
+                }}
+                renderActions={(node) => {
+                  if (node.id.startsWith("file:")) {
+                    const file = tree.files.find((item) => item.id === node.id.slice(5));
+                    if (!file) return null;
                     return (
                       <DropdownMenu
                         appearance="icon"
-                        label="文件夹操作"
+                        label="文件操作"
                         icon={<Ellipsis size={15} strokeWidth={1.9} />}
                         items={[
                           {
-                            label: "重命名",
+                            label: "改名",
                             icon: <Pencil size={14} />,
-                            onSelect: () => props.onRenameDir(dir),
+                            onSelect: () => props.onRename(file),
                           },
                           {
                             label: "删除",
                             icon: <Trash2 size={14} />,
                             destructive: true,
                             separatorBefore: true,
-                            onSelect: () => props.onRemoveDir(dir),
+                            onSelect: () => props.onRemove(file),
                           },
                         ]}
                       />
                     );
-                  }}
-                  aria-label="文件树"
-                />
-              ) : (
-                <EmptyState
-                  title={project ? "项目还是空的" : "还没有项目"}
-                  description={
-                    project
-                      ? "上传一篇 PDF 开始，解析完成会自动出现目录"
-                      : "标题栏的项目名里可以新建一个项目"
                   }
-                />
-              )}
-            </div>
-          </ScrollArea>
-        ) : props.sessions.length > 0 ? (
-          <ScrollArea className="cardBody" label="会话列表" fade={20}>
-            <TreeView
-              nodes={props.sessions.map<TreeNode>((session) => ({
-                id: session.id,
-                label: session.title,
-                kind: "file",
-                icon: <MessageSquare size={16} strokeWidth={1.7} />,
-                trailing: (
-                  <span className="sessionTime">{formatSessionTime(session.updated_at)}</span>
-                ),
-              }))}
-              selectedId={props.selectedSessionId}
-              onSelect={(node) => props.onSelectSession(node.id)}
-              aria-label="会话列表"
-            />
-          </ScrollArea>
-        ) : (
-          <div className="cardBody cardBodyCentered">
-            {props.sessionLoading ? (
-              <p className="sessionLoading">正在读取会话…</p>
-            ) : project ? (
-              <EmptyState
-                title="还没有会话"
-                description="标题栏的 + 新建一个，提问后自动用你的问题命名"
+                  const dir = tree.dirs.find((item) => item.id === node.id.slice(4));
+                  if (!dir) return null;
+                  return (
+                    <DropdownMenu
+                      appearance="icon"
+                      label="文件夹操作"
+                      icon={<Ellipsis size={15} strokeWidth={1.9} />}
+                      items={[
+                        {
+                          label: "重命名",
+                          icon: <Pencil size={14} />,
+                          onSelect: () => props.onRenameDir(dir),
+                        },
+                        {
+                          label: "删除",
+                          icon: <Trash2 size={14} />,
+                          destructive: true,
+                          separatorBefore: true,
+                          onSelect: () => props.onRemoveDir(dir),
+                        },
+                      ]}
+                    />
+                  );
+                }}
+                aria-label="文件树"
               />
             ) : (
-              <EmptyState
-                title="还没有项目"
-                description="先在文件页新建一个项目，再回来开一个会话"
-              />
+              <EmptyState title={project ? "项目为空" : "未选择项目"} />
             )}
           </div>
-        )}
+        </ScrollArea>
       </div>
 
       <input
