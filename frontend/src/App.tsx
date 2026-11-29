@@ -331,7 +331,6 @@ function Shell() {
   function createProject() {
     ask({
       title: "新建项目",
-      description: "项目在磁盘上有自己的目录，文件不会和别的项目混在一起。",
       label: "项目名",
       initial: "新的研究项目",
       confirmLabel: "创建",
@@ -407,7 +406,6 @@ function Shell() {
   function rename(item: FileNode) {
     ask({
       title: "改名",
-      description: "只改显示名，解析产物留在原处。",
       label: "文件名",
       initial: item.name,
       confirmLabel: "保存",
@@ -450,7 +448,7 @@ function Shell() {
         await loadTree(project.id);
         toast({ type: "success", title: `已删除文件夹 ${dir.name}`, duration: 2500 });
       })
-      .catch((error: unknown) => fail(error, "删不掉这个文件夹"));
+      .catch((error: unknown) => fail(error, "删除失败"));
   }
 
   // 拖进文件夹或拖回根目录，都只改 dir_id

@@ -58,7 +58,7 @@ class CreateTurn(BaseModel):
     def _not_blank(cls, value: str) -> str:
         """只有空白字符的内容不算提问。"""
         if not value.strip():
-            raise ValueError("内容不能为空")
+            raise ValueError("内容为空")
         return value
 
 
