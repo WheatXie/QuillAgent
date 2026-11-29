@@ -12,9 +12,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,7 @@ from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
 from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
+from .errors import ApiError, ErrorCode
 from .merge import fuse
 from .parse import fast_parse, is_scanned, load_blocks
 
@@ -130,14 +131,14 @@ async def unique_name(session: AsyncSession, project_id: str, dir_id: str | None
         candidate = f"{stem} ({index}){suffix}"
         if candidate not in taken:
             return candidate
-    raise HTTPException(409, "同名文件太多，换一个名字")
+    raise ApiError(ErrorCode.FILE_NAME_TAKEN, 409, "文件名重复")
 
 
 async def get_project(session: AsyncSession, project_id: str) -> Project:
     """取项目，不存在就 404。"""
     row = await session.get(Project, project_id)
     if row is None:
-        raise HTTPException(404, "项目不存在")
+        raise ApiError(ErrorCode.PROJECT_MISSING, 404, "项目不存在")
     return row
 
 
@@ -145,7 +146,7 @@ async def get_dir(session: AsyncSession, dir_id: str) -> Dir:
     """取文件夹，不存在就 404。"""
     row = await session.get(Dir, dir_id)
     if row is None:
-        raise HTTPException(404, "文件夹不存在")
+        raise ApiError(ErrorCode.DIR_MISSING, 404, "文件夹不存在")
     return row
 
 
@@ -153,7 +154,7 @@ async def get_file(session: AsyncSession, file_id: str) -> FileRow:
     """取文件，软删中的也算不存在。"""
     row = await session.get(FileRow, file_id)
     if row is None or row.deleted_at is not None:
-        raise HTTPException(404, "文件不存在")
+        raise ApiError(ErrorCode.FILE_MISSING, 404, "文件不存在")
     return row
 
 
@@ -209,7 +210,7 @@ async def run_parse(file_id: str) -> None:
             file_id,
             status="failed",
             progress=0,
-            error="这份 PDF 没有文字层，属于扫描件。扫描件不做 OCR，换电子版再上传。",
+            error="无文字层",
             engine_name="",
         )
         return
@@ -299,7 +300,7 @@ async def run_enrich(file_id: str) -> None:
             file_id,
             status="ready",
             progress=100,
-            error=f"{pages} 页 {len(primary['blocks'])} 块，只用 PyMuPDF（MinerU 没开着）",
+            error=f"{pages} 页 {len(primary['blocks'])} 块",
             engine_name="pymupdf",
         )
         return
@@ -321,7 +322,7 @@ async def run_enrich(file_id: str) -> None:
             file_id,
             status="ready",
             progress=100,
-            error=f"{pages} 页 {len(primary['blocks'])} 块，补结构失败：{str(exc)[:160]}",
+            error=f"结构补充失败：{str(exc)[:160]}",
             engine_name="pymupdf",
         )
         return
@@ -330,7 +331,7 @@ async def run_enrich(file_id: str) -> None:
         file_id,
         status="ready",
         progress=100,
-        error=f"{pages} 页 {len(fused['blocks'])} 块，公式与表格由 MinerU 补全",
+        error=f"{pages} 页 {len(fused['blocks'])} 块",
         engine_name="hybrid",
     )
 
@@ -347,6 +348,12 @@ def schedule_purge(file_id: str) -> None:
             await purge_file(session, row)
 
     spawn(worker())
+
+
+@app.exception_handler(ApiError)
+async def on_api_error(_request: Request, exc: ApiError) -> JSONResponse:
+    """业务错误统一成 {code, detail}：状态码表达传输层，code 表达产品上到底发生了什么"""
+    return JSONResponse({"code": exc.code.value, "detail": exc.detail}, status_code=exc.status)
 
 
 @app.get("/api/health")
@@ -374,7 +381,7 @@ async def create_project(form: schemas.CreateProject, session: SessionDep) -> sc
     name = clean_name(form.name)
     clash = await session.scalars(select(Project).where(Project.name == name))
     if clash.first() is not None:
-        raise HTTPException(409, "项目已存在")
+        raise ApiError(ErrorCode.PROJECT_EXISTS, 409, "项目已存在")
     project_id = new_id()
     row = Project(id=project_id, name=name, path=str(PROJECTS_DIR / project_id))
     project_folder(row).mkdir(parents=True, exist_ok=True)
@@ -395,7 +402,7 @@ async def rename_project(
     clash = await session.scalars(select(Project).where(Project.name == name))
     other = clash.first()
     if other is not None and other.id != project_id:
-        raise HTTPException(409, "项目已存在")
+        raise ApiError(ErrorCode.PROJECT_EXISTS, 409, "项目已存在")
     row.name = name
     row.updated_at = utcnow()
     await session.commit()
@@ -445,7 +452,7 @@ async def create_dir(
     name = clean_name(form.name)
     clash = await session.scalars(select(Dir).where(Dir.project_id == project_id, Dir.name == name))
     if clash.first() is not None:
-        raise HTTPException(409, "文件夹已存在")
+        raise ApiError(ErrorCode.DIR_EXISTS, 409, "文件夹已存在")
     (project_folder(project) / name).mkdir(parents=True, exist_ok=True)
     row = Dir(id=new_id(), project_id=project_id, name=name)
     session.add(row)
@@ -465,7 +472,7 @@ async def rename_dir(dir_id: str, form: schemas.RenameDir, session: SessionDep) 
     )
     other = clash.first()
     if other is not None and other.id != dir_id:
-        raise HTTPException(409, "文件夹已存在")
+        raise ApiError(ErrorCode.DIR_EXISTS, 409, "文件夹已存在")
     project = await get_project(session, row.project_id)
     old_folder = dir_folder(project, row)
     row.name = name
@@ -485,7 +492,7 @@ async def delete_dir(dir_id: str, session: SessionDep) -> schemas.OkOut:
     row = await get_dir(session, dir_id)
     left = await session.scalars(select(FileRow.id).where(FileRow.dir_id == dir_id))
     if left.first() is not None:
-        raise HTTPException(409, "文件夹不是空的，先清空再删")
+        raise ApiError(ErrorCode.DIR_NOT_EMPTY, 409, "文件夹非空")
     project = await get_project(session, row.project_id)
     folder = dir_folder(project, row)
     await session.delete(row)
@@ -505,10 +512,10 @@ async def upload_file(
     project = await get_project(session, project_id)
     name = clean_name(file.filename or "未命名.pdf")
     if not name.lower().endswith(".pdf"):
-        raise HTTPException(400, "只接收 PDF 文件")
+        raise ApiError(ErrorCode.FILE_NOT_PDF, 400, "仅支持 PDF")
     folder_row = await dir_of(session, dir_id or None)
     if folder_row is not None and folder_row.project_id != project_id:
-        raise HTTPException(404, "文件夹不存在")
+        raise ApiError(ErrorCode.DIR_MISSING, 404, "文件夹不存在")
     folder = dir_folder(project, folder_row)
     folder.mkdir(parents=True, exist_ok=True)
     name = await unique_name(session, project_id, folder_row.id if folder_row else None, name)
@@ -547,9 +554,9 @@ async def move_or_rename_file(
     target_dir_id = patch.dir_id if "dir_id" in patch.model_fields_set else row.dir_id
     folder_row = await dir_of(session, target_dir_id)
     if target_dir_id is not None and folder_row is None:
-        raise HTTPException(404, "文件夹不存在")
+        raise ApiError(ErrorCode.DIR_MISSING, 404, "文件夹不存在")
     if folder_row is not None and folder_row.project_id != row.project_id:
-        raise HTTPException(404, "文件夹不存在")
+        raise ApiError(ErrorCode.DIR_MISSING, 404, "文件夹不存在")
     old_folder = dir_folder(project, await dir_of(session, row.dir_id))
     new_folder = dir_folder(project, folder_row)
 
@@ -591,7 +598,7 @@ async def restore_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     """撤回删除，文件放回原处。超时之后再点会 404。"""
     row = await session.get(FileRow, file_id)
     if row is None or row.deleted_at is None:
-        raise HTTPException(404, "没有待撤回的删除")
+        raise ApiError(ErrorCode.NOTHING_TO_RESTORE, 404, "无可撤回项")
     project = await get_project(session, row.project_id)
     folder = dir_folder(project, await dir_of(session, row.dir_id))
     folder.mkdir(parents=True, exist_ok=True)
@@ -611,7 +618,7 @@ async def file_raw(file_id: str, session: SessionDep) -> FileResponse:
     project = await get_project(session, row.project_id)
     target = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
     if not target.is_file():
-        raise HTTPException(404, "磁盘上找不到这个文件")
+        raise ApiError(ErrorCode.FILE_MISSING_ON_DISK, 404, "文件缺失")
     return FileResponse(target, media_type="application/pdf", filename=row.name)
 
 
@@ -624,7 +631,7 @@ async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     """
     row = await get_file(session, file_id)
     if row.status in ("parsing", "enriching"):
-        raise HTTPException(409, "正在解析，等这一步做完")
+        raise ApiError(ErrorCode.PARSE_BUSY, 409, "正在解析")
     ready = (DERIVED_DIR / file_id / "blocks.json").is_file()
     row.status = "enriching" if ready else "pending"
     row.parse_engine = "pymupdf" if ready else ""
@@ -638,9 +645,9 @@ async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
 @app.get("/api/files/{file_id}/blocks")
 async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
     """解析产物：文字块、大纲、页面尺寸。"""
-    row = await get_file(session, file_id)
+    await get_file(session, file_id)
     if not (DERIVED_DIR / file_id / "blocks.json").is_file():
-        raise HTTPException(409, f"这个文件还没解析完（{row.status}）")
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE, 409, "未解析完成")
     return await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
 
 
