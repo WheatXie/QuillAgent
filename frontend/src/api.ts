@@ -42,7 +42,7 @@ export interface Tree {
   files: FileNode[];
 }
 
-/** 块类型。前六种两路解析器都能出，其余来自 MinerU 版面类型或本地推断 */
+/** 块类型。前六种两路解析器都能出，其余来自版面识别或本地推断 */
 export type BlockType =
   | "title"
   | "text"
@@ -179,6 +179,8 @@ export interface ModelTest {
   ok: boolean;
   model: string;
   latency_ms: number;
+  /** 这次测试拿回来的内容，截到前 200 字 */
+  reply: string;
 }
 
 /** 保存设置的表单。api_key 缺席表示沿用旧 Key，空串表示清空 */
@@ -188,21 +190,55 @@ export interface ModelSettingsInput {
   api_key?: string;
 }
 
-async function parse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const text = await response.text();
-    // 后端把原因写在 detail 里，直接拿来当提示，前端不用再拼状态码
-    let detail = text;
-    try {
-      const body: unknown = JSON.parse(text);
-      if (body && typeof body === "object" && "detail" in body && typeof body.detail === "string") {
-        detail = body.detail;
-      }
-    } catch {
-      // 不是 JSON 就用原文
-    }
-    throw new Error(detail || `请求失败（${response.status}）`);
+/** 流式回合推回来的一段：思考或正文 */
+export interface StreamDelta {
+  type: "reasoning" | "text";
+  delta: string;
+}
+
+/** 流式回合的几个终点事件：出错、或一轮完成并落库 */
+export type StreamEvent =
+  | StreamDelta
+  | { type: "error"; message: string }
+  | {
+      type: "done";
+      session: Pick<Session, "id" | "title" | "updated_at">;
+      user: Message;
+      assistant: Message;
+    };
+
+/** 后端业务错误：code 说明产品上发生了什么（见 backend/src/folio_api/errors.py），message 是给人看的一句话 */
+export class ApiFailure extends Error {
+  readonly code: string | null;
+  readonly status: number;
+
+  constructor(message: string, code: string | null, status: number) {
+    super(message);
+    this.name = "ApiFailure";
+    this.code = code;
+    this.status = status;
   }
+}
+
+/** 把失败响应读成 {code, detail}；非 JSON 或没这两个字段时退回原文 */
+async function failureOf(response: Response): Promise<ApiFailure> {
+  const text = await response.text();
+  let detail = text;
+  let code: string | null = null;
+  try {
+    const body: unknown = JSON.parse(text);
+    if (body && typeof body === "object") {
+      if ("detail" in body && typeof body.detail === "string") detail = body.detail;
+      if ("code" in body && typeof body.code === "string") code = body.code;
+    }
+  } catch {
+    // 不是 JSON 就用原文
+  }
+  return new ApiFailure(detail || `请求失败（${response.status}）`, code, response.status);
+}
+
+async function parse<T>(response: Response): Promise<T> {
+  if (!response.ok) throw await failureOf(response);
   return response.json() as Promise<T>;
 }
 
@@ -291,6 +327,49 @@ export const api = {
   /** 发一轮对话，等模型完整回复后一次拿回两条消息 */
   sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
     send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
+
+  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停 */
+  streamTurn: async function* streamTurn(
+    sessionId: string,
+    input: { content: string; model?: string },
+    signal?: AbortSignal,
+  ): AsyncGenerator<StreamEvent> {
+    const response = await fetch(`/api/sessions/${sessionId}/turns/stream`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      signal,
+    });
+    if (!response.ok) throw await failureOf(response);
+    if (!response.body) throw new ApiFailure("这一轮没有返回内容", null, response.status);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let cut = buffer.indexOf("\n\n");
+      while (cut >= 0) {
+        const chunk = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        for (const line of chunk.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (payload) yield JSON.parse(payload) as StreamEvent;
+        }
+        cut = buffer.indexOf("\n\n");
+      }
+    }
+  },
+
+  /** 拉上游模型列表。给了地址与 Key 就试这对，否则用已保存的 */
+  listModels: (form: { base_url?: string; api_key?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (form.base_url) query.set("base_url", form.base_url);
+    if (form.api_key) query.set("api_key", form.api_key);
+    const search = query.toString();
+    return send<string[]>("GET", `/api/model-settings/models${search ? `?${search}` : ""}`);
+  },
 
   /** 读模型设置，Key 不回传 */
   getModelSettings: (signal?: AbortSignal) =>

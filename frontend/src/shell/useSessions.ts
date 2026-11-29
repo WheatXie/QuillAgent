@@ -140,7 +140,7 @@ export function useSessions(
           ...prev,
           [sid]: { content: text, status: "failed", at, error: messageOf(error) },
         }));
-        errorRef.current(error, "这一轮没发出去");
+        errorRef.current(error, "未发送");
       });
   }
 
@@ -150,6 +150,22 @@ export function useSessions(
     if (!attempt) return;
     send(attempt.content);
   }
+
+  /** 外部流式写完一轮后，让列表拿到新标题与新时间 */
+  const refresh = useCallback(() => {
+    const pid = projectRef.current;
+    if (!pid) return;
+    api
+      .listSessions(pid)
+      .then((rows) => {
+        if (projectRef.current !== pid) return;
+        setSessions(rows);
+        setListFor(pid);
+      })
+      .catch(() => {
+        // 列表刷新失败不打断正在进行的对话，下一次切页会再拉
+      });
+  }, []);
 
   const selected = sessions.find((row) => row.id === selectedId) ?? null;
   const attempt = selectedId ? (attempts[selectedId] ?? null) : null;
@@ -170,6 +186,7 @@ export function useSessions(
     send,
     retry,
     reset,
+    refresh,
   };
 }
 
