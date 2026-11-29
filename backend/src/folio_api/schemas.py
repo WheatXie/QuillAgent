@@ -176,6 +176,7 @@ class ModelTestOut(TypedDict):
     ok: bool
     model: str
     latency_ms: int
+    reply: str
 
 
 def iso(moment: datetime) -> str:

@@ -9,9 +9,16 @@ import re
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterator
 from typing import TypedDict, cast
 
 from .settings import CHAT_PATH, ModelSettings, SettingsInvalidError, normalize_base_url
+
+# 模型列表的路径，挂在基础地址后面
+MODELS_PATH = "/models"
+
+# 拉列表只读一小段，等太久说明上游不通
+MODELS_TIMEOUT = 15.0
 
 # 一轮对话等模型多久。同步接口，等满就报超时，不留半轮
 CHAT_TIMEOUT = 60.0
@@ -57,6 +64,13 @@ class ProviderResponseError(ProviderError):
     """上游回了，但结构不是预期的那套。"""
 
 
+class StreamEvent(TypedDict):
+    """流式响应里的一段：reasoning 是思考过程，text 是正文。"""
+
+    type: str
+    delta: str
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """不让 urllib 跟随重定向，避免把 Authorization 带到另一个地址。"""
 
@@ -72,9 +86,9 @@ def complete(
 ) -> str:
     """发一轮非流式对话，返回助手文本。"""
     if not settings.model:
-        raise ProviderConfigError("还没有填模型 ID")
+        raise ProviderConfigError("模型 ID 必填")
     if not settings.api_key:
-        raise ProviderConfigError("还没有填 API Key")
+        raise ProviderConfigError("Key 必填")
     try:
         url = normalize_base_url(settings.base_url) + CHAT_PATH
     except SettingsInvalidError as exc:
@@ -83,7 +97,7 @@ def complete(
     request = _build_request(settings, messages, url)
     body = _send(request, timeout=timeout, api_key=settings.api_key)
     if len(body) > MAX_RESPONSE_BYTES:
-        raise ProviderResponseError("模型返回内容过大")
+        raise ProviderResponseError("响应过大")
     return _content_of(body)
 
 
@@ -97,37 +111,164 @@ def _send(request: urllib.request.Request, *, timeout: float, api_key: str) -> b
     except urllib.error.HTTPError as exc:
         raise _http_error(exc, api_key) from exc
     except TimeoutError as exc:
-        raise ProviderTimeoutError(f"模型服务超过 {timeout:.0f} 秒没有响应") from exc
+        raise ProviderTimeoutError("请求超时") from exc
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, TimeoutError):
-            raise ProviderTimeoutError(f"模型服务超过 {timeout:.0f} 秒没有响应") from exc
-        raise ProviderError("连不上模型服务，检查 API 基础地址") from exc
+            raise ProviderTimeoutError("请求超时") from exc
+        raise ProviderError("连接失败") from exc
     except OSError as exc:
-        raise ProviderError("模型服务连接中断") from exc
+        raise ProviderError("连接中断") from exc
 
 
-def test_connection(settings: ModelSettings, *, timeout: float = TEST_TIMEOUT) -> int:
-    """发一条短消息确认推理通路，返回耗时毫秒。"""
+def test_connection(settings: ModelSettings, *, timeout: float = TEST_TIMEOUT) -> tuple[str, int]:
+    """发一条短消息确认推理通路，返回模型回的文字与耗时毫秒。"""
     messages: list[ChatMessage] = [{"role": "user", "content": "请只回复 OK"}]
     started = time.perf_counter()
-    complete(settings, messages, timeout=timeout)
-    return int((time.perf_counter() - started) * 1000)
+    reply = complete(settings, messages, timeout=timeout)
+    return reply, int((time.perf_counter() - started) * 1000)
 
 
 def _build_request(
     settings: ModelSettings,
     messages: list[ChatMessage],
     url: str,
+    *,
+    stream: bool = False,
 ) -> urllib.request.Request:
     """拼请求。请求头和请求体只在本函数与线程里出现，不写日志。"""
-    payload = {"model": settings.model, "messages": messages, "stream": False}
+    payload = {"model": settings.model, "messages": messages, "stream": stream}
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {
         "Content-Type": "application/json",
-        "Accept": "application/json",
+        "Accept": "text/event-stream" if stream else "application/json",
         "Authorization": f"Bearer {settings.api_key}",
     }
     return urllib.request.Request(url, data=data, headers=headers, method="POST")
+
+
+def list_models(settings: ModelSettings, *, timeout: float = MODELS_TIMEOUT) -> list[str]:
+    """拉上游的模型列表，只要 id。按 id 排序去重，方便前端直接铺。"""
+    if not settings.api_key:
+        raise ProviderConfigError("Key 必填")
+    try:
+        url = normalize_base_url(settings.base_url) + MODELS_PATH
+    except SettingsInvalidError as exc:
+        raise ProviderConfigError(str(exc)) from exc
+
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {settings.api_key}",
+        },
+        method="GET",
+    )
+    body = _send(request, timeout=timeout, api_key=settings.api_key)
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise ProviderResponseError("列表格式错误") from exc
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise ProviderResponseError("列表格式错误")
+    ids = [
+        row["id"]
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]
+    ]
+    return sorted(set(ids))
+
+
+def _stream_lines(request: urllib.request.Request, timeout: float, api_key: str) -> Iterator[bytes]:
+    """打开流式响应，逐行吐出原始字节，遇到 [DONE] 收手。
+
+    错误统一在这里翻译成 Provider* 异常，读循环本身不关心传输细节。
+    """
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            for raw in response:
+                if raw.decode("utf-8", "replace").strip().startswith("data: [DONE]"):
+                    return
+                yield raw
+    except urllib.error.HTTPError as exc:
+        raise _http_error(exc, api_key) from exc
+    except TimeoutError as exc:
+        raise ProviderTimeoutError("请求超时") from exc
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise ProviderTimeoutError("请求超时") from exc
+        raise ProviderError("连接失败") from exc
+    except OSError as exc:
+        raise ProviderError("连接中断") from exc
+
+
+def _sse_chunk(raw: bytes) -> dict[str, object] | None:
+    """一行 SSE 转成 JSON 对象；注释行、坏行与非对象都给 None。"""
+    line = raw.decode("utf-8", "replace").strip()
+    if not line.startswith("data:"):
+        return None
+    try:
+        chunk: object = json.loads(line[len("data:") :].strip())
+    except json.JSONDecodeError:
+        return None
+    return cast(dict[str, object], chunk) if isinstance(chunk, dict) else None
+
+
+def _delta_of(chunk: dict[str, object]) -> dict[str, object] | None:
+    """取 choices[0].delta；结构不对就是这一块没有内容。"""
+    choices = chunk.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return None
+    first = cast(list[object], choices)[0]
+    if not isinstance(first, dict):
+        return None
+    delta = cast(dict[str, object], first).get("delta")
+    return cast(dict[str, object], delta) if isinstance(delta, dict) else None
+
+
+def _events_of(delta: dict[str, object]) -> Iterator[StreamEvent]:
+    """一块 delta 可能同时带思考与正文，按先思考后正文的顺序产出。"""
+    reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+    if isinstance(reasoning, str) and reasoning:
+        yield {"type": "reasoning", "delta": reasoning}
+    text = delta.get("content")
+    if isinstance(text, str) and text:
+        yield {"type": "text", "delta": text}
+
+
+def stream_complete(
+    settings: ModelSettings,
+    messages: list[ChatMessage],
+    *,
+    timeout: float = CHAT_TIMEOUT,
+    should_stop: Callable[[], bool] | None = None,
+) -> Iterator[StreamEvent]:
+    """发一轮流式对话，边读边产出事件。
+
+    只解析标准 SSE 的 data 行；思考过程取 reasoning_content（部分上游叫 reasoning），
+    没有就只产正文。客户端断开时由 should_stop 让循环收手。
+    """
+    if not settings.model:
+        raise ProviderConfigError("模型 ID 必填")
+    if not settings.api_key:
+        raise ProviderConfigError("Key 必填")
+    try:
+        url = normalize_base_url(settings.base_url) + CHAT_PATH
+    except SettingsInvalidError as exc:
+        raise ProviderConfigError(str(exc)) from exc
+
+    request = _build_request(settings, messages, url, stream=True)
+    for raw in _stream_lines(request, timeout, settings.api_key):
+        if should_stop is not None and should_stop():
+            return
+        chunk = _sse_chunk(raw)
+        if chunk is None:
+            continue
+        delta = _delta_of(chunk)
+        if delta is None:
+            continue
+        yield from _events_of(delta)
 
 
 def _content_of(body: bytes) -> str:
@@ -135,22 +276,22 @@ def _content_of(body: bytes) -> str:
     try:
         payload: object = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ProviderResponseError("模型服务返回的不是 JSON") from exc
+        raise ProviderResponseError("响应格式错误") from exc
     if not isinstance(payload, dict):
-        raise ProviderResponseError("模型服务返回的结构不对")
+        raise ProviderResponseError("响应格式错误")
     data = cast(dict[str, object], payload)
     choices = data.get("choices")
     if not isinstance(choices, list) or not choices:
-        raise ProviderResponseError("模型服务没有返回候选回复")
+        raise ProviderResponseError("无候选回复")
     first = cast(list[object], choices)[0]
     if not isinstance(first, dict):
-        raise ProviderResponseError("模型服务返回的结构不对")
+        raise ProviderResponseError("响应格式错误")
     message = cast(dict[str, object], first).get("message")
     if not isinstance(message, dict):
-        raise ProviderResponseError("模型服务没有返回消息内容")
+        raise ProviderResponseError("无消息内容")
     text = _text_of(cast(dict[str, object], message).get("content"))
     if not text.strip():
-        raise ProviderResponseError("模型返回了空回复")
+        raise ProviderResponseError("空回复")
     return text
 
 
@@ -175,10 +316,10 @@ def _http_error(exc: urllib.error.HTTPError, api_key: str) -> ProviderError:
     detail = _detail_of(exc, api_key)
     suffix = f"：{detail}" if detail else ""
     if exc.code in (401, 403):
-        return ProviderAuthError(f"模型服务拒绝了凭据（HTTP {exc.code}）{suffix}")
+        return ProviderAuthError(f"凭据无效（HTTP {exc.code}）")
     if REDIRECT_MIN <= exc.code < REDIRECT_MAX:
-        return ProviderError(f"模型服务返回重定向（HTTP {exc.code}），地址可能配错")
-    return ProviderError(f"模型服务返回 HTTP {exc.code}{suffix}")
+        return ProviderError(f"地址异常（HTTP {exc.code}）")
+    return ProviderError(f"HTTP {exc.code}{suffix}")
 
 
 def _detail_of(exc: urllib.error.HTTPError, api_key: str) -> str:

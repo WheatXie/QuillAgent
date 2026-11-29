@@ -53,23 +53,23 @@ def normalize_base_url(value: str) -> str:
     """校验并归一化 API 基础地址，只去掉末尾斜杠。"""
     candidate = value.strip()
     if not candidate:
-        raise SettingsInvalidError("API 基础地址不能为空")
+        raise SettingsInvalidError("地址不能为空")
     if any(char.isspace() or not char.isprintable() for char in candidate):
-        raise SettingsInvalidError("API 基础地址里不能有空白或控制字符")
+        raise SettingsInvalidError("地址含非法字符")
     parts = urlsplit(candidate)
     try:
         port = parts.port
     except ValueError as exc:
-        raise SettingsInvalidError("API 基础地址的端口不合法") from exc
+        raise SettingsInvalidError("端口不合法") from exc
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise SettingsInvalidError("API 基础地址要写成 http:// 或 https:// 开头的完整地址")
+        raise SettingsInvalidError("地址需以 http:// 或 https:// 开头")
     if parts.username or parts.password:
-        raise SettingsInvalidError("API 基础地址里不要带用户名或密码")
+        raise SettingsInvalidError("地址不能含账号密码")
     if parts.query or parts.fragment:
-        raise SettingsInvalidError("API 基础地址不能带查询参数或锚点")
+        raise SettingsInvalidError("地址不能含查询参数")
     path = parts.path.rstrip("/")
     if path.lower().endswith(CHAT_PATH):
-        raise SettingsInvalidError("API 基础地址只填到 /v1 这一层，/chat/completions 由服务端追加")
+        raise SettingsInvalidError("地址只填到 /v1")
     host = parts.hostname
     netloc = f"[{host}]" if ":" in host else host
     if port is not None:
@@ -95,13 +95,13 @@ def load_settings() -> ModelSettings:
     except FileNotFoundError:
         return ModelSettings("", "", "")
     except OSError as exc:
-        raise SettingsError("读不出模型设置文件，检查数据目录权限") from exc
+        raise SettingsError("设置读取失败") from exc
     try:
         raw: object = json.loads(raw_text)
     except json.JSONDecodeError as exc:
-        raise SettingsError("模型设置文件不是合法 JSON，重新保存一次") from exc
+        raise SettingsError("设置格式错误") from exc
     if not isinstance(raw, dict):
-        raise SettingsError("模型设置文件结构不对，重新保存一次")
+        raise SettingsError("设置格式错误")
     data = cast(dict[str, object], raw)
     return ModelSettings(
         base_url=str(data.get("base_url") or ""),
@@ -119,7 +119,7 @@ def save_settings(*, base_url: str, model: str, api_key: str | None) -> ModelSet
     normalized = normalize_base_url(base_url)
     model_id = model.strip()
     if not model_id:
-        raise SettingsInvalidError("模型 ID 不能为空")
+        raise SettingsInvalidError("模型 ID 必填")
     old = load_settings()
     if api_key is None:
         keep = old.api_key and same_origin(old.base_url, normalized)
@@ -147,12 +147,29 @@ def resolve_test_settings(
     target_model = _filled(model) or saved.model
     target_key = _test_key(saved, target_url, api_key)
     if not target_url:
-        raise SettingsInvalidError("先填 API 基础地址")
+        raise SettingsInvalidError("地址必填")
     if not target_model:
-        raise SettingsInvalidError("先填模型 ID")
+        raise SettingsInvalidError("模型 ID 必填")
     if not target_key:
-        raise SettingsInvalidError("这个地址还没有 API Key，填一个再测")
+        raise SettingsInvalidError("Key 必填")
     return ModelSettings(base_url=target_url, model=target_model, api_key=target_key)
+
+
+def resolve_list_settings(
+    *,
+    base_url: str | None,
+    api_key: str | None,
+) -> ModelSettings:
+    """拉模型列表用的配置：只要地址与 Key，模型 ID 可以留空。"""
+    saved = load_settings()
+    given_url = _filled(base_url)
+    target_url = normalize_base_url(given_url) if given_url else saved.base_url
+    target_key = _test_key(saved, target_url, api_key)
+    if not target_url:
+        raise SettingsInvalidError("地址必填")
+    if not target_key:
+        raise SettingsInvalidError("Key 必填")
+    return ModelSettings(base_url=target_url, model=saved.model, api_key=target_key)
 
 
 def _filled(value: str | None) -> str:
@@ -180,7 +197,7 @@ def _write(settings: ModelSettings) -> None:
             dir=path.parent,
         )
     except OSError as exc:
-        raise SettingsError("模型设置写不进去，检查数据目录权限") from exc
+        raise SettingsError("设置保存失败") from exc
     temp_path = Path(temp_name)
     payload = {
         "base_url": settings.base_url,
@@ -196,7 +213,7 @@ def _write(settings: ModelSettings) -> None:
         temp_path.chmod(0o600)
         temp_path.replace(path)
     except OSError as exc:
-        raise SettingsError("模型设置写不进去，检查数据目录权限") from exc
+        raise SettingsError("设置保存失败") from exc
     finally:
         temp_path.unlink(missing_ok=True)
     _fsync_dir(path.parent)
