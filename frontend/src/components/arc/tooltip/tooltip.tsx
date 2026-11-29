@@ -22,7 +22,7 @@ let openCount = 0;
 let coolTimer = 0;
 const listeners = new Set<() => void>();
 const warmth = {
-  subscribe: (listener: () => void) => {
+  subscribe(listener: () => void) {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -119,7 +119,11 @@ function TooltipText({ text }: { text: string }) {
 }
 
 export function Tooltip({ content, children, side = "top" }: TooltipProps) {
-  const isWarm = useSyncExternalStore(warmth.subscribe, warmth.get, () => false);
+  const isWarm = useSyncExternalStore(
+    (notify) => warmth.subscribe(notify),
+    () => warmth.get(),
+    () => false,
+  );
   // Controlled so the instant flag lands in the same render that mounts the content (Radix reports uncontrolled changes a frame late).
   const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);

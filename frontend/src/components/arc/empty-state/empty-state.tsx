@@ -20,7 +20,7 @@ import styles from "./empty-state.module.css";
 
 export interface EmptyStateProps {
   title: string;
-  description: string;
+  description?: string;
   action?: ReactNode;
   icon?: ReactNode;
   className?: string;
@@ -166,7 +166,7 @@ export function EmptyState({
           </Swap>
         </AnimatePresence>
       </div>
-      <HeightFrame reduce={reduce} morphKey={`${title}\n${description}`}>
+      <HeightFrame reduce={reduce} morphKey={`${title}\n${description ?? ""}`}>
         <h3>
           <AnimatePresence mode="popLayout" initial={false}>
             <Swap key={title} className={styles.line} {...swap}>
@@ -176,9 +176,11 @@ export function EmptyState({
         </h3>
         <p>
           <AnimatePresence mode="popLayout" initial={false}>
-            <Swap key={description} className={styles.line} {...swap}>
-              {description}
-            </Swap>
+            {description ? (
+              <Swap key={description} className={styles.line} {...swap}>
+                {description}
+              </Swap>
+            ) : null}
           </AnimatePresence>
         </p>
       </HeightFrame>
