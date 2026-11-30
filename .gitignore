@@ -69,3 +69,7 @@ eval/report/
 
 # 运行期 blob 存储，不入库
 blobs/
+
+# Archify 生成的学习与架构讲解网页，不入库
+study/
+.archify/
