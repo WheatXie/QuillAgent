@@ -5,11 +5,10 @@
 """
 
 import asyncio
-import threading
+import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +20,12 @@ from folio_api.errors import ApiError, ErrorCode
 from folio_api.model_providers.client import (
     CHAT_TIMEOUT,
     ChatMessage,
+    Completion,
     ProviderAuthError,
     ProviderConfigError,
     ProviderError,
     ProviderTimeoutError,
-    StreamEvent,
+    TokenUsage,
     complete,
     stream_complete,
 )
@@ -39,6 +39,8 @@ TITLE_LIMIT = 40
 
 # 每会话一把进程内的锁。单进程够用，多进程部署要换成数据库行锁
 _LOCKS: dict[str, asyncio.Lock] = {}
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,9 +74,26 @@ def _history_of(rows: Sequence[Message]) -> list[ChatMessage]:
         history.pop()
     messages: list[ChatMessage] = []
     for row in history:
-        if row.role in ("user", "assistant", "system"):
-            messages.append({"role": row.role, "content": row.content})
+        if row.role == "assistant":
+            messages.append({"role": "assistant", "content": row.content})
+        elif row.role == "system":
+            messages.append({"role": "system", "content": row.content})
+        elif row.role == "user":
+            messages.append({"role": "user", "content": row.content})
     return messages
+
+
+def _log_usage(session_id: str, usage: TokenUsage | None) -> None:
+    """只记三个 token 数，不记内容、请求正文与凭据；上游没给就不写。"""
+    if usage is None:
+        return
+    logger.info(
+        "usage session=%s prompt=%d completion=%d total=%d",
+        session_id,
+        usage["prompt_tokens"],
+        usage["completion_tokens"],
+        usage["total_tokens"],
+    )
 
 
 async def create_session(db: AsyncSession, project_id: str) -> Session:
@@ -126,7 +145,8 @@ async def _turn_locked(session_id: str, content: str) -> TurnResult:
     settings = _load_settings()
     messages.append({"role": "user", "content": content})
     reply = await _ask_model(settings, messages)
-    return await _write_turn(session_id, content, reply, first_turn=first_turn)
+    _log_usage(session_id, reply.usage)
+    return await _write_turn(session_id, content, reply.text, first_turn=first_turn)
 
 
 def _load_settings() -> ModelSettings:
@@ -163,10 +183,10 @@ async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
         return messages, first_turn
 
 
-async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> str:
-    """在线程里发同步请求，把上游错误换成对应的 HTTP 状态。"""
+async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> Completion:
+    """直接 await SDK 的异步请求，把上游错误换成对应的 HTTP 状态。"""
     try:
-        return await asyncio.to_thread(complete, settings, messages, timeout=CHAT_TIMEOUT)
+        return await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
     except ProviderConfigError as exc:
         raise ApiError(ErrorCode.PROVIDER_BAD_REQUEST, str(exc)) from exc
     except ProviderAuthError as exc:
@@ -227,36 +247,6 @@ async def prepare_stream(session_id: str) -> None:
     _load_settings()
 
 
-def _start_pump(
-    settings: ModelSettings,
-    messages: list[ChatMessage],
-    loop: asyncio.AbstractEventLoop,
-) -> tuple[asyncio.Queue[tuple[str, object]], threading.Event]:
-    """起一个线程读上游，把事件丢回事件循环的队列。"""
-    queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
-    stop = threading.Event()
-
-    def pump() -> None:
-        """线程里读上游，把每段事件交回事件循环。"""
-        try:
-            for event in stream_complete(
-                settings,
-                messages,
-                timeout=CHAT_TIMEOUT,
-                should_stop=stop.is_set,
-            ):
-                loop.call_soon_threadsafe(queue.put_nowait, ("event", event))
-        except ProviderError as exc:
-            loop.call_soon_threadsafe(queue.put_nowait, ("error", str(exc)))
-        except Exception as exc:  # noqa: BLE001 - 线程里的意外不能让队列卡住
-            loop.call_soon_threadsafe(queue.put_nowait, ("error", f"上游中断：{exc}"))
-        finally:
-            loop.call_soon_threadsafe(queue.put_nowait, ("end", None))
-
-    threading.Thread(target=pump, name="folio-stream", daemon=True).start()
-    return queue, stop
-
-
 async def _prepare(
     session_id: str, content: str, model: str | None
 ) -> tuple[list[ChatMessage], bool, ModelSettings]:
@@ -269,21 +259,6 @@ async def _prepare(
     return messages, first_turn, settings
 
 
-async def _relay(
-    queue: asyncio.Queue[tuple[str, object]],
-) -> AsyncIterator[dict[str, object] | str]:
-    """把队列交出去：事件转成 SSE 字典，出错时交出一条消息串，结束就返回。"""
-    while True:
-        kind, payload = await queue.get()
-        if kind == "end":
-            return
-        if kind == "error":
-            yield str(payload)
-            return
-        event = cast(StreamEvent, payload)
-        yield {"type": event["type"], "delta": event["delta"]}
-
-
 async def stream_turn(
     session_id: str,
     content: str,
@@ -293,31 +268,32 @@ async def stream_turn(
     """跑一轮流式对话，边生成边推事件，结束时两条消息一起落库。
 
     事件形状：{type: reasoning|text, delta}、{type: error, message}、{type: done, session, user, assistant}。
-    思考与正文先到前端，落库在收尾那一步；中途断开不写半轮。
+    思考与正文先到前端，落库在收尾那一步；中途断开或上游报错都不写半轮。
     """
     lock = _lock_for(session_id)
     if lock.locked():
         raise ApiError(ErrorCode.SESSION_BUSY)
     async with lock:
         messages, first_turn, settings = await _prepare(session_id, content, model)
-        queue, stop = _start_pump(settings, messages, asyncio.get_running_loop())
-
         parts: list[str] = []
-        failure: str | None = None
+        usage: TokenUsage | None = None
+        events = stream_complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
         try:
-            async for item in _relay(queue):
-                if isinstance(item, str):
-                    failure = item
-                    break
-                if item["type"] == "text":
-                    parts.append(cast(str, item["delta"]))
-                yield item
-        finally:
-            stop.set()
-
-        if failure is not None:
-            yield {"type": "error", "message": failure}
+            async for event in events:
+                if event["type"] == "usage":
+                    usage = event["usage"]
+                    continue
+                if event["type"] == "text":
+                    parts.append(event["delta"])
+                yield {"type": event["type"], "delta": event["delta"]}
+        except ProviderError as exc:
+            yield {"type": "error", "message": str(exc)}
             return
+        finally:
+            # 浏览器断开时不留上游连接，关流由 client 里的 finally 接着做
+            await events.aclose()
+
+        _log_usage(session_id, usage)
         reply = "".join(parts).strip()
         if not reply:
             yield {"type": "error", "message": "模型没有返回内容"}

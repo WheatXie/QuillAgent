@@ -1,47 +1,91 @@
-"""OpenAI Chat Completions 客户端。
+"""OpenAI Chat Completions 客户端，用官方 SDK 的异步客户端。
 
-只用标准库 urllib，请求放线程里跑，不阻塞事件循环；一次调用同步拿完整文本。
-不跟随重定向，Authorization 不会被带到别的地址。错误信息里不带地址与凭据。
+四条调用路径都从这里走：非流式对话、流式对话、模型列表、连接测试。业务消息在这里
+转成 SDK 的 ChatCompletionMessageParam，上游类型不出这个模块。
+SDK 的自动重试与自动重定向都关掉：一次业务请求只发一次，Authorization 不会被带到
+另一个地址。错误只留状态码与类别，不回显上游异常体、请求正文与凭据。
 """
 
-import json
-import re
 import time
-import urllib.error
-import urllib.request
-from collections.abc import Callable, Iterator
-from typing import TypedDict, cast
+from collections.abc import AsyncGenerator, Iterator
+from dataclasses import dataclass
+from typing import Literal, TypedDict
 
-from .settings import CHAT_PATH, ModelSettings, SettingsInvalidError, normalize_base_url
+from openai import (
+    APIConnectionError,
+    APIResponseValidationError,
+    APIStatusError,
+    APITimeoutError,
+    AsyncOpenAI,
+    AsyncStream,
+    AuthenticationError,
+    DefaultAsyncHttpxClient,
+    OpenAIError,
+    PermissionDeniedError,
+)
+from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat.chat_completion import ChatCompletion
+from openai.types.chat.chat_completion_chunk import ChatCompletionChunk, ChoiceDelta
+from openai.types.chat.chat_completion_message import ChatCompletionMessage
+from openai.types.completion_usage import CompletionUsage
 
-# 模型列表的路径，挂在基础地址后面
-MODELS_PATH = "/models"
+from .settings import ModelSettings, SettingsInvalidError, normalize_base_url
 
 # 拉列表只读一小段，等太久说明上游不通
 MODELS_TIMEOUT = 15.0
 
-# 一轮对话等模型多久。同步接口，等满就报超时，不留半轮
+# 一轮对话等模型多久。流式下这是两段数据之间允许的最长间隔
 CHAT_TIMEOUT = 60.0
 
 # 连接测试只发一条短消息，等太久没有意义
 TEST_TIMEOUT = 10.0
 
-# 响应体上限，正常对话远小于这个数
-MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-
-# 上游错误体只读到够解析一条 message
-MAX_ERROR_BYTES = 8 * 1024
-
-# 3xx 一律当重定向错误，不跟随
+# 3xx 一律当重定向，不跟随
 REDIRECT_MIN = 300
 REDIRECT_MAX = 400
 
+# 思考过程的上游字段名。官方叫 reasoning_content，部分网关沿用 reasoning
+REASONING_KEYS = ("reasoning_content", "reasoning")
+
 
 class ChatMessage(TypedDict):
-    """发往模型的一条消息。"""
+    """发往模型的一条纯业务消息。"""
 
-    role: str
+    role: Literal["user", "assistant", "system"]
     content: str
+
+
+class TokenUsage(TypedDict):
+    """一次调用消耗的 token 数。上游没给整条就不出现，不补零。"""
+
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+
+class TextEvent(TypedDict):
+    """流式响应里的一段：reasoning 是思考过程，text 是正文。"""
+
+    type: Literal["reasoning", "text"]
+    delta: str
+
+
+class UsageEvent(TypedDict):
+    """流式收尾时的 token 统计，只给后端记账，不发给浏览器。"""
+
+    type: Literal["usage"]
+    usage: TokenUsage
+
+
+type ProviderEvent = TextEvent | UsageEvent
+
+
+@dataclass(frozen=True, slots=True)
+class Completion:
+    """非流式的一次完整回复与 token 统计。"""
+
+    text: str
+    usage: TokenUsage | None
 
 
 class ProviderError(RuntimeError):
@@ -64,285 +108,233 @@ class ProviderResponseError(ProviderError):
     """上游回了，但结构不是预期的那套。"""
 
 
-class StreamEvent(TypedDict):
-    """流式响应里的一段：reasoning 是思考过程，text 是正文。"""
-
-    type: str
-    delta: str
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """不让 urllib 跟随重定向，避免把 Authorization 带到另一个地址。"""
-
-    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
-        """不返回新请求，urllib 随后把 3xx 当 HTTPError 抛出。"""
-
-
-def complete(
+async def complete(
     settings: ModelSettings,
     messages: list[ChatMessage],
     *,
-    timeout: float = CHAT_TIMEOUT,
-) -> str:
-    """发一轮非流式对话，返回助手文本。"""
-    if not settings.model:
-        raise ProviderConfigError("模型 ID 必填")
-    if not settings.api_key:
-        raise ProviderConfigError("Key 必填")
+    timeout_seconds: float = CHAT_TIMEOUT,
+) -> Completion:
+    """发一轮非流式对话，返回助手文本与 token 统计。"""
+    base_url = _chat_base_url(settings)
+    client = _open(settings, base_url, timeout_seconds=timeout_seconds)
     try:
-        url = normalize_base_url(settings.base_url) + CHAT_PATH
-    except SettingsInvalidError as exc:
-        raise ProviderConfigError(str(exc)) from exc
-
-    request = _build_request(settings, messages, url)
-    body = _send(request, timeout=timeout, api_key=settings.api_key)
-    if len(body) > MAX_RESPONSE_BYTES:
-        raise ProviderResponseError("响应过大")
-    return _content_of(body)
-
-
-def _send(request: urllib.request.Request, *, timeout: float, api_key: str) -> bytes:
-    """发请求并读完响应体，把 urllib 的异常换成统一的 Provider 错误。"""
-    # 每次新建 opener，线程之间不共享处理器的内部状态
-    opener = urllib.request.build_opener(_NoRedirect())
-    try:
-        with opener.open(request, timeout=timeout) as response:
-            return response.read(MAX_RESPONSE_BYTES + 1)
-    except urllib.error.HTTPError as exc:
-        raise _http_error(exc, api_key) from exc
-    except TimeoutError as exc:
-        raise ProviderTimeoutError("请求超时") from exc
-    except urllib.error.URLError as exc:
-        if isinstance(exc.reason, TimeoutError):
-            raise ProviderTimeoutError("请求超时") from exc
-        raise ProviderError("连接失败") from exc
-    except OSError as exc:
-        raise ProviderError("连接中断") from exc
+        raw = await client.chat.completions.with_raw_response.create(
+            model=settings.model,
+            messages=_sdk_messages(messages),
+        )
+        # 先看状态码：不跟重定向，3xx 要在解析响应体之前拦下
+        _ensure_not_redirected(raw.status_code)
+        completion = raw.parse()
+    except OpenAIError as exc:
+        raise _provider_error(exc) from exc
+    finally:
+        await client.close()
+    return Completion(text=_text_of(completion), usage=_usage_of(completion.usage))
 
 
-def test_connection(settings: ModelSettings, *, timeout: float = TEST_TIMEOUT) -> tuple[str, int]:
+async def test_connection(
+    settings: ModelSettings, *, timeout_seconds: float = TEST_TIMEOUT
+) -> tuple[str, int]:
     """发一条短消息确认推理通路，返回模型回的文字与耗时毫秒。"""
     messages: list[ChatMessage] = [{"role": "user", "content": "请只回复 OK"}]
     started = time.perf_counter()
-    reply = complete(settings, messages, timeout=timeout)
-    return reply, int((time.perf_counter() - started) * 1000)
+    result = await complete(settings, messages, timeout_seconds=timeout_seconds)
+    return result.text, int((time.perf_counter() - started) * 1000)
 
 
-def _build_request(
-    settings: ModelSettings,
-    messages: list[ChatMessage],
-    url: str,
-    *,
-    stream: bool = False,
-) -> urllib.request.Request:
-    """拼请求。请求头和请求体只在本函数与线程里出现，不写日志。"""
-    payload = {"model": settings.model, "messages": messages, "stream": stream}
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "text/event-stream" if stream else "application/json",
-        "Authorization": f"Bearer {settings.api_key}",
-    }
-    return urllib.request.Request(url, data=data, headers=headers, method="POST")
-
-
-def list_models(settings: ModelSettings, *, timeout: float = MODELS_TIMEOUT) -> list[str]:
+async def list_models(
+    settings: ModelSettings, *, timeout_seconds: float = MODELS_TIMEOUT
+) -> list[str]:
     """拉上游的模型列表，只要 id。按 id 排序去重，方便前端直接铺。"""
     if not settings.api_key:
         raise ProviderConfigError("Key 必填")
+    base_url = _base_url_of(settings)
+    client = _open(settings, base_url, timeout_seconds=timeout_seconds)
     try:
-        url = normalize_base_url(settings.base_url) + MODELS_PATH
-    except SettingsInvalidError as exc:
-        raise ProviderConfigError(str(exc)) from exc
-
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            "Authorization": f"Bearer {settings.api_key}",
-        },
-        method="GET",
-    )
-    body = _send(request, timeout=timeout, api_key=settings.api_key)
-    try:
-        payload = json.loads(body)
-    except json.JSONDecodeError as exc:
-        raise ProviderResponseError("列表格式错误") from exc
-    rows = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(rows, list):
-        raise ProviderResponseError("列表格式错误")
-    ids = [
-        row["id"]
-        for row in rows
-        if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]
-    ]
-    return sorted(set(ids))
+        page = await client.models.list()
+        ids = [row.id async for row in page]
+    except OpenAIError as exc:
+        raise _provider_error(exc) from exc
+    finally:
+        await client.close()
+    return sorted({model_id for model_id in ids if model_id})
 
 
-def _stream_lines(request: urllib.request.Request, timeout: float, api_key: str) -> Iterator[bytes]:
-    """打开流式响应，逐行吐出原始字节，遇到 [DONE] 收手。
-
-    错误统一在这里翻译成 Provider* 异常，读循环本身不关心传输细节。
-    """
-    opener = urllib.request.build_opener(_NoRedirect())
-    try:
-        with opener.open(request, timeout=timeout) as response:
-            for raw in response:
-                if raw.decode("utf-8", "replace").strip().startswith("data: [DONE]"):
-                    return
-                yield raw
-    except urllib.error.HTTPError as exc:
-        raise _http_error(exc, api_key) from exc
-    except TimeoutError as exc:
-        raise ProviderTimeoutError("请求超时") from exc
-    except urllib.error.URLError as exc:
-        if isinstance(exc.reason, TimeoutError):
-            raise ProviderTimeoutError("请求超时") from exc
-        raise ProviderError("连接失败") from exc
-    except OSError as exc:
-        raise ProviderError("连接中断") from exc
-
-
-def _sse_chunk(raw: bytes) -> dict[str, object] | None:
-    """一行 SSE 转成 JSON 对象；注释行、坏行与非对象都给 None。"""
-    line = raw.decode("utf-8", "replace").strip()
-    if not line.startswith("data:"):
-        return None
-    try:
-        chunk: object = json.loads(line[len("data:") :].strip())
-    except json.JSONDecodeError:
-        return None
-    return cast(dict[str, object], chunk) if isinstance(chunk, dict) else None
-
-
-def _delta_of(chunk: dict[str, object]) -> dict[str, object] | None:
-    """取 choices[0].delta；结构不对就是这一块没有内容。"""
-    choices = chunk.get("choices")
-    if not isinstance(choices, list) or not choices:
-        return None
-    first = cast(list[object], choices)[0]
-    if not isinstance(first, dict):
-        return None
-    delta = cast(dict[str, object], first).get("delta")
-    return cast(dict[str, object], delta) if isinstance(delta, dict) else None
-
-
-def _events_of(delta: dict[str, object]) -> Iterator[StreamEvent]:
-    """一块 delta 可能同时带思考与正文，按先思考后正文的顺序产出。"""
-    reasoning = delta.get("reasoning_content") or delta.get("reasoning")
-    if isinstance(reasoning, str) and reasoning:
-        yield {"type": "reasoning", "delta": reasoning}
-    text = delta.get("content")
-    if isinstance(text, str) and text:
-        yield {"type": "text", "delta": text}
-
-
-def stream_complete(
+async def stream_complete(
     settings: ModelSettings,
     messages: list[ChatMessage],
     *,
-    timeout: float = CHAT_TIMEOUT,
-    should_stop: Callable[[], bool] | None = None,
-) -> Iterator[StreamEvent]:
+    timeout_seconds: float = CHAT_TIMEOUT,
+) -> AsyncGenerator[ProviderEvent]:
     """发一轮流式对话，边读边产出事件。
 
-    只解析标准 SSE 的 data 行；思考过程取 reasoning_content（部分上游叫 reasoning），
-    没有就只产正文。客户端断开时由 should_stop 让循环收手。
+    思考取 reasoning_content（部分上游叫 reasoning），正文取 content；usage 读完时
+    单独产出一次，上游没给就不产出。调用方提前退出时，流与 client 都在 finally 里关掉。
     """
+    base_url = _chat_base_url(settings)
+    client = _open(settings, base_url, timeout_seconds=timeout_seconds)
+    try:
+        try:
+            stream = await client.chat.completions.create(
+                model=settings.model,
+                messages=_sdk_messages(messages),
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+        except OpenAIError as exc:
+            raise _provider_error(exc) from exc
+        try:
+            _ensure_not_redirected(stream.response.status_code)
+            async for event in _read_stream(stream):
+                yield event
+        except OpenAIError as exc:
+            raise _provider_error(exc) from exc
+        finally:
+            await stream.close()
+    finally:
+        await client.close()
+
+
+async def _read_stream(stream: AsyncStream[ChatCompletionChunk]) -> AsyncGenerator[ProviderEvent]:
+    """读完一条流，按顺序产出思考、正文与收尾的 usage。
+
+    连接正常结束却没有 finish_reason 时按中断处理：这轮是半截的，不能当完成落库。
+    """
+    usage: TokenUsage | None = None
+    finished = False
+    async for chunk in stream:
+        usage = _usage_of(chunk.usage) or usage
+        for choice in chunk.choices:
+            if choice.finish_reason is not None:
+                finished = True
+        for event in _events_of(chunk):
+            yield event
+    if not finished:
+        raise ProviderError("上游中断")
+    if usage is not None:
+        yield {"type": "usage", "usage": usage}
+
+
+def _open(settings: ModelSettings, base_url: str, *, timeout_seconds: float) -> AsyncOpenAI:
+    """按一次调用建客户端：超时、重试、重定向都在这里定死。"""
+    # SDK 默认的 async client 会跟随重定向，这里显式关掉，凭据不跨地址；
+    # 同时不读系统代理，本机反代不该被系统代理截走，凭据也不经过第三方
+    http_client = DefaultAsyncHttpxClient(
+        timeout=timeout_seconds,
+        follow_redirects=False,
+        trust_env=False,
+    )
+    return AsyncOpenAI(
+        api_key=settings.api_key,
+        base_url=base_url,
+        timeout=timeout_seconds,
+        max_retries=0,
+        http_client=http_client,
+    )
+
+
+def _chat_base_url(settings: ModelSettings) -> str:
+    """对话类调用的基础地址：模型与 Key 必填，地址只保留反代前缀。"""
     if not settings.model:
         raise ProviderConfigError("模型 ID 必填")
+    return _base_url_of(settings)
+
+
+def _base_url_of(settings: ModelSettings) -> str:
+    """校验 Key 与地址，返回归一化后的基础地址。"""
     if not settings.api_key:
         raise ProviderConfigError("Key 必填")
     try:
-        url = normalize_base_url(settings.base_url) + CHAT_PATH
+        return normalize_base_url(settings.base_url)
     except SettingsInvalidError as exc:
         raise ProviderConfigError(str(exc)) from exc
 
-    request = _build_request(settings, messages, url, stream=True)
-    for raw in _stream_lines(request, timeout, settings.api_key):
-        if should_stop is not None and should_stop():
-            return
-        chunk = _sse_chunk(raw)
-        if chunk is None:
-            continue
-        delta = _delta_of(chunk)
-        if delta is None:
-            continue
-        yield from _events_of(delta)
+
+def _sdk_messages(messages: list[ChatMessage]) -> list[ChatCompletionMessageParam]:
+    """业务消息逐条转成 SDK 的消息类型。"""
+    params: list[ChatCompletionMessageParam] = []
+    for message in messages:
+        role = message["role"]
+        content = message["content"]
+        if role == "assistant":
+            params.append({"role": "assistant", "content": content})
+        elif role == "system":
+            params.append({"role": "system", "content": content})
+        else:
+            params.append({"role": "user", "content": content})
+    return params
 
 
-def _content_of(body: bytes) -> str:
-    """从 Chat Completions 响应里取 choices[0].message.content。"""
-    try:
-        payload: object = json.loads(body)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ProviderResponseError("响应格式错误") from exc
-    if not isinstance(payload, dict):
+def _text_of(completion: object) -> str:
+    """取第一条候选的正文。上游回的不是对话结构就按格式错误收场。"""
+    if not isinstance(completion, ChatCompletion):
         raise ProviderResponseError("响应格式错误")
-    data = cast(dict[str, object], payload)
-    choices = data.get("choices")
-    if not isinstance(choices, list) or not choices:
+    choices = completion.choices
+    if not choices:
         raise ProviderResponseError("无候选回复")
-    first = cast(list[object], choices)[0]
-    if not isinstance(first, dict):
-        raise ProviderResponseError("响应格式错误")
-    message = cast(dict[str, object], first).get("message")
-    if not isinstance(message, dict):
-        raise ProviderResponseError("无消息内容")
-    text = _text_of(cast(dict[str, object], message).get("content"))
-    if not text.strip():
+    message = choices[0].message
+    text = message.content if isinstance(message, ChatCompletionMessage) else None
+    if not isinstance(text, str) or not text.strip():
         raise ProviderResponseError("空回复")
     return text
 
 
-def _text_of(content: object) -> str:
-    """content 可能是字符串，也可能是分段数组，只拼文字段。"""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts: list[str] = []
-        for item in cast(list[object], content):
-            if not isinstance(item, dict):
-                continue
-            text = cast(dict[str, object], item).get("text")
-            if isinstance(text, str):
-                parts.append(text)
-        return "".join(parts)
+def _events_of(chunk: ChatCompletionChunk) -> Iterator[TextEvent]:
+    """一块 delta 可能同时带思考与正文，按先思考后正文产出。"""
+    if not chunk.choices:
+        return
+    delta = chunk.choices[0].delta
+    reasoning = _reasoning_of(delta)
+    if reasoning:
+        yield {"type": "reasoning", "delta": reasoning}
+    if delta.content:
+        yield {"type": "text", "delta": delta.content}
+
+
+def _reasoning_of(delta: ChoiceDelta) -> str:
+    """思考过程：SDK 的类型里没有这个字段，上游扩展留在 model_extra。"""
+    extra = delta.model_extra or {}
+    for key in REASONING_KEYS:
+        value = extra.get(key)
+        if isinstance(value, str) and value:
+            return value
     return ""
 
 
-def _http_error(exc: urllib.error.HTTPError, api_key: str) -> ProviderError:
-    """把上游状态码换成可展示的错误，细节里不留凭据。"""
-    detail = _detail_of(exc, api_key)
-    suffix = f"：{detail}" if detail else ""
-    if exc.code in (401, 403):
-        return ProviderAuthError(f"凭据无效（HTTP {exc.code}）")
-    if REDIRECT_MIN <= exc.code < REDIRECT_MAX:
-        return ProviderError(f"地址异常（HTTP {exc.code}）")
-    return ProviderError(f"HTTP {exc.code}{suffix}")
+def _usage_of(usage: CompletionUsage | None) -> TokenUsage | None:
+    """只取三个 token 数；上游没给就返回 None。"""
+    if usage is None:
+        return None
+    return {
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+        "total_tokens": usage.total_tokens,
+    }
 
 
-def _detail_of(exc: urllib.error.HTTPError, api_key: str) -> str:
-    """从错误体里取一条 message，抹掉可能回显的凭据再截断。"""
-    try:
-        raw = exc.read(MAX_ERROR_BYTES)
-    except OSError:
-        return ""
-    try:
-        payload: object = json.loads(raw)
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return ""
-    if not isinstance(payload, dict):
-        return ""
-    error = cast(dict[str, object], payload).get("error")
-    message: object = error.get("message") if isinstance(error, dict) else error
-    if not isinstance(message, str):
-        return ""
-    return _scrub(" ".join(message.split()), api_key)[:160]
+def _ensure_not_redirected(status: int) -> None:
+    """不跟重定向，3xx 直接当地址配错。"""
+    if REDIRECT_MIN <= status < REDIRECT_MAX:
+        raise ProviderError(f"地址异常（HTTP {status}）")
 
 
-def _scrub(text: str, api_key: str) -> str:
-    """抹掉文本里的 Key 与 Bearer 头样式。"""
-    if api_key:
-        text = text.replace(api_key, "[已隐藏]")
-    return re.sub(r"(?i)bearer\s+\S+", "Bearer [已隐藏]", text)
+def _provider_error(exc: OpenAIError) -> ProviderError:
+    """把 SDK 异常换成统一的 Provider 错误，细节只留状态码与类别。"""
+    if isinstance(exc, APITimeoutError):
+        return ProviderTimeoutError("请求超时")
+    if isinstance(exc, APIConnectionError):
+        return ProviderError("连接失败")
+    if isinstance(exc, AuthenticationError | PermissionDeniedError):
+        return ProviderAuthError(f"凭据无效（HTTP {exc.status_code}）")
+    if isinstance(exc, APIStatusError | APIResponseValidationError):
+        return _status_error(exc.status_code)
+    return ProviderError("上游返回错误")
+
+
+def _status_error(status: int) -> ProviderError:
+    """按状态码分重定向、上游错误与结构不对三种。"""
+    if REDIRECT_MIN <= status < REDIRECT_MAX:
+        return ProviderError(f"地址异常（HTTP {status}）")
+    if status >= REDIRECT_MAX:
+        return ProviderError(f"HTTP {status}")
+    return ProviderResponseError("响应格式错误")

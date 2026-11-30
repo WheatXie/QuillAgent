@@ -4,7 +4,6 @@
 OpenAI Chat Completions，密钥不经过任何读取接口。
 """
 
-import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Annotated
@@ -73,7 +72,7 @@ async def create_stream_turn(
 ) -> StreamingResponse:
     """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
 
-    检查和落库都在 service 里；断开连接时上游线程会收手，不写半轮。
+    检查和落库都在 service 里；断开连接时上游流会关掉，不写半轮。
     """
     await service.prepare_stream(session_id)
 
@@ -99,7 +98,7 @@ async def list_models(
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc
     try:
-        return await asyncio.to_thread(client.list_models, current)
+        return await client.list_models(current)
     except client.ProviderError as exc:
         raise _provider_error(exc) from exc
 
@@ -142,7 +141,7 @@ async def test_model_settings(
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc
     try:
-        reply, elapsed = await asyncio.to_thread(client.test_connection, current)
+        reply, elapsed = await client.test_connection(current)
     except client.ProviderError as exc:
         raise _provider_error(exc) from exc
     return {"ok": True, "model": current.model, "latency_ms": elapsed, "reply": reply[:200]}
