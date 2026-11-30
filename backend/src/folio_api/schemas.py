@@ -5,7 +5,7 @@
 """
 
 from datetime import UTC, datetime
-from typing import Any, TypedDict
+from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -143,14 +143,30 @@ class SessionOut(TypedDict):
     updated_at: str
 
 
+class MessageRef(TypedDict, total=False):
+    """消息指向的一条来源。
+
+    file 只记文件 id；evidence 记到块，locatable 为假表示模型给了本轮候选中
+    不存在的编号，只留下编号本身，不造页码与片段。
+    """
+
+    kind: Literal["file", "evidence"]
+    file_id: str
+    parse_revision: int
+    block_id: str
+    page: int
+    snippet: str
+    locatable: bool
+
+
 class MessageOut(TypedDict):
-    """一条消息的对外字段。refs 后续放文件、块、标注的指向。"""
+    """一条消息的对外字段。refs 是这条消息指向的文件与文字块。"""
 
     id: str
     session_id: str
     role: str
     content: str
-    refs: list[Any]
+    refs: list[MessageRef]
     created_at: str
 
 
@@ -163,9 +179,13 @@ class TurnOut(TypedDict):
 
 
 class StreamTurn(CreateTurn):
-    """流式回合的请求体：内容照旧，可以临时换一个模型。"""
+    """流式回合的请求体：内容照旧，可以临时换一个模型。
+
+    带 file_id 表示问这篇文献，检索与引用都锁在它里面；不带就是普通聊天。
+    """
 
     model: str | None = None
+    file_id: str | None = Field(default=None, max_length=32)
 
 
 class ModelSettingsOut(TypedDict):

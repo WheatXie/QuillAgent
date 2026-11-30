@@ -72,12 +72,18 @@ async def create_stream_turn(
 ) -> StreamingResponse:
     """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
 
+    form.file_id 有值时问这篇文献，检索与引用都锁在它里面；不带就是普通聊天。
     检查和落库都在 service 里；断开连接时上游流会关掉，不写半轮。
     """
-    await service.prepare_stream(session_id)
+    await service.prepare_stream(session_id, form.file_id)
 
     async def events() -> AsyncIterator[bytes]:
-        async for event in service.stream_turn(session_id, form.content, model=form.model):
+        async for event in service.stream_turn(
+            session_id,
+            form.content,
+            model=form.model,
+            file_id=form.file_id,
+        ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
 
     return StreamingResponse(
