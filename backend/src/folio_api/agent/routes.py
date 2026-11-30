@@ -28,17 +28,17 @@ type SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def _settings_error(exc: settings.SettingsError) -> ApiError:
     """设置错误分两类：用户填错是业务校验失败，文件读写失败是服务侧问题。"""
     if isinstance(exc, settings.SettingsInvalidError):
-        return ApiError(ErrorCode.SETTINGS_INVALID, 400, str(exc))
-    return ApiError(ErrorCode.SETTINGS_UNREADABLE, 500, str(exc))
+        return ApiError(ErrorCode.SETTINGS_INVALID, str(exc))
+    return ApiError(ErrorCode.SETTINGS_UNREADABLE, str(exc))
 
 
 def _provider_error(exc: client.ProviderError) -> ApiError:
     """上游错误分三类：配置问题、超时、其余不可用，各自的 code 前端要分开讲。"""
     if isinstance(exc, client.ProviderConfigError):
-        return ApiError(ErrorCode.PROVIDER_BAD_REQUEST, 400, str(exc))
+        return ApiError(ErrorCode.PROVIDER_BAD_REQUEST, str(exc))
     if isinstance(exc, client.ProviderTimeoutError):
-        return ApiError(ErrorCode.PROVIDER_TIMEOUT, 504, str(exc))
-    return ApiError(ErrorCode.PROVIDER_UNREACHABLE, 502, str(exc))
+        return ApiError(ErrorCode.PROVIDER_TIMEOUT, str(exc))
+    return ApiError(ErrorCode.PROVIDER_UNREACHABLE, str(exc))
 
 
 @router.get("/projects/{project_id}/sessions")

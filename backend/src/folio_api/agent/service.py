@@ -80,7 +80,7 @@ def _history_of(rows: Sequence[Message]) -> list[ChatMessage]:
 async def create_session(db: AsyncSession, project_id: str) -> Session:
     """在项目里新建一个空会话，首轮对话后再用用户文字命名。"""
     if await db.get(Project, project_id) is None:
-        raise ApiError(ErrorCode.PROJECT_MISSING, 404, "项目不存在")
+        raise ApiError(ErrorCode.PROJECT_MISSING)
     row = Session(id=new_id(), project_id=project_id, title="新会话")
     db.add(row)
     await db.commit()
@@ -90,7 +90,7 @@ async def create_session(db: AsyncSession, project_id: str) -> Session:
 async def list_sessions(db: AsyncSession, project_id: str) -> list[Session]:
     """项目下的会话，最近用过的排前面。"""
     if await db.get(Project, project_id) is None:
-        raise ApiError(ErrorCode.PROJECT_MISSING, 404, "项目不存在")
+        raise ApiError(ErrorCode.PROJECT_MISSING)
     rows = await db.scalars(
         select(Session)
         .where(Session.project_id == project_id)
@@ -102,7 +102,7 @@ async def list_sessions(db: AsyncSession, project_id: str) -> list[Session]:
 async def list_messages(db: AsyncSession, session_id: str) -> list[Message]:
     """会话的全部消息，按写入顺序。UI 用它一次拉完整历史。"""
     if await db.get(Session, session_id) is None:
-        raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
+        raise ApiError(ErrorCode.SESSION_MISSING)
     rows = await db.scalars(
         select(Message)
         .where(Message.session_id == session_id)
@@ -115,7 +115,7 @@ async def run_turn(session_id: str, content: str) -> TurnResult:
     """跑一轮对话。同一会话已有回合在跑时立即回 409。"""
     lock = _lock_for(session_id)
     if lock.locked():
-        raise ApiError(ErrorCode.SESSION_BUSY, 409, "上一轮未完成")
+        raise ApiError(ErrorCode.SESSION_BUSY)
     async with lock:
         return await _turn_locked(session_id, content)
 
@@ -134,9 +134,9 @@ def _load_settings() -> ModelSettings:
     try:
         settings = load_settings()
     except SettingsError as exc:
-        raise ApiError(ErrorCode.SETTINGS_UNREADABLE, 500, str(exc)) from exc
+        raise ApiError(ErrorCode.SETTINGS_UNREADABLE, str(exc)) from exc
     if not settings.configured:
-        raise ApiError(ErrorCode.MODEL_NOT_CONFIGURED, 412, "未配置模型")
+        raise ApiError(ErrorCode.MODEL_NOT_CONFIGURED)
     return settings
 
 
@@ -148,7 +148,7 @@ async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
     async with SessionFactory() as db:
         row = await db.get(Session, session_id)
         if row is None:
-            raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
+            raise ApiError(ErrorCode.SESSION_MISSING)
         rows = (
             await db.scalars(
                 select(Message)
@@ -168,13 +168,13 @@ async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> st
     try:
         return await asyncio.to_thread(complete, settings, messages, timeout=CHAT_TIMEOUT)
     except ProviderConfigError as exc:
-        raise ApiError(ErrorCode.PROVIDER_BAD_REQUEST, 400, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_BAD_REQUEST, str(exc)) from exc
     except ProviderAuthError as exc:
-        raise ApiError(ErrorCode.PROVIDER_REJECTED, 502, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_REJECTED, str(exc)) from exc
     except ProviderTimeoutError as exc:
-        raise ApiError(ErrorCode.PROVIDER_TIMEOUT, 504, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_TIMEOUT, str(exc)) from exc
     except ProviderError as exc:
-        raise ApiError(ErrorCode.PROVIDER_UNREACHABLE, 502, str(exc)) from exc
+        raise ApiError(ErrorCode.PROVIDER_UNREACHABLE, str(exc)) from exc
 
 
 async def _write_turn(
@@ -189,7 +189,7 @@ async def _write_turn(
     async with SessionFactory() as db:
         row = await db.get(Session, session_id)
         if row is None:
-            raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
+            raise ApiError(ErrorCode.SESSION_MISSING)
         user = Message(
             id=new_id(),
             session_id=session_id,
@@ -221,9 +221,9 @@ async def prepare_stream(session_id: str) -> None:
     """
     async with SessionFactory() as db:
         if await db.get(Session, session_id) is None:
-            raise ApiError(ErrorCode.SESSION_MISSING, 404, "会话不存在")
+            raise ApiError(ErrorCode.SESSION_MISSING)
     if _lock_for(session_id).locked():
-        raise ApiError(ErrorCode.SESSION_BUSY, 409, "上一轮未完成")
+        raise ApiError(ErrorCode.SESSION_BUSY)
     _load_settings()
 
 
@@ -297,7 +297,7 @@ async def stream_turn(
     """
     lock = _lock_for(session_id)
     if lock.locked():
-        raise ApiError(ErrorCode.SESSION_BUSY, 409, "上一轮未完成")
+        raise ApiError(ErrorCode.SESSION_BUSY)
     async with lock:
         messages, first_turn, settings = await _prepare(session_id, content, model)
         queue, stop = _start_pump(settings, messages, asyncio.get_running_loop())

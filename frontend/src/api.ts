@@ -209,32 +209,38 @@ export type StreamEvent =
 
 /** 后端业务错误：code 说明产品上发生了什么（见 backend/src/folio_api/errors.py），message 是给人看的一句话 */
 export class ApiFailure extends Error {
-  readonly code: string | null;
+  /** 业务码：前三位是 HTTP 状态码，后两位区分同一状态下的情况 */
+  readonly code: number | null;
   readonly status: number;
+  /** 后端补的具体位置，例如哪个名字重了 */
+  readonly detail: string;
 
-  constructor(message: string, code: string | null, status: number) {
+  constructor(message: string, code: number | null, status: number, detail = "") {
     super(message);
     this.name = "ApiFailure";
     this.code = code;
     this.status = status;
+    this.detail = detail;
   }
 }
 
-/** 把失败响应读成 {code, detail}；非 JSON 或没这两个字段时退回原文 */
+/** 把失败响应读成 {code, message, detail}；非 JSON 或没这几个字段时退回原文 */
 async function failureOf(response: Response): Promise<ApiFailure> {
   const text = await response.text();
-  let detail = text;
-  let code: string | null = null;
+  let message = text;
+  let detail = "";
+  let code: number | null = null;
   try {
     const body: unknown = JSON.parse(text);
     if (body && typeof body === "object") {
+      if ("message" in body && typeof body.message === "string") message = body.message;
       if ("detail" in body && typeof body.detail === "string") detail = body.detail;
-      if ("code" in body && typeof body.code === "string") code = body.code;
+      if ("code" in body && typeof body.code === "number") code = body.code;
     }
   } catch {
     // 不是 JSON 就用原文
   }
-  return new ApiFailure(detail || `请求失败（${response.status}）`, code, response.status);
+  return new ApiFailure(message || `请求失败（${response.status}）`, code, response.status, detail);
 }
 
 async function parse<T>(response: Response): Promise<T> {

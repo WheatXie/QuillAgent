@@ -1,39 +1,87 @@
-"""业务错误码：HTTP 状态码说传输层怎么错，code 说产品上是什么情况，前端按 code 决定怎么呈现"""
+"""业务错误码：前三位沿用 HTTP 状态码，后两位是同一状态码下的序号，前端按码决定怎么呈现"""
 
-from enum import StrEnum
+from enum import IntEnum
 
 
-class ErrorCode(StrEnum):
-    """前端会拿这些值做判断，改名等于改接口"""
+class ErrorCode(IntEnum):
+    """数值即接口：改号等于改契约，新增只能往后加"""
 
-    PROJECT_MISSING = "project_missing"
-    PROJECT_EXISTS = "project_exists"
-    DIR_MISSING = "dir_missing"
-    DIR_EXISTS = "dir_exists"
-    DIR_NOT_EMPTY = "dir_not_empty"
-    FILE_MISSING = "file_missing"
-    FILE_MISSING_ON_DISK = "file_missing_on_disk"
-    FILE_NAME_TAKEN = "file_name_taken"
-    FILE_NOT_PDF = "file_not_pdf"
-    PARSE_BUSY = "parse_busy"
-    PARSE_INCOMPLETE = "parse_incomplete"
-    NOTHING_TO_RESTORE = "nothing_to_restore"
-    SESSION_MISSING = "session_missing"
-    SESSION_BUSY = "session_busy"
-    MODEL_NOT_CONFIGURED = "model_not_configured"
-    SETTINGS_INVALID = "settings_invalid"
-    SETTINGS_UNREADABLE = "settings_unreadable"
-    PROVIDER_BAD_REQUEST = "provider_bad_request"
-    PROVIDER_UNREACHABLE = "provider_unreachable"
-    PROVIDER_REJECTED = "provider_rejected"
-    PROVIDER_TIMEOUT = "provider_timeout"
+    # 400 请求本身有问题
+    SETTINGS_INVALID = 40001
+    PROVIDER_BAD_REQUEST = 40002
+    FILE_NOT_PDF = 40003
+
+    # 404 找不到
+    PROJECT_MISSING = 40401
+    DIR_MISSING = 40402
+    FILE_MISSING = 40403
+    FILE_MISSING_ON_DISK = 40404
+    SESSION_MISSING = 40405
+    NOTHING_TO_RESTORE = 40406
+
+    # 409 当前状态不允许
+    PROJECT_EXISTS = 40901
+    DIR_EXISTS = 40902
+    DIR_NOT_EMPTY = 40903
+    FILE_NAME_TAKEN = 40904
+    PARSE_BUSY = 40905
+    PARSE_INCOMPLETE = 40906
+    SESSION_BUSY = 40907
+
+    # 412 前置条件没配好
+    MODEL_NOT_CONFIGURED = 41201
+
+    # 5xx 服务端或上游
+    SETTINGS_UNREADABLE = 50001
+    PROVIDER_REJECTED = 50201
+    PROVIDER_UNREACHABLE = 50202
+    PROVIDER_TIMEOUT = 50401
+
+    @property
+    def status(self) -> int:
+        """HTTP 状态码就是错误码的前三位"""
+        return int(self) // 100
+
+
+MESSAGES: dict[ErrorCode, str] = {
+    ErrorCode.SETTINGS_INVALID: "模型设置不合法",
+    ErrorCode.PROVIDER_BAD_REQUEST: "模型服务不接受这个请求",
+    ErrorCode.FILE_NOT_PDF: "只接受 PDF",
+    ErrorCode.PROJECT_MISSING: "项目不存在",
+    ErrorCode.DIR_MISSING: "文件夹不存在",
+    ErrorCode.FILE_MISSING: "文件不存在",
+    ErrorCode.FILE_MISSING_ON_DISK: "文件在磁盘上已缺失",
+    ErrorCode.SESSION_MISSING: "会话不存在",
+    ErrorCode.NOTHING_TO_RESTORE: "没有可撤回的删除",
+    ErrorCode.PROJECT_EXISTS: "项目已存在",
+    ErrorCode.DIR_EXISTS: "文件夹已存在",
+    ErrorCode.DIR_NOT_EMPTY: "文件夹里还有内容",
+    ErrorCode.FILE_NAME_TAKEN: "文件名重复",
+    ErrorCode.PARSE_BUSY: "这份文件正在解析",
+    ErrorCode.PARSE_INCOMPLETE: "解析还没完成",
+    ErrorCode.SESSION_BUSY: "上一轮还在生成",
+    ErrorCode.MODEL_NOT_CONFIGURED: "还没配置模型",
+    ErrorCode.SETTINGS_UNREADABLE: "模型设置读不出来",
+    ErrorCode.PROVIDER_REJECTED: "模型服务拒绝了这次请求",
+    ErrorCode.PROVIDER_UNREACHABLE: "连不上模型服务",
+    ErrorCode.PROVIDER_TIMEOUT: "模型服务超时",
+}
 
 
 class ApiError(Exception):
-    """带错误码的业务异常，由 main.py 的统一处理器转成 {code, detail} 响应"""
+    """带错误码的业务异常，由 main.py 的统一处理器转成 {code, message, detail}"""
 
-    def __init__(self, code: ErrorCode, status: int, detail: str) -> None:
-        super().__init__(detail)
+    def __init__(self, code: ErrorCode, detail: str = "") -> None:
+        super().__init__(MESSAGES[code])
         self.code = code
-        self.status = status
         self.detail = detail
+
+    @property
+    def status(self) -> int:
+        """响应状态码取错误码前三位，两边不会说岔"""
+        return self.code.status
+
+    @property
+    def message(self) -> str:
+        """码对应的标准说法，各处的 detail 只补这一条具体在哪儿出的问题"""
+        return MESSAGES[self.code]
