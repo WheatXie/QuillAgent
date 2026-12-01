@@ -9,13 +9,13 @@ import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from importlib import resources
 from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from folio_api import schemas
+from folio_api.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
 from folio_api.blocks import Block, BlocksDoc
 from folio_api.config import DERIVED_DIR
 from folio_api.db.engine import SessionFactory
@@ -61,23 +61,6 @@ UNVERIFIED_REPLY = "无法核实答案来源。"
 _LOCKS: dict[str, asyncio.Lock] = {}
 
 logger = logging.getLogger(__name__)
-
-
-def _prompt(name: str) -> str:
-    """读同包 prompts 下的静态提示词。文件末尾留一个换行，读入时去掉。"""
-    return (
-        resources.files("folio_api.agent")
-        .joinpath("prompts", name)
-        .read_text(encoding="utf-8")
-        .removesuffix("\n")
-    )
-
-
-# 问答的静态指令在同包的 prompts/answer.txt，改文案不用动代码
-ANSWER_SYSTEM = _prompt("answer.txt")
-
-# 用户消息的骨架，占位符只有 candidates 与 question 两个，候选与问题的内容由业务层拼
-ANSWER_USER_TEMPLATE = _prompt("answer_user.txt")
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,7 +371,7 @@ def _answer_prompt(question: str, candidates: tuple[retrieval.Candidate, ...]) -
     """把问题与前几个候选块拼成一次结构化问答的提示。
 
     每个候选两行：带编号、页码、章节的抬头，和压成一行的正文。每行都带换行，
-    候选与问题之间因此空一行，与 prompts/answer_user.txt 的排版对齐。
+    候选与问题之间因此空一行，与 ANSWER_USER_TEMPLATE 的排版对齐。
     """
     lines: list[str] = []
     for index, candidate in enumerate(candidates, start=1):

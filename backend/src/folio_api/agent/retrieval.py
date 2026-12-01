@@ -11,9 +11,9 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
-from importlib import resources
 from typing import Any, cast
 
+from folio_api.agent.prompts import REWRITE_SYSTEM
 from folio_api.blocks import Block
 from folio_api.model_providers.client import ChatMessage, Completion, TokenUsage, complete
 from folio_api.model_providers.settings import ModelSettings
@@ -176,20 +176,6 @@ _CJK_RANGES = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF))
 
 # 字母或数字的连续段，下划线不算词
 _WORD = re.compile(r"[^\W_]+")
-
-
-def _prompt(name: str) -> str:
-    """读同包 prompts 下的静态提示词。文件末尾留一个换行，读入时去掉。"""
-    return (
-        resources.files("folio_api.agent")
-        .joinpath("prompts", name)
-        .read_text(encoding="utf-8")
-        .removesuffix("\n")
-    )
-
-
-# 改写提示只让模型给词，不给句子。文案在同包的 prompts/rewrite.txt，改它不用动代码
-REWRITE_SYSTEM = _prompt("rewrite.txt")
 
 
 @dataclass(frozen=True, slots=True)
