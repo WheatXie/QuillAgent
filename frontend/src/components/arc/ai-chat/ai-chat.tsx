@@ -119,6 +119,15 @@ export interface ChatTool {
   sources?: ChatSource[];
 }
 
+/** 回答下方的一条引用。组件只管展示，定位与跳转由调用方接在条目上。 */
+export interface ChatRef {
+  id: string;
+  label: string;
+  hint?: string;
+  /** 定位失败的条目不可点，只留说明 */
+  disabled?: boolean;
+}
+
 /** A file the person attached to their message. */
 export interface ChatAttachment {
   id: string;
@@ -141,6 +150,10 @@ export interface AiChatMessage {
   thoughtFor?: number;
   tools?: ChatTool[];
   sources?: ChatSource[];
+  /** 回答引用的原文位置 */
+  refs?: ChatRef[];
+  /** 调用方挂在消息上的上下文，原样随历史交回 respond，重试沿用原值 */
+  meta?: unknown;
   status?: ChatReplyStatus;
   error?: string;
 }
@@ -167,6 +180,7 @@ export type ChatStreamEvent =
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
   | { type: "sources"; sources: ChatSource[] }
+  | { type: "refs"; refs: ChatRef[] }
   | { type: "text"; delta: string }
   | { type: "error"; message: string };
 
@@ -214,6 +228,12 @@ export interface AiChatProps {
   onOpenSettings?: () => void;
   /** 从历史菜单里选了另一个会话。给了才由调用方去拉那一份消息 */
   onSelectChat?: (id: string) => void;
+  /** 渲染回答下方的引用条目。条目由调用方生成，点击也由调用方处理 */
+  renderRefs?: (refs: ChatRef[]) => ReactNode;
+  /** 新提问创建时取一份上下文，随回合保存，重试沿用，不跟随当前页面变化 */
+  captureMeta?: () => unknown;
+  /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
+  chatId?: string;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
   className?: string;
 }
@@ -229,6 +249,8 @@ interface ThreadReply {
   thoughtFor?: number;
   tools: ChatTool[];
   sources: ChatSource[];
+  /** 这条回答引用的原文位置 */
+  refs: ChatRef[];
   feedback: "up" | "down" | null;
   error?: string;
   /** Offsets where a reveal chunk starts, so only new text animates in. */
@@ -239,6 +261,8 @@ interface TurnVersion {
   id: string;
   prompt: string;
   attachments?: ChatAttachment[];
+  /** 提问时的上下文，重试与编辑沿用 */
+  meta?: unknown;
   reply: ThreadReply;
   next: string | null;
 }
@@ -1402,6 +1426,7 @@ function ReplyView({
   busy,
   reduced,
   actions,
+  renderRefs,
 }: {
   turn: TurnRecord;
   version: TurnVersion;
@@ -1409,6 +1434,7 @@ function ReplyView({
   busy: boolean;
   reduced: boolean;
   actions: ChatActions;
+  renderRefs?: (refs: ChatRef[]) => ReactNode;
 }) {
   const reply = version.reply;
   const live = reply.status === "thinking" || reply.status === "streaming";
@@ -1436,6 +1462,10 @@ function ReplyView({
           marks={reply.marks}
           sources={reply.sources}
         />
+      ) : null}
+      {/* 引用挂在对应回答下面，换文件或重挂会话都跟着这条消息走；正文显完再出 */}
+      {reply.refs.length > 0 && reply.shown >= reply.text.length && renderRefs ? (
+        <div className={styles.refSlot}>{renderRefs(reply.refs)}</div>
       ) : null}
       {reply.status === "stopped" ? (
         <p className={cx(styles.statusLine, styles.fadeIn)}>
@@ -1493,6 +1523,7 @@ const Turn = memo(function Turn({
   busy,
   reduced,
   actions,
+  renderRefs,
 }: {
   turn: TurnRecord;
   version: TurnVersion;
@@ -1501,6 +1532,7 @@ const Turn = memo(function Turn({
   busy: boolean;
   reduced: boolean;
   actions: ChatActions;
+  renderRefs?: (refs: ChatRef[]) => ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   useHeightFlip(ref, version.id, reduced);
@@ -1522,6 +1554,7 @@ const Turn = memo(function Turn({
           busy={busy}
           reduced={reduced}
           actions={actions}
+          renderRefs={renderRefs}
         />
       </div>
     </article>
@@ -2040,6 +2073,7 @@ function newReply(id: string, model: string): ThreadReply {
     reasoning: "",
     tools: [],
     sources: [],
+    refs: [],
     feedback: null,
   };
 }
@@ -2069,6 +2103,7 @@ function replyToMessage(reply: ThreadReply): AiChatMessage {
     thoughtFor: reply.thoughtFor,
     tools: reply.tools,
     sources: reply.sources,
+    refs: reply.refs,
     status: reply.status === "stopped" ? "stopped" : reply.status === "error" ? "error" : "done",
     error: reply.error,
   };
@@ -2088,6 +2123,7 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         id: `${prefix}-v${index}`,
         prompt: message.content,
         attachments: message.attachments,
+        meta: message.meta,
         reply: newReply(`${prefix}-r${index}`, model),
         next: null,
       };
@@ -2109,6 +2145,7 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         thoughtFor: message.thoughtFor,
         tools: message.tools ?? [],
         sources: message.sources ?? [],
+        refs: message.refs ?? [],
         error: message.error,
       };
     }
@@ -2305,6 +2342,9 @@ export function AiChat({
   onPrefsChange,
   onOpenSettings,
   onSelectChat,
+  renderRefs,
+  captureMeta,
+  chatId,
   className,
 }: AiChatProps) {
   const reduced = useReduced();
@@ -2345,7 +2385,7 @@ export function AiChat({
     if (initialMessages?.length) {
       const firstUser = initialMessages.find((message) => message.role === "user")?.content ?? "";
       current = {
-        id: "chat-current",
+        id: chatId ?? "chat-current",
         title: titleProp ?? deriveTitle(firstUser),
         group: "今天",
         thread: threadFromMessages(initialMessages, fallbackModel, "initial"),
@@ -2359,7 +2399,7 @@ export function AiChat({
       };
     } else {
       current = {
-        id: "chat-new",
+        id: chatId ?? "chat-new",
         title: titleProp ?? "",
         group: "今天",
         thread: EMPTY_THREAD,
@@ -2520,6 +2560,7 @@ export function AiChat({
           role: "user",
           content: entry.version.prompt,
           attachments: entry.version.attachments,
+          meta: entry.version.meta,
         });
         if (entry.turn.id === turnId) break;
         history.push(replyToMessage(entry.version.reply));
@@ -2552,6 +2593,8 @@ export function AiChat({
           }));
         } else if (event.type === "sources") {
           patch((current) => ({ ...current, sources: event.sources }));
+        } else if (event.type === "refs") {
+          patch((current) => ({ ...current, refs: event.refs }));
         } else if (event.type === "text") {
           patch((current) => ({
             ...current,
@@ -2641,6 +2684,7 @@ export function AiChat({
             id: versionId,
             prompt,
             attachments: files.length ? files : undefined,
+            meta: captureMeta?.(),
             reply: newReply(nextId("reply"), modelId),
             next: null,
           },
@@ -2684,6 +2728,7 @@ export function AiChat({
             id: versionId,
             prompt: prompt ?? current.prompt,
             attachments: current.attachments,
+            meta: current.meta,
             reply: newReply(nextId("reply"), modelId),
             next: null,
           },
@@ -3078,6 +3123,7 @@ export function AiChat({
                         busy={busy}
                         reduced={reduced}
                         actions={stableActions}
+                        renderRefs={renderRefs}
                       />
                     ))}
                   </div>

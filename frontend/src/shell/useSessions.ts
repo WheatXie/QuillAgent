@@ -28,12 +28,18 @@ export function useSessions(
   // 列表拉到哪一天的项目，用来区分「还没拉」和「这个项目就是空的」
   const [listFor, setListFor] = useState<string | null>(null);
   const projectRef = useRef(projectId);
+  // 刷新时要拿当前选中的会话，放 ref 避免回调跟着选中项换身份
+  const selectedRef = useRef(selectedId);
   // 回调放 ref：通知函数换身份不该让列表重拉
   const errorRef = useRef(onError);
 
   useEffect(() => {
     projectRef.current = projectId;
   }, [projectId]);
+
+  useEffect(() => {
+    selectedRef.current = selectedId;
+  }, [selectedId]);
 
   useEffect(() => {
     errorRef.current = onError;
@@ -151,20 +157,31 @@ export function useSessions(
     send(attempt.content);
   }
 
-  /** 外部流式写完一轮后，让列表拿到新标题与新时间 */
-  const refresh = useCallback(() => {
+  /**
+   * 一轮流式写完，把会话与消息一起对齐。
+   * 首轮没有选中会话，落库后到这一刻才把会话挂上去；换文件与切面板都不改这一轮。
+   */
+  const finishTurn = useCallback((sessionId: string) => {
     const pid = projectRef.current;
     if (!pid) return;
-    api
-      .listSessions(pid)
-      .then((rows) => {
+    void (async () => {
+      try {
+        const [rows, messages] = await Promise.all([
+          api.listSessions(pid),
+          api.listMessages(sessionId),
+        ]);
         if (projectRef.current !== pid) return;
         setSessions(rows);
         setListFor(pid);
-      })
-      .catch(() => {
-        // 列表刷新失败不打断正在进行的对话，下一次切页会再拉
-      });
+        // 用户已经切到别的会话时不抢回来，只把列表补上
+        const active = selectedRef.current;
+        if (active && active !== sessionId) return;
+        setSelectedId(sessionId);
+        setLoaded({ sessionId, rows: messages });
+      } catch {
+        // 对齐失败不打断界面，下一次切会话会再拉
+      }
+    })();
   }, []);
 
   const selected = sessions.find((row) => row.id === selectedId) ?? null;
@@ -186,7 +203,7 @@ export function useSessions(
     send,
     retry,
     reset,
-    refresh,
+    finishTurn,
   };
 }
 

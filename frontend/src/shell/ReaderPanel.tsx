@@ -10,7 +10,7 @@ import {
   type PDFViewerPageOverlayProps,
 } from "@/components/extend/pdf-viewer";
 import { pageBoxPercent } from "./geometry";
-import type { EvidenceHit } from "./evidence";
+import type { RefHighlight } from "./refs";
 
 export interface ReaderPanelProps {
   reading: FileNode | null;
@@ -19,8 +19,8 @@ export interface ReaderPanelProps {
   viewerRef: RefObject<PDFViewerHandle | null>;
   /** 滚动容器交给上层，目录跟随滚动要量页的位置 */
   onViewportReady: (element: HTMLDivElement | null) => void;
-  /** 「看原文」定位到的证据行，换文件时上层会清空 */
-  highlight: EvidenceHit | null;
+  /** 引用定位到的原文范围，换文件时上层会清空 */
+  highlight: RefHighlight | null;
   /** 信息栏被折起来时，这里出一个小按钮把它叫回来 */
   metaHidden: boolean;
   onShowMeta: () => void;
@@ -71,8 +71,8 @@ export function ReaderPanel({
       if (!box) return null;
       return (
         <div
-          className="evidenceHighlight"
-          data-evidence-highlight={pageNumber}
+          className="refHighlight"
+          data-ref-highlight={pageNumber}
           aria-hidden="true"
           style={{
             left: `${box.left}%`,

@@ -1,6 +1,7 @@
 /** 应用入口：只负责状态与数据流，壳层与三块面板各自独立 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ApiFailure,
   api,
   hasPayload,
   type BlocksPayload,
@@ -26,9 +27,9 @@ import { SettingsDialog } from "@/shell/SettingsDialog";
 import { toChatModels } from "@/shell/modelMarks";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReaderPanel } from "@/shell/ReaderPanel";
+import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
 import { SidePanel } from "@/shell/SidePanel";
-import { findEvidence, type EvidenceHit } from "@/shell/evidence";
-import { anchorTopPercent, frameOf, rotationOf } from "@/shell/geometry";
+import { anchorTopPercent, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
 import { buildOutline, outlineRows, type OutlineEntry } from "@/shell/outline";
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
@@ -51,6 +52,15 @@ function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
   };
 }
 
+/** 引用拉产物失败时给一句话：删掉、没解析完，与其它失效分开 */
+function refFailureTitle(error: unknown): string {
+  if (error instanceof ApiFailure) {
+    if (error.code === 40403 || error.code === 40404) return "文件已删除";
+    if (error.code === 40906) return "解析还没完成";
+  }
+  return "引用已失效";
+}
+
 /** 造一个统一的失败出口：业务码决定提示语气与后续动作，没登记的码退回后端原话 */
 export default function App() {
   return (
@@ -69,8 +79,14 @@ function Shell() {
   const [tree, setTree] = useState<Tree>({ dirs: [], files: [] });
   const [expanded, setExpanded] = useState<string[]>([]);
   const [reading, setReading] = useState<FileNode | null>(null);
-  // 「看原文」定位到的证据行；换文件就清掉，不让旧高亮留在新文档上
-  const [evidenceMark, setEvidenceMark] = useState<EvidenceHit | null>(null);
+  // 引用定位到的原文范围；换文件或换项目就清掉，旧高亮不留在新文档上
+  const [highlight, setHighlight] = useState<RefHighlight | null>(null);
+  // 在等目标文件与阅读器就绪的那一次跳转：放 ref，就绪信号由现有状态变化带出来
+  const pendingJump = useRef<{
+    token: number;
+    target: RefTarget;
+    hit: Omit<RefHighlight, "token">;
+  } | null>(null);
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [shelf, setShelf] = useState<Shelf>("files");
@@ -96,6 +112,21 @@ function Shell() {
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
   const seq = useRef(0);
   const viewer = useRef<PDFViewerHandle>(null);
+  // 打开的文件与整棵树放 ref：发问与跳转都在异步回调里跑，不能读渲染时的旧值
+  const treeRef = useRef(tree);
+  const readingRef = useRef(reading);
+  const jumpSeq = useRef(0);
+  const jumpAbort = useRef<AbortController | null>(null);
+  const highlightTimer = useRef(0);
+  // 换文档后滚动插件要等页面量完才认得目标页，落地后再补两次，避免停在首页
+  const settleTimers = useRef<number[]>([]);
+
+  useEffect(() => {
+    treeRef.current = tree;
+  }, [tree]);
+  useEffect(() => {
+    readingRef.current = reading;
+  }, [reading]);
 
   // 出错不再挤在面板里，统一进通知栏
   /** 统一的失败出口：业务码决定提示语气与后续动作，没登记的码退回后端原话 */
@@ -107,8 +138,8 @@ function Shell() {
     toast({ type: notice.type, title: notice.title, description: notice.description });
   };
 
-  // 会话数据挂在项目下；切到会话页才拉列表，选中与失败草稿留在这里
-  const sessions = useSessions(project?.id ?? null, shelf === "sessions", fail);
+  // 会话列表跟着项目加载：切到文件页再回来不会重拉，也不会改动在跑的那一轮
+  const sessions = useSessions(project?.id ?? null, project !== null, fail);
 
   // 模型清单与默认模型：进来拉一次，设置里改完再拉
   useEffect(() => {
@@ -157,6 +188,9 @@ function Shell() {
       const last = [...messages].reverse().find((item) => item.role === "user");
       const text = last?.content?.trim() ?? "";
       if (!text) return;
+      // 发问那一刻的文件随这一轮定格：换文件、重试都只认这份快照
+      const meta = last?.meta as { fileId?: string | null } | undefined;
+      const paperId = meta ? (meta.fileId ?? null) : (readingRef.current?.id ?? null);
       const scope = sessionsRef.current;
       let sessionId = scope.selected?.id ?? null;
       try {
@@ -170,6 +204,7 @@ function Shell() {
           {
             content: withPrefs(text, prefs.current.effort, prefs.current.thinking),
             model: options.model.id,
+            ...(paperId ? { file_id: paperId } : {}),
           },
           options.signal,
         );
@@ -178,14 +213,18 @@ function Shell() {
           else if (event.type === "error") {
             yield { type: "error", message: event.message };
             return;
-          } else scope.refresh();
+          } else if (event.type === "done") {
+            // 引用跟着这条回答走；文件名只在跨文件时才补，与此刻打开哪一篇无关
+            const chips = refChips(event.assistant.refs, treeRef.current.files, paperId);
+            if (chips.length) yield { type: "refs", refs: chips };
+            scope.finishTurn(sessionId);
+          }
         }
       } catch (error) {
         if (options.signal.aborted) return;
-        yield {
-          type: "error",
-          message: error instanceof Error ? error.message : "回答失败",
-        };
+        const notice = noticeOf(error, "回答失败");
+        // 有具体说明就用说明，业务码自带的那句常与说明重复
+        yield { type: "error", message: notice?.description || notice?.title || "回答失败" };
       }
     },
     [project?.id],
@@ -249,7 +288,13 @@ function Shell() {
         if (live) setLoaded({ id, payload });
       })
       .catch(() => {
-        if (live) setLoaded(null);
+        if (!live) return;
+        setLoaded(null);
+        // 正在等的引用跳转落不了地，给一句提示，别让它一直挂着
+        if (pendingJump.current?.target.fileId === id) {
+          pendingJump.current = null;
+          toast({ type: "info", title: "引用已失效" });
+        }
       });
     return () => {
       live = false;
@@ -260,12 +305,6 @@ function Shell() {
   const blocks =
     current && hasPayload(current.status) && loaded?.id === current.id ? loaded.payload : null;
 
-  // 只有样本文件名与第 5 页行文字同时对上才给入口，解析缺失时返回 null
-  const evidence = useMemo(
-    () => (current ? findEvidence(current, blocks) : null),
-    [current, blocks],
-  );
-
   const rows = useMemo(() => (blocks ? outlineRows(buildOutline(blocks)) : []), [blocks]);
 
   const activeKey = useOutlineSpy({
@@ -275,56 +314,168 @@ function Shell() {
     enabled: rows.length > 0,
   });
 
-  /**
-   * 打开文件就换上下文。同一篇重复点进来直接返回：阅读器不重跑，
-   * 收回的就绪信号没人补，入口会永久消失。空值和换文件仍照常换上下文。
-   */
-  function openFile(file: FileNode | null) {
-    if (file && file.id === reading?.id) return;
-    // 点开文件就把中间卡从设置页还回阅读区
-    if (file) setSettingsOpen(false);
-    setReading(file);
-    setEvidenceMark(null);
-    // 旧阅读器马上会被替换，就绪信号先收回，别让入口在新文档挂上前可点
-    setViewport(null);
-  }
-
-  /**
-   * 滚到页内某个纵向位置。scrollToPageArea 收的是相对页高的百分比，
-   * 单位换算和旋转都在 geometry 里做，这里只管拿到就滚。
-   */
-  const scrollToPoint = useCallback(
-    (page: number, topPt: number | null) => {
+  /** 按页框与旋转把纵向位置送到阅读器；只做换算，不关心位置从哪来 */
+  const scrollInFrame = useCallback(
+    (page: number, topPt: number | null, frame: FrameSize, rotation: number) => {
       const view = viewer.current;
       if (!view) return;
-      const frame = blocks ? frameOf(blocks, page) : null;
-      if (!blocks || !frame || topPt === null) {
+      if (topPt === null) {
         view.scrollToPage(page, { behavior: "smooth" });
         return;
       }
-      const top = anchorTopPercent([0, topPt, frame.width, topPt], frame, rotationOf(blocks, page));
+      const top = anchorTopPercent([0, topPt, frame.width, topPt], frame, rotation);
       view.scrollToPageArea(page, { top }, { behavior: "smooth" });
     },
-    [blocks],
+    [],
+  );
+
+  /** 滚到某份产物里的页内位置；换算和旋转都在 geometry 里做，这里只管拿到就滚 */
+  const scrollInDoc = useCallback(
+    (doc: BlocksPayload | null, page: number, topPt: number | null) => {
+      const view = viewer.current;
+      if (!view) return;
+      const frame = doc ? frameOf(doc, page) : null;
+      if (!doc || !frame || topPt === null) {
+        view.scrollToPage(page, { behavior: "smooth" });
+        return;
+      }
+      scrollInFrame(page, topPt, frame, rotationOf(doc, page));
+    },
+    [scrollInFrame],
   );
 
   const jumpOutline = useCallback(
-    (entry: OutlineEntry) => scrollToPoint(entry.page, entry.topPt),
-    [scrollToPoint],
+    (entry: OutlineEntry) => scrollInDoc(blocks, entry.page, entry.topPt),
+    [blocks, scrollInDoc],
   );
 
   // 阅读器交回滚动容器才算文档挂上、能真正跳转；沿用现有信号，不另加状态
   const readerReady = viewport !== null;
+  // 引用点击是异步的，回来后用 ref 判断阅读器此刻是否已经就绪
+  const readerReadyRef = useRef(false);
+  useEffect(() => {
+    readerReadyRef.current = readerReady;
+  }, [readerReady]);
 
-  // 入口和目录条目共用页内跳转：先记下要高亮的行框，再滚到同一条行框的上边
-  const showEvidence = useCallback(() => {
-    if (!evidence || !readerReady) return;
-    setEvidenceMark(evidence);
-    scrollToPoint(evidence.page, evidence.bbox[1]);
-  }, [evidence, readerReady, scrollToPoint]);
+  const cancelSettle = useCallback(() => {
+    for (const timer of settleTimers.current) window.clearTimeout(timer);
+    settleTimers.current = [];
+  }, []);
 
-  // 产物换了一版或这次没核验上，旧高亮就不再画，避免指着一段不再成立的文字
-  const activeEvidence = evidence ? evidenceMark : null;
+  const clearHighlight = useCallback(() => {
+    cancelSettle();
+    if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = 0;
+    setHighlight(null);
+  }, [cancelSettle]);
+
+  useEffect(
+    () => () => {
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+      for (const timer of settleTimers.current) window.clearTimeout(timer);
+      jumpAbort.current?.abort();
+    },
+    [],
+  );
+
+  /**
+   * 打开文件就换上下文。同一篇重复点进来直接返回：阅读器不重跑，
+   * 收回的就绪信号没人补，入口会永久消失。空值和换文件仍照常换上下文。
+   */
+  function openFile(file: FileNode | null, keepJump = false) {
+    if (file && file.id === reading?.id) return;
+    // 点开文件就把中间卡从设置页还回阅读区
+    if (file) setSettingsOpen(false);
+    // 手动换文档就作废在跑的引用请求与在等的跳转，旧位置不能画到新文档上。
+    // 引用自己开的文件保留这一轮，等阅读器挂上再落位。
+    if (!keepJump) jumpSeq.current += 1;
+    jumpAbort.current?.abort();
+    jumpAbort.current = null;
+    pendingJump.current = null;
+    clearHighlight();
+    setReading(file);
+    // 旧阅读器马上会被替换，就绪信号先收回，等新文档真正挂上
+    setViewport(null);
+  }
+
+  /** 定位成功后画高亮并滚过去；计时到期只清高亮，不动阅读位置 */
+  const applyHit = useCallback(
+    (token: number, hit: Omit<RefHighlight, "token">) => {
+      setHighlight({ ...hit, token });
+      scrollInFrame(hit.page, hit.bbox[1], hit.frame, hit.rotation);
+      cancelSettle();
+      // 新文档的页面尺寸可能晚一拍才量好，补两次滚动；只认这一轮与这一篇
+      for (const delay of [160, 480]) {
+        settleTimers.current.push(
+          window.setTimeout(() => {
+            if (token !== jumpSeq.current) return;
+            if (readingRef.current?.id !== hit.fileId) return;
+            scrollInFrame(hit.page, hit.bbox[1], hit.frame, hit.rotation);
+          }, delay),
+        );
+      }
+      highlightTimer.current = window.setTimeout(() => {
+        setHighlight((active) => (active?.token === token ? null : active));
+      }, 2600);
+    },
+    [scrollInFrame],
+  );
+
+  // 目标文件与阅读器都就绪才落地；期间换文件或再点一次都会换掉这一条
+  useEffect(() => {
+    const pending = pendingJump.current;
+    if (!pending) return;
+    if (!current || current.id !== pending.target.fileId) return;
+    if (!readerReady) return;
+    pendingJump.current = null;
+    applyHit(pending.token, pending.hit);
+  }, [current, readerReady, applyHit]);
+
+  /** 点引用：重新拉一次产物核对文件、快照、块与页，再决定直接跳还是先打开文件 */
+  async function jumpToRef(target: RefTarget) {
+    const token = ++jumpSeq.current;
+    clearHighlight();
+    // 连续点击只认这一次：作废上一次点击的请求与在等的目标
+    pendingJump.current = null;
+    jumpAbort.current?.abort();
+    const file = treeRef.current.files.find((item) => item.id === target.fileId) ?? null;
+    if (!file) {
+      toast({ type: "info", title: "文件已删除" });
+      return;
+    }
+    if (!hasPayload(file.status)) {
+      toast({ type: "info", title: "解析还没完成" });
+      return;
+    }
+    const controller = new AbortController();
+    jumpAbort.current = controller;
+    let doc: BlocksPayload;
+    try {
+      doc = await api.blocks(target.fileId, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted || token !== jumpSeq.current) return;
+      toast({ type: "info", title: refFailureTitle(error) });
+      return;
+    }
+    if (controller.signal.aborted || token !== jumpSeq.current) return;
+    const hit = locateRef(target, doc);
+    if (!hit) {
+      toast({ type: "info", title: "引用已失效" });
+      return;
+    }
+    if (readingRef.current?.id === target.fileId && readerReadyRef.current) {
+      pendingJump.current = null;
+      applyHit(token, hit);
+      return;
+    }
+    const latest = treeRef.current.files.find((item) => item.id === target.fileId) ?? null;
+    if (!latest) {
+      toast({ type: "info", title: "文件已删除" });
+      return;
+    }
+    if (readingRef.current?.id !== target.fileId) openFile(latest, true);
+    pendingJump.current = { token, target, hit };
+  }
 
   const viewportReady = useCallback((element: HTMLDivElement | null) => setViewport(element), []);
 
@@ -523,57 +674,64 @@ function Shell() {
           minSize={shelf === "sessions" ? 300 : 208}
           maxSize={420}
         >
-          {shelf === "sessions" ? (
-            <SessionsPanel
-              shelf={shelf}
-              onShelfChange={changeShelf}
-              hasProject={project !== null}
-              sessions={sessions.sessions}
-              session={sessions.selected}
-              messages={sessions.messages}
-              models={chatModels}
-              modelId={modelId}
-              respond={respond}
-              onSelect={sessions.select}
-              onCreate={() => void sessions.create()}
-              onModel={setModelId}
-              onPrefs={(next) => {
-                setEffort(next.effort);
-                setThinking(next.thinking);
-              }}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          ) : (
-            <SidePanel
-              shelf={shelf}
-              projects={projects}
-              project={project}
-              tree={tree}
-              nodes={nodes}
-              expanded={expanded}
-              uploadDir={uploadDir}
-              busy={busy}
-              settingsOpen={settingsOpen}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onShelfChange={changeShelf}
-              onExpandedChange={setExpanded}
-              onPickFolder={setUploadDir}
-              onOpenFile={openFile}
-              onSwitchProject={fire(switchProject)}
-              onCreateProject={createProject}
-              onCreateDir={createDir}
-              onRenameDir={renameDir}
-              onRemoveDir={removeDir}
-              onUpload={fire(upload)}
-              onMove={fire(move)}
-              onRefresh={() => {
-                if (project)
-                  loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
-              }}
-              onRename={rename}
-              onRemove={remove}
-            />
-          )}
+          {/* 两块常驻，只切换显示：去文件页挑另一篇时不打断正在流式的这一轮 */}
+          <div className="shelfPanes">
+            <div className="shelfPane" hidden={shelf === "sessions"}>
+              <SidePanel
+                shelf={shelf}
+                projects={projects}
+                project={project}
+                tree={tree}
+                nodes={nodes}
+                expanded={expanded}
+                uploadDir={uploadDir}
+                busy={busy}
+                settingsOpen={settingsOpen}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onShelfChange={changeShelf}
+                onExpandedChange={setExpanded}
+                onPickFolder={setUploadDir}
+                onOpenFile={openFile}
+                onSwitchProject={(next) => void switchProject(next)}
+                onCreateProject={createProject}
+                onCreateDir={createDir}
+                onRenameDir={renameDir}
+                onRemoveDir={removeDir}
+                onUpload={(file, dirId) => void upload(file, dirId)}
+                onMove={fire(move)}
+                onRefresh={() => {
+                  if (project)
+                    loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+                }}
+                onRename={rename}
+                onRemove={remove}
+              />
+            </div>
+            <div className="shelfPane" hidden={shelf !== "sessions"}>
+              <SessionsPanel
+                shelf={shelf}
+                onShelfChange={changeShelf}
+                hasProject={project !== null}
+                sessions={sessions.sessions}
+                session={sessions.selected}
+                messages={sessions.messages}
+                files={tree.files}
+                paper={current}
+                models={chatModels}
+                modelId={modelId}
+                respond={respond}
+                onSelect={sessions.select}
+                onCreate={() => void sessions.create()}
+                onRefSelect={(target) => void jumpToRef(target)}
+                onModel={setModelId}
+                onPrefs={(next) => {
+                  setEffort(next.effort);
+                  setThinking(next.thinking);
+                }}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            </div>
+          </div>
         </ResizablePanel>
 
         <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
@@ -582,7 +740,7 @@ function Shell() {
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
             onViewportReady={viewportReady}
-            highlight={activeEvidence}
+            highlight={highlight}
             metaHidden={metaHidden}
             onShowMeta={() => setExpandRequest({ id: "meta" })}
           />
@@ -601,13 +759,9 @@ function Shell() {
             blocks={blocks}
             rows={rows}
             activeKey={activeKey}
-            evidence={evidence}
-            evidenceActive={activeEvidence !== null}
-            readerReady={readerReady}
             onRename={rename}
             onRemove={remove}
             onJumpOutline={jumpOutline}
-            onShowEvidence={showEvidence}
           />
         </ResizablePanel>
       </ResizablePanels>

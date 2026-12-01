@@ -150,13 +150,24 @@ export interface Session {
 /** 消息的角色：本阶段只有用户与助手两种 */
 export type MessageRole = "user" | "assistant";
 
-/** 会话里的一条消息。refs 留给后续指向文件与文字块，本阶段恒为空 */
+/** 消息指向的一条来源。file 只记文件 id；evidence 记到块，locatable 为假表示编号不在本轮候选里 */
+export interface MessageRef {
+  kind: "file" | "evidence";
+  file_id?: string;
+  parse_revision?: number;
+  block_id?: string;
+  page?: number;
+  snippet?: string;
+  locatable?: boolean;
+}
+
+/** 会话里的一条消息。refs 是这条消息指向的文件与文字块 */
 export interface Message {
   id: string;
   session_id: string;
   role: MessageRole;
   content: string;
-  refs: unknown[];
+  refs: MessageRef[];
   created_at: string;
 }
 
@@ -315,8 +326,11 @@ export const api = {
   /** 原文件地址，阅读器直接加载 */
   fileUrl: (id: string) => `/api/files/${id}/raw`,
 
-  /** 解析产物 */
-  blocks: (id: string) => send<BlocksPayload>("GET", `/api/files/${id}/blocks`),
+  /** 解析产物。点引用时跳过 HTTP 缓存重新拉一次，按最新快照核对版本与块 */
+  blocks: async (id: string, signal?: AbortSignal) => {
+    const response = await fetch(`/api/files/${id}/blocks`, { cache: "no-store", signal });
+    return parse<BlocksPayload>(response);
+  },
 
   /** 项目下的会话，最近用过的在前 */
   listSessions: (projectId: string, signal?: AbortSignal) =>
@@ -334,10 +348,10 @@ export const api = {
   sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
     send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
 
-  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停 */
+  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献 */
   streamTurn: async function* streamTurn(
     sessionId: string,
-    input: { content: string; model?: string },
+    input: { content: string; model?: string; file_id?: string },
     signal?: AbortSignal,
   ): AsyncGenerator<StreamEvent> {
     const response = await fetch(`/api/sessions/${sessionId}/turns/stream`, {
