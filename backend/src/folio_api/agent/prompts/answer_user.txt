@@ -1,0 +1,4 @@
+候选文字块：
+{candidates}
+问题：{question}
+按约定只输出 JSON。

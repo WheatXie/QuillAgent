@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
+from importlib import resources
 from typing import Any, cast
 
 from folio_api.blocks import Block
@@ -176,13 +177,19 @@ _CJK_RANGES = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF))
 # 字母或数字的连续段，下划线不算词
 _WORD = re.compile(r"[^\W_]+")
 
-# 改写提示只让模型给词，不给句子
-REWRITE_SYSTEM = """你是论文检索的查询改写器。用户可能用中文提问，但论文正文是英文。
-把问题改写成能在英文论文原文里命中的英文检索关键词。
-只输出一个 JSON 数组，元素是英文词或短语，全部小写，数量 3 到 8 个。
-关键词必须是英文，不要输出中文、解释、推理过程、标点或代码块。
-优先使用论文术语的常见英文写法。
-例如用户问「训练这个模型用了多少块显卡？」时，输出 ["gpu count", "training hardware", "number of gpus"]。"""
+
+def _prompt(name: str) -> str:
+    """读同包 prompts 下的静态提示词。文件末尾留一个换行，读入时去掉。"""
+    return (
+        resources.files("folio_api.agent")
+        .joinpath("prompts", name)
+        .read_text(encoding="utf-8")
+        .removesuffix("\n")
+    )
+
+
+# 改写提示只让模型给词，不给句子。文案在同包的 prompts/rewrite.txt，改它不用动代码
+REWRITE_SYSTEM = _prompt("rewrite.txt")
 
 
 @dataclass(frozen=True, slots=True)
