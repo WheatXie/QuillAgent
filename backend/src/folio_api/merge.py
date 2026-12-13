@@ -100,17 +100,23 @@ def _split(block: Block, hit: Block) -> tuple[Block, Block] | None:
     return _slice(block, head, block["id"]), _slice(block, tail, new_block_id())
 
 
-def _adopt(hit: Block, source: Block) -> Block:
-    """接管一个命中块，行框与几何取自被替换的正文块。
+def _inherit(hit: Block, sources: list[Block]) -> Block:
+    """接管命中块：行框取被替换的正文块，章节路径也跟过去。
 
     内容来自 MinerU（LaTeX 或表格 HTML），坐标与行框来自 PyMuPDF。两个来源
     分开标，下游看到 geometry_source 是 pymupdf 就知道高亮能落到行。
     """
     copy = dict(hit)
-    copy["replaced_block_ids"] = [source["id"]]
-    if not hit["lines"] and source["lines"]:
-        copy["lines"] = source["lines"]
+    copy["replaced_block_ids"] = [source["id"] for source in sources]
+    lines = [line for source in sources for line in source["lines"]]
+    if not hit["lines"] and lines:
+        copy["lines"] = lines
         copy["geometry_source"] = "pymupdf"
+    if not copy["section_path"]:
+        for source in sources:
+            if source["section_path"]:
+                copy["section_path"] = list(source["section_path"])
+                break
     return cast(Block, copy)
 
 
@@ -141,82 +147,121 @@ def _decide_formula(block: Block, hit: Block) -> str:
     return "keep"
 
 
-def _append_rest(out: list[Block], hits: list[Block], used: set[int]) -> None:
-    """没被正文块接走的命中块补在后面，位置交给最后的排序。"""
-    for index, hit in enumerate(hits):
-        if index not in used:
-            out.append(hit)
-
-
-def _merge_formulas(pm_blocks: list[Block], hits: list[Block]) -> list[Block]:
-    """公式先试着接进正文块，接不住的按独立块补在后面。"""
+def _merge_formulas(
+    pm_blocks: list[Block], hits: list[Block], placed: dict[int, list[Block]]
+) -> list[Block]:
+    """公式接进正文块：整块替换或拆成三段，都留在原下标。返回没接住的公式。"""
     used: set[int] = set()
-    out: list[Block] = []
-    for block in pm_blocks:
+    for index, block in enumerate(pm_blocks):
+        if index in placed:
+            # 这个位置已经被表格占住，公式够不着它
+            continue
         found = _best(block, hits, used)
         if found is None:
-            out.append(block)
+            placed[index] = [block]
             continue
-        index, hit = found
+        hit_index, hit = found
         action = _decide_formula(block, hit)
         if action == "keep":
-            out.append(block)
+            placed[index] = [block]
             continue
-        used.add(index)
+        used.add(hit_index)
         if action == "replace":
-            out.append(_adopt(hit, block))
+            placed[index] = [_inherit(hit, [block])]
             continue
         halves = _split(block, hit)
         if halves is None:
-            # 切不出整行就退回保正文，公式当作独立块补在后面
-            used.discard(index)
-            out.append(block)
+            # 切不出整行就退回保正文，公式当作孤立块另找位置
+            used.discard(hit_index)
+            placed[index] = [block]
         else:
-            out.extend((halves[0], _adopt(hit, block), halves[1]))
-    _append_rest(out, hits, used)
-    return out
+            placed[index] = [halves[0], _inherit(hit, [block]), halves[1]]
+    return [hit for index, hit in enumerate(hits) if index not in used]
 
 
-def _take_tables(pm_blocks: list[Block], tables: list[Block]) -> tuple[list[Block], list[Block]]:
-    """表格进来，被它盖住的正文块让位。返回留下的正文与接管完的表格。
+def _table_claims(pm_blocks: list[Block], tables: list[Block]) -> dict[str, list[int]]:
+    """每张表盖住哪些正文块，按下标记。下标决定表格站在哪里。
 
     一个表通常压着十几块正文行，逐块判「谁包着谁」会把表格本身判丢，所以方向
     反过来算：表格盖住某块正文的比例够高，那块正文就让出来。
     """
-    claims: dict[str, list[str]] = {}
-    kept: list[Block] = []
-    for block in pm_blocks:
-        owners = [table for table in tables if overlap(block["bbox"], table["bbox"]) >= TABLE_COVER]
-        if not owners:
-            kept.append(block)
-            continue
-        for table in owners:
-            claims.setdefault(table["id"], []).append(block["id"])
+    claims: dict[str, list[int]] = {}
+    for index, block in enumerate(pm_blocks):
+        for table in tables:
+            if overlap(block["bbox"], table["bbox"]) >= TABLE_COVER:
+                claims.setdefault(table["id"], []).append(index)
+    return claims
 
-    adopted: list[Block] = []
+
+def _place_tables(
+    pm_blocks: list[Block], tables: list[Block]
+) -> tuple[dict[int, list[Block]], list[Block]]:
+    """表格站到它盖住的首个正文块原位，被吞掉的正文块不再单独出现。"""
+    claims = _table_claims(pm_blocks, tables)
+    placed: dict[int, list[Block]] = {}
+    loose: list[Block] = []
     for table in tables:
-        copy = dict(table)
-        copy["replaced_block_ids"] = claims.get(table["id"], [])
-        lines = [
-            line
-            for block in pm_blocks
-            if block["id"] in claims.get(table["id"], [])
-            for line in block["lines"]
-        ]
-        if not table["lines"] and lines:
-            copy["lines"] = lines
-            copy["geometry_source"] = "pymupdf"
-        adopted.append(cast(Block, copy))
-    return kept, adopted
+        claimed = claims.get(table["id"], [])
+        spot = next((index for index in claimed if index not in placed), None)
+        if spot is None:
+            # 没压住正文，或者整片都被前面的表吃掉了，当孤立块另找位置
+            loose.append(table)
+            continue
+        placed[spot] = [_inherit(table, [pm_blocks[index] for index in claimed])]
+        for index in claimed:
+            if index != spot and index not in placed:
+                # 被这张表吞掉的正文块让位，原位空出来
+                placed[index] = []
+    return placed, loose
+
+
+def _y_center(bbox: list[float]) -> float:
+    """矩形竖直中点，只用来判上下。"""
+    return (bbox[1] + bbox[3]) / 2
+
+
+def _gap(source: list[float], target: list[float]) -> float:
+    """两个框在竖直方向的间距，上下重叠记 0。"""
+    return max(0.0, max(source[1], target[1]) - min(source[3], target[3]))
+
+
+def _insert_loose(seq: list[Block], loose: Block) -> None:
+    """孤立公式或表格插到已排好的序列里，已有的块一个不动。
+
+    先找水平投影重叠（同栏）里竖直最近的那块；同栏一块都没有，才退回全页最近的。
+    """
+    if not seq:
+        seq.append(loose)
+        return
+    same_column = [
+        (index, block)
+        for index, block in enumerate(seq)
+        if min(block["bbox"][2], loose["bbox"][2]) > max(block["bbox"][0], loose["bbox"][0])
+    ]
+    pool = same_column or list(enumerate(seq))
+    index, anchor = min(pool, key=lambda pair: (_gap(loose["bbox"], pair[1]["bbox"]), pair[0]))
+    if not loose["section_path"] and anchor["section_path"]:
+        # 孤立公式或表格没替换任何正文块，章节路径跟身旁这块正文走
+        loose["section_path"] = list(anchor["section_path"])
+    if _y_center(loose["bbox"]) < _y_center(anchor["bbox"]):
+        seq.insert(index, loose)
+    else:
+        seq.insert(index + 1, loose)
 
 
 def _fuse_page(pm_blocks: list[Block], hits: list[Block]) -> list[Block]:
-    """一页的块级融合。表格与公式分开处理，最后一起按位置排。"""
+    """一页的块级融合：正文保持 PyMuPDF 原序，表格与公式就地替换或拆分。"""
     tables = [hit for hit in hits if hit["type"] == "table"]
     formulas = [hit for hit in hits if hit["type"] != "table"]
-    kept, adopted = _take_tables(pm_blocks, tables)
-    out = [*adopted, *_merge_formulas(kept, formulas)]
-    out.sort(key=lambda b: (b["bbox"][1], b["bbox"][0]))
+    placed, loose = _place_tables(pm_blocks, tables)
+    loose.extend(_merge_formulas(pm_blocks, formulas, placed))
+
+    out: list[Block] = []
+    for index in range(len(pm_blocks)):
+        # 被表格吞掉的正文块没有条目，自然跳过
+        out.extend(placed.get(index, []))
+    for orphan in sorted(loose, key=lambda item: (item["bbox"][1], item["bbox"][0])):
+        _insert_loose(out, cast(Block, dict(orphan)))
     return out
 
 

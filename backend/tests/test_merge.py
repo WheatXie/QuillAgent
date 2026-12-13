@@ -1,4 +1,6 @@
-"""融合的单元测试：三种判据各走一条路，正文永远不丢。"""
+"""融合的单元测试：三种判据各走一条路，正文永远不丢，双栏顺序不动。"""
+
+from typing import Any
 
 from helpers import block, line
 
@@ -133,3 +135,107 @@ def test_reading_order_is_rebuilt_across_pages() -> None:
     second = block(page=2, bbox=[0.0, 0.0, 300.0, 20.0], text="第二页上面的块")
     fused = fuse(_doc([first, second]), _doc([], engine="mineru"))
     assert [item["reading_order"] for item in fused["blocks"]] == [0, 1]
+
+
+def _mineru(**overrides: Any) -> Block:
+    """造一个 MinerU 命中块，来源两栏都标 mineru。"""
+    return block(content_source="mineru", geometry_source="mineru", **overrides)
+
+
+def test_two_column_page_keeps_left_column_before_right() -> None:
+    """左栏底块的 y 比右栏顶块还大，融合后仍是左栏两块全读完再读右栏。"""
+    left_top = block(bbox=[40.0, 100.0, 290.0, 600.0], text="左栏上半页")
+    left_bottom = block(bbox=[40.0, 600.0, 290.0, 740.0], text="左栏下半页")
+    right_top = block(bbox=[320.0, 100.0, 570.0, 400.0], text="右栏上半页")
+    right_bottom = block(bbox=[320.0, 400.0, 570.0, 740.0], text="右栏下半页")
+    table = _mineru(
+        type="table",
+        text="右栏表格",
+        markup="<table><tr><td>1</td></tr></table>",
+        markup_format="html",
+        bbox=[320.0, 400.0, 570.0, 740.0],
+    )
+    fused = fuse(
+        _doc([left_top, left_bottom, right_top, right_bottom]), _doc([table], engine="mineru")
+    )
+    assert [item["id"] for item in fused["blocks"]] == [
+        left_top["id"],
+        left_bottom["id"],
+        right_top["id"],
+        table["id"],
+    ]
+    # 阅读顺序按融合后的列表重编，块的 id 不动
+    assert [item["reading_order"] for item in fused["blocks"]] == [0, 1, 2, 3]
+
+
+def test_table_stands_where_its_first_covered_block_was() -> None:
+    """表格盖住左栏后两块，就站在左栏第二块的位置，不下沉也不去页首。"""
+    left_head = block(
+        bbox=[40.0, 100.0, 290.0, 200.0], text="左栏表前的正文", section_path=["2 Method"]
+    )
+    left_first = block(
+        bbox=[40.0, 200.0, 290.0, 260.0], text="表里第一行", section_path=["2 Method"]
+    )
+    left_second = block(bbox=[40.0, 260.0, 290.0, 320.0], text="表里第二行")
+    right = block(bbox=[320.0, 100.0, 570.0, 500.0], text="右栏正文", section_path=["2 Method"])
+    table = _mineru(
+        type="table",
+        text="表格",
+        markup="<table><tr><td>1</td></tr></table>",
+        markup_format="html",
+        bbox=[40.0, 200.0, 290.0, 320.0],
+    )
+    fused = fuse(_doc([left_head, left_first, left_second, right]), _doc([table], engine="mineru"))
+    kinds = [item["type"] for item in fused["blocks"]]
+    assert kinds == ["text", "table", "text"]
+    adopted = fused["blocks"][1]
+    assert adopted["replaced_block_ids"] == [left_first["id"], left_second["id"]]
+    # 被替换正文块的章节路径跟到表格上，首个非空的那条算
+    assert adopted["section_path"] == ["2 Method"]
+
+
+def test_split_formula_keeps_order_and_inherits_section_path() -> None:
+    """公式拆三段时前文、公式、后文原地排好，章节路径跟着正文块。"""
+    tops = [0, 12, 24, 36, 60, 72, 84, 96, 108]
+    lines = [line(y, y + 12, f"第{i}行正文够长用来占位置") for i, y in enumerate(tops)]
+    body = block(
+        text="\n".join(str(item["text"]) for item in lines),
+        bbox=[0.0, 0.0, 300.0, 120.0],
+        lines=lines,
+        section_path=["4 Experiments", "4.2 Settings"],
+    )
+    formula = _mineru(
+        type="formula",
+        text="\\frac{a}{b}",
+        markup="\\frac{a}{b}",
+        markup_format="latex",
+        bbox=[46.0, 48.0, 120.0, 60.0],
+    )
+    fused = fuse(_doc([body]), _doc([formula], engine="mineru"))
+    assert [item["type"] for item in fused["blocks"]] == ["text", "formula", "text"]
+    for item in fused["blocks"]:
+        assert item["section_path"] == ["4 Experiments", "4.2 Settings"]
+
+
+def test_loose_hit_lands_between_its_same_column_neighbours() -> None:
+    """没盖住正文的孤立公式，插到同栏竖直最近的邻居旁，双栏顺序不动。"""
+    left_top = block(bbox=[40.0, 100.0, 290.0, 300.0], text="左栏上半页")
+    left_bottom = block(bbox=[40.0, 300.0, 290.0, 500.0], text="左栏下半页")
+    right_top = block(
+        bbox=[320.0, 100.0, 570.0, 300.0], text="右栏上半页", section_path=["3 Results"]
+    )
+    right_bottom = block(bbox=[320.0, 300.0, 570.0, 500.0], text="右栏下半页")
+    formula = _mineru(type="formula", text="x", bbox=[320.0, 200.0, 570.0, 230.0])
+    fused = fuse(
+        _doc([left_top, left_bottom, right_top, right_bottom]),
+        _doc([formula], engine="mineru"),
+    )
+    assert [item["id"] for item in fused["blocks"]] == [
+        left_top["id"],
+        left_bottom["id"],
+        right_top["id"],
+        formula["id"],
+        right_bottom["id"],
+    ]
+    # 孤立公式没替换任何正文块，章节路径跟着身旁这块正文走
+    assert fused["blocks"][3]["section_path"] == ["3 Results"]

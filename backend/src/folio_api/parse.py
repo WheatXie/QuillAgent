@@ -35,6 +35,8 @@ TITLE_MAX_LINES = 2
 TITLE_RATIO = 1.15
 # 标题不会长到这个字数，也不会拿句号收尾，这两条用来挡住被放大排版的正文
 TITLE_MAX_CHARS = 120
+# 短于这个字数的标题当碎片，图里的大号标签与单字符不要把章节栈带歪
+MIN_TITLE_CHARS = 2
 SENTENCE_ENDS = ("。", ".", "；", ";", "：", ":")
 
 
@@ -68,6 +70,47 @@ def _section_at(paths: list[tuple[int, list[str]]], page_no: int) -> list[str]:
         if page <= page_no:
             current = path
     return current
+
+
+def _clean_title(text: str) -> str:
+    """标题压成一行，章节路径里不该混进换行。"""
+    return " ".join(text.split())
+
+
+def _heading_of(block: Block) -> str:
+    """能开新章的标题就返回压好的文本，极短碎片与纯符号一律当噪音。
+
+    字号偏大被认成标题的正文行、图里的大号标签都会走到这里，放它们进栈会把
+    后续几十页的路径一起带歪，所以只认带字母或汉字、且够长的标题。
+    """
+    if block["type"] != "title" or block["level"] < 1:
+        return ""
+    title = _clean_title(block["text"])
+    if len(title) < MIN_TITLE_CHARS or not any(char.isalpha() for char in title):
+        return ""
+    return title
+
+
+def _assign_section_paths(blocks: list[Block], paths: list[tuple[int, list[str]]]) -> None:
+    """按阅读顺序推进章节栈，逐块写 section_path。
+
+    栈以标题块为准：同一页里第二节标题出现前的块仍归上一节，不会因为整页取
+    大纲路径而串台。书签大纲只在首个标题块之前、或整篇没认出标题块时兜底。
+    """
+    stack: list[str] = []
+    seen = False
+    page_path: list[str] = []
+    page = 0
+    for block in blocks:
+        if block["page"] != page:
+            page = block["page"]
+            page_path = _section_at(paths, page)
+        heading = _heading_of(block)
+        if heading:
+            stack = stack[: block["level"] - 1]
+            stack.append(heading)
+            seen = True
+        block["section_path"] = list(stack) if seen else list(page_path)
 
 
 def _lines_of(block: dict[str, Any]) -> list[Line]:
@@ -144,7 +187,6 @@ def _block_of(
     *,
     page_no: int,
     order: int,
-    section_path: list[str],
     revision: int,
 ) -> tuple[Block, float]:
     """建一个块，顺带返回块内最大字号，供后面算标题层级。"""
@@ -166,7 +208,7 @@ def _block_of(
         "markup_format": None,
         "cells": None,
         "asset_ref": None,
-        "section_path": list(section_path),
+        "section_path": [],
         "content_source": "pymupdf",
         "geometry_source": "pymupdf",
         # 图片块是 PDF 自己标的，标题与正文是我们按字号猜的
@@ -200,7 +242,6 @@ def load_blocks(out_dir: Path) -> BlocksDoc:
 
 def _collect(
     doc: pymupdf.Document,
-    paths: list[tuple[int, list[str]]],
     revision: int,
 ) -> tuple[list[PageMeta], list[Block], list[float], dict[float, int]]:
     """逐页抽块，返回页信息、块、每块字号和正文字号直方图。"""
@@ -213,19 +254,12 @@ def _collect(
         page = doc[page_index]
         page_no = page_index + 1
         pages.append(_page_meta(page, page_no))
-        section_path = _section_at(paths, page_no)
         # get_text("dict") 的重载把返回值写成 union，按 blocks 取用时显式收窄
         page_dict = cast(dict[str, Any], page.get_text("dict"))
         for item in page_dict["blocks"]:
             if item.get("type") not in (0, 1):
                 continue
-            block, size = _block_of(
-                item,
-                page_no=page_no,
-                order=len(blocks),
-                section_path=section_path,
-                revision=revision,
-            )
+            block, size = _block_of(item, page_no=page_no, order=len(blocks), revision=revision)
             if block["type"] != "figure" and not block["text"].strip():
                 continue
             blocks.append(block)
@@ -256,7 +290,7 @@ def fast_parse(
             for level, title, page in doc.get_toc(simple=True)
             if title.strip()
         ]
-        pages, blocks, sizes, histogram = _collect(doc, _outline_paths(outline), parse_revision)
+        pages, blocks, sizes, histogram = _collect(doc, parse_revision)
 
         body_size = max(histogram, key=lambda k: histogram[k]) if histogram else 0.0
         pairs = list(zip(blocks, sizes, strict=True))
@@ -266,6 +300,8 @@ def fast_parse(
             elif block["type"] == "text" and _looks_like_title(block, size, body_size):
                 block["type"] = "title"
         _assign_title_levels(pairs, body_size)
+        # 层级定完才谈得上按阅读顺序推进章节栈
+        _assign_section_paths(blocks, _outline_paths(outline))
         assign_reading_order(blocks)
 
         payload: BlocksDoc = {
