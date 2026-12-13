@@ -62,6 +62,7 @@ def test_build_reading_doc_filters_noise_and_renders_blocks() -> None:
         block(
             id="p1",
             type="text",
+            bbox=[46.0, 70.0, 300.0, 94.0],
             text="First line\nSecond line",
             lines=[line(70, 82, "First line"), line(82, 94, "Second line")],
             section_path=["1. Introduction Overview", "1.1 Details"],
@@ -69,6 +70,7 @@ def test_build_reading_doc_filters_noise_and_renders_blocks() -> None:
         block(
             id="f1",
             type="formula",
+            bbox=[46.0, 100.0, 300.0, 130.0],
             text="fallback",
             markup="\\mathrm{Attention}(Q,K,V)",
             markup_format="latex",
@@ -77,6 +79,7 @@ def test_build_reading_doc_filters_noise_and_renders_blocks() -> None:
         block(
             id="f2",
             type="formula",
+            bbox=[46.0, 140.0, 300.0, 160.0],
             text="a + b = c",
             markup="",
             markup_format=None,
@@ -455,3 +458,210 @@ def test_locator_index_prefix_jump_and_non_adjacent_lines() -> None:
         ("b2", 0, 0, markdown[16:22]),
         ("b2", 2, 2, markdown[23:26]),
     ]
+
+
+def test_formula_overlap_filters_residual_text_and_preserves_locate() -> None:
+    """同页 text 块被公式框覆盖 >=50% 时剔除，正常正文、公式块与回查定位均不受影响。"""
+    blocks = [
+        block(
+            id="body_before",
+            page=1,
+            type="text",
+            bbox=[50.0, 100.0, 450.0, 130.0],
+            text="We compute scaled dot-product attention as follows:",
+            lines=[line(100, 130, "We compute scaled dot-product attention as follows:")],
+        ),
+        block(
+            id="frag_inside",
+            page=1,
+            type="text",
+            bbox=[120.0, 160.0, 320.0, 185.0],
+            text="Attention(Q, K, V) = softmax(QKT",
+            lines=[line(160, 185, "Attention(Q, K, V) = softmax(QKT")],
+        ),
+        block(
+            id="formula_main",
+            page=1,
+            type="formula",
+            bbox=[100.0, 150.0, 400.0, 210.0],
+            text="Attention(Q, K, V)",
+            markup="\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}(\\frac{QK^T}{\\sqrt{d_k}})V",
+            markup_format="latex",
+        ),
+        block(
+            id="frag_half",
+            page=1,
+            type="text",
+            bbox=[120.0, 200.0, 320.0, 220.0],  # 高度 20，其中 10pt 落在公式框内（恰好 50%）
+            text=")V (1)",
+            lines=[line(200, 220, ")V (1)")],
+        ),
+        block(
+            id="body_after",
+            page=1,
+            type="text",
+            bbox=[50.0, 240.0, 450.0, 270.0],
+            text="The scaling factor counteracts large dot products.",
+            lines=[line(240, 270, "The scaling factor counteracts large dot products.")],
+        ),
+    ]
+
+    reading = build_reading_doc(_doc(blocks), file_hash="h_formula_filter")
+
+    assert [span.block_id for span in reading.spans] == [
+        "body_before",
+        "formula_main",
+        "body_after",
+    ]
+    assert "softmax(QKT" not in reading.markdown
+    assert ")V (1)" not in reading.markdown
+    assert "\\mathrm{Attention}(Q, K, V)" in reading.markdown
+
+    # 正常正文与公式的区间定位全部精确回查
+    f_start = reading.markdown.index("\\mathrm{Attention}")
+    f_end = f_start + len("\\mathrm{Attention}(Q, K, V)")
+    assert reading.index.locate(f_start, f_end) == [
+        {
+            "file_id": "file_1",
+            "parse_revision": 2,
+            "file_hash": "h_formula_filter",
+            "page": 1,
+            "block_id": "formula_main",
+            "line_start": None,
+            "line_end": None,
+            "quote": "\\mathrm{Attention}(Q, K, V)",
+        }
+    ]
+
+    after_start = reading.markdown.index("scaling factor")
+    after_end = after_start + len("scaling factor")
+    assert reading.index.locate(after_start, after_end) == [
+        {
+            "file_id": "file_1",
+            "parse_revision": 2,
+            "file_hash": "h_formula_filter",
+            "page": 1,
+            "block_id": "body_after",
+            "line_start": 0,
+            "line_end": 0,
+            "quote": "scaling factor",
+        }
+    ]
+
+
+def test_formula_overlap_keeps_disjoint_and_below_threshold_text() -> None:
+    """同页 text 块与公式框无交集或覆盖比例 <50% 时必须完整保留。"""
+    blocks = [
+        block(
+            id="text_disjoint",
+            page=1,
+            type="text",
+            bbox=[100.0, 100.0, 400.0, 140.0],
+            text="Disjoint paragraph above the equation.",
+            lines=[line(100, 140, "Disjoint paragraph above the equation.")],
+        ),
+        block(
+            id="formula_box",
+            page=1,
+            type="formula",
+            bbox=[100.0, 150.0, 400.0, 210.0],
+            text="E = mc^2",
+            markup="E = mc^2",
+            markup_format="latex",
+        ),
+        block(
+            id="text_slight_overlap",
+            page=1,
+            type="text",
+            bbox=[100.0, 200.5, 400.0, 220.5],  # 高度 20，重叠 9.5pt（47.5% < 50%）
+            text="Paragraph slightly touching the bottom edge.",
+            lines=[line(200.5, 220.5, "Paragraph slightly touching the bottom edge.")],
+        ),
+    ]
+
+    reading = build_reading_doc(_doc(blocks))
+
+    assert [span.block_id for span in reading.spans] == [
+        "text_disjoint",
+        "formula_box",
+        "text_slight_overlap",
+    ]
+    assert "Disjoint paragraph above the equation." in reading.markdown
+    assert "Paragraph slightly touching the bottom edge." in reading.markdown
+
+
+def test_formula_overlap_is_isolated_by_page() -> None:
+    """第 1 页的公式框不得过滤第 2 页相同坐标的 text 块。"""
+    shared_bbox = [100.0, 200.0, 400.0, 260.0]
+    blocks = [
+        block(
+            id="p1_formula",
+            page=1,
+            type="formula",
+            bbox=shared_bbox,
+            text="a^2 + b^2 = c^2",
+            markup="a^2 + b^2 = c^2",
+            markup_format="latex",
+        ),
+        block(
+            id="p2_text",
+            page=2,
+            type="text",
+            bbox=shared_bbox,
+            text="Page two paragraph at the exact same coordinates.",
+            lines=[line(200, 260, "Page two paragraph at the exact same coordinates.")],
+        ),
+    ]
+
+    reading = build_reading_doc(_doc(blocks))
+
+    assert [span.block_id for span in reading.spans] == ["p1_formula", "p2_text"]
+    assert "Page two paragraph at the exact same coordinates." in reading.markdown
+    start = reading.markdown.index("Page two paragraph")
+    hits = reading.index.locate(start, start + len("Page two paragraph"))
+    assert len(hits) == 1
+    assert hits[0]["page"] == 2
+    assert hits[0]["block_id"] == "p2_text"
+
+
+def test_formula_overlap_only_filters_text_type() -> None:
+    """同页与公式框高度重叠的 caption、title、table 等非 text 块不会被误删。"""
+    shared_bbox = [100.0, 200.0, 400.0, 260.0]
+    blocks = [
+        block(
+            id="f_box",
+            page=1,
+            type="formula",
+            bbox=shared_bbox,
+            text="y = ax + b",
+            markup="y = ax + b",
+            markup_format="latex",
+        ),
+        block(
+            id="cap_overlap",
+            page=1,
+            type="caption",
+            bbox=shared_bbox,
+            text="Figure 2: Linear relation.",
+            lines=[line(200, 260, "Figure 2: Linear relation.")],
+        ),
+        block(
+            id="title_overlap",
+            page=1,
+            type="title",
+            level=2,
+            bbox=shared_bbox,
+            text="2.1 Formulation",
+            lines=[line(200, 260, "2.1 Formulation")],
+        ),
+    ]
+
+    reading = build_reading_doc(_doc(blocks))
+
+    assert [span.block_id for span in reading.spans] == [
+        "f_box",
+        "cap_overlap",
+        "title_overlap",
+    ]
+    assert "Figure 2: Linear relation." in reading.markdown
+    assert "## 2.1 Formulation" in reading.markdown

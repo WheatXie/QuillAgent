@@ -9,9 +9,14 @@ from dataclasses import dataclass, field
 from typing import TypedDict
 
 from .blocks import Block, BlocksDoc, BlockType
+from .merge import overlap
 
 # 非正文噪声块类型，拼装前统一剔除，避免污染阅读流与偏移坐标
 NOISE_TYPES: frozenset[BlockType] = frozenset({"header", "page_number", "footnote", "reference"})
+
+# 正文块被同页公式框覆盖面积达到该阈值时，视为孤立公式残留碎片并跳过
+FORMULA_OVERLAP_THRESHOLD = 0.5
+BBOX_COORDS = 4
 
 MAX_HEADING_LEVEL = 6
 BLOCK_SEP = "\n\n"
@@ -228,14 +233,39 @@ def _block_segments(block: Block) -> list[tuple[str, int | None]]:
     return [(fallback, None)] if fallback else []
 
 
+def _collect_formula_boxes(blocks: list[Block]) -> dict[int, list[list[float]]]:
+    """按页收集有效公式框坐标，用于剔除公式框内残留的重复正文碎片。"""
+    boxes: dict[int, list[list[float]]] = {}
+    for block in blocks:
+        if block["type"] == "formula" and len(block["bbox"]) == BBOX_COORDS:
+            boxes.setdefault(block["page"], []).append(block["bbox"])
+    return boxes
+
+
+def _is_formula_residual(block: Block, formula_boxes: dict[int, list[list[float]]]) -> bool:
+    """判断正文块是否被同页公式框覆盖达到阈值，属于应跳过的残留碎片。"""
+    if block["type"] != "text" or len(block["bbox"]) != BBOX_COORDS:
+        return False
+    page_boxes = formula_boxes.get(block["page"])
+    if not page_boxes:
+        return False
+    bbox = block["bbox"]
+    return any(
+        overlap(bbox, formula_bbox) >= FORMULA_OVERLAP_THRESHOLD for formula_bbox in page_boxes
+    )
+
+
 def build_reading_doc(doc: BlocksDoc, *, file_hash: str = "") -> ReadingDoc:
     """从 BlocksDoc 正向拼装规范 Markdown 阅读流并同步构建区间定位索引。"""
+    formula_boxes = _collect_formula_boxes(doc["blocks"])
     parts: list[str] = []
     spans: list[SpanEntry] = []
     cursor = 0
 
     for block in doc["blocks"]:
         if block["type"] in NOISE_TYPES:
+            continue
+        if _is_formula_residual(block, formula_boxes):
             continue
         segments = _block_segments(block)
         if not segments:
