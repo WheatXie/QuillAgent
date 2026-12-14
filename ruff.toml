@@ -70,7 +70,7 @@ max-returns = 5
 allow-dunder-method-names = []
 
 [lint.isort]
-known-first-party = ["folio_api"]
+known-first-party = ["quill_agent"]
 
 [lint.per-file-ignores]
 # 迁移脚本由 Alembic 生成，改它等于改历史

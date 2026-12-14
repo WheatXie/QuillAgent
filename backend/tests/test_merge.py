@@ -4,8 +4,8 @@ from typing import Any
 
 from helpers import block, line
 
-from folio_api.blocks import Block, BlocksDoc
-from folio_api.merge import COVER, fuse, overlap
+from quill_agent.blocks import Block, BlocksDoc
+from quill_agent.merge import COVER, fuse, overlap
 
 
 def _doc(blocks: list[Block], *, engine: str = "pymupdf") -> BlocksDoc:

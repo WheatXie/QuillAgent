@@ -37,20 +37,20 @@ for _path in (EVAL_DIR, _BACKEND_SRC):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from folio_api.blocks import BlocksDoc, upgrade_doc  # noqa: E402 引导仓库源码路径后导入
-from folio_api.chunking import (  # noqa: E402 引导仓库源码路径后导入
+from papers import PAPERS  # noqa: E402 引导 eval 目录路径后导入
+from quill_agent.blocks import BlocksDoc, upgrade_doc  # noqa: E402 引导仓库源码路径后导入
+from quill_agent.chunking import (  # noqa: E402 引导仓库源码路径后导入
     VALID_STRATEGIES,
     Chunk,
     ParentChunk,
     Strategy,
     chunk_reading_doc,
 )
-from folio_api.reading_doc import (  # noqa: E402 引导仓库源码路径后导入
+from quill_agent.reading_doc import (  # noqa: E402 引导仓库源码路径后导入
     ReadingDoc,
     SourceLocator,
     build_reading_doc,
 )
-from papers import PAPERS  # noqa: E402 引导 eval 目录路径后导入
 
 DEFAULT_DATASET = EVAL_DIR / "datasets" / "chunking-pilot.v1.json"
 DEFAULT_RUNS_DIR = EVAL_DIR / "runs" / "hybrid"
@@ -1335,7 +1335,7 @@ def load_reading_doc_from_snapshot(
 
 
 def _to_chunk_record(chunk: Chunk, document_id: str) -> ChunkRecord:
-    """将 folio_api.chunking.Chunk 转为评测可序列化 ChunkRecord。"""
+    """将 quill_agent.chunking.Chunk 转为评测可序列化 ChunkRecord。"""
     return ChunkRecord(
         chunk_id=chunk.chunk_id,
         strategy=chunk.strategy,
@@ -1352,7 +1352,7 @@ def _to_chunk_record(chunk: Chunk, document_id: str) -> ChunkRecord:
 
 
 def _to_parent_record(parent: ParentChunk, document_id: str) -> ParentRecord:
-    """将 folio_api.chunking.ParentChunk 转为评测可序列化 ParentRecord。"""
+    """将 quill_agent.chunking.ParentChunk 转为评测可序列化 ParentRecord。"""
     return ParentRecord(
         parent_id=parent.parent_id,
         document_id=document_id,

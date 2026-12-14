@@ -23,8 +23,8 @@ import pymupdf  # noqa: E402
 
 import mineru_api  # noqa: E402
 from convert import from_mineru, from_pymupdf  # noqa: E402
-from folio_api.parse import fast_parse  # noqa: E402
 from papers import PAPERS, find, paper_path  # noqa: E402
+from quill_agent.parse import fast_parse  # noqa: E402
 from schema import (  # noqa: E402
     RunPayload,
     summarize,

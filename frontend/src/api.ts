@@ -1,4 +1,4 @@
-/** 后端接口封装，字段与 backend/src/folio_api/main.py 一致；解析产物见 backend/src/folio_api/blocks.py。 */
+/** 后端接口封装，字段与 backend/src/quill_agent/main.py 一致；解析产物见 backend/src/quill_agent/blocks.py。 */
 
 /** 研究项目，磁盘上对应 data/projects/<id>/ */
 export interface Project {
@@ -218,7 +218,7 @@ export type StreamEvent =
       assistant: Message;
     };
 
-/** 后端业务错误：code 说明产品上发生了什么（见 backend/src/folio_api/errors.py），message 是给人看的一句话 */
+/** 后端业务错误：code 说明产品上发生了什么（见 backend/src/quill_agent/errors.py），message 是给人看的一句话 */
 export class ApiFailure extends Error {
   /** 业务码：前三位是 HTTP 状态码，后两位区分同一状态下的情况 */
   readonly code: number | null;

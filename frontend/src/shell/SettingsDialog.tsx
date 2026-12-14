@@ -110,7 +110,7 @@ export function SettingsDialog({
                   <div className="settingRowText">
                     <span className="settingLabel">数据目录</span>
                   </div>
-                  <span className="settingValue">data/folio.db</span>
+                  <span className="settingValue">data/quill.db</span>
                 </div>
               </div>
             )}

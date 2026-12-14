@@ -8,9 +8,9 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from folio_api import config as app_config
-from folio_api.db import models  # noqa: F401  导入即注册表模型
-from folio_api.db.base import Base
+from quill_agent import config as app_config
+from quill_agent.db import models  # noqa: F401  导入即注册表模型
+from quill_agent.db.base import Base
 
 config = context.config
 

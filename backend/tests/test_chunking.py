@@ -8,8 +8,8 @@ from typing import cast
 import pytest
 from helpers import block, line
 
-from folio_api.blocks import Block, BlocksDoc, upgrade_doc
-from folio_api.chunking import (
+from quill_agent.blocks import Block, BlocksDoc, upgrade_doc
+from quill_agent.chunking import (
     CHILD_MAX_OVERLAP,
     CHUNK_MAX_OVERLAP,
     VALID_STRATEGIES,
@@ -17,7 +17,7 @@ from folio_api.chunking import (
     Strategy,
     chunk_reading_doc,
 )
-from folio_api.reading_doc import ReadingDoc, build_reading_doc
+from quill_agent.reading_doc import ReadingDoc, build_reading_doc
 
 HYBRID_DIR = Path(__file__).resolve().parents[2] / "eval" / "runs" / "hybrid"
 

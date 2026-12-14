@@ -1,7 +1,7 @@
 """模型供应商设置的读写与校验。
 
 只支持一套 OpenAI Chat Completions：API 基础地址、模型 ID、API Key。
-密钥只落本机文件（FOLIO_DATA_DIR/model-settings.json，权限 0600），读取接口只
+密钥只落本机文件（QUILL_DATA_DIR/model-settings.json，权限 0600），读取接口只
 对外给 has_api_key。保存走临时文件加原子替换，进程崩在半路也不会留下半个 JSON。
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
 
-from folio_api import config
+from quill_agent import config
 
 SETTINGS_FILE = "model-settings.json"
 

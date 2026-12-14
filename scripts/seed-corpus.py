@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把 data/fixtures/papers 里的素材灌进 folio。
+"""把 data/fixtures/papers 里的素材灌进 QuillAgent。
 
 素材清单在 data/fixtures/manifest.json，脚本按文件名去重，重复跑不会灌两遍。
 

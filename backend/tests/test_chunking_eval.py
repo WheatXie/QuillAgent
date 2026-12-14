@@ -12,7 +12,7 @@ from types import ModuleType
 import pytest
 from helpers import block, line
 
-from folio_api.reading_doc import SourceLocator
+from quill_agent.reading_doc import SourceLocator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_SCRIPT = REPO_ROOT / "eval" / "chunking_eval.py"
@@ -20,7 +20,7 @@ EVAL_SCRIPT = REPO_ROOT / "eval" / "chunking_eval.py"
 
 def _load_eval_module() -> ModuleType:
     """按路径加载 eval/chunking_eval.py，避免依赖 eval 是否在 sys.path 上。"""
-    module_name = "folio_chunking_eval_under_test"
+    module_name = "quill_chunking_eval_under_test"
     cached = sys.modules.get(module_name)
     if cached is not None:
         return cached

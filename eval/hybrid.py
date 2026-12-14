@@ -1,6 +1,6 @@
 """三策略对照：全 PyMuPDF、全 MinerU、块级融合。
 
-融合逻辑在产品里（`folio_api.merge.fuse`），这里只把它接到跑批产物上。
+融合逻辑在产品里（`quill_agent.merge.fuse`），这里只把它接到跑批产物上。
 做法是逐页保留 PyMuPDF 的块与行框，把 MinerU 的公式块与表格块换进来，
 正文一个字都不动，所以行级高亮不会退化。
 
@@ -19,9 +19,9 @@ from pathlib import Path
 EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(EVAL_DIR))
 
-from folio_api.blocks import upgrade_doc  # noqa: E402
-from folio_api.merge import fuse  # noqa: E402
 from papers import PAPERS  # noqa: E402
+from quill_agent.blocks import upgrade_doc  # noqa: E402
+from quill_agent.merge import fuse  # noqa: E402
 from schema import RunPayload, to_eval, validate  # noqa: E402
 
 RUNS = EVAL_DIR / "runs"

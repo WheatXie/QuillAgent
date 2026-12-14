@@ -14,15 +14,15 @@ from typing import Any, cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from folio_api import schemas
-from folio_api.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
-from folio_api.blocks import Block, BlocksDoc
-from folio_api.config import DERIVED_DIR
-from folio_api.db.engine import SessionFactory
-from folio_api.db.models import File as FileRow
-from folio_api.db.models import Message, Project, Session, new_id, utcnow
-from folio_api.errors import ApiError, ErrorCode
-from folio_api.model_providers.client import (
+from quill_agent import schemas
+from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
+from quill_agent.blocks import Block, BlocksDoc
+from quill_agent.config import DERIVED_DIR
+from quill_agent.db.engine import SessionFactory
+from quill_agent.db.models import File as FileRow
+from quill_agent.db.models import Message, Project, Session, new_id, utcnow
+from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.client import (
     CHAT_TIMEOUT,
     ChatMessage,
     Completion,
@@ -34,8 +34,8 @@ from folio_api.model_providers.client import (
     complete,
     stream_complete,
 )
-from folio_api.model_providers.settings import ModelSettings, SettingsError, load_settings
-from folio_api.parse import load_blocks
+from quill_agent.model_providers.settings import ModelSettings, SettingsError, load_settings
+from quill_agent.parse import load_blocks
 
 from . import retrieval
 

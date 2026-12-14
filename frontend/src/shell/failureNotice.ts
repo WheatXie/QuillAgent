@@ -11,7 +11,7 @@ export interface Notice {
   openSettings?: boolean;
 }
 
-/** 键与 backend/src/folio_api/errors.py 的 ErrorCode 数值一一对应，前三位是状态码 */
+/** 键与 backend/src/quill_agent/errors.py 的 ErrorCode 数值一一对应，前三位是状态码 */
 const TEXT: Record<number, Notice> = {
   40001: { type: "error", title: "设置不完整", openSettings: true },
   40002: { type: "warning", title: "请求被模型服务拒绝", openSettings: true },

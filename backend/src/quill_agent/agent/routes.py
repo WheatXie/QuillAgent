@@ -12,10 +12,10 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from folio_api import schemas
-from folio_api.db.engine import get_session
-from folio_api.errors import ApiError, ErrorCode
-from folio_api.model_providers import client, settings
+from quill_agent import schemas
+from quill_agent.db.engine import get_session
+from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers import client, settings
 
 from . import service
 

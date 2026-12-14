@@ -1,4 +1,4 @@
-"""folio 后端入口：HTTP 接口都在这个文件里。
+"""QuillAgent 后端入口：HTTP 接口都在这个文件里。
 
 项目即磁盘目录：data/projects/<project_id>/ 放用户文件，data/derived/<file_id>/ 放解析产物。
 """
@@ -86,7 +86,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await engine.dispose()
 
 
-app = FastAPI(title="folio", lifespan=lifespan)
+app = FastAPI(title="QuillAgent", lifespan=lifespan)
 
 # 前端跑在 5173，后端 8000，需要跨域
 app.add_middleware(

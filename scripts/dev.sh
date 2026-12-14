@@ -35,7 +35,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-(cd "$ROOT_DIR/backend" && exec uv run uvicorn folio_api.main:app --reload --port "$BACKEND_PORT") &
+(cd "$ROOT_DIR/backend" && exec uv run uvicorn quill_agent.main:app --reload --port "$BACKEND_PORT") &
 (cd "$ROOT_DIR/frontend" && exec pnpm dev --port "$FRONTEND_PORT" --strictPort) &
 
 # 等后端探活通过再报地址，避免页面先起来但接口还没好

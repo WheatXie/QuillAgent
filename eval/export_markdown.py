@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from folio_api.blocks import Block, OutlineItem, upgrade_doc
+from quill_agent.blocks import Block, OutlineItem, upgrade_doc
 
 EVAL_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EVAL_DIR.parent

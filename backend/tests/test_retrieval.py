@@ -2,8 +2,8 @@
 
 from helpers import block
 
-from folio_api.agent import retrieval
-from folio_api.agent.retrieval import Candidate, RetrievalResult, extract_terms, retrieve
+from quill_agent.agent import retrieval
+from quill_agent.agent.retrieval import Candidate, RetrievalResult, extract_terms, retrieve
 
 
 def test_extract_terms_folds_fullwidth_and_case() -> None:

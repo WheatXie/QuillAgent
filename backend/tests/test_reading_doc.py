@@ -2,8 +2,8 @@
 
 from helpers import block, line
 
-from folio_api.blocks import Block, BlocksDoc
-from folio_api.reading_doc import (
+from quill_agent.blocks import Block, BlocksDoc
+from quill_agent.reading_doc import (
     LocatorIndex,
     SpanEntry,
     build_reading_doc,

@@ -7,7 +7,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-# 样本目录，与 folio 仓库平级
+# 样本目录，与 QuillAgent 仓库平级
 CORPUS_DIR = Path(__file__).resolve().parents[2] / "论文合集"
 
 

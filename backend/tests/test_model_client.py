@@ -17,15 +17,15 @@ import pytest
 from openai._models import construct_type
 from openai.types.chat import ChatCompletionChunk
 
-from folio_api.model_providers import client
-from folio_api.model_providers.client import (
+from quill_agent.model_providers import client
+from quill_agent.model_providers.client import (
     ProviderAuthError,
     ProviderError,
     ProviderResponseError,
     ProviderTimeoutError,
     TokenUsage,
 )
-from folio_api.model_providers.settings import ModelSettings
+from quill_agent.model_providers.settings import ModelSettings
 
 API_KEY = "test-key"
 SECRET_MARKER = "test-secret"

@@ -13,10 +13,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any, cast
 
-from folio_api.agent.prompts import REWRITE_SYSTEM
-from folio_api.blocks import Block
-from folio_api.model_providers.client import ChatMessage, Completion, TokenUsage, complete
-from folio_api.model_providers.settings import ModelSettings
+from quill_agent.agent.prompts import REWRITE_SYSTEM
+from quill_agent.blocks import Block
+from quill_agent.model_providers.client import ChatMessage, Completion, TokenUsage, complete
+from quill_agent.model_providers.settings import ModelSettings
 
 # 一条问题最多带几个块给模型。三块够回答细节，也压得住上下文长度
 TOP_K = 3

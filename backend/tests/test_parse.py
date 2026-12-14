@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pymupdf
 
-from folio_api.blocks import Block
-from folio_api.parse import fast_parse, load_blocks
+from quill_agent.blocks import Block
+from quill_agent.parse import fast_parse, load_blocks
 
 # 十磅正文足够长，字号直方图落在它身上，标题才按相对大小的比例补得出来
 BODY = "This paragraph stands in for body text and pins the ten point font size."

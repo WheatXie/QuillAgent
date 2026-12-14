@@ -2,7 +2,7 @@
 
 from helpers import block
 
-from folio_api.blocks import (
+from quill_agent.blocks import (
     match_key,
     new_block_id,
     squash,

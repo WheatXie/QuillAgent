@@ -7,13 +7,13 @@ from datetime import timedelta
 import pytest
 from helpers import block
 
-from folio_api import schemas
-from folio_api.agent import retrieval, service
-from folio_api.agent.service import AnswerPayload, TurnResult
-from folio_api.blocks import Block, BlocksDoc
-from folio_api.db.models import Message, Session, utcnow
-from folio_api.model_providers.client import Completion, ProviderError, TokenUsage
-from folio_api.model_providers.settings import ModelSettings
+from quill_agent import schemas
+from quill_agent.agent import retrieval, service
+from quill_agent.agent.service import AnswerPayload, TurnResult
+from quill_agent.blocks import Block, BlocksDoc
+from quill_agent.db.models import Message, Session, utcnow
+from quill_agent.model_providers.client import Completion, ProviderError, TokenUsage
+from quill_agent.model_providers.settings import ModelSettings
 
 SETTINGS = ModelSettings(base_url="http://upstream.test/v1", model="m", api_key="k")
 

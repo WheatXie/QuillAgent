@@ -14,16 +14,16 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from folio_api import config as app_config
-from folio_api import main
-from folio_api.db.engine import build_engine
-from folio_api.db.models import Dir, Project, new_id, utcnow
-from folio_api.db.models import File as FileRow
-from folio_api.errors import ApiError, ErrorCode
+from quill_agent import config as app_config
+from quill_agent import main
+from quill_agent.db.engine import build_engine
+from quill_agent.db.models import Dir, Project, new_id, utcnow
+from quill_agent.db.models import File as FileRow
+from quill_agent.errors import ApiError, ErrorCode
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
-MAIN_PATH = BACKEND_DIR / "src" / "folio_api" / "main.py"
+MAIN_PATH = BACKEND_DIR / "src" / "quill_agent" / "main.py"
 
 
 def _setup_isolated_sqlite(
@@ -31,7 +31,7 @@ def _setup_isolated_sqlite(
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[AsyncEngine, async_sessionmaker[AsyncSession], Path, Path, Path]:
     """在临时目录初始化一套干净的 SQLite 库与磁盘目录，并挂到 main 模块上。"""
-    db_file = tmp_path / "folio.db"
+    db_file = tmp_path / "quill.db"
     db_url = f"sqlite+aiosqlite:///{db_file}"
     monkeypatch.setattr(app_config, "DATABASE_URL", db_url)
 
@@ -255,7 +255,7 @@ def test_delete_non_empty_dir_returns_409(
 def test_alembic_upgrade_downgrade_upgrade_smoke(tmp_path: Path) -> None:
     """R13：临时 SQLite 上验证 alembic upgrade head → downgrade -1 → upgrade head 冒烟通过。"""
     db_file = tmp_path / "alembic_smoke.db"
-    env = {**os.environ, "FOLIO_DATABASE_URL": f"sqlite+aiosqlite:///{db_file}"}
+    env = {**os.environ, "QUILL_DATABASE_URL": f"sqlite+aiosqlite:///{db_file}"}
 
     for args in (
         ["upgrade", "head"],

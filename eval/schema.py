@@ -1,6 +1,6 @@
 """评测用的块格式，直接复用产品的定义。
 
-两路解析器与人工标准答案都转成 `folio_api.blocks.Block`，打分脚本只认这一种，
+两路解析器与人工标准答案都转成 `quill_agent.blocks.Block`，打分脚本只认这一种，
 不再各留一份。评测侧唯一改动是 id 重编成 `{doc}:p{page}:b{index}`：产品那边
 `blk_` 加随机后缀是跨版本身份，评测要的是可读可对齐的键，两者目的不同。
 """
@@ -15,7 +15,7 @@ _BACKEND = Path(__file__).resolve().parent.parent / "backend" / "src"
 if str(_BACKEND) not in sys.path:
     sys.path.insert(0, str(_BACKEND))
 
-from folio_api.blocks import (  # noqa: E402
+from quill_agent.blocks import (  # noqa: E402
     Block,
     BlocksDoc,
     BlockType,

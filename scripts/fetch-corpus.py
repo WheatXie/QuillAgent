@@ -20,7 +20,7 @@ FIXTURES = ROOT / "data" / "fixtures"
 PAPERS = FIXTURES / "papers"
 MANIFEST = FIXTURES / "manifest.json"
 
-UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) folio-corpus/1.0"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) quill-corpus/1.0"
 
 
 def fetch(url: str, dest: Path) -> int:

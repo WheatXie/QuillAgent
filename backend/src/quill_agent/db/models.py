@@ -10,7 +10,7 @@ from uuid import uuid4
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from folio_api.db.base import Base
+from quill_agent.db.base import Base
 
 
 def new_id() -> str:

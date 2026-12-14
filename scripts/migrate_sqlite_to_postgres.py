@@ -2,7 +2,7 @@
 
 用法：
     uv run --project backend python scripts/migrate_sqlite_to_postgres.py \
-        --target postgresql+asyncpg://folio:folio@127.0.0.1:5432/folio
+        --target postgresql+asyncpg://quill:quill@127.0.0.1:5432/quill
 
 源库只读打开并开事务，读到的是一致快照；目标库要求业务表全空，整批写入一个事务，
 任何一步校验失败都回滚。主键、外键、软删时间、日期与 JSON 原样保留，路径列不做改写。
@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import create_async_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SQLITE = ROOT / "data" / "folio.db"
+DEFAULT_SQLITE = ROOT / "data" / "quill.db"
 
 # 写入顺序按外键依赖排，父表在前
 TABLES: tuple[str, ...] = ("projects", "dirs", "files", "sessions", "messages")
@@ -212,7 +212,7 @@ async def migrate(sqlite_path: Path, target_url: str) -> None:
 
 def parse_args() -> argparse.Namespace:
     """命令行参数：源 SQLite 文件与目标 PostgreSQL 地址。"""
-    parser = argparse.ArgumentParser(description="把 folio 的 SQLite 业务表迁到 PostgreSQL")
+    parser = argparse.ArgumentParser(description="把 QuillAgent 的 SQLite 业务表迁到 PostgreSQL")
     parser.add_argument("--sqlite", type=Path, default=DEFAULT_SQLITE, help="源 SQLite 文件")
     parser.add_argument("--target", required=True, help="目标库，形如 postgresql+asyncpg://...")
     return parser.parse_args()

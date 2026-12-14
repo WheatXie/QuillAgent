@@ -1,7 +1,7 @@
 [project]
-name = "folio-api"
+name = "quill-agent"
 version = "0.1.0"
-description = "folio 后端：论文阅读与分析工作空间"
+description = "QuillAgent 后端：论文阅读与分析工作空间"
 readme = "README.md"
 authors = [
     { name = "wheatxie", email = "minatolymik@gmail.com" }

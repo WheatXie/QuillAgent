@@ -19,13 +19,13 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from starlette.responses import Response
 
-from folio_api.blocks import Block
-from folio_api.db.engine import build_engine
-from folio_api.db.models import Dir
-from folio_api.main import PURGE_DELAY_SECONDS, app
+from quill_agent.blocks import Block
+from quill_agent.db.engine import build_engine
+from quill_agent.db.models import Dir
+from quill_agent.main import PURGE_DELAY_SECONDS, app
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-BACKEND_SRC = REPO_ROOT / "backend" / "src" / "folio_api"
+BACKEND_SRC = REPO_ROOT / "backend" / "src" / "quill_agent"
 FRONTEND_APP = REPO_ROOT / "frontend" / "src" / "App.tsx"
 MINERU_SCRIPT = REPO_ROOT / "scripts" / "mineru.sh"
 
@@ -128,7 +128,7 @@ def test_routes_declare_explicit_response_and_body_types() -> None:
 
 
 def test_persistence_forbids_create_all_and_timezone_true() -> None:
-    """R11：backend/src/folio_api/ 禁止调用 create_all 与使用 timezone=True。"""
+    """R11：backend/src/quill_agent/ 禁止调用 create_all 与使用 timezone=True。"""
     violations: list[str] = []
     for py_file in sorted(BACKEND_SRC.rglob("*.py")):
         rel = py_file.relative_to(REPO_ROOT).as_posix()

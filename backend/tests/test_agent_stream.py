@@ -8,17 +8,17 @@ from typing import Any
 
 import pytest
 
-from folio_api.agent import service
-from folio_api.agent.service import TurnResult
-from folio_api.db.models import Message, Session, utcnow
-from folio_api.errors import ApiError, ErrorCode
-from folio_api.model_providers.client import (
+from quill_agent.agent import service
+from quill_agent.agent.service import TurnResult
+from quill_agent.db.models import Message, Session, utcnow
+from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.client import (
     ChatMessage,
     Completion,
     ProviderError,
     TokenUsage,
 )
-from folio_api.model_providers.settings import ModelSettings
+from quill_agent.model_providers.settings import ModelSettings
 
 SETTINGS = ModelSettings(base_url="http://upstream.test/v1", model="m", api_key="k")
 
