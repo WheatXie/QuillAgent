@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "corpus": [
+    {
+      "id": "01",
+      "alias": "01-long-survey",
+      "filename": "01_长篇综述_Schmidhuber_2015_Deep_Learning_in_Neural_Networks_An_Overview.pdf",
+      "sha256": "9306f28e5eb896d2684114e7f0068d70fb6baaa2e26bbab47f686078013d309b",
+      "page_count": 88
+    },
+    {
+      "id": "02",
+      "alias": "02-formula",
+      "filename": "02_公式密集_Kingma_Welling_2014_Auto_Encoding_Variational_Bayes.pdf",
+      "sha256": "bdcb63b79ed88f64f8ee2d43a721930d01dde5441a4dba20ecaa2342b34e017c",
+      "page_count": 14
+    },
+    {
+      "id": "03",
+      "alias": "03-table",
+      "filename": "03_表格实验报告_2024_Benchmark_Machine_and_Deep_Learning_Across_Tabular_Datasets.pdf",
+      "sha256": "c1128340f637b0f4580645e749735acb4e5e704b7c4e04195a429d96b71b0e58",
+      "page_count": 27
+    },
+    {
+      "id": "05",
+      "alias": "05-chinese",
+      "filename": "05_中文论文_基于深度学习的类别增量学习算法综述.pdf",
+      "sha256": "8304556056e29fe47430b1e4906fe17e3d69659d4dab35e85f7b606d3bd20a27",
+      "page_count": 28
+    },
+    {
+      "id": "06",
+      "alias": "06-thesis",
+      "filename": "06_学位论文_NTU_2014_Deep_Learning_with_Application_to_Hashing.pdf",
+      "sha256": "154d9a098a140861d75985a42bbe9357ee134a6f133a22d7e25b6b57f51b8ad9",
+      "page_count": 112
+    },
+    {
+      "id": "07",
+      "alias": "07-twocol",
+      "filename": "07_IEEE双栏_He_2016_Deep_Residual_Learning_for_Image_Recognition_CVPR.pdf",
+      "sha256": "51b5de45eb0b558b19c3affe49503cff50cb170a32de602983d6e2ec286942a7",
+      "page_count": 9
+    },
+    {
+      "id": "08",
+      "alias": "08-figure",
+      "filename": "08_图表多_Karras_2019_A_Style_Based_Generator_StyleGAN_CVPR.pdf",
+      "sha256": "6e120b5820ad1b735244a221dbaa3957569f8a9d3d61d24f46957498b3812f81",
+      "page_count": 10
+    },
+    {
+      "id": "09",
+      "alias": "09-short",
+      "filename": "09_四页短文_2026_blaris_Windowless_Random_Access_LZSS_for_Constrained_Microcontrollers.pdf",
+      "sha256": "68dade16d1b9fabc93140436c857b9339e780db1add18b7949b476fae4b60334",
+      "page_count": 4
+    }
+  ],
+  "projects": [
+    {
+      "id": "deep-learning",
+      "name": "深度学习论文研读",
+      "document_ids": [
+        "01",
+        "02",
+        "03",
+        "05",
+        "06",
+        "07",
+        "08"
+      ]
+    },
+    {
+      "id": "embedded-compression",
+      "name": "嵌入式压缩研究",
+      "document_ids": [
+        "09"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev_01_ae_hierarchy_1987",
+      "document_id": "01",
+      "pdf_page": 15,
+      "section": "5.7 1987: UL Through Autoencoder (AE) Hierarchies (Compare Sec. 5.15)",
+      "quote": "Perhaps the ﬁrst work to study potential beneﬁts of UL-based pre-training was published in 1987. It\nproposed unsupervised AE hierarchies (Ballard, 1987), closely related to certain post-2000 feedfor-\nward Deep Learners based on UL (Sec. 5.15)."
+    },
+    {
+      "id": "ev_01_hierarchical_representation",
+      "document_id": "01",
+      "pdf_page": 8,
+      "section": "4.3 Learning Hierarchical Representations Through Deep SL, UL, RL",
+      "quote": "Such hierarchical representation learning (Ring, 1994; Bengio et al., 2013; Deng and Yu, 2014) is also\na recurring theme of DL NNs for SL (Sec. 5), UL-aided SL (Sec. 5.7, 5.10, 5.15), and hierarchical RL\n(Sec. 6.5)."
+    },
+    {
+      "id": "ev_02_elbo_eq2",
+      "document_id": "02",
+      "pdf_page": 3,
+      "section": "2.2 The variational bound",
+      "quote": "$$\n\\operatorname { l o g } p _ { \\theta } ( \\mathbf { x } ^ { ( i ) } ) \\geq \\mathcal { L } ( \\theta , \\phi ; \\mathbf { x } ^ { ( i ) } ) = \\mathbb { E } _ { q _ { \\phi } ( \\mathbf { z } | \\mathbf { x } ) } \\left[ - \\operatorname { l o g } q _ { \\phi } ( \\mathbf { z } | \\mathbf { x } ) + \\operatorname { l o g } p _ { \\theta } ( \\mathbf { x } , \\mathbf { z } ) \\right]\\tag{2}\n$$",
+      "locator": {
+        "formula": true,
+        "equation": "2"
+      }
+    },
+    {
+      "id": "ev_02_reparam_gauss",
+      "document_id": "02",
+      "pdf_page": 5,
+      "section": "2.4 The reparameterization trick",
+      "quote": "Take, for example, the univariate Gaussian case: let z ∼p(z|x) = N(µ, σ2). In this case, a valid\nreparameterization is z = µ + σϵ, where ϵ is an auxiliary noise variable ϵ ∼N(0, 1)."
+    },
+    {
+      "id": "ev_02_vae_autoencoder_connection",
+      "document_id": "02",
+      "pdf_page": 4,
+      "section": "2.3 The SGVB estimator and AEVB algorithm",
+      "quote": "A connection with auto-encoders becomes clear when looking at the objective function given at\neq. (7). The ﬁrst term is (the KL divergence of the approximate posterior from the prior) acts as a\nregularizer, while the second term is a an expected negative reconstruction error."
+    },
+    {
+      "id": "ev_03_table2_number_of_rows",
+      "document_id": "03",
+      "pdf_page": 4,
+      "section": "2.2 Machine learning and deep learning models",
+      "quote": "| Number of Rows | 18576 | 39874 | 43 | 673.75 | 4720 | 14057.5 | 245057 |",
+      "locator": {
+        "table": "Table 2: Descriptive Statistics of the Dataset Variables",
+        "row": "Number of Rows",
+        "columns": [
+          "Mean",
+          "STD",
+          "Min",
+          "25%",
+          "Median",
+          "75%",
+          "Max"
+        ]
+      }
+    },
+    {
+      "id": "ev_03_dl_outperformed_on_tabular",
+      "document_id": "03",
+      "pdf_page": 9,
+      "section": "4 Discussion",
+      "quote": "While DL models are currently\nstate-of-the-art in multiple computational tasks such as computer vision, natural language processing, and signal\nprocessing, to name a few, they are outperformed by ML models for tabular data."
+    },
+    {
+      "id": "ev_05_cil_three_levels",
+      "document_id": "05",
+      "pdf_page": 6,
+      "section": "4 基于深度学习的类别增量学习算法分类",
+      "quote": "考虑到机器学习的三个重要层面——数据层\n面、参数层面和算法层面, 本文依此对当前的类别\n增量学习算法进行分类和总结. 数据层面的类别\n增量学习算法主要关注如何利用范例集增广训练\n集和如何利用范例集样本约束模型更新过程, 并可\n以被细分为数据重放(data replay) 和数据约束(data\nrestriction) 两种子类型. 参数层面的类别增量学习\n算法主要关注如何从参数重要性对模型进行约束\n和如何动态调整模型的网络结构/参数数目, 并可以\n被分为参数正则(parameter regularization) 和动态结\n构(dynamic architecture) 两种子类型. 算法层面的\n类别增量学习算法则主要关注如何设计有效的学\n习范式以维护模型知识和如何发掘类别增量学习\n模型在训练过程中的偏好并进行调节, 并可以被分\n为基于知识蒸馏(knowledge distillation) 和滞后调节\n(post tuning) 两种子类型. 本文主要关注以上三个层\n面的六种子类型学习算法"
+    },
+    {
+      "id": "ev_05_cil_findings",
+      "document_id": "05",
+      "pdf_page": 3,
+      "section": "1 引言",
+      "quote": "通过在基准数据集上的实验比对, 本\n文观察到, 从数据层面考虑, 进行数据重放可以极大\n地提升增量学习模型的性能; 从参数层面考虑, 基\n于动态模型结构的类别增量学习算法能够取得当\n前最优的性能, 同时也消耗了最多的存储开销; 而\n从算法层面考虑的知识蒸馏和滞后调节方法能够\n在性能与存储方面折中."
+    },
+    {
+      "id": "thesis-experimental-testbed-datasets",
+      "document_id": "06",
+      "pdf_page": 67,
+      "section": "4.4.2 Experimental Testbed",
+      "quote": "We adopt three public image datasets: ImageCLEF, Caltech101 [FFFP06] and NUS-\nWide-Lite [CTH+09]."
+    },
+    {
+      "id": "resnet-table2-imagenet-top1",
+      "document_id": "07",
+      "pdf_page": 5,
+      "section": "4. Experiments",
+      "quote": "| 18 layers | 27.94 | 27.88 |\n| 34 layers | 28.54 | 25.03 |",
+      "locator": {
+        "table": "Table 2",
+        "row": "34 layers",
+        "columns": [
+          "plain",
+          "ResNet"
+        ]
+      }
+    },
+    {
+      "id": "resnet-identity-shortcut-paramfree",
+      "document_id": "07",
+      "pdf_page": 2,
+      "section": "3.2 Identity Mapping by Shortcuts",
+      "quote": "Identity short-\ncut connections add neither extra parameter nor computa-\ntional complexity."
+    },
+    {
+      "id": "stylegan-noise-stochastic-detail",
+      "document_id": "08",
+      "pdf_page": 6,
+      "section": "3.3 Separation of global effects from stochasticity",
+      "quote": "the noise affects only in-\nconsequential stochastic variation (differently combed hair,\nbeard, etc.)."
+    },
+    {
+      "id": "blaris-memory-abstract",
+      "document_id": "09",
+      "pdf_page": 1,
+      "section": "Abstract",
+      "quote": "On RV32IMC, it re-\nquires just 548–784 B of Flash and 104–112 B of total RAM,"
+    },
+    {
+      "id": "blaris-memory-conclusion",
+      "document_id": "09",
+      "pdf_page": 4,
+      "section": "Conclusion",
+      "quote": "while using only 548–784 B of\nFlash and 104–112 B of total RAM."
+    },
+    {
+      "id": "blaris-cycles",
+      "document_id": "09",
+      "pdf_page": 3,
+      "section": "Benchmarking Setup",
+      "quote": "execution cycles via the RISC-V rdcycle64 counter."
+    }
+  ],
+  "questions": [
+    {
+      "id": "q01-cross-paper-ae-pretraining-vs-vae",
+      "project_id": "deep-learning",
+      "question": "我在读 Schmidhuber 2015 那篇深度学习综述，里面提到 1987 年就有人用自编码器层级做无监督预训练。后来 Kingma 和 Welling 的 VAE 又强调自编码器和概率生成模型之间存在联系。这两篇具体各自说了什么？VAE 的目标函数里哪一部分相当于正则项，哪一部分相当于重建项？",
+      "tags": [
+        "cross_paper",
+        "unsupervised",
+        "autoencoder",
+        "vae"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "综述指出 1987 年 Ballard 的工作最早研究无监督预训练的好处：它提出无监督的自编码器层级，单隐层自编码器先学会把输入映射回自身，再把隐藏层编码送入更高一层的同类自编码器，希望逐层得到的编码具有可用性质。VAE 论文则把这一联系写成显式目标：式 (7) 的第一项是近似后验与先验的 KL 散度，起正则作用；第二项是期望负重建误差。因此 VAE 可以看作带 KL 正则的自编码器。",
+        "required_claims": [
+          "1987 年的自编码器层级逐层训练：低层自编码器的隐藏编码送入更高层自编码器，目的是无监督预训练",
+          "VAE 的 SGVB 目标（式 7）第一项是 qφ(z|x) 与先验 pθ(z) 的 KL 散度，起正则作用",
+          "第二项是期望负重建误差，所以 VAE 可理解为带 KL 正则的自编码器"
+        ],
+        "evidence_sets": [
+          [
+            "ev_01_ae_hierarchy_1987",
+            "ev_02_vae_autoencoder_connection"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q02-vae-elbo-and-reparameterization",
+      "project_id": "deep-learning",
+      "question": "VAE 的变分下界到底是怎么定义的？另外论文说可以把对近似后验的采样改写成可微的形式，这个重参数化在高斯情形下具体怎么写，为什么这样就还能对参数求梯度？",
+      "tags": [
+        "single_paper",
+        "formula",
+        "vae",
+        "elbo"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "ELBO 定义为 L(θ,φ;x(i)) = E_{qφ(z|x)}[−log qφ(z|x) + log pθ(x,z)]，且 log pθ(x(i)) ≥ L，它是对数边际似然的下界。重参数化把随机变量写成确定性可微变换：z̃ = gφ(ϵ,x)，ϵ∼p(ϵ)；高斯情形下取 z = µ + σϵ，ϵ∼N(0,1)，于是对 qφ(z|x) 的期望变成对噪声分布的期望，梯度可以穿过采样反传到 µ 和 σ，避免高方差的 score-function 估计。",
+        "required_claims": [
+          "ELBO 为 E_{qφ(z|x)}[log pθ(x,z) − log qφ(z|x)]，且 log pθ(x) ≥ L",
+          "重参数化把采样写成确定性变换 z̃ = gφ(ϵ,x)，ϵ 从固定噪声分布采样",
+          "高斯情形 z = µ + σϵ，ϵ∼N(0,1)，梯度可反传到 µ 与 σ"
+        ],
+        "evidence_sets": [
+          [
+            "ev_02_elbo_eq2",
+            "ev_02_reparam_gauss"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q03-table2-number-of-rows",
+      "project_id": "deep-learning",
+      "question": "这篇表格数据基准报告用 Table 2 汇总了各数据集变量的描述统计。我想知道数据集行数（Number of Rows）那一行：均值、中位数和最大值分别是多少？顺便说一下这行对应的极差大概是什么量级。",
+      "tags": [
+        "single_paper",
+        "table",
+        "tabular"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "Table 2（Descriptive Statistics of the Dataset Variables）中 Number of Rows 一行：均值 18576，标准差 39874，最小值 43，25% 分位 673.75，中位数 4720，75% 分位 14057.5，最大值 245057。即均值远高于中位数，分布被少数超大数据集拉长，极差约 24.5 万行。",
+        "required_claims": [
+          "Table 2 中 Number of Rows 的均值为 18576",
+          "该行中位数为 4720、最大值为 245057",
+          "标准差 39874 大于均值，说明行数分布右偏"
+        ],
+        "evidence_sets": [
+          [
+            "ev_03_table2_number_of_rows"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q04-chinese-cil-taxonomy-and-findings",
+      "project_id": "deep-learning",
+      "question": "这篇中文综述按哪些层面给类别增量学习算法分类，每个层面下又分了哪几种子类型？作者在基准数据集上比较了 10 种典型算法之后，对各层面方法的性能和存储开销得出了什么结论？",
+      "tags": [
+        "single_paper",
+        "chinese",
+        "class_incremental_learning",
+        "survey"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "综述从机器学习的三个层面分类：数据层面（数据重放、数据约束）、参数层面（参数正则、动态结构）、算法层面（知识蒸馏、滞后调节），共六个子类。实验结论是：数据重放能极大提升增量学习性能；基于动态模型结构的方法取得当前最优性能，但存储开销最大；知识蒸馏和滞后调节在性能与存储之间折中。",
+        "required_claims": [
+          "按数据层面、参数层面、算法层面三个层面分类",
+          "数据层面分数据重放与数据约束，参数层面分参数正则与动态结构，算法层面分知识蒸馏与滞后调节",
+          "实验结论：数据重放显著提升性能，动态结构性能最优但存储开销最大，知识蒸馏与滞后调节在性能与存储间折中"
+        ],
+        "evidence_sets": [
+          [
+            "ev_05_cil_three_levels",
+            "ev_05_cil_findings"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q05-cross-paper-dl-advantage-boundary",
+      "project_id": "deep-learning",
+      "question": "Schmidhuber 的综述把分层表示学习当成深度学习反复出现的主题，还说抽象的层次表示常常是数据压缩的副产品；但 2024 年那篇表格数据基准却报告深度学习平均打不过传统机器学习。把这两篇放在一起看，深度学习的优势到底在什么条件下才成立？",
+      "tags": [
+        "cross_paper",
+        "tabular",
+        "representation_learning"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "综述把分层表示学习列为深度监督、无监督与强化学习的共同主题，认为抽象层次表示常是数据压缩的副产品，深度网络的竞争力来自逐层构建越来越抽象的表示。基准报告则指出：深度学习在计算机视觉、自然语言处理、信号处理等任务上是当前最优，但在表格数据上被传统机器学习平均超越，树集成模型表现最稳定。两者合起来说明深度学习的优势依赖数据形态与任务结构，并非在所有数据上都成立。",
+        "required_claims": [
+          "综述认为分层表示学习是深度监督、无监督和强化学习的共同主题，抽象层次表示常是数据压缩的副产品",
+          "基准报告指出深度学习在视觉、自然语言处理、信号处理等任务上领先，但在表格数据上被传统机器学习平均超越，树集成模型最强",
+          "两篇合起来说明深度学习优势依赖数据形态与任务结构，在表格数据上并不普遍成立"
+        ],
+        "evidence_sets": [
+          [
+            "ev_01_hierarchical_representation",
+            "ev_03_dl_outperformed_on_tabular"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q06-thesis-testbed-datasets",
+      "project_id": "deep-learning",
+      "question": "我在看《Deep Learning with Application to Hashing》这篇学位论文，4.4 experiments 那一节的 experimental testbed 用了哪三个公开图像数据集？",
+      "tags": [
+        "single_doc",
+        "long_doc",
+        "section_aware",
+        "short_block_merge",
+        "dataset"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "这一节选用了 ImageCLEF、Caltech101 和 NUS-Wide-Lite 三个公开图像数据集。",
+        "required_claims": [
+          "ImageCLEF",
+          "Caltech101",
+          "NUS-Wide-Lite"
+        ],
+        "evidence_sets": [
+          [
+            "thesis-experimental-testbed-datasets"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q07-resnet-table2-top1",
+      "project_id": "deep-learning",
+      "question": "ResNet 论文在 ImageNet 验证集做 10-crop 测试时，34 层 plain 网络和 34 层 ResNet 的 top-1 错误率分别是多少？",
+      "tags": [
+        "single_doc",
+        "two_column",
+        "table",
+        "experiment"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "34 层 plain 网络 top-1 错误率为 28.54%，34 层 ResNet 为 25.03%。",
+        "required_claims": [
+          "plain-34 top-1 28.54%",
+          "ResNet-34 top-1 25.03%"
+        ],
+        "evidence_sets": [
+          [
+            "resnet-table2-imagenet-top1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q08-resnet-stylegan-design",
+      "project_id": "deep-learning",
+      "question": "我在对比 ResNet 和 StyleGAN 两篇论文里「不增加模型复杂度」的设计取舍：ResNet 的 identity shortcut 为什么能和 plain 网络保持同样的参数量？StyleGAN 注入到每层卷积后的噪声又只负责生成哪一类变化，而不会破坏整体构图？",
+      "tags": [
+        "cross_paper",
+        "design_comparison"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "ResNet 的 identity shortcut 只做恒等映射并将输出与堆叠层结果相加，不引入额外参数或计算量；StyleGAN 的噪声只影响无关紧要的随机变化（如发型、胡须），姿态、身份等整体构图仍由 style 控制。",
+        "required_claims": [
+          "identity shortcut 不引入额外参数或计算量",
+          "noise 只影响 inconsequential stochastic variation"
+        ],
+        "evidence_sets": [
+          [
+            "resnet-identity-shortcut-paramfree",
+            "stylegan-noise-stochastic-detail"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q09-blaris-budget",
+      "project_id": "embedded-compression",
+      "question": "我的微控制器固件空间很紧。按 blaris 论文的 RV32IMC 结果，解压器要预留多少 Flash 和总 RAM？",
+      "tags": [
+        "single_doc",
+        "multi_evidence_or",
+        "memory_budget"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "RV32IMC 上（含 adapter）blaris 解压器需要 548–784 B Flash 和 104–112 B 总 RAM。",
+        "required_claims": [
+          "Flash 548–784 B",
+          "总 RAM 104–112 B"
+        ],
+        "evidence_sets": [
+          [
+            "blaris-memory-abstract"
+          ],
+          [
+            "blaris-memory-conclusion"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q10-blaris-energy",
+      "project_id": "embedded-compression",
+      "question": "我想估算电池寿命。blaris 论文给出 RV32IMC 上每次随机解压读取 32 B 的能耗了吗？有的话是多少微焦耳？",
+      "tags": [
+        "single_doc",
+        "abstain",
+        "near_miss"
+      ],
+      "expected": {
+        "outcome": "abstain",
+        "reason": "论文只报告了 RV32IMC 上的执行周期（rdcycle64）以及 Flash/总 RAM 占用，没有测量或给出每次 32 B 随机读取的能耗，更没有微焦耳数值。",
+        "checked_ranges": [
+          {
+            "document_id": "09",
+            "first_pdf_page": 1,
+            "last_pdf_page": 4
+          }
+        ],
+        "near_miss_evidence_ids": [
+          "blaris-cycles"
+        ]
+      }
+    }
+  ]
+}
