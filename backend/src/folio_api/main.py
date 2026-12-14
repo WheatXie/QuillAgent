@@ -219,8 +219,7 @@ async def run_parse(file_id: str) -> None:
         summary = await asyncio.to_thread(
             fast_parse, source, DERIVED_DIR / file_id, file_id=file_id, parse_revision=1
         )
-    # 解析失败要落状态，不能让任务静默消失，所以这里必须兜住所有异常
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001  兜住解析异常并落库失败状态
         await save_progress(
             file_id,
             status="failed",
@@ -316,8 +315,7 @@ async def run_enrich(file_id: str) -> None:
     try:
         async with _MINERU_SLOTS:
             fused = await asyncio.to_thread(enrich_once, source, out, primary, revision)
-    # 补结构失败只是少一层精度，不能把已经能读的产物弄坏，所以这里兜住所有异常
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001  兜住补结构异常，保留已有产物
         await save_progress(
             file_id,
             status="ready",
