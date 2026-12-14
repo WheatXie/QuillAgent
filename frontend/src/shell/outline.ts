@@ -3,15 +3,18 @@
  * 解析产物里的标题块有坐标但带噪音。有书签用书签，没有才用标题块，
  * 两处都不搞「level 连续」的假设，因为编号标题会出现 1 直接跳到 3 的情况。
  */
-import type { BlockOut, BlocksPayload } from "@/api";
+import type { BBox, BlockOut, BlocksPayload } from "@/api";
+import { clipBox, frameOf } from "./geometry";
 
-/** 目录条目。blockId/topPt 有值就能落到块的位置，没有就退到页顶 */
+/** 目录条目。bbox/topPt 有值就能落到块的位置，没有就退到页顶 */
 export interface OutlineEntry {
   key: string;
   title: string;
   page: number;
   level: number;
   blockId: string | null;
+  /** 标题块的真实外框，旋转页跳转靠它算页内锚点 */
+  bbox: BBox | null;
   /** 块在页内的纵向位置，pt，方向与块坐标一致 */
   topPt: number | null;
   children: OutlineEntry[];
@@ -58,7 +61,8 @@ function fromBookmarks(payload: BlocksPayload): OutlineEntry[] {
       page: item.page,
       level: Math.max(1, item.level),
       blockId: match?.id ?? null,
-      topPt: match ? match.bbox[1] : null,
+      bbox: match?.bbox ?? null,
+      topPt: match && Number.isFinite(match.bbox[1]) ? match.bbox[1] : null,
       children: [],
     });
   });
@@ -99,7 +103,8 @@ function fromTitles(blocks: BlockOut[]): OutlineEntry[] {
       page: block.page,
       level: Math.max(1, block.level),
       blockId: block.id,
-      topPt: block.bbox[1],
+      bbox: block.bbox,
+      topPt: Number.isFinite(block.bbox[1]) ? block.bbox[1] : null,
       children: [],
     });
   }
@@ -124,7 +129,8 @@ function withMainTitle(roots: OutlineEntry[], blocks: readonly BlockOut[]): Outl
       page: 1,
       level: 1,
       blockId: head.id,
-      topPt: head.bbox[1],
+      bbox: head.bbox,
+      topPt: Number.isFinite(head.bbox[1]) ? head.bbox[1] : null,
       children: roots,
     },
   ];
@@ -153,4 +159,18 @@ export function outlineRows(entries: OutlineEntry[]): OutlineRow[] {
   };
   walk(entries, 0);
   return rows;
+}
+
+/**
+ * 取目录条目在目标页上的真实块框；缺页、块跨页、框退化或完全越界都返回 null，
+ * 由调用方安全降级为仅跳页顶。
+ */
+export function outlineBox(entry: OutlineEntry, doc: BlocksPayload | null): BBox | null {
+  if (!doc) return null;
+  const frame = frameOf(doc, entry.page);
+  if (!frame) return null;
+  const block = entry.blockId ? doc.blocks.find((item) => item.id === entry.blockId) : null;
+  if (entry.blockId && (!block || block.page !== entry.page)) return null;
+  const raw = block ? block.bbox : entry.bbox;
+  return raw ? clipBox(raw, frame) : null;
 }

@@ -6,7 +6,7 @@
  * scrollToPageArea 收的上边：相对未旋转页高的百分比，旋转由阅读器施加在整页上。
  * 所以块坐标要先逆变换回未旋转方向，再取上边比例送过去。
  */
-import { pageMeta, type BBox, type BlocksPayload } from "@/api";
+import type { BBox, BlocksPayload, PageMeta } from "@/api";
 
 /** 页框尺寸，pt，方向与块坐标一致 */
 export interface FrameSize {
@@ -14,21 +14,37 @@ export interface FrameSize {
   height: number;
 }
 
-/** 取某页的摆正尺寸。载荷里缺这页就没法换算，调用方跳过即可 */
-export function frameOf(payload: BlocksPayload, page: number): FrameSize | null {
-  const meta = pageMeta(payload, page);
-  return meta ? { width: meta.width, height: meta.height } : null;
+/** 按页码查页面元信息，留在纯几何模块内部避免运行期依赖 api */
+function metaOf(payload: BlocksPayload, page: number): PageMeta | null {
+  return payload.pages.find((meta) => meta.page === page) ?? null;
 }
 
-/** 取某页旋转角。缺页时按 0 处理，宁可算错方向也不要整篇跳不动 */
+/** 取某页的摆正尺寸。载荷里缺这页或尺寸无效就没法换算，调用方跳过即可 */
+export function frameOf(payload: BlocksPayload, page: number): FrameSize | null {
+  const meta = metaOf(payload, page);
+  if (
+    !meta ||
+    !Number.isFinite(meta.width) ||
+    !Number.isFinite(meta.height) ||
+    meta.width <= 0 ||
+    meta.height <= 0
+  ) {
+    return null;
+  }
+  return { width: meta.width, height: meta.height };
+}
+
+/** 取某页旋转角。缺页或非有限值时按 0 处理，宁可算错方向也不要整篇跳不动 */
 export function rotationOf(payload: BlocksPayload, page: number): number {
-  return pageMeta(payload, page)?.rotation ?? 0;
+  const rotation = metaOf(payload, page)?.rotation;
+  return typeof rotation === "number" && Number.isFinite(rotation) ? rotation : 0;
 }
 
 type Quarter = 0 | 90 | 180 | 270;
 
 /** PDF 只允许 90 的整数倍，先归一再落到四个值上 */
 function quarterTurn(rotation: number): Quarter {
+  if (!Number.isFinite(rotation)) return 0;
   const wrapped = (((Math.round(rotation / 90) * 90) % 360) + 360) % 360;
   if (wrapped === 90) return 90;
   if (wrapped === 180) return 180;
@@ -47,14 +63,46 @@ function toRaw(u: number, v: number, turn: Quarter): readonly [number, number] {
   return [u, v];
 }
 
-/** 块在未旋转页框里的归一化外接框；两角各自变换后取 min/max，翻转由它自动吃掉 */
+/**
+ * 把块框裁剪到页框内；非有限数、宽或高 ≤ 0、或完全落在页外都返回 null。
+ * 部分越界的框先截回页内再换算，既保留落点也不让高亮溢出页框。
+ */
+export function clipBox(box: BBox, frame: FrameSize): BBox | null {
+  if (
+    !Number.isFinite(frame.width) ||
+    !Number.isFinite(frame.height) ||
+    frame.width <= 0 ||
+    frame.height <= 0
+  ) {
+    return null;
+  }
+  const [x0, y0, x1, y1] = box;
+  if (
+    !Number.isFinite(x0) ||
+    !Number.isFinite(y0) ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1)
+  ) {
+    return null;
+  }
+  if (x1 <= x0 || y1 <= y0) return null;
+  const cx0 = Math.max(0, Math.min(frame.width, x0));
+  const cy0 = Math.max(0, Math.min(frame.height, y0));
+  const cx1 = Math.max(0, Math.min(frame.width, x1));
+  const cy1 = Math.max(0, Math.min(frame.height, y1));
+  if (cx1 <= cx0 || cy1 <= cy0) return null;
+  return [cx0, cy0, cx1, cy1];
+}
+
+/** 块在未旋转页框里的归一化外接框；先裁剪到页内，两角各自变换后取 min/max，翻转由它自动吃掉 */
 function rawBox(
   box: BBox,
   frame: FrameSize,
   turn: Quarter,
 ): { u0: number; v0: number; u1: number; v1: number } | null {
-  if (frame.width <= 0 || frame.height <= 0) return null;
-  const [x0, y0, x1, y1] = box;
+  const clipped = clipBox(box, frame);
+  if (!clipped) return null;
+  const [x0, y0, x1, y1] = clipped;
   const a = toRaw(x0 / frame.width, y0 / frame.height, turn);
   const b = toRaw(x1 / frame.width, y1 / frame.height, turn);
   return {
@@ -68,6 +116,7 @@ function rawBox(
 /**
  * 跳到块要用 scrollToPageArea 的 top，它是「相对未旋转页高的百分比」，
  * 分子取块在未旋转方向的上边，旋转页上这个上边可能来自摆正方向的左边。
+ * 框无效或完全落在页外时退回页顶 0，不抛异常。
  */
 export function anchorTopPercent(box: BBox, frame: FrameSize, rotation: number): number {
   const raw = rawBox(box, frame, quarterTurn(rotation));

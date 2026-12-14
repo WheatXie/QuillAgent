@@ -4,6 +4,7 @@ import {
   ApiFailure,
   api,
   hasPayload,
+  type BBox,
   type BlocksPayload,
   type DirNode,
   type FileNode,
@@ -29,9 +30,9 @@ import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReaderPanel } from "@/shell/ReaderPanel";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
 import { SidePanel } from "@/shell/SidePanel";
-import { anchorTopPercent, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
+import { anchorTopPercent, clipBox, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
-import { buildOutline, outlineRows, type OutlineEntry } from "@/shell/outline";
+import { buildOutline, outlineBox, outlineRows, type OutlineEntry } from "@/shell/outline";
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
 import { noticeOf } from "@/shell/failureNotice";
 import { useSessions } from "@/shell/useSessions";
@@ -314,39 +315,29 @@ function Shell() {
     enabled: rows.length > 0,
   });
 
-  /** 按页框与旋转把纵向位置送到阅读器；只做换算，不关心位置从哪来 */
+  /** 按真实块框与页旋转把落点送到阅读器；缺页框或块框无效时退回页顶 */
   const scrollInFrame = useCallback(
-    (page: number, topPt: number | null, frame: FrameSize, rotation: number) => {
+    (page: number, box: BBox | null, frame: FrameSize | null, rotation: number) => {
       const view = viewer.current;
       if (!view) return;
-      if (topPt === null) {
+      const clipped = box && frame ? clipBox(box, frame) : null;
+      if (!clipped || !frame) {
         view.scrollToPage(page, { behavior: "smooth" });
         return;
       }
-      const top = anchorTopPercent([0, topPt, frame.width, topPt], frame, rotation);
+      const top = anchorTopPercent(clipped, frame, rotation);
       view.scrollToPageArea(page, { top }, { behavior: "smooth" });
     },
     [],
   );
 
-  /** 滚到某份产物里的页内位置；换算和旋转都在 geometry 里做，这里只管拿到就滚 */
-  const scrollInDoc = useCallback(
-    (doc: BlocksPayload | null, page: number, topPt: number | null) => {
-      const view = viewer.current;
-      if (!view) return;
-      const frame = doc ? frameOf(doc, page) : null;
-      if (!doc || !frame || topPt === null) {
-        view.scrollToPage(page, { behavior: "smooth" });
-        return;
-      }
-      scrollInFrame(page, topPt, frame, rotationOf(doc, page));
-    },
-    [scrollInFrame],
-  );
-
   const jumpOutline = useCallback(
-    (entry: OutlineEntry) => scrollInDoc(blocks, entry.page, entry.topPt),
-    [blocks, scrollInDoc],
+    (entry: OutlineEntry) => {
+      const frame = blocks ? frameOf(blocks, entry.page) : null;
+      const box = outlineBox(entry, blocks);
+      scrollInFrame(entry.page, box, frame, blocks ? rotationOf(blocks, entry.page) : 0);
+    },
+    [blocks, scrollInFrame],
   );
 
   // 阅读器交回滚动容器才算文档挂上、能真正跳转；沿用现有信号，不另加状态
@@ -398,11 +389,20 @@ function Shell() {
     setViewport(null);
   }
 
-  /** 定位成功后画高亮并滚过去；计时到期只清高亮，不动阅读位置 */
+  /** 定位成功后画高亮并滚过去；缺框或退化时只跳页顶，计时到期只清高亮，不动阅读位置 */
   const applyHit = useCallback(
     (token: number, hit: Omit<RefHighlight, "token">) => {
-      setHighlight({ ...hit, token });
-      scrollInFrame(hit.page, hit.bbox[1], hit.frame, hit.rotation);
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+      highlightTimer.current = 0;
+      if (hit.bbox && hit.frame) {
+        setHighlight({ ...hit, token });
+        highlightTimer.current = window.setTimeout(() => {
+          setHighlight((active) => (active?.token === token ? null : active));
+        }, 2600);
+      } else {
+        setHighlight(null);
+      }
+      scrollInFrame(hit.page, hit.bbox, hit.frame, hit.rotation);
       cancelSettle();
       // 新文档的页面尺寸可能晚一拍才量好，补两次滚动；只认这一轮与这一篇
       for (const delay of [160, 480]) {
@@ -410,15 +410,12 @@ function Shell() {
           window.setTimeout(() => {
             if (token !== jumpSeq.current) return;
             if (readingRef.current?.id !== hit.fileId) return;
-            scrollInFrame(hit.page, hit.bbox[1], hit.frame, hit.rotation);
+            scrollInFrame(hit.page, hit.bbox, hit.frame, hit.rotation);
           }, delay),
         );
       }
-      highlightTimer.current = window.setTimeout(() => {
-        setHighlight((active) => (active?.token === token ? null : active));
-      }, 2600);
     },
-    [scrollInFrame],
+    [scrollInFrame, cancelSettle],
   );
 
   // 目标文件与阅读器都就绪才落地；期间换文件或再点一次都会换掉这一条

@@ -4,7 +4,7 @@
  */
 import type { BBox, BlocksPayload, FileNode, MessageRef } from "@/api";
 import type { ChatRef } from "@/components/arc/ai-chat/ai-chat";
-import { frameOf, rotationOf, type FrameSize } from "./geometry";
+import { clipBox, frameOf, rotationOf, type FrameSize } from "./geometry";
 
 /** 一条引用指向的目标，点击后按它核对文件、快照、块与页 */
 export interface RefTarget {
@@ -25,12 +25,12 @@ export interface RefChip extends ChatRef {
   order?: number;
 }
 
-/** 定位成功的高亮范围，坐标与缩放换算都交给 ReaderPanel */
+/** 定位成功的跳转与高亮范围；缺页框或块框无效时 bbox/frame 为空，调用方仅跳页顶、不画高亮 */
 export interface RefHighlight {
   fileId: string;
   page: number;
-  bbox: BBox;
-  frame: FrameSize;
+  bbox: BBox | null;
+  frame: FrameSize | null;
   rotation: number;
   /** 每次点击递增，重复点同一处也能重置高亮计时 */
   token: number;
@@ -124,14 +124,12 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-function usable(box: BBox): boolean {
-  return box[2] > box[0] && box[3] > box[1];
-}
-
-/** 一页里所有行框的外接框，块的 line 缺失时退回块框 */
-function linesBox(block: BlocksPayload["blocks"][number]): BBox | null {
-  const boxes = block.lines.map((line) => line.bbox).filter(usable);
-  if (!boxes.length) return usable(block.bbox) ? block.bbox : null;
+/** 一页里所有行框裁剪到页内后的外接框，行框缺失或无效时退回块框 */
+function linesBox(block: BlocksPayload["blocks"][number], frame: FrameSize): BBox | null {
+  const boxes = block.lines
+    .map((line) => clipBox(line.bbox, frame))
+    .filter((box): box is BBox => box !== null);
+  if (!boxes.length) return clipBox(block.bbox, frame);
   return [
     Math.min(...boxes.map((box) => box[0])),
     Math.min(...boxes.map((box) => box[1])),
@@ -141,23 +139,26 @@ function linesBox(block: BlocksPayload["blocks"][number]): BBox | null {
 }
 
 /** 片段只剩一个行框能对上时才落到那一行；对不上唯一行就返回 null，交给块范围 */
-function lineBoxOf(block: BlocksPayload["blocks"][number], snippet: string): BBox | null {
+function lineBoxOf(
+  block: BlocksPayload["blocks"][number],
+  snippet: string,
+  frame: FrameSize,
+): BBox | null {
   const want = normalize(snippet);
   if (!want) return null;
-  const lines = block.lines.filter((line) => usable(line.bbox) && normalize(line.text));
-  const prefix = lines.filter((line) => want.startsWith(normalize(line.text)));
-  if (prefix.length === 1 && usable(prefix[0].bbox)) return prefix[0].bbox;
-  const inside = lines.filter((line) => {
-    const text = normalize(line.text);
-    return text.length >= 12 && want.includes(text);
-  });
-  if (inside.length === 1 && usable(inside[0].bbox)) return inside[0].bbox;
+  const lines = block.lines
+    .map((line) => ({ text: normalize(line.text), box: clipBox(line.bbox, frame) }))
+    .filter((item): item is { text: string; box: BBox } => Boolean(item.text) && item.box !== null);
+  const prefix = lines.filter((item) => want.startsWith(item.text));
+  if (prefix.length === 1) return prefix[0].box;
+  const inside = lines.filter((item) => item.text.length >= 12 && want.includes(item.text));
+  if (inside.length === 1) return inside[0].box;
   return null;
 }
 
 /**
- * 按目标在产物里找块：文件、快照、页、块四样都对上才算定位成功。
- * 任何一样对不上都返回 null，调用方据此提示失效，不退回别的页或别的块。
+ * 按目标在产物里找块：文件、快照、页范围与块身份必须对上，否则返回 null 提示失效。
+ * 命中后若缺页框、块跨页、块框完全越界或退化，降级为仅跳目标页顶（bbox/frame 为空），不崩也不丢跳转。
  */
 export function locateRef(
   target: RefTarget,
@@ -165,15 +166,22 @@ export function locateRef(
 ): Omit<RefHighlight, "token"> | null {
   if (!doc || doc.file_id !== target.fileId) return null;
   if (target.parseRevision !== null && doc.parse_revision !== target.parseRevision) return null;
-  const frame = frameOf(doc, target.page);
-  if (!frame) return null;
+  if (!Number.isInteger(target.page) || target.page < 1) return null;
+  if (doc.page_count > 0 && target.page > doc.page_count) return null;
   const block = doc.blocks.find((item) => item.id === target.blockId);
-  if (!block || block.page !== target.page) return null;
-  const box = lineBoxOf(block, target.snippet) ?? linesBox(block);
-  if (!box || !usable(box)) return null;
-  // 框跑出页面就是坐标对不上，宁可不画也不在错误位置做标记
-  if (box[0] < 0 || box[1] < 0 || box[2] > frame.width + 1 || box[3] > frame.height + 1)
-    return null;
+  if (!block) return null;
+
+  const pageOnly: Omit<RefHighlight, "token"> = {
+    fileId: target.fileId,
+    page: target.page,
+    bbox: null,
+    frame: null,
+    rotation: 0,
+  };
+  const frame = frameOf(doc, target.page);
+  if (!frame || block.page !== target.page) return pageOnly;
+  const box = lineBoxOf(block, target.snippet, frame) ?? linesBox(block, frame);
+  if (!box) return pageOnly;
   return {
     fileId: target.fileId,
     page: target.page,

@@ -66,7 +66,9 @@ export function ReaderPanel({
   // 只给命中页画一条行框：百分比定位，阅读器缩放时页尺寸变了但比例不变
   const renderOverlay = useCallback(
     ({ pageNumber }: PDFViewerPageOverlayProps) => {
-      if (!highlight || highlight.page !== pageNumber) return null;
+      if (!highlight || highlight.page !== pageNumber || !highlight.bbox || !highlight.frame) {
+        return null;
+      }
       const box = pageBoxPercent(highlight.bbox, highlight.frame, highlight.rotation);
       if (!box) return null;
       return (
