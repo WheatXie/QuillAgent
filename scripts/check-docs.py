@@ -119,7 +119,8 @@ def collect_markdown_files(targets: list[str], root: Path) -> list[Path]:
             defaults.append(agents)
         docs_dir = root / "docs"
         if docs_dir.is_dir():
-            defaults.extend(sorted(docs_dir.rglob("*.md")))
+            # tickets/ 描述待新建的未来交付路径，默认跳过以免把未实现目标误报为死链
+            defaults.extend(sorted(p for p in docs_dir.rglob("*.md") if "tickets" not in p.parts))
         return defaults
 
     files: list[Path] = []

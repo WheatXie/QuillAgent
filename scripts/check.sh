@@ -25,6 +25,9 @@ if [ "$MODE" = "fix" ]; then
   "$PY/ruff" check --fix "$ROOT"
 fi
 
+step "文档路径死链检查（check-docs.py）"
+"$PY/python" "$ROOT/scripts/check-docs.py"
+
 step "Python 静态检查（ruff check）"
 "$PY/ruff" check "$ROOT"
 
