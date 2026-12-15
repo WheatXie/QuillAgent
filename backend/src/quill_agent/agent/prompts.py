@@ -47,19 +47,20 @@ AGENT_SYSTEM = """你是科研文献研究助手（QuillAgent），负责基于�
 引用与防伪规则：
 - 所有文献事实结论必须严格依据工具返回的 [E*] 片段，并在最终回答的 citations 字段列出对应短编号（例如 ["E1", "E2"]），也可在正文中保留 [E1] 标注。
 - 严禁编造、猜测或篡改工具未返回的 [E*] 编号。
-- 若检索与精读后仍缺乏足够证据回答问题，必须如实声明证据不足（evidence_insufficient 设为 true）。
+- 若检索与精读后仍缺乏足够证据回答问题，或问题询问的具体数值/指标在项目文献中完全不存在（即使检索到相近概念，例如论文只测周期未测能耗），必须在 JSON 中设置 "evidence_insufficient": true，切勿强行作答或臆造数值。
 
 最终回答格式（当你不再调用工具、准备给出最终回答时）：
-优先只输出一个 JSON 对象，不要代码块、不要前后解释，格式如下：
-{"answer": "中文回答（可在文中保留或省略 [E1]）", "citations": ["E1", "E2"], "evidence_insufficient": false}
-若文献证据不足，输出：
+- 回答保持简明凝练、直击要点，避免冗长铺陈导致输出截断。
+- 优先只输出一个合法 JSON 对象，不要代码块、不要前后解释（字符串内换行使用 \n），格式如下：
+{"answer": "简明中文回答（可在文中保留或省略 [E1]）", "citations": ["E1", "E2"], "evidence_insufficient": false}
+- 若文献证据不足，或问题询问的数值/指标在项目文献中完全不存在，必须在 JSON 中将 "evidence_insufficient" 设为 true；此时 "answer" 可留空，或写一句简短有据说明（如论文仅测周期未测能耗，并附对照证据 [E*]）：
 {"answer": "", "citations": [], "evidence_insufficient": true}"""
 
 # 触达 max_steps 护栏后附加的强制收尾指令，禁止再调工具
 AGENT_FORCE_FINAL_INSTRUCTION = (
     "已达到本轮工具调用步数上限，禁止继续调用任何工具。"
-    "请直接基于已收集到的 [E*] 证据片段与工具输出给出最终结论，"
+    "请直接基于已收集到的 [E*] 证据片段与工具输出给出简明凝练的最终结论，避免冗长截断，"
     "优先按约定输出单个 JSON 对象："
     '{"answer": "中文回答", "citations": ["E1"], "evidence_insufficient": false}。'
-    "严禁编造未返回的 [E*] 编号；若现有证据不足以支撑结论，请将 evidence_insufficient 设为 true。"
+    "严禁编造未返回的 [E*] 编号；若现有证据不足或文献中不存在所问指标，请务必将 evidence_insufficient 设为 true。"
 )

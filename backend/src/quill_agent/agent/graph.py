@@ -66,6 +66,25 @@ _EVIDENCE_HEADER_RE = re.compile(r"^\[E\d+\]")
 _BRACKET_CITATION_RE = re.compile(r"\[([Ee]\d+)\]")
 _ANY_CITATION_RE = re.compile(r"\[([Ee]\d+)\]|\b(E\d+)\b")
 _CANONICAL_EID_RE = re.compile(r"^[Ee](\d+)$")
+_JSON_ANSWER_FIELD_RE = re.compile(r'"answer"\s*:\s*"')
+_JSON_CITATIONS_FRAGMENT_RE = re.compile(r'"citations"\s*:\s*\[([^\]]*)')
+_JSON_QUOTED_ITEM_RE = re.compile(r'"([^"\\]+)"')
+_JSON_INSUFFICIENT_TRUE_RE = re.compile(
+    r'"evidence_insufficient"\s*:\s*(?:true|"true")',
+    re.IGNORECASE,
+)
+_JSON_HEX_LEN = 4
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+_JSON_SIMPLE_ESCAPES: dict[str, str] = {
+    '"': '"',
+    "\\": "\\",
+    "/": "/",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+}
 
 AgentScope = Literal["file", "project"]
 type ResearchGraph = CompiledStateGraph[Any, Any, Any, Any]
@@ -375,35 +394,126 @@ def _dedupe_ids(ids: Sequence[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _parse_final_payload(raw_answer: str) -> _ParsedFinal:
-    """解析模型最终回复：优先识别结构化 JSON，否则按带 [E*] 的 Markdown 正文提取引用。"""
+def _parse_lenient_json_object(raw_answer: str) -> dict[str, Any] | None:
+    """尝试严格与宽容模式（允许字符串内未转义换行）解析最外层 JSON 对象。"""
     payload = retrieval.json_payload(raw_answer, "{", "}")
     if isinstance(payload, dict):
-        data = cast(dict[str, Any], payload)
-        if "answer" in data or "evidence_insufficient" in data:
-            raw_ans = data.get("answer", "")
-            if raw_ans is None:
-                raw_ans = ""
-            if isinstance(raw_ans, str):
-                answer = raw_ans.strip()
-                raw_cites = data.get("citations", [])
-                json_ids = (
-                    [item for item in cast(list[Any], raw_cites) if isinstance(item, str)]
-                    if isinstance(raw_cites, list)
-                    else []
-                )
-                extra_ids = _extract_text_citations(answer, allow_bare=False)
-                raw_insuff = data.get("evidence_insufficient")
-                insufficient = (
-                    raw_insuff.lower() == "true"
-                    if isinstance(raw_insuff, str)
-                    else raw_insuff is True
-                )
-                return _ParsedFinal(
-                    answer=answer,
-                    citations=_dedupe_ids([*json_ids, *extra_ids]),
-                    insufficient=insufficient,
-                )
+        return cast(dict[str, Any], payload)
+    start = raw_answer.find("{")
+    end = raw_answer.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        lenient = json.loads(raw_answer[start : end + 1], strict=False)
+    except json.JSONDecodeError:
+        return None
+    return cast(dict[str, Any], lenient) if isinstance(lenient, dict) else None
+
+
+def _parse_json_dict_payload(data: Mapping[str, Any]) -> _ParsedFinal | None:
+    """从已解析的 JSON 对象提取正文、引用短编号与 evidence_insufficient 标记。"""
+    if "answer" not in data and "evidence_insufficient" not in data:
+        return None
+    raw_ans = data.get("answer", "")
+    if raw_ans is None:
+        raw_ans = ""
+    if not isinstance(raw_ans, str):
+        return None
+    answer = raw_ans.strip()
+    raw_cites = data.get("citations", [])
+    json_ids = (
+        [item for item in cast(list[Any], raw_cites) if isinstance(item, str)]
+        if isinstance(raw_cites, list)
+        else []
+    )
+    extra_ids = _extract_text_citations(answer, allow_bare=False)
+    raw_insuff = data.get("evidence_insufficient")
+    insufficient = (
+        raw_insuff.lower() == "true" if isinstance(raw_insuff, str) else raw_insuff is True
+    )
+    return _ParsedFinal(
+        answer=answer,
+        citations=_dedupe_ids([*json_ids, *extra_ids]),
+        insufficient=insufficient,
+    )
+
+
+def _decode_json_escape(raw: str, idx: int) -> tuple[str, int]:
+    """解码 JSON 字符串中位于 idx 的反斜杠转义，末尾悬空转义符安全忽略。"""
+    length = len(raw)
+    if idx + 1 >= length:
+        return "", length
+    esc = raw[idx + 1]
+    if esc in _JSON_SIMPLE_ESCAPES:
+        return _JSON_SIMPLE_ESCAPES[esc], idx + 2
+    if esc == "u":
+        hex_part = raw[idx + 2 : idx + 2 + _JSON_HEX_LEN]
+        if len(hex_part) < _JSON_HEX_LEN:
+            return "", length
+        if all(ch in _HEX_DIGITS for ch in hex_part):
+            return chr(int(hex_part, 16)), idx + 2 + _JSON_HEX_LEN
+    return raw[idx : idx + 2], idx + 2
+
+
+def _decode_partial_json_string(raw: str, start: int) -> tuple[str, int]:
+    """从开引号之后的位置解码可能被截断的 JSON 字符串，返回 (解码文本, 结束位置)。"""
+    chars: list[str] = []
+    idx = start
+    length = len(raw)
+    while idx < length:
+        ch = raw[idx]
+        if ch == '"':
+            return "".join(chars), idx + 1
+        if ch == "\\":
+            decoded, idx = _decode_json_escape(raw, idx)
+            chars.append(decoded)
+        else:
+            chars.append(ch)
+            idx += 1
+    return "".join(chars), length
+
+
+def _looks_like_json_answer(raw_answer: str) -> bool:
+    """判断原始回复是否以 JSON 对象（或带围栏代码块）包裹 answer 字段开头。"""
+    stripped = raw_answer.lstrip()
+    if stripped.startswith("```"):
+        first_nl = stripped.find("\n")
+        stripped = stripped[first_nl + 1 :].lstrip() if first_nl >= 0 else ""
+    return stripped.startswith("{") and _JSON_ANSWER_FIELD_RE.search(stripped) is not None
+
+
+def _recover_partial_json_payload(raw_answer: str) -> _ParsedFinal | None:
+    """兜底解包被长度截断的 {"answer":"... JSON 输出，同步回收已生成的引用与拒答标记。"""
+    if not _looks_like_json_answer(raw_answer):
+        return None
+    match = _JSON_ANSWER_FIELD_RE.search(raw_answer)
+    if match is None:
+        return None
+    decoded, end_pos = _decode_partial_json_string(raw_answer, match.end())
+    answer = decoded.strip()
+    outside_answer = raw_answer[: match.start()] + raw_answer[end_pos:]
+    cite_match = _JSON_CITATIONS_FRAGMENT_RE.search(outside_answer)
+    json_ids = _JSON_QUOTED_ITEM_RE.findall(cite_match.group(1)) if cite_match else []
+    extra_ids = _extract_text_citations(answer, allow_bare=False)
+    insufficient = _JSON_INSUFFICIENT_TRUE_RE.search(outside_answer) is not None
+    return _ParsedFinal(
+        answer=answer,
+        citations=_dedupe_ids([*json_ids, *extra_ids]),
+        insufficient=insufficient,
+    )
+
+
+def _parse_final_payload(raw_answer: str) -> _ParsedFinal:
+    """解析模型最终回复：优先识别结构化 JSON，残缺 JSON 安全解包，否则按 Markdown 提取引用。"""
+    data = _parse_lenient_json_object(raw_answer)
+    if data is not None:
+        parsed = _parse_json_dict_payload(data)
+        if parsed is not None:
+            return parsed
+
+    recovered = _recover_partial_json_payload(raw_answer)
+    if recovered is not None:
+        return recovered
 
     text = raw_answer.strip()
     return _ParsedFinal(

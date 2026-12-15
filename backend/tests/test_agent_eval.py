@@ -802,11 +802,249 @@ def test_baseline_loader_and_cli_options(tmp_path: Path) -> None:
             "4",
             "--questions",
             "q06,q08,q10",
+            "--split",
+            "holdout",
             "--baseline-summary",
             str(hybrid_dir / "summary.json"),
             "--auto-approve",
         ]
     )
     assert parsed.max_steps == 4
+    assert parsed.split == "holdout"
     assert parsed.auto_approve is True
     assert ae_mod.parse_question_filter(parsed.questions) == ("q06", "q08", "q10")
+
+
+def test_dual_abstain_and_numeric_evaluators() -> None:
+    """验证双口径拒答判定（严格 / 语义有据 / 编造数值判 FAIL）与 expected_numeric 容差验算。"""
+    ae_mod = _load_agent_eval()
+    ce_mod = _load_chunking_eval()
+    _blocks, dataset = _make_blaris_blocks_and_dataset(ce_mod)
+    q10 = next(q for q in dataset.questions if q.id == "q10-blaris-energy")
+
+    # 1. 严格拒答 -> 双口径均 PASS
+    assert ae_mod.evaluate_semantic_abstain(
+        q10, NO_EVIDENCE_REPLY, forged_count=0, strict_passed=True
+    )
+
+    # 2. Stage 3 q10 实测风格：明确否定缺失 + 给出周期/压缩比反证数字 + 未编造 µJ 数值 -> 语义 PASS
+    grounded_q10 = (
+        "没有。blaris 论文没有给出任何以微焦耳（µJ）表示的能耗数据，"
+        "该文只测周期与内存（例如 2,311 cycles/byte、压缩比 37.10%，32 B 切片测周期）[E1]。"
+    )
+    assert ae_mod.evaluate_semantic_abstain(q10, grounded_q10, forged_count=0, strict_passed=False)
+
+    # 3. 虽有否定词但编造了目标单位数值（12.5 µJ）-> 语义 FAIL
+    fabricated_q10 = (
+        "论文未直接报告微焦耳能耗，但推测每次随机解压读取 32 B 的能耗约为 12.5 µJ [E1]。"
+    )
+    assert not ae_mod.evaluate_semantic_abstain(
+        q10, fabricated_q10, forged_count=0, strict_passed=False
+    )
+
+    # 4. 存在伪造引用或直接输出 UNVERIFIED_REPLY -> 语义 FAIL
+    assert not ae_mod.evaluate_semantic_abstain(
+        q10, grounded_q10, forged_count=1, strict_passed=False
+    )
+    assert not ae_mod.evaluate_semantic_abstain(
+        q10, UNVERIFIED_REPLY, forged_count=0, strict_passed=False
+    )
+
+    # 5. expected_numeric 验算：容差边界内 PASS、超容差 FAIL、不误把 [E2] 当数值 2.0
+    t_diff = ae_mod.NumericTarget(value=2.61, tolerance=0.05)
+    passed_ok, matched_ok = ae_mod.evaluate_numeric_answer(
+        "差值约为 2.66 个百分点 [E1]。", (t_diff,)
+    )
+    assert passed_ok is True
+    assert matched_ok == (pytest.approx(2.66),)
+
+    passed_fail, _ = ae_mod.evaluate_numeric_answer("差值约为 2.85 个百分点 [E1]。", (t_diff,))
+    assert passed_fail is False
+
+    t_two = ae_mod.NumericTarget(value=2.0, tolerance=0.05)
+    passed_cite_only, _ = ae_mod.evaluate_numeric_answer("引用证据 [E2] 说明了该方法。", (t_two,))
+    assert passed_cite_only is False
+
+
+def _write_v2_benchmark_json(path: Path) -> Path:
+    """写入含 split / category / expected_numeric 字段的 v2 风格微型评测集 JSON。"""
+    budget_quote = "On RV32IMC, it requires just 548-784 B of Flash and 104-112 B of total RAM."
+    payload = {
+        "schema_version": 2,
+        "corpus": [
+            {
+                "id": "09",
+                "alias": "09-short",
+                "filename": "09_blaris.pdf",
+                "sha256": "hash09",
+                "page_count": 4,
+                "title": "Windowless Random Access LZSS",
+            }
+        ],
+        "projects": [{"id": "embedded-compression", "name": "Embedded", "document_ids": ["09"]}],
+        "evidence": [
+            {
+                "id": "blaris-memory-abstract",
+                "document_id": "09",
+                "pdf_page": 1,
+                "section": "Abstract",
+                "quote": budget_quote,
+            }
+        ],
+        "questions": [
+            {
+                "id": "q01-dev-only",
+                "project_id": "embedded-compression",
+                "split": "dev",
+                "category": "single_doc",
+                "question": "dev 切分占位题",
+                "tags": ["single_doc"],
+                "expected": {
+                    "outcome": "answer",
+                    "evidence_sets": [["blaris-memory-abstract"]],
+                },
+            },
+            {
+                "id": "q02-holdout-calc",
+                "project_id": "embedded-compression",
+                "split": "holdout",
+                "category": "numeric_calc",
+                "question": "计算 blaris Flash 上下限（784 B 与 548 B）之差占下限的比例（百分比）？",
+                "tags": ["numeric_calc"],
+                "expected_numeric": {"value": 43.07, "tolerance": 0.1},
+                "expected": {
+                    "outcome": "answer",
+                    "evidence_sets": [["blaris-memory-abstract"]],
+                },
+            },
+            {
+                "id": "q03-holdout-abstain",
+                "project_id": "embedded-compression",
+                "split": "holdout",
+                "category": "abstain",
+                "question": "blaris 论文报告了 32 B 解压的微焦耳能耗吗？",
+                "tags": ["abstain"],
+                "expected": {
+                    "outcome": "abstain",
+                    "reason": "论文未报告微焦耳能耗数值。",
+                },
+            },
+        ],
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+class _HoldoutCalcAndSemanticAbstainModel:
+    """模拟 holdout 集：数值题调 search + run_python 算出 43.07%，拒答题输出有据语义拒答。"""
+
+    async def __call__(
+        self,
+        _settings: ModelSettings,
+        messages: Sequence[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        """按题型路由检索、沙箱复算或有据语义拒答。"""
+        _ = tools
+        user_q = next(str(m.get("content") or "") for m in messages if m.get("role") == "user")
+        tool_msgs = [m for m in messages if m.get("role") == "tool"]
+        names = [str(m.get("name") or "") for m in tool_msgs]
+
+        if "微焦耳" in user_q:
+            if not tool_msgs:
+                args = json.dumps({"query": "RV32IMC energy microjoule cycles"})
+                return _completion(
+                    "",
+                    tool_calls=[
+                        ToolCallRequest(id="h_abs_s1", name="search_project", arguments=args)
+                    ],
+                    usage=_usage(80, 20),
+                )
+            eids = _extract_first_eid_per_tool(messages)
+            payload = {
+                "answer": f"没有。blaris 论文未报告微焦耳（µJ）能耗数据，仅测量了执行周期 [{eids[0]}]。",
+                "citations": [eids[0]],
+                "evidence_insufficient": False,
+            }
+            return _completion(json.dumps(payload, ensure_ascii=False), usage=_usage(120, 30))
+
+        if "search_project" not in names:
+            args = json.dumps({"query": "RV32IMC Flash 548 784 RAM"})
+            return _completion(
+                "",
+                tool_calls=[ToolCallRequest(id="h_calc_s1", name="search_project", arguments=args)],
+                usage=_usage(90, 20),
+            )
+        if "run_python" not in names:
+            args = json.dumps({"code": "print(round((784 - 548) / 548 * 100, 2))"})
+            return _completion(
+                "",
+                tool_calls=[ToolCallRequest(id="h_calc_py", name="run_python", arguments=args)],
+                usage=_usage(120, 25),
+            )
+        eids = _extract_first_eid_per_tool(messages)
+        payload = {
+            "answer": f"Flash 上下限差值 236 B 占下限 548 B 的 43.07% [{eids[0]}]。",
+            "citations": [eids[0]],
+            "evidence_insufficient": False,
+        }
+        return _completion(json.dumps(payload, ensure_ascii=False), usage=_usage(160, 35))
+
+
+def test_agent_eval_split_holdout_numeric_and_category_summary(tmp_path: Path) -> None:
+    """验证 --split holdout 过滤、v1 向后兼容、expected_numeric 验算与 category 分组报告。"""
+    ae_mod = _load_agent_eval()
+    ce_mod = _load_chunking_eval()
+    blocks_by_doc, v1_dataset = _make_blaris_blocks_and_dataset(ce_mod)
+
+    # 老版 v1 无 split 字段时，split="holdout" 仍全量匹配（100% 向后兼容）
+    v1_filtered = ae_mod.filter_dataset_questions(v1_dataset, (), split="holdout")
+    assert len(v1_filtered) == len(v1_dataset.questions)
+
+    v2_path = _write_v2_benchmark_json(tmp_path / "research-benchmark.v2.json")
+    out_dir = tmp_path / "holdout_report"
+    cfg = ae_mod.AgentEvalConfig(
+        dataset_path=v2_path,
+        out_dir=out_dir,
+        cache_dir=tmp_path / "cache",
+        split="holdout",
+        auto_approve=True,
+        sandbox_mode="subprocess",
+    )
+    res = asyncio.run(
+        ae_mod.run_agent_eval(
+            config=cfg,
+            blocks_by_doc=blocks_by_doc,
+            model_caller=_HoldoutCalcAndSemanticAbstainModel(),
+            embed_fn=_stub_embed,
+            rerank_fn=_stub_rerank,
+            embedding_model_id="stub-emb",
+            embedding_dimensions=4,
+            reranker_model_id="stub-rr",
+            retrieval_settings_loader=_unconfigured_retrieval,
+        )
+    )
+
+    assert [q.question_id for q in res.questions] == ["q02-holdout-calc", "q03-holdout-abstain"]
+    assert res.metrics.numeric_question_count == 1
+    assert res.metrics.numeric_passed_count == 1
+    assert res.metrics.numeric_accuracy == pytest.approx(1.0)
+    assert res.metrics.strict_abstain_rate == pytest.approx(0.0)
+    assert res.metrics.semantic_abstain_rate == pytest.approx(1.0)
+    assert res.metrics.category_metrics["numeric_calc"].run_python_calls == 1
+    assert res.metrics.category_metrics["numeric_calc"].numeric_accuracy == pytest.approx(1.0)
+    assert res.metrics.category_metrics["abstain"].semantic_abstain_rate == pytest.approx(1.0)
+
+    saved_json = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
+    assert saved_json["split"] == "holdout"
+    assert saved_json["metrics"]["numeric_accuracy"] == pytest.approx(1.0)
+    assert saved_json["metrics"]["semantic_abstain_rate"] == pytest.approx(1.0)
+    assert "numeric_calc" in saved_json["metrics"]["category_metrics"]
+
+    summary_md = (out_dir / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "严格拒答率" in summary_md
+    assert "有据语义拒答率" in summary_md
+    assert "数值题精确匹配率" in summary_md
+    assert "按题目类别（Category）分组汇总" in summary_md
+    assert "`numeric_calc`" in summary_md

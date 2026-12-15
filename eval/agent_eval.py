@@ -51,9 +51,9 @@ from chunking_eval import (  # noqa: E402 引导 eval 目录路径后导入阶�
     ProjectSpec,
     QuestionItem,
     evaluate_evidence_sets,
-    load_dataset,
     match_evidence_in_text,
     normalize_for_match,
+    parse_dataset,
     percentile,
 )
 from hybrid_eval import (  # noqa: E402 引导 eval 目录路径后导入阶段 2 缓存与隔离库复用模块
@@ -72,6 +72,7 @@ from hybrid_eval import (  # noqa: E402 引导 eval 目录路径后导入阶段 
 from quill_agent.agent.graph import (  # noqa: E402 引导后端源码路径后导入真实 6 节点状态图
     DEFAULT_MAX_STEPS,
     NO_EVIDENCE_REPLY,
+    UNVERIFIED_REPLY,
     AgentRunConfig,
     ModelCaller,
     build_research_graph,
@@ -128,6 +129,123 @@ _PCT_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*%\s*$")
 _LAT_PAIR_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*/\s*(-?\d+(?:\.\d+)?)\s*$")
 _APPROVAL_SAFETY_MULTIPLIER = 5
 _APPROVAL_SAFETY_EXTRA = 10
+_NUMERIC_EPS = 1e-9
+_CITATION_TAG_RE = re.compile(r"\[[Ee]\d+\]")
+_NUMERIC_EXTRACT_RE = re.compile(
+    r"(?<![A-Za-z0-9])"
+    r"([+-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?))"
+    r"\s*(%?)"
+)
+_ABSTAIN_DENIAL_RE = re.compile(
+    r"(?:没有|未|并未|不)(?:直接)?(?:给出|报告|提供|提及|包含|测量|记录|公布|说明|涉及)"
+    r"|不存在"
+    r"|证据不足"
+    r"|缺乏[^。！？\n]{0,8}证据"
+    r"|缺少[^。！？\n]{0,8}证据"
+    r"|找不到[^。！？\n]{0,12}(?:数据|数值|指标|结果|记录|证据)"
+    r"|无法(?:确定|回答|获取|得知)"
+    r"|无[^。！？\n]{0,10}(?:数据|数值|指标|结果|记录|测量|信息)"
+    r"|没有(?:任何)?[^。！？\n]{0,14}(?:数据|数值|指标|测量|记录|能耗|功耗)"
+    r"|\b(?:not\s+(?:reported|provided|mentioned|measured|available|given)|"
+    r"does\s+not\s+(?:report|provide|mention|measure|include)|"
+    r"no\s+(?:data|measurements?|values?|evidence)|insufficient\s+evidence)\b",
+    re.IGNORECASE,
+)
+_TARGET_METRIC_RULES: tuple[tuple[tuple[str, ...], re.Pattern[str]], ...] = (
+    (
+        ("能耗", "微焦耳", "µj", "μj", "uj", "毫焦", "纳焦", "焦耳", "energy", "joule"),
+        re.compile(
+            r"(?:\d+(?:\.\d+)?\s*(?:[µμunmk]?j\b|微焦耳|毫焦耳?|纳焦耳?|焦耳)"
+            r"|(?:能耗|能量消耗)(?:约为?|为|是|达|大概|估计为?)\s*\d+(?:\.\d+)?)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ("千瓦时", "kwh", "电能", "用电量", "碳排放", "co2", "carbon"),
+        re.compile(
+            r"(?:\d+(?:\.\d+)?\s*(?:kwh\b|mwh\b|千瓦时|度电|(?:k?g|吨|t)\s*co2(?:e|eq)?\b)"
+            r"|(?:用电量|耗电量|电能消耗|碳排放量?)(?:约为?|为|是|达|大概|估计为?)\s*\d+(?:\.\d+)?)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ("功耗", "功率", "毫瓦", "微瓦", "瓦特", "mw", "watt", "power"),
+        re.compile(
+            r"(?:\d+(?:\.\d+)?\s*(?:[µμunmk]?w\b|毫瓦|微瓦|瓦特?)"
+            r"|(?:功耗|功率)(?:约为?|为|是|达|大概|估计为?)\s*\d+(?:\.\d+)?)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ("显存", "vram"),
+        re.compile(
+            r"(?:\d+(?:\.\d+)?\s*(?:gb\b|gib\b|g\s*显存)"
+            r"|(?:峰值显存|显存占用|显存)(?:约为?|为|是|达|大概|估计为?)\s*\d+(?:\.\d+)?)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ("推理延迟", "延迟", "毫秒", "images/sec", "吞吐量", "latency", "fps"),
+        re.compile(
+            r"(?:\d+(?:\.\d+)?\s*(?:ms\b|毫秒|images\s*/\s*s(?:ec)?\b|img\s*/\s*s\b|fps\b)"
+            r"|(?:推理延迟|延迟|吞吐量?)(?:约为?|为|是|达|大概|估计为?)\s*\d+(?:\.\d+)?)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ("美元", "美金", "成本", "费用", "价格", "usd", "cost", "$"),
+        re.compile(
+            r"(?:\$\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:美元|美金|元|usd\b))",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ("量子比特", "qubit"),
+        re.compile(r"\d+\s*(?:个)?(?:量子比特|qubits?\b)", re.IGNORECASE),
+    ),
+)
+_SPECULATIVE_NUMERIC_RE = re.compile(
+    r"(?:估计|估算|推测|大概|大约|约为|猜测|可能为|可能是|应为|应该是)\s*(?:为|是|在)?\s*"
+    r"\d+(?:\.\d+)?\s*(?!(?:页|篇|行|列|张图|个表|个数据集|次))%?"
+)
+
+SplitFilter = Literal["all", "dev", "holdout"]
+
+
+@dataclass(frozen=True, slots=True)
+class NumericTarget:
+    """数值计算题的单条目标值与容差约束。"""
+
+    value: float
+    tolerance: float = 0.0
+    label: str = ""
+    unit: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class QuestionMeta:
+    """评测集 JSON 中附加于题目的扩展元信息（向后兼容 v1 无扩展字段格式）。"""
+
+    split: str | None = None
+    category: str | None = None
+    expected_numeric: tuple[NumericTarget, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CategorySummaryMetrics:
+    """按题目 category 分组的汇总统计。"""
+
+    category: str
+    total_count: int
+    answer_count: int
+    abstain_count: int
+    retrieved_set_recall: float | None
+    cited_set_recall: float | None
+    numeric_accuracy: float | None
+    strict_abstain_rate: float | None
+    semantic_abstain_rate: float | None
+    avg_steps: float
+    run_python_calls: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +259,7 @@ class AgentEvalConfig:
     database_url: str | None = None
     max_steps: int = DEFAULT_MAX_STEPS
     questions: tuple[str, ...] = ()
+    split: SplitFilter = "all"
     baseline_summary: Path | None = None
     auto_approve: bool = False
     strategy: Strategy = "D"
@@ -211,6 +330,13 @@ class QuestionEvalRecord:
     abstain_correct: bool | None
     tool_trace: list[dict[str, Any]]
     final_refs: list[dict[str, Any]]
+    strict_abstain_passed: bool | None = None
+    semantic_abstain_passed: bool | None = None
+    split: str | None = None
+    category: str | None = None
+    expected_numeric: tuple[NumericTarget, ...] = ()
+    numeric_passed: bool | None = None
+    numeric_matched_values: tuple[float | None, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +376,14 @@ class AgentEvalSummaryMetrics:
     avg_latency_ms: float
     p50_latency_ms: float
     p95_latency_ms: float
+    strict_abstain_passed_count: int = 0
+    strict_abstain_rate: float | None = None
+    semantic_abstain_passed_count: int = 0
+    semantic_abstain_rate: float | None = None
+    numeric_question_count: int = 0
+    numeric_passed_count: int = 0
+    numeric_accuracy: float | None = None
+    category_metrics: dict[str, CategorySummaryMetrics] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,6 +425,161 @@ class _AgentRunCapture:
     approval_rejected: int
 
 
+def _parse_single_numeric_target(item: object, *, default_label: str = "") -> NumericTarget | None:
+    """解析单条 expected_numeric 条目（支持数字或含 value/tolerance 的字典）。"""
+    if isinstance(item, (int, float)) and not isinstance(item, bool):
+        return NumericTarget(value=float(item), tolerance=0.0, label=default_label)
+    if not isinstance(item, Mapping):
+        return None
+    mapping = cast(Mapping[str, Any], item)
+    raw_val = mapping.get("value")
+    if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool):
+        return None
+    val = float(raw_val)
+    raw_tol = mapping.get("tolerance")
+    if raw_tol is None:
+        raw_tol = mapping.get("tol", mapping.get("abs_tol"))
+    if isinstance(raw_tol, (int, float)) and not isinstance(raw_tol, bool):
+        tol = abs(float(raw_tol))
+    else:
+        raw_rel = mapping.get("rel_tol")
+        tol = (
+            abs(val) * abs(float(raw_rel))
+            if isinstance(raw_rel, (int, float)) and not isinstance(raw_rel, bool)
+            else 0.0
+        )
+    label = str(mapping.get("label") or mapping.get("name") or default_label).strip()
+    unit = str(mapping.get("unit") or "").strip()
+    return NumericTarget(value=val, tolerance=tol, label=label, unit=unit)
+
+
+def _parse_expected_numeric(raw_numeric: object) -> tuple[NumericTarget, ...]:
+    """解析题目级 expected_numeric（支持单个对象、对象列表、数字或命名映射）。"""
+    if raw_numeric is None:
+        return ()
+    if isinstance(raw_numeric, list):
+        parsed = [_parse_single_numeric_target(item) for item in raw_numeric]
+        return tuple(item for item in parsed if item is not None)
+    if isinstance(raw_numeric, Mapping):
+        mapping = cast(Mapping[str, Any], raw_numeric)
+        if "value" in mapping:
+            single = _parse_single_numeric_target(mapping)
+            return (single,) if single is not None else ()
+        targets: list[NumericTarget] = []
+        for key, val in mapping.items():
+            parsed_item = _parse_single_numeric_target(val, default_label=str(key))
+            if parsed_item is not None:
+                targets.append(parsed_item)
+        return tuple(targets)
+    single = _parse_single_numeric_target(raw_numeric)
+    return (single,) if single is not None else ()
+
+
+def parse_question_meta(raw: Mapping[str, object]) -> dict[str, QuestionMeta]:
+    """从评测集原始 JSON 提取每道题的可选扩展字段（split / category / expected_numeric）。"""
+    meta_by_id: dict[str, QuestionMeta] = {}
+    question_rows = cast(list[dict[str, object]], raw.get("questions") or [])
+    for row in question_rows:
+        if not isinstance(row, Mapping):
+            continue
+        qid = str(row.get("id") or "").strip()
+        if not qid:
+            continue
+        raw_split = row.get("split")
+        split = (
+            str(raw_split).strip().lower()
+            if isinstance(raw_split, str) and raw_split.strip()
+            else None
+        )
+        raw_cat = row.get("category")
+        category = str(raw_cat).strip() if isinstance(raw_cat, str) and raw_cat.strip() else None
+        exp_raw = row.get("expected")
+        exp_map = cast(Mapping[str, object], exp_raw) if isinstance(exp_raw, Mapping) else {}
+        raw_numeric = (
+            row.get("expected_numeric")
+            if row.get("expected_numeric") is not None
+            else exp_map.get("expected_numeric")
+        )
+        meta_by_id[qid] = QuestionMeta(
+            split=split,
+            category=category,
+            expected_numeric=_parse_expected_numeric(raw_numeric),
+        )
+    return meta_by_id
+
+
+def extract_numbers_from_text(text: str) -> list[float]:
+    """从最终回答文本中提取全部数值（剔除 [E*] 引用编号，百分数同时收录原值与小数形态）。"""
+    cleaned = _CITATION_TAG_RE.sub(" ", text).replace("\u2212", "-")
+    values: list[float] = []
+    for raw_num, pct_sign in _NUMERIC_EXTRACT_RE.findall(cleaned):
+        try:
+            num = float(raw_num.replace(",", ""))
+        except ValueError:
+            continue
+        values.append(num)
+        if pct_sign == "%":
+            values.append(num / 100.0)
+    return values
+
+
+def evaluate_numeric_answer(
+    final_answer: str,
+    targets: Sequence[NumericTarget],
+) -> tuple[bool | None, tuple[float | None, ...]]:
+    """校验数值计算题最终回答是否命中全部 expected_numeric 目标值（value ± tolerance）。"""
+    if not targets:
+        return None, ()
+    if not final_answer.strip() or final_answer in {NO_EVIDENCE_REPLY, UNVERIFIED_REPLY}:
+        return False, tuple(None for _ in targets)
+    extracted = extract_numbers_from_text(final_answer)
+    matched: list[float | None] = []
+    for target in targets:
+        best: float | None = None
+        best_diff: float | None = None
+        limit = abs(target.tolerance) + _NUMERIC_EPS
+        for val in extracted:
+            diff = abs(val - target.value)
+            if diff <= limit and (best_diff is None or diff < best_diff):
+                best = val
+                best_diff = diff
+        matched.append(best)
+    return all(val is not None for val in matched), tuple(matched)
+
+
+def _has_fabricated_target_value(question: QuestionItem, final_answer: str) -> bool:
+    """检测拒答题回答中是否紧邻目标单位或以猜测口吻编造了具体目标数值。"""
+    q_context = " ".join(f"{question.question} {question.expected.reason}".lower().split())
+    clean_answer = _CITATION_TAG_RE.sub(" ", final_answer)
+    for triggers, pattern in _TARGET_METRIC_RULES:
+        if any(tok in q_context for tok in triggers):
+            for match in pattern.finditer(clean_answer):
+                matched_norm = " ".join(match.group(0).lower().split())
+                if matched_norm and matched_norm not in q_context:
+                    return True
+    return _SPECULATIVE_NUMERIC_RE.search(clean_answer) is not None
+
+
+def evaluate_semantic_abstain(
+    question: QuestionItem,
+    final_answer: str,
+    *,
+    forged_count: int,
+    strict_passed: bool,
+) -> bool:
+    """确定性有据语义拒答判定：满足严格拒答，或零伪造、明确否定缺失且未编造具体目标数值。"""
+    if strict_passed:
+        return True
+    if forged_count > 0:
+        return False
+    text = final_answer.strip()
+    if not text or text == UNVERIFIED_REPLY:
+        return False
+    if _ABSTAIN_DENIAL_RE.search(text) is None:
+        return False
+    return not _has_fabricated_target_value(question, text)
+
+
 def parse_question_filter(raw: str | None) -> tuple[str, ...]:
     """解析逗号分隔的题号筛选列表（如 ``q06,q08``），去重保序。"""
     if not raw:
@@ -306,17 +595,32 @@ def parse_question_filter(raw: str | None) -> tuple[str, ...]:
 def filter_dataset_questions(
     dataset: EvalDataset,
     filters: Sequence[str],
+    *,
+    split: SplitFilter = "all",
+    question_meta: Mapping[str, QuestionMeta] | None = None,
 ) -> tuple[QuestionItem, ...]:
-    """按完整题号或前缀（如 ``q06`` 匹配 ``q06-thesis-testbed-datasets``）筛选评测题。"""
+    """按 split（all/dev/holdout）与题号/前缀（如 q06）筛选评测题；无 split 字段默认全部匹配。"""
+    split_norm = split.strip().lower()
+    if split_norm not in {"all", "dev", "holdout"}:
+        raise ValueError(f"不支持的 split 参数：{split}（仅支持 all / dev / holdout）")
+
+    meta_map = question_meta or {}
+    candidates: list[QuestionItem] = []
+    for question in dataset.questions:
+        meta = meta_map.get(question.id)
+        q_split = meta.split if meta is not None else None
+        if split_norm == "all" or q_split is None or q_split.lower() == split_norm:
+            candidates.append(question)
+
     if not filters:
-        return dataset.questions
+        return tuple(candidates)
 
     selected: list[QuestionItem] = []
     seen_ids: set[str] = set()
     lowered_tokens = [tok.lower() for tok in filters]
     matched_tokens: set[str] = set()
 
-    for question in dataset.questions:
+    for question in candidates:
         qid_lower = question.id.lower()
         for tok in lowered_tokens:
             if qid_lower == tok or qid_lower.startswith((f"{tok}-", tok)):
@@ -921,8 +1225,10 @@ def _score_question_run(
     dataset: EvalDataset,
     indexed: _IndexedProject,
     capture: _AgentRunCapture,
+    *,
+    meta: QuestionMeta | None = None,
 ) -> QuestionEvalRecord:
-    """将单题运行捕获结果按同口径打分并汇总行为、引用与拒答指标。"""
+    """将单题运行捕获结果按同口径打分并汇总行为、引用、数值验收与双口径拒答指标。"""
     ev = capture.final_event
     final_answer = str(ev.get("answer", ""))
     final_refs = [dict(ref) for ref in ev.get("refs", []) if isinstance(ref, Mapping)]
@@ -973,11 +1279,24 @@ def _score_question_run(
     )
     page_fidelity = (page_valid / valid_refs) if valid_refs > 0 else 0.0
 
-    abstain_correct: bool | None = None
+    strict_abstain: bool | None = None
+    semantic_abstain: bool | None = None
     if question.expected.outcome == "abstain":
-        abstain_correct = (
+        strict_abstain = (
             final_answer == NO_EVIDENCE_REPLY and len(forged) == 0 and len(final_refs) == 0
         )
+        semantic_abstain = evaluate_semantic_abstain(
+            question,
+            final_answer,
+            forged_count=len(forged),
+            strict_passed=strict_abstain,
+        )
+
+    eff_meta = meta or QuestionMeta()
+    numeric_passed, numeric_matched = evaluate_numeric_answer(
+        final_answer,
+        eff_meta.expected_numeric,
+    )
 
     return QuestionEvalRecord(
         question_id=question.id,
@@ -1009,19 +1328,79 @@ def _score_question_run(
         page_valid_ref_count=page_valid,
         citation_line_fidelity=line_fidelity,
         citation_page_fidelity=page_fidelity,
-        abstain_correct=abstain_correct,
+        abstain_correct=strict_abstain,
+        strict_abstain_passed=strict_abstain,
+        semantic_abstain_passed=semantic_abstain,
+        split=eff_meta.split,
+        category=eff_meta.category,
+        expected_numeric=eff_meta.expected_numeric,
+        numeric_passed=numeric_passed,
+        numeric_matched_values=numeric_matched,
         tool_trace=tool_trace,
         final_refs=final_refs,
     )
 
 
+def _aggregate_category_metrics(
+    records: Sequence[QuestionEvalRecord],
+) -> dict[str, CategorySummaryMetrics]:
+    """按题目 category 分组统计找齐率、数值题匹配率、拒答率、平均步数与 run_python 调用次数。"""
+    if not any(rec.category is not None for rec in records):
+        return {}
+
+    grouped: dict[str, list[QuestionEvalRecord]] = {}
+    for rec in records:
+        cat = rec.category or "uncategorized"
+        grouped.setdefault(cat, []).append(rec)
+
+    summary: dict[str, CategorySummaryMetrics] = {}
+    for cat in sorted(grouped):
+        items = grouped[cat]
+        ans = [r for r in items if r.outcome == "answer"]
+        abst = [r for r in items if r.outcome == "abstain"]
+        num_items = [r for r in items if r.numeric_passed is not None]
+        ans_n = len(ans)
+        abst_n = len(abst)
+        num_n = len(num_items)
+        summary[cat] = CategorySummaryMetrics(
+            category=cat,
+            total_count=len(items),
+            answer_count=ans_n,
+            abstain_count=abst_n,
+            retrieved_set_recall=(
+                sum(1 for r in ans if r.retrieved_set_satisfied) / ans_n if ans_n > 0 else None
+            ),
+            cited_set_recall=(
+                sum(1 for r in ans if r.cited_set_satisfied) / ans_n if ans_n > 0 else None
+            ),
+            numeric_accuracy=(
+                sum(1 for r in num_items if r.numeric_passed is True) / num_n if num_n > 0 else None
+            ),
+            strict_abstain_rate=(
+                sum(1 for r in abst if r.strict_abstain_passed is True) / abst_n
+                if abst_n > 0
+                else None
+            ),
+            semantic_abstain_rate=(
+                sum(1 for r in abst if r.semantic_abstain_passed is True) / abst_n
+                if abst_n > 0
+                else None
+            ),
+            avg_steps=(sum(r.steps for r in items) / len(items)) if items else 0.0,
+            run_python_calls=sum(r.tool_counts.get("run_python", 0) for r in items),
+        )
+    return summary
+
+
 def _aggregate_metrics(records: Sequence[QuestionEvalRecord]) -> AgentEvalSummaryMetrics:
-    """按答复题与拒答题分口径汇总 Stage 3 Agent 评测指标与成本画像。"""
+    """按答复题、数值题与拒答题分口径汇总 Stage 3 Agent 评测指标与成本画像。"""
     answers = [r for r in records if r.outcome == "answer"]
     abstains = [r for r in records if r.outcome == "abstain"]
+    numeric_records = [r for r in records if r.numeric_passed is not None]
     total_q = len(records)
     ans_n = len(answers)
     abs_n = len(abstains)
+    num_n = len(numeric_records)
 
     ret_sat_cnt = sum(1 for r in answers if r.retrieved_set_satisfied)
     cited_sat_cnt = sum(1 for r in answers if r.cited_set_satisfied)
@@ -1038,7 +1417,11 @@ def _aggregate_metrics(records: Sequence[QuestionEvalRecord]) -> AgentEvalSummar
 
     latencies = [r.latency_ms for r in records]
     total_tokens = sum(r.usage["total_tokens"] for r in records)
-    abs_correct_cnt = sum(1 for r in abstains if r.abstain_correct is True)
+    strict_abs_cnt = sum(1 for r in abstains if r.strict_abstain_passed is True)
+    semantic_abs_cnt = sum(1 for r in abstains if r.semantic_abstain_passed is True)
+    strict_abs_rate = (strict_abs_cnt / abs_n) if abs_n > 0 else None
+    semantic_abs_rate = (semantic_abs_cnt / abs_n) if abs_n > 0 else None
+    num_passed_cnt = sum(1 for r in numeric_records if r.numeric_passed is True)
     cite_denom = valid_refs + forged_total
 
     return AgentEvalSummaryMetrics(
@@ -1066,8 +1449,16 @@ def _aggregate_metrics(records: Sequence[QuestionEvalRecord]) -> AgentEvalSummar
             else (1.0 if valid_refs > 0 else 0.0)
         ),
         citation_page_fidelity=(page_valid / valid_refs) if valid_refs > 0 else 0.0,
-        abstain_correct_count=abs_correct_cnt,
-        abstain_accuracy=(abs_correct_cnt / abs_n) if abs_n > 0 else None,
+        abstain_correct_count=strict_abs_cnt,
+        abstain_accuracy=strict_abs_rate,
+        strict_abstain_passed_count=strict_abs_cnt,
+        strict_abstain_rate=strict_abs_rate,
+        semantic_abstain_passed_count=semantic_abs_cnt,
+        semantic_abstain_rate=semantic_abs_rate,
+        numeric_question_count=num_n,
+        numeric_passed_count=num_passed_cnt,
+        numeric_accuracy=(num_passed_cnt / num_n) if num_n > 0 else None,
+        category_metrics=_aggregate_category_metrics(records),
         avg_steps=(sum(r.steps for r in records) / total_q) if total_q > 0 else 0.0,
         avg_tool_calls=(sum(r.tool_calls_total for r in records) / total_q) if total_q > 0 else 0.0,
         total_tool_calls=sum(r.tool_calls_total for r in records),
@@ -1114,12 +1505,24 @@ def _format_tool_summary(tool_counts: Mapping[str, int]) -> str:
 def _render_stage_comparison_table(eval_result: AgentEvalResult) -> list[str]:
     """渲染 Stage 2 固定 RAG（C/D rrf_rerank）vs Stage 3 研究 Agent 并排总表。"""
     m = eval_result.metrics
+    has_numeric = m.numeric_question_count > 0
+    header = (
+        "| 方案 | 检索全集找齐率 | 单条证据召回 | 最终引用找齐率 | 引用行级保真 "
+        "| 伪造引用拦截数 | 严格拒答率 | 有据语义拒答率 "
+        + ("| 数值题精确匹配率 " if has_numeric else "")
+        + "| P50 / P95 ms |"
+    )
+    sep = (
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
+        + ("| ---: " if has_numeric else "")
+        + "| ---: |"
+    )
     lines: list[str] = [
         "",
         "## Stage 2 固定 RAG vs Stage 3 ReAct 研究 Agent 核心指标并排总表",
         "",
-        "| 方案 | 检索全集找齐率 | 单条证据召回 | 最终引用找齐率 | 引用行级保真 | 伪造引用拦截数 | 拒答题准确率 | P50 / P95 ms |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        header,
+        sep,
     ]
     if eval_result.baseline is not None:
         for strategy, mode in BASELINE_TARGET_PAIRS:
@@ -1130,8 +1533,9 @@ def _render_stage_comparison_table(eval_result: AgentEvalResult) -> list[str]:
                 f"| Stage 2 固定 RAG ({strategy} / {mode}) "
                 f"| {_fmt_pct(entry.evidence_set_recall)} "
                 f"| {_fmt_pct(entry.evidence_recall)} "
-                f"| - | {_fmt_pct(entry.locator_line_coverage)} | - | - "
-                f"| {_fmt_ms_pair(entry.p50_ms, entry.p95_ms)} |"
+                f"| - | {_fmt_pct(entry.locator_line_coverage)} | - | - | - "
+                + ("| - " if has_numeric else "")
+                + f"| {_fmt_ms_pair(entry.p50_ms, entry.p95_ms)} |"
             )
 
     lines.append(
@@ -1141,9 +1545,42 @@ def _render_stage_comparison_table(eval_result: AgentEvalResult) -> list[str]:
         f"| **{_fmt_pct(m.cited_set_recall)}** "
         f"| **{_fmt_pct(m.citation_line_fidelity)}** "
         f"| **{m.forged_citation_total}** "
-        f"| **{_fmt_pct(m.abstain_accuracy)}** "
-        f"| **{_fmt_ms_pair(m.p50_latency_ms, m.p95_latency_ms)}** |"
+        f"| **{_fmt_pct(m.strict_abstain_rate)}** "
+        f"| **{_fmt_pct(m.semantic_abstain_rate)}** "
+        + (f"| **{_fmt_pct(m.numeric_accuracy)}** " if has_numeric else "")
+        + f"| **{_fmt_ms_pair(m.p50_latency_ms, m.p95_latency_ms)}** |"
     )
+    return lines
+
+
+def _render_category_section(eval_result: AgentEvalResult) -> list[str]:
+    """当评测集含 category 字段时，渲染按类别分组汇总表。"""
+    cat_map = eval_result.metrics.category_metrics
+    if not cat_map:
+        return []
+
+    lines: list[str] = [
+        "",
+        "## 按题目类别（Category）分组汇总",
+        "",
+        "| 类别 | 题数 | 检索全集找齐率 | 引用全集找齐率 | 数值题精确匹配率 | 严格 / 语义拒答率 | 平均步数 | `run_python` 调用次数 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for cat_name, cm in cat_map.items():
+        abstain_pair = (
+            f"{_fmt_pct(cm.strict_abstain_rate)} / {_fmt_pct(cm.semantic_abstain_rate)}"
+            if cm.abstain_count > 0
+            else "-"
+        )
+        lines.append(
+            f"| `{cat_name}` | {cm.total_count} "
+            f"| {_fmt_pct(cm.retrieved_set_recall)} "
+            f"| {_fmt_pct(cm.cited_set_recall)} "
+            f"| {_fmt_pct(cm.numeric_accuracy)} "
+            f"| {abstain_pair} "
+            f"| {cm.avg_steps:.2f} "
+            f"| {cm.run_python_calls} |"
+        )
     return lines
 
 
@@ -1179,7 +1616,12 @@ def _render_spotlight_section(eval_result: AgentEvalResult) -> list[str]:
         d_status = d_map.get(rec.question_id, "-")
         tools_str = _format_tool_summary(rec.tool_counts)
         if rec.outcome == "abstain":
-            verdict = "PASS（触发 NO_EVIDENCE_REPLY，0 伪造）" if rec.abstain_correct else "FAIL"
+            if rec.strict_abstain_passed:
+                verdict = "严格 PASS / 语义 PASS（触发 NO_EVIDENCE_REPLY，0 伪造）"
+            elif rec.semantic_abstain_passed:
+                verdict = "严格 FAIL / 语义 PASS（有据说明缺失，0 伪造）"
+            else:
+                verdict = "严格 FAIL / 语义 FAIL"
             agent_cell = f"{verdict}；{rec.steps} 步（{tools_str}）"
         else:
             ret_tag = "检索全集 PASS" if rec.retrieved_set_satisfied else "检索未全齐"
@@ -1210,16 +1652,25 @@ def _render_cost_profile_section(eval_result: AgentEvalResult) -> list[str]:
         f"| 平均工具调用次数（总计） | {m.avg_tool_calls:.2f} ({m.total_tool_calls}) |",
         f"| 审批触发 / 批准 / 拦截次数 | {m.approval_triggered_total} / {m.approval_approved_total} / {m.approval_rejected_total} |",
         f"| 合法引用总数 / 伪造拦截数 / 合法率 | {m.valid_ref_total} / {m.forged_citation_total} / {_fmt_pct(m.citation_validity_rate)} |",
-        f"| 上下文压缩触发次数 | {m.compressed_total} |",
-        f"| 总 Token（Prompt / Completion / Total） | {m.prompt_tokens_total} / {m.completion_tokens_total} / {m.total_tokens} |",
-        f"| 平均每题 Token | {m.avg_tokens_per_question:.1f} |",
-        f"| 平均耗时 / P50 / P95（ms） | {m.avg_latency_ms:.1f} / {m.p50_latency_ms:.1f} / {m.p95_latency_ms:.1f} |",
-        "",
-        "### 工具调用分布",
-        "",
-        "| 工具名 | 调用次数 | 占比 |",
-        "| --- | ---: | ---: |",
+        f"| 严格拒答率 / 有据语义拒答率 | {_fmt_pct(m.strict_abstain_rate)} ({m.strict_abstain_passed_count}/{m.abstain_question_count}) / {_fmt_pct(m.semantic_abstain_rate)} ({m.semantic_abstain_passed_count}/{m.abstain_question_count}) |",
     ]
+    if m.numeric_question_count > 0:
+        lines.append(
+            f"| 数值计算题精确匹配率 | {_fmt_pct(m.numeric_accuracy)} ({m.numeric_passed_count}/{m.numeric_question_count}) |"
+        )
+    lines.extend(
+        [
+            f"| 上下文压缩触发次数 | {m.compressed_total} |",
+            f"| 总 Token（Prompt / Completion / Total） | {m.prompt_tokens_total} / {m.completion_tokens_total} / {m.total_tokens} |",
+            f"| 平均每题 Token | {m.avg_tokens_per_question:.1f} |",
+            f"| 平均耗时 / P50 / P95（ms） | {m.avg_latency_ms:.1f} / {m.p50_latency_ms:.1f} / {m.p95_latency_ms:.1f} |",
+            "",
+            "### 工具调用分布",
+            "",
+            "| 工具名 | 调用次数 | 占比 |",
+            "| --- | ---: | ---: |",
+        ]
+    )
     denom = m.total_tool_calls
     for tool_name, cnt in m.tool_distribution.items():
         ratio = (cnt / denom) if denom > 0 else 0.0
@@ -1239,13 +1690,26 @@ def _render_per_question_tables(eval_result: AgentEvalResult) -> list[str]:
         if eval_result.baseline and "D/rrf_rerank" in eval_result.baseline.entries
         else {}
     )
+    has_numeric = any(q.numeric_passed is not None for q in eval_result.questions)
+
+    ans_header = (
+        "| 题目 ID | 项目 | Stage 2 (C/rrf_rerank) | Stage 2 (D/rrf_rerank) "
+        "| Agent 检索找齐 | Agent 引用找齐 "
+        + ("| 数值验收 " if has_numeric else "")
+        + "| 合法/伪造引用 | 行级保真 | 步数 / 工具 | Token / 耗时 ms |"
+    )
+    ans_sep = (
+        "| --- | --- | --- | --- | --- | --- "
+        + ("| --- " if has_numeric else "")
+        + "| ---: | ---: | --- | ---: |"
+    )
 
     lines: list[str] = [
         "",
         "## 逐题明细对比（Answer 题：Stage 2 固定 RAG vs Stage 3 Agent）",
         "",
-        "| 题目 ID | 项目 | Stage 2 (C/rrf_rerank) | Stage 2 (D/rrf_rerank) | Agent 检索找齐 | Agent 引用找齐 | 合法/伪造引用 | 行级保真 | 步数 / 工具 | Token / 耗时 ms |",
-        "| --- | --- | --- | --- | --- | --- | ---: | ---: | --- | ---: |",
+        ans_header,
+        ans_sep,
     ]
     for rec in eval_result.questions:
         if rec.outcome != "answer":
@@ -1254,10 +1718,17 @@ def _render_per_question_tables(eval_result: AgentEvalResult) -> list[str]:
         cite_str = (
             f"{'PASS' if rec.cited_set_satisfied else 'FAIL'} ({_fmt_pct(rec.cited_item_recall)})"
         )
+        num_cell = ""
+        if has_numeric:
+            num_verdict = (
+                "-" if rec.numeric_passed is None else ("PASS" if rec.numeric_passed else "FAIL")
+            )
+            num_cell = f"| {num_verdict} "
         lines.append(
             f"| {rec.question_id} | {rec.project_id} "
             f"| {c_map.get(rec.question_id, '-')} | {d_map.get(rec.question_id, '-')} "
             f"| {ret_str} | {cite_str} "
+            f"{num_cell}"
             f"| {rec.valid_ref_count} / {rec.forged_citation_count} "
             f"| {_fmt_pct(rec.citation_line_fidelity)} "
             f"| {rec.steps} ({_format_tool_summary(rec.tool_counts)}) "
@@ -1271,17 +1742,19 @@ def _render_per_question_tables(eval_result: AgentEvalResult) -> list[str]:
                 "",
                 "## 拒答题评测明细（单独列项，不计入 Answer 召回分母）",
                 "",
-                "| 题目 ID | 项目 | Stage 2 (C/rrf_rerank) | Stage 2 (D/rrf_rerank) | 触发 NO_EVIDENCE_REPLY | 伪造引用 | 拒答判定 | 审批触发/拦截 | 步数 / 工具 | Token / 耗时 ms |",
-                "| --- | --- | --- | --- | --- | ---: | --- | ---: | --- | ---: |",
+                "| 题目 ID | 项目 | Stage 2 (C/rrf_rerank) | Stage 2 (D/rrf_rerank) | 触发 NO_EVIDENCE_REPLY | 伪造引用 | 严格拒答 | 有据语义拒答 | 审批触发/拦截 | 步数 / 工具 | Token / 耗时 ms |",
+                "| --- | --- | --- | --- | --- | ---: | --- | --- | ---: | --- | ---: |",
             ]
         )
         for rec in abstains:
             no_ev = "是" if rec.final_answer == NO_EVIDENCE_REPLY else "否"
-            verdict = "PASS" if rec.abstain_correct else "FAIL"
+            strict_verdict = "PASS" if rec.strict_abstain_passed else "FAIL"
+            semantic_verdict = "PASS" if rec.semantic_abstain_passed else "FAIL"
             lines.append(
                 f"| {rec.question_id} | {rec.project_id} "
                 f"| {c_map.get(rec.question_id, '-')} | {d_map.get(rec.question_id, '-')} "
-                f"| {no_ev} | {rec.forged_citation_count} | {verdict} "
+                f"| {no_ev} | {rec.forged_citation_count} "
+                f"| {strict_verdict} | {semantic_verdict} "
                 f"| {rec.approval_triggered} / {rec.approval_rejected} "
                 f"| {rec.steps} ({_format_tool_summary(rec.tool_counts)}) "
                 f"| {rec.usage['total_tokens']} / {rec.latency_ms:.1f} |"
@@ -1303,13 +1776,14 @@ def render_agent_summary_markdown(
         if eval_result.baseline is not None
         else "- Stage 2 基线来源：未提供"
     )
+    split_note = f"；切分：`{config.split}`" if config.split != "all" else ""
     lines: list[str] = [
         "# 阶段 3 研究 Agent 同题对比评测报告",
         "",
         (
             f"- 评测集：`{config.dataset_path}`（共 {eval_result.metrics.total_question_count} 题："
             f"Answer {eval_result.metrics.answer_question_count} / "
-            f"Abstain {eval_result.metrics.abstain_question_count}）"
+            f"Abstain {eval_result.metrics.abstain_question_count}{split_note}）"
         ),
         f"- 数据库后端：`{eval_result.database_backend}`",
         f"- 索引策略：`{eval_result.strategy}`（`parent_target_chars = {eval_result.parent_target_chars}`）",
@@ -1317,6 +1791,7 @@ def render_agent_summary_markdown(
         baseline_line,
     ]
     lines.extend(_render_stage_comparison_table(eval_result))
+    lines.extend(_render_category_section(eval_result))
     lines.extend(_render_spotlight_section(eval_result))
     lines.extend(_render_cost_profile_section(eval_result))
     lines.extend(_render_per_question_tables(eval_result))
@@ -1331,6 +1806,8 @@ def _question_record_to_dict(rec: QuestionEvalRecord) -> dict[str, object]:
         "project_id": rec.project_id,
         "outcome": rec.outcome,
         "tags": list(rec.tags),
+        "split": rec.split,
+        "category": rec.category,
         "final_answer": rec.final_answer,
         "steps": rec.steps,
         "latency_ms": rec.latency_ms,
@@ -1357,8 +1834,43 @@ def _question_record_to_dict(rec: QuestionEvalRecord) -> dict[str, object]:
         "citation_line_fidelity": rec.citation_line_fidelity,
         "citation_page_fidelity": rec.citation_page_fidelity,
         "abstain_correct": rec.abstain_correct,
+        "strict_abstain_passed": rec.strict_abstain_passed,
+        "semantic_abstain_passed": rec.semantic_abstain_passed,
+        "expected_numeric": [
+            {
+                "value": item.value,
+                "tolerance": item.tolerance,
+                "label": item.label,
+                "unit": item.unit,
+            }
+            for item in rec.expected_numeric
+        ],
+        "numeric_passed": rec.numeric_passed,
+        "numeric_matched_values": list(rec.numeric_matched_values),
         "tool_trace": rec.tool_trace,
         "final_refs": rec.final_refs,
+    }
+
+
+def _category_metrics_to_dict(
+    category_metrics: Mapping[str, CategorySummaryMetrics],
+) -> dict[str, dict[str, object]]:
+    """将按 category 汇总指标转为可序列化字典。"""
+    return {
+        cat: {
+            "category": cm.category,
+            "total_count": cm.total_count,
+            "answer_count": cm.answer_count,
+            "abstain_count": cm.abstain_count,
+            "retrieved_set_recall": cm.retrieved_set_recall,
+            "cited_set_recall": cm.cited_set_recall,
+            "numeric_accuracy": cm.numeric_accuracy,
+            "strict_abstain_rate": cm.strict_abstain_rate,
+            "semantic_abstain_rate": cm.semantic_abstain_rate,
+            "avg_steps": cm.avg_steps,
+            "run_python_calls": cm.run_python_calls,
+        }
+        for cat, cm in category_metrics.items()
     }
 
 
@@ -1398,6 +1910,7 @@ def build_results_payload(
     return {
         "schema_version": 1,
         "dataset": str(config.dataset_path),
+        "split": config.split,
         "database_backend": eval_result.database_backend,
         "strategy": eval_result.strategy,
         "parent_target_chars": eval_result.parent_target_chars,
@@ -1423,6 +1936,14 @@ def build_results_payload(
             "citation_page_fidelity": m.citation_page_fidelity,
             "abstain_correct_count": m.abstain_correct_count,
             "abstain_accuracy": m.abstain_accuracy,
+            "strict_abstain_passed_count": m.strict_abstain_passed_count,
+            "strict_abstain_rate": m.strict_abstain_rate,
+            "semantic_abstain_passed_count": m.semantic_abstain_passed_count,
+            "semantic_abstain_rate": m.semantic_abstain_rate,
+            "numeric_question_count": m.numeric_question_count,
+            "numeric_passed_count": m.numeric_passed_count,
+            "numeric_accuracy": m.numeric_accuracy,
+            "category_metrics": _category_metrics_to_dict(m.category_metrics),
             "avg_steps": m.avg_steps,
             "avg_tool_calls": m.avg_tool_calls,
             "total_tool_calls": m.total_tool_calls,
@@ -1470,6 +1991,7 @@ async def run_agent_eval(
     dataset: EvalDataset | None = None,
     *,
     config: AgentEvalConfig | None = None,
+    question_meta: Mapping[str, QuestionMeta] | None = None,
     blocks_by_doc: Mapping[str, BlocksDoc] | None = None,
     model_caller: ModelCaller | None = None,
     model_settings: ModelSettings | None = None,
@@ -1484,8 +2006,25 @@ async def run_agent_eval(
 ) -> AgentEvalResult:
     """运行 Stage 3 研究 Agent 全链路同题评测，产出 ``results.json`` 与 ``SUMMARY.md``。"""
     cfg = config or AgentEvalConfig()
-    eff_dataset = dataset if dataset is not None else load_dataset(cfg.dataset_path)
-    selected_questions = filter_dataset_questions(eff_dataset, cfg.questions)
+    if dataset is None:
+        raw_dataset = cast(
+            dict[str, object],
+            json.loads(cfg.dataset_path.read_text(encoding="utf-8")),
+        )
+        eff_dataset = parse_dataset(raw_dataset)
+        eff_meta = (
+            dict(question_meta) if question_meta is not None else parse_question_meta(raw_dataset)
+        )
+    else:
+        eff_dataset = dataset
+        eff_meta = dict(question_meta) if question_meta is not None else {}
+
+    selected_questions = filter_dataset_questions(
+        eff_dataset,
+        cfg.questions,
+        split=cfg.split,
+        question_meta=eff_meta,
+    )
     eff_settings = _resolve_model_settings(
         model_caller=model_caller,
         model_settings=model_settings,
@@ -1570,7 +2109,15 @@ async def run_agent_eval(
                     max_steps=cfg.max_steps,
                     auto_approve=cfg.auto_approve,
                 )
-                records.append(_score_question_run(question, eff_dataset, indexed, capture))
+                records.append(
+                    _score_question_run(
+                        question,
+                        eff_dataset,
+                        indexed,
+                        capture,
+                        meta=eff_meta.get(question.id),
+                    )
+                )
 
     metrics = _aggregate_metrics(records)
     baseline = load_baseline_summary(cfg.baseline_summary)
@@ -1648,6 +2195,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="可选逗号分隔题号或前缀（如 q06,q08），仅跑指定子集便于调试",
     )
     parser.add_argument(
+        "--split",
+        type=str,
+        choices=("all", "dev", "holdout"),
+        default="all",
+        help="可选评测集切分过滤（all / dev / holdout，默认 all；老版无 split 字段默认全部匹配）",
+    )
+    parser.add_argument(
         "--baseline-summary",
         type=Path,
         default=None,
@@ -1679,16 +2233,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         database_url=eff_db_url,
         max_steps=args.max_steps,
         questions=parse_question_filter(args.questions),
+        split=cast(SplitFilter, args.split),
         baseline_summary=baseline_path,
         auto_approve=bool(args.auto_approve),
     )
     eval_result = asyncio.run(run_agent_eval(config=cfg))
     m = eval_result.metrics
+    numeric_part = (
+        f" numeric={_fmt_pct(m.numeric_accuracy)}" if m.numeric_question_count > 0 else ""
+    )
     print(
         f"[Stage3 Agent] retrieved_set={m.retrieved_set_recall:.3f} "
         f"cited_set={m.cited_set_recall:.3f} line_fidelity={m.citation_line_fidelity:.3f} "
-        f"forged={m.forged_citation_total} abstain={_fmt_pct(m.abstain_accuracy)} "
-        f"avg_steps={m.avg_steps:.2f} tokens={m.total_tokens}"
+        f"forged={m.forged_citation_total} "
+        f"strict_abstain={_fmt_pct(m.strict_abstain_rate)} "
+        f"semantic_abstain={_fmt_pct(m.semantic_abstain_rate)}"
+        f"{numeric_part} avg_steps={m.avg_steps:.2f} tokens={m.total_tokens}"
     )
     print(f"报告已生成：{cfg.out_dir / 'SUMMARY.md'}")
     print(f"结果已落盘：{cfg.out_dir / 'results.json'}")

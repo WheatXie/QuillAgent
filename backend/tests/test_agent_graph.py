@@ -1011,3 +1011,94 @@ def test_empty_search_without_evidence_cannot_fabricate_answer(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_truncated_json_answer_unpacked_and_verified(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 9：输出被截断的 {"answer":"... 缺闭合引号与 } 时，finalize 干净解包并精确还原 [E1] 行定位。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    truncated_raw = '{"answer":"ResNet-152 误差为 4.49% [E1]，相比 VGG-16\\n在 \\"SRAM\\" 分块\\'
+    model = _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="s_trunc",
+                        name="search_project",
+                        arguments=json.dumps({"query": "FlashAttention SRAM speedup", "top_k": 1}),
+                    ),
+                ),
+                usage=_usage(60, 15),
+            ),
+            ToolCompletion(
+                text=truncated_raw,
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(120, 40),
+            ),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s9")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-truncated-json",
+                initial_input=dict(cfg.build_initial_state("总结加速机制")),
+            )
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert '{"answer"' not in final["answer"]
+            assert final["answer"] == 'ResNet-152 误差为 4.49% [E1]，相比 VGG-16\n在 "SRAM" 分块'
+            assert final["forged_citations"] == []
+            assert len(final["refs"]) == 1
+            _assert_locator_ref(
+                final["refs"][0],
+                file_id=env.file_a_id,
+                block_id="fa_sram",
+                parse_revision=2,
+                page=1,
+            )
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_partial_json_recovery_escapes_newlines_and_forged_guard() -> None:
+    """验证残缺 JSON 解包：支持未转义换行、半截 citations 数组与防伪核验拦截。"""
+    raw_unescaped_nl = (
+        '{"answer":"第一段结论 [E1]\n\n第二段补充 [E2]",'
+        '"citations":["E1","E2"],"evidence_insufficient":false}'
+    )
+    parsed_nl = agent_graph._parse_final_payload(raw_unescaped_nl)
+    assert parsed_nl.answer == "第一段结论 [E1]\n\n第二段补充 [E2]"
+    assert parsed_nl.citations == ("E1", "E2")
+    assert parsed_nl.insufficient is False
+
+    raw_partial_cites = '{"answer":"对比结果如下。","citations":["E1","E99'
+    parsed_cites = agent_graph._parse_final_payload(raw_partial_cites)
+    assert parsed_cites.answer == "对比结果如下。"
+    assert parsed_cites.citations == ("E1",)
+
+    raw_forged_truncated = '{"answer":"模型加速 99x [E99]，且'
+    ans, refs, forged = agent_graph._verify_final_answer(
+        raw_forged_truncated,
+        EvidenceRegistry(),
+        [],
+    )
+    assert ans == UNVERIFIED_REPLY
+    assert forged == ["E99"]
+    assert refs == [{"kind": "evidence", "block_id": "E99", "locatable": False}]
