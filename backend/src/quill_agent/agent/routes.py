@@ -61,7 +61,12 @@ async def list_messages(session_id: str, db: SessionDep) -> list[schemas.Message
 @router.post("/sessions/{session_id}/turns")
 async def create_turn(session_id: str, form: schemas.CreateTurn) -> schemas.TurnOut:
     """发一轮对话，同步等模型完整回复；用户与助手两条消息一起落库。"""
-    result = await service.run_turn(session_id, form.content)
+    result = await service.run_turn(
+        session_id,
+        form.content,
+        file_id=form.file_id,
+        scope=form.scope,
+    )
     return schemas.turn_out(result.session, result.user, result.assistant)
 
 
@@ -72,10 +77,10 @@ async def create_stream_turn(
 ) -> StreamingResponse:
     """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
 
-    form.file_id 有值时问这篇文献，检索与引用都锁在它里面；不带就是普通聊天。
-    检查和落库都在 service 里；断开连接时上游流会关掉，不写半轮。
+    form.scope == "project" 时跨当前项目全部活跃文献检索；form.file_id 有值且非全项目
+    模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；断开时关掉上游流。
     """
-    await service.prepare_stream(session_id, form.file_id)
+    await service.prepare_stream(session_id, form.file_id, scope=form.scope)
 
     async def events() -> AsyncIterator[bytes]:
         async for event in service.stream_turn(
@@ -83,6 +88,7 @@ async def create_stream_turn(
             form.content,
             model=form.model,
             file_id=form.file_id,
+            scope=form.scope,
         ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
 

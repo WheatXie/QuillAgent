@@ -15,7 +15,7 @@ from quill_agent.db.base import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # 库地址只有一处真相：应用配置。alembic.ini 里不填 sqlalchemy.url。
 config.set_main_option("sqlalchemy.url", app_config.DATABASE_URL)

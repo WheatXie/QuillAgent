@@ -34,7 +34,22 @@ export interface FileNode {
   error: string;
   engine: string;
   created_at: string;
+  parse_revision?: number;
+  index_status?: string;
 }
+
+/** 触发单篇文献重新索引的回执 */
+export interface ReindexResult {
+  ok?: boolean;
+  id?: string;
+  file_id?: string;
+  status?: ParseStatus;
+  index_status?: string;
+  parse_revision?: number;
+}
+
+/** 检索范围：单篇文献或全项目跨文献 */
+export type ChatScope = "file" | "project";
 
 /** 整棵树一次拿全，前端自己拼层级 */
 export interface Tree {
@@ -150,7 +165,7 @@ export interface Session {
 /** 消息的角色：本阶段只有用户与助手两种 */
 export type MessageRole = "user" | "assistant";
 
-/** 消息指向的一条来源。file 只记文件 id；evidence 记到块，locatable 为假表示编号不在本轮候选里 */
+/** 消息指向的一条来源。file 只记文件 id；evidence 记到块与可选精确行范围，locatable 为假表示编号不在本轮候选里 */
 export interface MessageRef {
   kind: "file" | "evidence";
   file_id?: string;
@@ -159,6 +174,9 @@ export interface MessageRef {
   page?: number;
   snippet?: string;
   locatable?: boolean;
+  line_start?: number | null;
+  line_end?: number | null;
+  file_hash?: string | null;
 }
 
 /** 会话里的一条消息。refs 是这条消息指向的文件与文字块 */
@@ -398,6 +416,10 @@ export const api = {
   /** 撤回删除 */
   restoreFile: (id: string) => send<FileNode>("POST", `/api/files/${id}/restore`),
 
+  /** 触发文件重新索引 */
+  reindexFile: (fileId: string, signal?: AbortSignal) =>
+    send<ReindexResult>("POST", `/api/files/${fileId}/reindex`, undefined, signal),
+
   /** 原文件地址，阅读器直接加载 */
   fileUrl: (id: string) => `/api/files/${id}/raw`,
 
@@ -423,10 +445,10 @@ export const api = {
   sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
     send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
 
-  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献 */
+  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献，scope="project" 为跨全项目检索 */
   streamTurn: async function* streamTurn(
     sessionId: string,
-    input: { content: string; model?: string; file_id?: string },
+    input: { content: string; model?: string; file_id?: string; scope?: ChatScope },
     signal?: AbortSignal,
   ): AsyncGenerator<StreamEvent> {
     const response = await fetch(`/api/sessions/${sessionId}/turns/stream`, {

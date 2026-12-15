@@ -6,13 +6,15 @@ import type { BBox, BlocksPayload, FileNode, MessageRef } from "@/api";
 import type { ChatRef } from "@/components/arc/ai-chat/ai-chat";
 import { clipBox, frameOf, rotationOf, type FrameSize } from "./geometry";
 
-/** 一条引用指向的目标，点击后按它核对文件、快照、块与页 */
+/** 一条引用指向的目标，点击后按它核对文件、快照、块、页与可选精确行范围 */
 export interface RefTarget {
   fileId: string;
   parseRevision: number | null;
   blockId: string;
   page: number;
   snippet: string;
+  lineStart: number | null;
+  lineEnd: number | null;
 }
 
 /** 引用在回答下方的一条：组件只读展示字段，target 跟着条目交回调用方 */
@@ -42,9 +44,29 @@ function shortName(file: FileNode): string {
   return name.length > 12 ? `${name.slice(0, 12)}…` : name;
 }
 
-/** 条目在 DOM 与 React 里的稳定标识；同一文件同一块同一页只该有一个 */
+/** 条目在 DOM 与 React 里的稳定标识；同块不同行范围不能误合并 */
 function chipId(target: RefTarget): string {
-  return `${target.fileId}|${target.parseRevision ?? ""}|${target.blockId}|${target.page}`;
+  return `${target.fileId}|${target.parseRevision ?? ""}|${target.blockId}|${target.page}|${target.lineStart ?? ""}|${target.lineEnd ?? ""}`;
+}
+
+function parseLineIndex(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+function lineRangeLabel(lineStart: number | null, lineEnd: number | null): string | null {
+  if (
+    lineStart === null ||
+    lineEnd === null ||
+    !Number.isInteger(lineStart) ||
+    !Number.isInteger(lineEnd) ||
+    lineStart < 0 ||
+    lineStart > lineEnd
+  ) {
+    return null;
+  }
+  const from = lineStart + 1;
+  const to = lineEnd + 1;
+  return from === to ? `第 L${from} 行` : `第 L${from}–L${to} 行`;
 }
 
 function targetOf(ref: MessageRef): RefTarget | null {
@@ -55,6 +77,8 @@ function targetOf(ref: MessageRef): RefTarget | null {
     blockId: ref.block_id,
     page: ref.page,
     snippet: ref.snippet ?? "",
+    lineStart: parseLineIndex(ref.line_start),
+    lineEnd: parseLineIndex(ref.line_end),
   };
 }
 
@@ -88,10 +112,16 @@ export function refChips(
 
     const file = files.find((item) => item.id === target.fileId) ?? null;
     const prefix = file && target.fileId !== currentFileId ? `${shortName(file)} · ` : "";
+    const range = lineRangeLabel(target.lineStart, target.lineEnd);
+    const hint = range
+      ? target.snippet
+        ? `${range} · ${target.snippet}`
+        : range
+      : target.snippet || undefined;
     const chip: RefChip = {
       id: key,
       label: `${prefix}第 ${target.page} 页`,
-      hint: target.snippet || undefined,
+      hint,
       disabled: ref.locatable === false || file === null,
       target,
     };
@@ -122,6 +152,37 @@ function normalize(text: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+/** 精确行范围裁剪到页内后的最小外接框；行号缺失、非法或越界返回 null */
+export function exactLinesBox(
+  block: BlocksPayload["blocks"][number],
+  lineStart: number | null,
+  lineEnd: number | null,
+  frame: FrameSize,
+): BBox | null {
+  if (
+    typeof lineStart !== "number" ||
+    typeof lineEnd !== "number" ||
+    !Number.isInteger(lineStart) ||
+    !Number.isInteger(lineEnd) ||
+    lineStart < 0 ||
+    lineStart > lineEnd ||
+    lineEnd >= block.lines.length
+  ) {
+    return null;
+  }
+  const boxes = block.lines
+    .slice(lineStart, lineEnd + 1)
+    .map((line) => clipBox(line.bbox, frame))
+    .filter((box): box is BBox => box !== null);
+  if (!boxes.length) return null;
+  return [
+    Math.min(...boxes.map((box) => box[0])),
+    Math.min(...boxes.map((box) => box[1])),
+    Math.max(...boxes.map((box) => box[2])),
+    Math.max(...boxes.map((box) => box[3])),
+  ];
 }
 
 /** 一页里所有行框裁剪到页内后的外接框，行框缺失或无效时退回块框 */
@@ -180,7 +241,10 @@ export function locateRef(
   };
   const frame = frameOf(doc, target.page);
   if (!frame || block.page !== target.page) return pageOnly;
-  const box = lineBoxOf(block, target.snippet, frame) ?? linesBox(block, frame);
+  const box =
+    exactLinesBox(block, target.lineStart, target.lineEnd, frame) ??
+    lineBoxOf(block, target.snippet, frame) ??
+    linesBox(block, frame);
   if (!box) return pageOnly;
   return {
     fileId: target.fileId,

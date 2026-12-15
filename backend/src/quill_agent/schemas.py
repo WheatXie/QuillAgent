@@ -55,10 +55,15 @@ class PatchFile(BaseModel):
     dir_id: str | None = None
 
 
+ChatScope = Literal["file", "project"]
+
+
 class CreateTurn(BaseModel):
     """发一轮对话的请求体。空白内容不收。"""
 
     content: str = Field(min_length=1, max_length=8000)
+    file_id: str | None = Field(default=None, max_length=32)
+    scope: ChatScope | None = None
 
     @field_validator("content")
     @classmethod
@@ -226,15 +231,18 @@ class SessionOut(TypedDict):
 class MessageRef(TypedDict, total=False):
     """消息指向的一条来源。
 
-    file 只记文件 id；evidence 记到块，locatable 为假表示模型给了本轮候选中
-    不存在的编号，只留下编号本身，不造页码与片段。
+    file 只记文件 id；evidence 记到块与可选精确行范围，locatable 为假表示模型给了
+    本轮候选中不存在的编号，只留下编号本身，不造页码与片段。
     """
 
     kind: Literal["file", "evidence"]
     file_id: str
     parse_revision: int
+    file_hash: str | None
     block_id: str
     page: int
+    line_start: int | None
+    line_end: int | None
     snippet: str
     locatable: bool
 
@@ -261,11 +269,11 @@ class TurnOut(TypedDict):
 class StreamTurn(CreateTurn):
     """流式回合的请求体：内容照旧，可以临时换一个模型。
 
-    带 file_id 表示问这篇文献，检索与引用都锁在它里面；不带就是普通聊天。
+    file_id 有值且 scope != "project" 时锁单篇；scope == "project" 时跨全项目检索；
+    两者均为空时走普通聊天。
     """
 
     model: str | None = None
-    file_id: str | None = Field(default=None, max_length=32)
 
 
 class ModelSettingsOut(TypedDict):

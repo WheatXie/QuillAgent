@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import Any, cast
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
@@ -19,8 +20,8 @@ from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
+from quill_agent.db.models import ChunkRow, Message, Project, Session, new_id, utcnow
 from quill_agent.db.models import File as FileRow
-from quill_agent.db.models import Message, Project, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
     CHAT_TIMEOUT,
@@ -36,6 +37,9 @@ from quill_agent.model_providers.client import (
 )
 from quill_agent.model_providers.settings import ModelSettings, SettingsError, load_settings
 from quill_agent.parse import load_blocks
+from quill_agent.reading_doc import SourceLocator
+from quill_agent.retrieval.hybrid import PgHybridRetriever
+from quill_agent.retrieval.protocol import RetrievedChunk, SearchRequest, SearchResult
 
 from . import retrieval
 
@@ -50,6 +54,10 @@ SNIPPET_LIMIT = 160
 
 # 单个候选块进提示词的上限，防止一个长块独占上下文
 CANDIDATE_TEXT_LIMIT = 1200
+
+# 混合检索（方案 D 父块展开）单条上下文进提示词的保护上限与总 Token 预算
+HYBRID_CANDIDATE_TEXT_LIMIT = 2400
+HYBRID_TOKEN_BUDGET = 2400
 
 # 检索不到候选时直接拒答；相关但撑不住时也走这句，不拿常识补
 NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
@@ -79,6 +87,55 @@ class AnswerPayload:
     answer: str
     citations: tuple[str, ...]
     insufficient: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _HybridTarget:
+    """一次混合检索问答的范围上下文：所属项目与可选单篇文件。"""
+
+    project_id: str
+    file_id: str | None = None
+    has_chunks: bool = True
+
+    @property
+    def file_ids(self) -> tuple[str, ...] | None:
+        """单篇模式限定 file_ids，全项目模式返回 None。"""
+        return (self.file_id,) if self.file_id is not None else None
+
+    @property
+    def user_refs(self) -> list[schemas.MessageRef]:
+        """单篇模式在用户消息挂 file ref，全项目模式不锁单篇。"""
+        if self.file_id is None:
+            return []
+        return [{"kind": "file", "file_id": self.file_id}]
+
+
+@dataclass(frozen=True, slots=True)
+class _FileCandidate:
+    """全项目无索引回退路径下带文件元信息的单块候选。"""
+
+    cid: str
+    file_id: str
+    file_name: str
+    parse_revision: int
+    candidate: retrieval.Candidate
+
+
+def _build_retriever() -> PgHybridRetriever:
+    """构造线上混合检索器；单测可 monkeypatch 本函数注入离线检索器。"""
+    return PgHybridRetriever()
+
+
+def _resolve_qa_scope(
+    file_id: str | None,
+    scope: schemas.ChatScope | None,
+) -> schemas.ChatScope | None:
+    """按约定确定问答范围：scope=='project' 跨全项目；否则有 file_id 锁单篇；其余走普通聊天。"""
+    if scope == "project":
+        return "project"
+    if file_id:
+        return "file"
+    return None
 
 
 def _lock_for(session_id: str) -> asyncio.Lock:
@@ -159,13 +216,22 @@ async def list_messages(db: AsyncSession, session_id: str) -> list[Message]:
     return list(rows.all())
 
 
-async def run_turn(session_id: str, content: str) -> TurnResult:
+async def run_turn(
+    session_id: str,
+    content: str,
+    *,
+    file_id: str | None = None,
+    scope: schemas.ChatScope | None = None,
+) -> TurnResult:
     """跑一轮对话。同一会话已有回合在跑时立即回 409。"""
     lock = _lock_for(session_id)
     if lock.locked():
         raise ApiError(ErrorCode.SESSION_BUSY)
+    qa_scope = _resolve_qa_scope(file_id, scope)
     async with lock:
-        return await _turn_locked(session_id, content)
+        if qa_scope is None:
+            return await _turn_locked(session_id, content)
+        return await _qa_turn_locked(session_id, content, file_id=file_id, qa_scope=qa_scope)
 
 
 async def _turn_locked(session_id: str, content: str) -> TurnResult:
@@ -176,6 +242,47 @@ async def _turn_locked(session_id: str, content: str) -> TurnResult:
     reply = await _ask_model(settings, messages)
     _log_usage(session_id, reply.usage)
     return await _write_turn(session_id, content, reply.text, first_turn=first_turn)
+
+
+async def _qa_turn_locked(
+    session_id: str,
+    content: str,
+    *,
+    file_id: str | None,
+    qa_scope: schemas.ChatScope,
+) -> TurnResult:
+    """非流式问答回合：优先走混合检索，单篇无索引时回退 blocks.json。"""
+    target: _HybridTarget | None = None
+    paper: BlocksDoc | None = None
+    if qa_scope == "project":
+        target = await _resolve_project_target(session_id)
+    else:
+        assert file_id is not None
+        target = await _hybrid_target_for_file(session_id, file_id)
+        if target is None:
+            paper = await _load_paper(session_id, file_id)
+
+    _messages, first_turn = await _read_history(session_id)
+    settings = _load_settings()
+    user_refs: list[schemas.MessageRef]
+    try:
+        if target is not None:
+            reply, refs = await _dispatch_hybrid_reply(session_id, settings, content, target)
+            user_refs = target.user_refs
+        else:
+            assert paper is not None
+            reply, refs = await _paper_reply(session_id, settings, content, paper)
+            user_refs = [{"kind": "file", "file_id": paper["file_id"]}]
+    except ProviderError as exc:
+        raise _provider_api_error(exc) from exc
+    return await _write_turn(
+        session_id,
+        content,
+        reply,
+        first_turn=first_turn,
+        user_refs=user_refs,
+        assistant_refs=refs,
+    )
 
 
 def _load_settings() -> ModelSettings:
@@ -212,18 +319,23 @@ async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
         return messages, first_turn
 
 
+def _provider_api_error(exc: ProviderError) -> ApiError:
+    """把上游 ProviderError 映射为对应的 HTTP 业务错误。"""
+    if isinstance(exc, ProviderConfigError):
+        return ApiError(ErrorCode.PROVIDER_BAD_REQUEST, str(exc))
+    if isinstance(exc, ProviderAuthError):
+        return ApiError(ErrorCode.PROVIDER_REJECTED, str(exc))
+    if isinstance(exc, ProviderTimeoutError):
+        return ApiError(ErrorCode.PROVIDER_TIMEOUT, str(exc))
+    return ApiError(ErrorCode.PROVIDER_UNREACHABLE, str(exc))
+
+
 async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> Completion:
     """直接 await SDK 的异步请求，把上游错误换成对应的 HTTP 状态。"""
     try:
         return await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
-    except ProviderConfigError as exc:
-        raise ApiError(ErrorCode.PROVIDER_BAD_REQUEST, str(exc)) from exc
-    except ProviderAuthError as exc:
-        raise ApiError(ErrorCode.PROVIDER_REJECTED, str(exc)) from exc
-    except ProviderTimeoutError as exc:
-        raise ApiError(ErrorCode.PROVIDER_TIMEOUT, str(exc)) from exc
     except ProviderError as exc:
-        raise ApiError(ErrorCode.PROVIDER_UNREACHABLE, str(exc)) from exc
+        raise _provider_api_error(exc) from exc
 
 
 async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
@@ -386,6 +498,21 @@ def _answer_prompt(question: str, candidates: tuple[retrieval.Candidate, ...]) -
     return ANSWER_USER_TEMPLATE.format(candidates=blocks, question=question)
 
 
+async def _ask_structured_prompt(
+    session_id: str,
+    settings: ModelSettings,
+    prompt: str,
+) -> AnswerPayload | None:
+    """用拼好的用户提示发起非流式结构化问答，上游错误交给调用方处理。"""
+    messages: list[ChatMessage] = [
+        {"role": "system", "content": ANSWER_SYSTEM},
+        {"role": "user", "content": prompt},
+    ]
+    completion: Completion = await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
+    _log_usage(session_id, completion.usage)
+    return _parse_answer(completion.text)
+
+
 async def _ask_structured(
     session_id: str,
     settings: ModelSettings,
@@ -393,13 +520,358 @@ async def _ask_structured(
     candidates: tuple[retrieval.Candidate, ...],
 ) -> AnswerPayload | None:
     """非流式生成一次结构化答案，上游错误交给调用方转成 SSE error。"""
-    messages: list[ChatMessage] = [
-        {"role": "system", "content": ANSWER_SYSTEM},
-        {"role": "user", "content": _answer_prompt(question, candidates)},
+    return await _ask_structured_prompt(session_id, settings, _answer_prompt(question, candidates))
+
+
+def _page_label(locators: Sequence[SourceLocator]) -> str:
+    """从 SourceLocator 列表提取页码标签，多页时输出起止页范围。"""
+    pages = sorted({loc["page"] for loc in locators if loc["page"] > 0})
+    if not pages:
+        return ""
+    if len(pages) == 1:
+        return f"第 {pages[0]} 页"
+    return f"第 {pages[0]}-{pages[-1]} 页"
+
+
+def _hybrid_answer_prompt(
+    question: str,
+    hits: Sequence[RetrievedChunk],
+    file_names: dict[str, str],
+) -> str:
+    """把混合检索命中的候选块拼成带文件名、页码与章节路径的结构化提示词。"""
+    lines: list[str] = []
+    for index, hit in enumerate(hits, start=1):
+        parts = [f"[{index}] 块编号 {hit.chunk_id}"]
+        file_name = file_names.get(hit.file_id)
+        if file_name:
+            parts.append(f"文献 {file_name}")
+        page_text = _page_label(hit.source_locators)
+        if page_text:
+            parts.append(page_text)
+        section = " / ".join(hit.section_path)
+        if section:
+            parts.append(section)
+        lines.append("｜".join(parts))
+        lines.append(" ".join(hit.context_text.split())[:HYBRID_CANDIDATE_TEXT_LIMIT])
+    blocks = "".join(f"{line}\n" for line in lines)
+    return ANSWER_USER_TEMPLATE.format(candidates=blocks, question=question)
+
+
+def _locator_ref(loc: SourceLocator) -> schemas.MessageRef:
+    """把精确 SourceLocator 映射为前端可跳页、可高亮精确行的 MessageRef。"""
+    return {
+        "kind": "evidence",
+        "file_id": loc["file_id"],
+        "parse_revision": loc["parse_revision"],
+        "file_hash": loc["file_hash"],
+        "block_id": loc["block_id"],
+        "page": loc["page"],
+        "line_start": loc["line_start"],
+        "line_end": loc["line_end"],
+        "snippet": " ".join(loc["quote"].split())[:SNIPPET_LIMIT],
+        "locatable": True,
+    }
+
+
+def _missing_hybrid_ref(citation_id: str, *, file_id: str | None = None) -> schemas.MessageRef:
+    """混合检索里模型伪造或未召回的编号只留编号并标不可定位。"""
+    ref: schemas.MessageRef = {
+        "kind": "evidence",
+        "block_id": citation_id,
+        "locatable": False,
+    }
+    if file_id:
+        ref["file_id"] = file_id
+    return ref
+
+
+def _collect_locator_refs(
+    cited_ids: Sequence[str],
+    by_id: dict[str, RetrievedChunk],
+) -> list[schemas.MessageRef]:
+    """把被模型引用的候选块展开为去重保序的精确行级 MessageRef 列表。"""
+    refs: list[schemas.MessageRef] = []
+    seen: set[tuple[str, int, str, int, int | None, int | None]] = set()
+    for cid in cited_ids:
+        for loc in by_id[cid].source_locators:
+            key = (
+                loc["file_id"],
+                loc["parse_revision"],
+                loc["block_id"],
+                loc["page"],
+                loc["line_start"],
+                loc["line_end"],
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            refs.append(_locator_ref(loc))
+    return refs
+
+
+def _validated_hybrid_reply(
+    payload: AnswerPayload | None,
+    hits: Sequence[RetrievedChunk],
+    *,
+    single_file_id: str | None = None,
+) -> tuple[str, list[schemas.MessageRef]]:
+    """确定性校验混合检索引用：只接受本轮召回候选集合内的 ID，全伪造则回退 UNVERIFIED_REPLY。"""
+    if payload is None:
+        return UNVERIFIED_REPLY, []
+    if payload.insufficient:
+        return NO_EVIDENCE_REPLY, []
+    if not payload.answer:
+        return UNVERIFIED_REPLY, []
+
+    by_id = {hit.chunk_id: hit for hit in hits}
+    valid_ids = [cid for cid in payload.citations if cid in by_id]
+    missing_ids = [cid for cid in payload.citations if cid not in by_id]
+    refs = _collect_locator_refs(valid_ids, by_id)
+    has_valid = bool(refs)
+    refs.extend(_missing_hybrid_ref(cid, file_id=single_file_id) for cid in missing_ids)
+    if not has_valid:
+        return UNVERIFIED_REPLY, refs
+    return payload.answer, refs
+
+
+async def _has_chunks_in_scope(
+    db: AsyncSession,
+    project_id: str,
+    file_id: str | None = None,
+) -> bool:
+    """检查指定项目（或单篇文件）在数据库里是否已有可检索的子块索引。"""
+    stmt = (
+        select(ChunkRow.id)
+        .join(FileRow, FileRow.id == ChunkRow.file_id)
+        .where(
+            ChunkRow.project_id == project_id,
+            ChunkRow.is_parent.is_(False),
+            FileRow.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    if file_id is not None:
+        stmt = stmt.where(ChunkRow.file_id == file_id)
+    return (await db.scalar(stmt)) is not None
+
+
+async def _hybrid_target_for_file(session_id: str, file_id: str) -> _HybridTarget | None:
+    """单篇问答前检查该文件是否已建索引；无索引或离线单测未建库时返回 None 以回退 blocks.json。"""
+    try:
+        async with SessionFactory() as db:
+            session_row = await db.get(Session, session_id)
+            if session_row is None:
+                return None
+            file_row = await db.get(FileRow, file_id)
+            if (
+                file_row is None
+                or file_row.deleted_at is not None
+                or file_row.project_id != session_row.project_id
+            ):
+                return None
+            project_id = session_row.project_id
+            has_chunks = await _has_chunks_in_scope(db, project_id, file_id)
+            await db.rollback()
+            if not has_chunks:
+                return None
+            return _HybridTarget(project_id=project_id, file_id=file_id)
+    except (SQLAlchemyError, OSError, RuntimeError):
+        return None
+
+
+async def _resolve_project_target(session_id: str) -> _HybridTarget:
+    """校验会话存在并探测项目下是否已有混合检索索引。"""
+    async with SessionFactory() as db:
+        session_row = await db.get(Session, session_id)
+        if session_row is None:
+            raise ApiError(ErrorCode.SESSION_MISSING)
+        project_id = session_row.project_id
+        has_chunks = await _has_chunks_in_scope(db, project_id)
+        await db.rollback()
+        return _HybridTarget(
+            project_id=project_id,
+            file_id=None,
+            has_chunks=has_chunks,
+        )
+
+
+async def _run_hybrid_search(
+    target: _HybridTarget,
+    query: str,
+) -> tuple[SearchResult, dict[str, str]]:
+    """执行混合检索并顺带查出命中文件的文件名；返回前结束只读事务。"""
+    retriever = _build_retriever()
+    request = SearchRequest(
+        project_id=target.project_id,
+        query=query,
+        file_ids=target.file_ids,
+        mode="rrf_rerank",
+        token_budget=HYBRID_TOKEN_BUDGET,
+    )
+    async with SessionFactory() as db:
+        result = await retriever.search(db, request)
+        hit_file_ids = {hit.file_id for hit in result.hits}
+        file_names: dict[str, str] = {}
+        if hit_file_ids:
+            rows = (
+                await db.execute(
+                    select(FileRow.id, FileRow.name).where(FileRow.id.in_(hit_file_ids))
+                )
+            ).all()
+            file_names = {str(fid): str(name) for fid, name in rows}
+        await db.rollback()
+        return result, file_names
+
+
+async def _hybrid_reply(
+    session_id: str,
+    settings: ModelSettings,
+    question: str,
+    target: _HybridTarget,
+) -> tuple[str, list[schemas.MessageRef]]:
+    """走 PgHybridRetriever 混合检索、拼跨文献提示词、做确定性引用校验。"""
+    result, file_names = await _run_hybrid_search(target, question)
+    ranked = ",".join(f"{hit.chunk_id}:{hit.score:.3f}" for hit in result.hits)
+    logger.info(
+        "hybrid_retrieval session=%s project=%s file=%s mode=%s tokens=%d hits=%s",
+        session_id,
+        target.project_id,
+        target.file_id or "*",
+        result.mode_used,
+        result.used_tokens,
+        ranked or "-",
+    )
+    if not result.hits:
+        return NO_EVIDENCE_REPLY, []
+
+    prompt = _hybrid_answer_prompt(question, result.hits, file_names)
+    payload = await _ask_structured_prompt(session_id, settings, prompt)
+    return _validated_hybrid_reply(payload, result.hits, single_file_id=target.file_id)
+
+
+async def _load_project_block_candidates(
+    project_id: str,
+    question: str,
+) -> tuple[_FileCandidate, ...]:
+    """项目尚无 chunks 索引时，扫描活跃文件的 blocks.json 做平滑关键词回退。"""
+    async with SessionFactory() as db:
+        rows = (
+            await db.execute(
+                select(FileRow.id, FileRow.name)
+                .where(FileRow.project_id == project_id, FileRow.deleted_at.is_(None))
+                .order_by(FileRow.created_at, FileRow.id)
+            )
+        ).all()
+        await db.rollback()
+
+    collected: list[_FileCandidate] = []
+    for raw_fid, raw_name in rows:
+        fid = str(raw_fid)
+        out_dir = DERIVED_DIR / fid
+        if not (out_dir / "blocks.json").is_file():
+            continue
+        try:
+            doc = await asyncio.to_thread(load_blocks, out_dir)
+        except (OSError, ValueError):
+            continue
+        found = retrieval.retrieve(doc["blocks"], question)
+        for cand in found.candidates:
+            collected.append(
+                _FileCandidate(
+                    cid=f"{doc['file_id']}:{cand.block['id']}",
+                    file_id=doc["file_id"],
+                    file_name=str(raw_name),
+                    parse_revision=doc["parse_revision"],
+                    candidate=cand,
+                )
+            )
+    collected.sort(
+        key=lambda item: (
+            -item.candidate.score,
+            item.file_id,
+            item.candidate.block["page"],
+            item.candidate.block["reading_order"],
+            item.candidate.block["id"],
+        )
+    )
+    return tuple(collected[: retrieval.TOP_K])
+
+
+def _project_fallback_prompt(question: str, candidates: Sequence[_FileCandidate]) -> str:
+    """拼全项目 blocks.json 回退路径的候选块提示词。"""
+    lines: list[str] = []
+    for index, item in enumerate(candidates, start=1):
+        block = item.candidate.block
+        parts = [f"[{index}] 块编号 {item.cid}", f"文献 {item.file_name}", f"第 {block['page']} 页"]
+        section = " / ".join(block["section_path"])
+        if section:
+            parts.append(section)
+        lines.append("｜".join(parts))
+        lines.append(" ".join(block["text"].split())[:CANDIDATE_TEXT_LIMIT])
+    blocks = "".join(f"{line}\n" for line in lines)
+    return ANSWER_USER_TEMPLATE.format(candidates=blocks, question=question)
+
+
+def _validated_project_fallback_reply(
+    payload: AnswerPayload | None,
+    candidates: Sequence[_FileCandidate],
+) -> tuple[str, list[schemas.MessageRef]]:
+    """校验全项目 blocks.json 回退路径的引用编号。"""
+    if payload is None:
+        return UNVERIFIED_REPLY, []
+    if payload.insufficient:
+        return NO_EVIDENCE_REPLY, []
+    if not payload.answer:
+        return UNVERIFIED_REPLY, []
+
+    by_id = {item.cid: item for item in candidates}
+    valid = [cid for cid in payload.citations if cid in by_id]
+    missing = [cid for cid in payload.citations if cid not in by_id]
+    refs = [
+        _evidence_ref(
+            by_id[cid].candidate,
+            file_id=by_id[cid].file_id,
+            parse_revision=by_id[cid].parse_revision,
+        )
+        for cid in valid
     ]
-    completion: Completion = await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
-    _log_usage(session_id, completion.usage)
-    return _parse_answer(completion.text)
+    refs.extend(_missing_hybrid_ref(cid) for cid in missing)
+    if not valid:
+        return UNVERIFIED_REPLY, refs
+    return payload.answer, refs
+
+
+async def _project_blocks_fallback_reply(
+    session_id: str,
+    settings: ModelSettings,
+    question: str,
+    *,
+    project_id: str,
+) -> tuple[str, list[schemas.MessageRef]]:
+    """全项目无索引回退：无可用 blocks.json 或无候选时直接返回 NO_EVIDENCE_REPLY。"""
+    candidates = await _load_project_block_candidates(project_id, question)
+    if not candidates:
+        return NO_EVIDENCE_REPLY, []
+    prompt = _project_fallback_prompt(question, candidates)
+    payload = await _ask_structured_prompt(session_id, settings, prompt)
+    return _validated_project_fallback_reply(payload, candidates)
+
+
+async def _dispatch_hybrid_reply(
+    session_id: str,
+    settings: ModelSettings,
+    question: str,
+    target: _HybridTarget,
+) -> tuple[str, list[schemas.MessageRef]]:
+    """有 chunks 走混合检索，全项目无索引时走 blocks.json 平滑回退。"""
+    if target.has_chunks:
+        return await _hybrid_reply(session_id, settings, question, target)
+    return await _project_blocks_fallback_reply(
+        session_id,
+        settings,
+        question,
+        project_id=target.project_id,
+    )
 
 
 async def _paper_reply(
@@ -470,19 +942,30 @@ async def _load_paper(session_id: str, file_id: str) -> BlocksDoc:
         raise ApiError(ErrorCode.PARSE_INCOMPLETE, "解析结果无法读取，请重新解析") from exc
 
 
-async def prepare_stream(session_id: str, file_id: str | None = None) -> None:
-    """流式开跑前的检查：会话还在、没人占用、模型已配置，带文件时再查文件与产物。
+async def prepare_stream(
+    session_id: str,
+    file_id: str | None = None,
+    *,
+    scope: schemas.ChatScope | None = None,
+) -> None:
+    """流式开跑前的检查：会话还在、没人占用、模型已配置，单篇模式再查文件与产物或索引。
 
     检查放在返回 SSE 之前做，这样 404 / 409 / 412 走正常状态码，不会变成半截流。
     """
     async with SessionFactory() as db:
-        if await db.get(Session, session_id) is None:
+        session_row = await db.get(Session, session_id)
+        if session_row is None:
             raise ApiError(ErrorCode.SESSION_MISSING)
+        project_id = session_row.project_id
+        await db.rollback()
     if _lock_for(session_id).locked():
         raise ApiError(ErrorCode.SESSION_BUSY)
-    if file_id:
+    if _resolve_qa_scope(file_id, scope) == "file" and file_id:
         await _ensure_paper(session_id, file_id)
-        if not (DERIVED_DIR / file_id / "blocks.json").is_file():
+        async with SessionFactory() as db:
+            has_chunks = await _has_chunks_in_scope(db, project_id, file_id)
+            await db.rollback()
+        if not has_chunks and not (DERIVED_DIR / file_id / "blocks.json").is_file():
             raise ApiError(ErrorCode.PARSE_INCOMPLETE, "文件还没有解析完成")
     _load_settings()
 
@@ -497,6 +980,32 @@ async def _prepare(
         settings = replace(settings, model=model)
     messages.append({"role": "user", "content": content})
     return messages, first_turn, settings
+
+
+async def _hybrid_events(
+    session_id: str,
+    content: str,
+    *,
+    target: _HybridTarget,
+    first_turn: bool,
+    settings: ModelSettings,
+) -> AsyncIterator[dict[str, object]]:
+    """混合检索（单篇或全项目）的一轮：检索、生成、校验、发 text，落库后发 done。"""
+    try:
+        reply, refs = await _dispatch_hybrid_reply(session_id, settings, content, target)
+    except ProviderError as exc:
+        yield {"type": "error", "message": str(exc)}
+        return
+    yield {"type": "text", "delta": reply}
+    result = await _write_turn(
+        session_id,
+        content,
+        reply,
+        first_turn=first_turn,
+        user_refs=target.user_refs,
+        assistant_refs=refs,
+    )
+    yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
 
 async def _paper_events(
@@ -561,36 +1070,78 @@ async def _plain_events(
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
 
+async def _stream_qa_events(
+    session_id: str,
+    content: str,
+    *,
+    model: str | None,
+    file_id: str | None,
+    qa_scope: schemas.ChatScope,
+) -> AsyncIterator[dict[str, object]]:
+    """流式问答分发：优先混合检索，单篇无索引时平滑回退 blocks.json。"""
+    target: _HybridTarget | None = None
+    paper: BlocksDoc | None = None
+    if qa_scope == "project":
+        target = await _resolve_project_target(session_id)
+    else:
+        assert file_id is not None
+        target = await _hybrid_target_for_file(session_id, file_id)
+        if target is None:
+            paper = await _load_paper(session_id, file_id)
+
+    _messages, first_turn, settings = await _prepare(session_id, content, model)
+    if target is not None:
+        async for event in _hybrid_events(
+            session_id,
+            content,
+            target=target,
+            first_turn=first_turn,
+            settings=settings,
+        ):
+            yield event
+        return
+    assert paper is not None
+    async for event in _paper_events(
+        session_id,
+        content,
+        paper=paper,
+        first_turn=first_turn,
+        settings=settings,
+    ):
+        yield event
+
+
 async def stream_turn(
     session_id: str,
     content: str,
     *,
     model: str | None = None,
     file_id: str | None = None,
+    scope: schemas.ChatScope | None = None,
 ) -> AsyncIterator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
 
-    带 file_id 走单篇问答：先检索候选、校验引用，再把整段答案作为一次 text 推出；
-    不带 file_id 仍是原来的普通聊天，逐段推模型流。
+    scope == "project" 走跨全项目混合检索问答；file_id 有值且非全项目走单篇问答
+    （已建索引走混合检索，否则平滑回退 blocks.json）；两者均为空仍是普通聊天。
     事件形状：{type: reasoning|text, delta}、{type: error, message}、{type: done, session, user, assistant}。
     落库在收尾那一步；中途断开或上游报错都不写半轮。
     """
     lock = _lock_for(session_id)
     if lock.locked():
         raise ApiError(ErrorCode.SESSION_BUSY)
+    qa_scope = _resolve_qa_scope(file_id, scope)
     async with lock:
-        paper = await _load_paper(session_id, file_id) if file_id else None
-        messages, first_turn, settings = await _prepare(session_id, content, model)
-        if paper is not None:
-            async for event in _paper_events(
+        if qa_scope is not None:
+            async for event in _stream_qa_events(
                 session_id,
                 content,
-                paper=paper,
-                first_turn=first_turn,
-                settings=settings,
+                model=model,
+                file_id=file_id,
+                qa_scope=qa_scope,
             ):
                 yield event
             return
+        messages, first_turn, settings = await _prepare(session_id, content, model)
         async for event in _plain_events(
             session_id,
             content,

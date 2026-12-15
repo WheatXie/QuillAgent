@@ -6,6 +6,7 @@ import {
   hasPayload,
   type BBox,
   type BlocksPayload,
+  type ChatScope,
   type DirNode,
   type FileNode,
   type Project,
@@ -15,6 +16,7 @@ import {
   ResizablePanel,
   ResizablePanels,
 } from "@/components/arc/resizable-panels/resizable-panels";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import {
   ToastStack,
   ToastStackProvider,
@@ -36,6 +38,12 @@ import { buildOutline, outlineBox, outlineRows, type OutlineEntry } from "@/shel
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
 import { noticeOf } from "@/shell/failureNotice";
 import { useSessions } from "@/shell/useSessions";
+
+/** 检索范围开关：默认单篇文献，按需切到跨全项目检索 */
+const CHAT_SCOPE_OPTIONS = [
+  { value: "file", label: "当前文献" },
+  { value: "project", label: "跨全项目" },
+];
 
 /** 思考强度与思考开关只进提示：换了上游模型也不该改变它们的语义 */
 function withPrefs(text: string, effort: ChatEffort, thinking: boolean): string {
@@ -106,6 +114,12 @@ function Shell() {
   const [modelId, setModelId] = useState("");
   const [effort, setEffort] = useState<ChatEffort>("balanced");
   const [thinking, setThinking] = useState(true);
+  // 问答检索范围：默认锁在当前文献，切到 project 时跨全项目检索且不锁死单篇
+  const [chatScope, setChatScope] = useState<ChatScope>("file");
+  const chatScopeRef = useRef<ChatScope>(chatScope);
+  useEffect(() => {
+    chatScopeRef.current = chatScope;
+  }, [chatScope]);
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,9 +203,19 @@ function Shell() {
       const last = [...messages].reverse().find((item) => item.role === "user");
       const text = last?.content?.trim() ?? "";
       if (!text) return;
-      // 发问那一刻的文件随这一轮定格：换文件、重试都只认这份快照
+      // 发问那一刻的范围与文件随这一轮定格：换文件、重试都只认这份快照
       const meta = last?.meta as { fileId?: string | null } | undefined;
-      const paperId = meta ? (meta.fileId ?? null) : (readingRef.current?.id ?? null);
+      const isProjectScope = chatScopeRef.current === "project";
+      const paperId = meta
+        ? (meta.fileId ?? null)
+        : isProjectScope
+          ? null
+          : (readingRef.current?.id ?? null);
+      const turnScope: ChatScope | undefined = paperId
+        ? "file"
+        : isProjectScope
+          ? "project"
+          : undefined;
       const scope = sessionsRef.current;
       let sessionId = scope.selected?.id ?? null;
       try {
@@ -206,6 +230,7 @@ function Shell() {
             content: withPrefs(text, prefs.current.effort, prefs.current.thinking),
             model: options.model.id,
             ...(paperId ? { file_id: paperId } : {}),
+            ...(turnScope ? { scope: turnScope } : {}),
           },
           options.signal,
         );
@@ -374,7 +399,7 @@ function Shell() {
    * 收回的就绪信号没人补，入口会永久消失。空值和换文件仍照常换上下文。
    */
   function openFile(file: FileNode | null, keepJump = false) {
-    if (file && file.id === reading?.id) return;
+    if (file && file.id === readingRef.current?.id) return;
     // 点开文件就把中间卡从设置页还回阅读区
     if (file) setSettingsOpen(false);
     // 手动换文档就作废在跑的引用请求与在等的跳转，旧位置不能画到新文档上。
@@ -470,7 +495,10 @@ function Shell() {
       toast({ type: "info", title: "文件已删除" });
       return;
     }
-    if (readingRef.current?.id !== target.fileId) openFile(latest, true);
+    if (readingRef.current?.id !== target.fileId) {
+      openFile(latest, true);
+      setLoaded({ id: target.fileId, payload: doc });
+    }
     pendingJump.current = { token, target, hit };
   }
 
@@ -705,28 +733,82 @@ function Shell() {
               />
             </div>
             <div className="shelfPane" hidden={shelf !== "sessions"}>
-              <SessionsPanel
-                shelf={shelf}
-                onShelfChange={changeShelf}
-                hasProject={project !== null}
-                sessions={sessions.sessions}
-                session={sessions.selected}
-                messages={sessions.messages}
-                files={tree.files}
-                paper={current}
-                models={chatModels}
-                modelId={modelId}
-                respond={respond}
-                onSelect={sessions.select}
-                onCreate={() => void sessions.create()}
-                onRefSelect={(target) => void jumpToRef(target)}
-                onModel={setModelId}
-                onPrefs={(next) => {
-                  setEffort(next.effort);
-                  setThinking(next.thinking);
+              <div
+                style={{
+                  display: "flex",
+                  flex: 1,
+                  flexDirection: "column",
+                  gap: "var(--space-2)",
+                  minWidth: 0,
+                  minHeight: 0,
                 }}
-                onOpenSettings={() => setSettingsOpen(true)}
-              />
+              >
+                {project && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "var(--space-2)",
+                      padding: "6px 8px",
+                      border: "1px solid var(--border)",
+                      borderRadius: "var(--radius-control)",
+                      background: "var(--surface)",
+                    }}
+                  >
+                    <SegmentedControl
+                      label="检索范围"
+                      options={CHAT_SCOPE_OPTIONS}
+                      value={chatScope}
+                      onValueChange={(next) => {
+                        if (next === "file" || next === "project") setChatScope(next);
+                      }}
+                    />
+                    <span
+                      style={{
+                        color: "var(--text-muted)",
+                        fontSize: "var(--text-xs)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                      title={
+                        chatScope === "project"
+                          ? `跨全项目 ${tree.files.length} 篇文献检索`
+                          : (current?.name ?? "未打开文献")
+                      }
+                    >
+                      {chatScope === "project"
+                        ? `全项目 ${tree.files.length} 篇`
+                        : current
+                          ? "单篇问答"
+                          : "未选文献"}
+                    </span>
+                  </div>
+                )}
+                <SessionsPanel
+                  shelf={shelf}
+                  onShelfChange={changeShelf}
+                  hasProject={project !== null}
+                  sessions={sessions.sessions}
+                  session={sessions.selected}
+                  messages={sessions.messages}
+                  files={tree.files}
+                  paper={chatScope === "project" ? null : current}
+                  models={chatModels}
+                  modelId={modelId}
+                  respond={respond}
+                  onSelect={sessions.select}
+                  onCreate={() => void sessions.create()}
+                  onRefSelect={(target) => void jumpToRef(target)}
+                  onModel={setModelId}
+                  onPrefs={(next) => {
+                    setEffort(next.effort);
+                    setThinking(next.thinking);
+                  }}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                />
+              </div>
             </div>
           </div>
         </ResizablePanel>
