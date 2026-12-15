@@ -6,6 +6,7 @@ import {
   hasPayload,
   type BBox,
   type BlocksPayload,
+  type ChatMode,
   type ChatScope,
   type DirNode,
   type FileNode,
@@ -16,7 +17,6 @@ import {
   ResizablePanel,
   ResizablePanels,
 } from "@/components/arc/resizable-panels/resizable-panels";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import {
   ToastStack,
   ToastStackProvider,
@@ -38,12 +38,6 @@ import { buildOutline, outlineBox, outlineRows, type OutlineEntry } from "@/shel
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
 import { noticeOf } from "@/shell/failureNotice";
 import { useSessions } from "@/shell/useSessions";
-
-/** 检索范围开关：默认单篇文献，按需切到跨全项目检索 */
-const CHAT_SCOPE_OPTIONS = [
-  { value: "file", label: "当前文献" },
-  { value: "project", label: "跨全项目" },
-];
 
 /** 思考强度与思考开关只进提示：换了上游模型也不该改变它们的语义 */
 function withPrefs(text: string, effort: ChatEffort, thinking: boolean): string {
@@ -120,6 +114,14 @@ function Shell() {
   useEffect(() => {
     chatScopeRef.current = chatScope;
   }, [chatScope]);
+  // 对话模式：默认开启研究 Agent，关闭时回切快速单轮 RAG 便于对比
+  const [chatMode, setChatMode] = useState<ChatMode>("agent");
+  const chatModeRef = useRef<ChatMode>(chatMode);
+  useEffect(() => {
+    chatModeRef.current = chatMode;
+  }, [chatMode]);
+  // 审批 ID 到所属会话 ID 的映射，保证首轮新建会话期间也能准确提交审批裁决
+  const approvalSessionsRef = useRef<Map<string, string>>(new Map());
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -203,17 +205,20 @@ function Shell() {
       const last = [...messages].reverse().find((item) => item.role === "user");
       const text = last?.content?.trim() ?? "";
       if (!text) return;
-      // 发问那一刻的范围与文件随这一轮定格：换文件、重试都只认这份快照
-      const meta = last?.meta as { fileId?: string | null } | undefined;
-      const isProjectScope = chatScopeRef.current === "project";
-      const paperId = meta
-        ? (meta.fileId ?? null)
-        : isProjectScope
-          ? null
-          : (readingRef.current?.id ?? null);
+      // 发问那一刻的范围、文件与模式随这一轮定格：换文件、切模式或重试都只认这份快照
+      const meta = last?.meta as
+        { fileId?: string | null; scope?: ChatScope; mode?: ChatMode } | undefined;
+      const snapshotScope = meta?.scope ?? chatScopeRef.current;
+      const snapshotMode = meta?.mode ?? chatModeRef.current;
+      const paperId =
+        meta && "fileId" in meta
+          ? (meta.fileId ?? null)
+          : snapshotScope === "project"
+            ? null
+            : (readingRef.current?.id ?? null);
       const turnScope: ChatScope | undefined = paperId
         ? "file"
-        : isProjectScope
+        : snapshotScope === "project"
           ? "project"
           : undefined;
       const scope = sessionsRef.current;
@@ -231,12 +236,23 @@ function Shell() {
             model: options.model.id,
             ...(paperId ? { file_id: paperId } : {}),
             ...(turnScope ? { scope: turnScope } : {}),
+            mode: snapshotMode,
           },
           options.signal,
         );
         for await (const event of stream) {
-          if (event.type === "reasoning" || event.type === "text") yield event;
-          else if (event.type === "error") {
+          if (
+            event.type === "reasoning" ||
+            event.type === "text" ||
+            event.type === "tool_call" ||
+            event.type === "tool_result" ||
+            event.type === "approval_resolved"
+          ) {
+            yield event;
+          } else if (event.type === "approval_required") {
+            approvalSessionsRef.current.set(event.approval_id, sessionId);
+            yield event;
+          } else if (event.type === "error") {
             yield { type: "error", message: event.message };
             return;
           } else if (event.type === "done") {
@@ -255,6 +271,18 @@ function Shell() {
     },
     [project?.id],
   );
+
+  const handleApprovalDecision = useCallback(async (approvalId: string, approved: boolean) => {
+    const sessionId =
+      approvalSessionsRef.current.get(approvalId) ?? sessionsRef.current.selected?.id ?? null;
+    if (!sessionId) {
+      throw new Error("未找到对应会话，无法提交审批结果");
+    }
+    const result = await api.decideApproval(sessionId, approvalId, approved);
+    if (!result.ok) {
+      throw new Error("审批提交未生效，请重试");
+    }
+  }, []);
 
   // 输入类操作统一走一个对话框，不再弹 window.prompt
   function ask(request: Omit<PromptRequest, "id">) {
@@ -517,6 +545,7 @@ function Shell() {
           setProjects(await api.listProjects());
           setProject(created);
           setTree({ dirs: [], files: [] });
+          approvalSessionsRef.current.clear();
           sessions.reset();
           setSettingsOpen(false);
           openFile(null);
@@ -532,6 +561,7 @@ function Shell() {
 
   async function switchProject(next: Project) {
     setProject(next);
+    approvalSessionsRef.current.clear();
     sessions.reset();
     setSettingsOpen(false);
     openFile(null);
@@ -733,82 +763,34 @@ function Shell() {
               />
             </div>
             <div className="shelfPane" hidden={shelf !== "sessions"}>
-              <div
-                style={{
-                  display: "flex",
-                  flex: 1,
-                  flexDirection: "column",
-                  gap: "var(--space-2)",
-                  minWidth: 0,
-                  minHeight: 0,
+              <SessionsPanel
+                shelf={shelf}
+                onShelfChange={changeShelf}
+                hasProject={project !== null}
+                projectId={project?.id ?? null}
+                sessions={sessions.sessions}
+                session={sessions.selected}
+                messages={sessions.messages}
+                files={tree.files}
+                paper={current}
+                chatScope={chatScope}
+                onChatScopeChange={setChatScope}
+                chatMode={chatMode}
+                onChatModeChange={setChatMode}
+                models={chatModels}
+                modelId={modelId}
+                respond={respond}
+                onApprovalDecision={handleApprovalDecision}
+                onSelect={sessions.select}
+                onCreate={() => void sessions.create()}
+                onRefSelect={(target) => void jumpToRef(target)}
+                onModel={setModelId}
+                onPrefs={(next) => {
+                  setEffort(next.effort);
+                  setThinking(next.thinking);
                 }}
-              >
-                {project && (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "var(--space-2)",
-                      padding: "6px 8px",
-                      border: "1px solid var(--border)",
-                      borderRadius: "var(--radius-control)",
-                      background: "var(--surface)",
-                    }}
-                  >
-                    <SegmentedControl
-                      label="检索范围"
-                      options={CHAT_SCOPE_OPTIONS}
-                      value={chatScope}
-                      onValueChange={(next) => {
-                        if (next === "file" || next === "project") setChatScope(next);
-                      }}
-                    />
-                    <span
-                      style={{
-                        color: "var(--text-muted)",
-                        fontSize: "var(--text-xs)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                      title={
-                        chatScope === "project"
-                          ? `跨全项目 ${tree.files.length} 篇文献检索`
-                          : (current?.name ?? "未打开文献")
-                      }
-                    >
-                      {chatScope === "project"
-                        ? `全项目 ${tree.files.length} 篇`
-                        : current
-                          ? "单篇问答"
-                          : "未选文献"}
-                    </span>
-                  </div>
-                )}
-                <SessionsPanel
-                  shelf={shelf}
-                  onShelfChange={changeShelf}
-                  hasProject={project !== null}
-                  sessions={sessions.sessions}
-                  session={sessions.selected}
-                  messages={sessions.messages}
-                  files={tree.files}
-                  paper={chatScope === "project" ? null : current}
-                  models={chatModels}
-                  modelId={modelId}
-                  respond={respond}
-                  onSelect={sessions.select}
-                  onCreate={() => void sessions.create()}
-                  onRefSelect={(target) => void jumpToRef(target)}
-                  onModel={setModelId}
-                  onPrefs={(next) => {
-                    setEffort(next.effort);
-                    setThinking(next.thinking);
-                  }}
-                  onOpenSettings={() => setSettingsOpen(true)}
-                />
-              </div>
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
             </div>
           </div>
         </ResizablePanel>

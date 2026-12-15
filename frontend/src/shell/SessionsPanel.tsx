@@ -1,7 +1,7 @@
-/** 会话栏：左卡里的对话。历史进 ai-chat 的菜单，回答走后端流式 */
+/** 会话栏：左卡里的对话。顶部整合检索范围与研究 Agent 模式栏，历史进 ai-chat 的菜单，回答走后端流式 */
 import { useEffect, useMemo, useRef } from "react";
-import { FileText, MessagesSquare } from "lucide-react";
-import type { FileNode, Message, Session } from "@/api";
+import { Compass, FileText, FolderOpen, MessagesSquare } from "lucide-react";
+import type { ChatMode, ChatScope, FileNode, Message, Session } from "@/api";
 import {
   AiChat,
   type AiChatHistoryItem,
@@ -12,6 +12,7 @@ import {
   type ChatRespond,
 } from "@/components/arc/ai-chat/ai-chat";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { ShelfRail } from "./ActivityRail";
 import type { Shelf } from "./model";
 import { refChips, type RefTarget } from "./refs";
@@ -21,16 +22,24 @@ export interface SessionsPanelProps {
   shelf: Shelf;
   onShelfChange: (shelf: Shelf) => void;
   hasProject: boolean;
+  projectId: string | null;
   sessions: Session[];
   session: Session | null;
   messages: Message[];
   /** 项目内的文件，用来认引用指向哪一篇；已删除的文件查不到 */
   files: FileNode[];
-  /** 当前打开、这条对话正在问的论文 */
+  /** 当前阅读器打开的文献（单篇模式下锁定此篇） */
   paper: FileNode | null;
+  /** 问答检索范围：单篇或全项目 */
+  chatScope: ChatScope;
+  onChatScopeChange: (scope: ChatScope) => void;
+  /** 对话模式：研究 Agent（agent）或快速单轮检索（rag） */
+  chatMode: ChatMode;
+  onChatModeChange: (mode: ChatMode) => void;
   models: ChatModel[];
   modelId: string;
   respond: ChatRespond;
+  onApprovalDecision: (approvalId: string, approved: boolean) => Promise<void>;
   onSelect: (id: string) => void;
   onCreate: () => void;
   onModel: (id: string) => void;
@@ -39,6 +48,11 @@ export interface SessionsPanelProps {
   /** 点引用条目，交给外层核对文件与位置再跳 */
   onRefSelect: (target: RefTarget) => void;
 }
+
+const SCOPE_OPTIONS = [
+  { value: "file", label: "单篇" },
+  { value: "project", label: "全项目" },
+];
 
 /**
  * 落库的消息转成初始线程。
@@ -74,14 +88,20 @@ export function SessionsPanel({
   shelf,
   onShelfChange,
   hasProject,
+  projectId,
   sessions,
   session,
   messages,
   files,
   paper,
+  chatScope,
+  onChatScopeChange,
+  chatMode,
+  onChatModeChange,
   models,
   modelId,
   respond,
+  onApprovalDecision,
   onSelect,
   onCreate,
   onModel,
@@ -92,11 +112,19 @@ export function SessionsPanel({
   const currentFileId = paper?.id ?? null;
   const seed = useMemo(() => seedOf(messages, modelId, files), [messages, modelId, files]);
 
-  // 发问时的文件在按发送那一刻定格：之后换文件不改写已经在跑或失败重试的那一轮
-  const paperRef = useRef(currentFileId);
+  // 发问那一刻的文件、范围与模式随这一轮定格：中途切换不污染正在执行的回合
+  const snapshotRef = useRef<{ fileId: string | null; scope: ChatScope; mode: ChatMode }>({
+    fileId: currentFileId,
+    scope: chatScope,
+    mode: chatMode,
+  });
   useEffect(() => {
-    paperRef.current = currentFileId;
-  }, [currentFileId]);
+    snapshotRef.current = {
+      fileId: currentFileId,
+      scope: chatScope,
+      mode: chatMode,
+    };
+  }, [currentFileId, chatScope, chatMode]);
 
   // 菜单里只放标题与 id，切过去由外层重新拉消息
   const history = useMemo<AiChatHistoryItem[]>(
@@ -128,6 +156,8 @@ export function SessionsPanel({
     );
   }
 
+  const agentActive = chatMode === "agent";
+
   return (
     <aside className="card shelfCard" aria-label="会话">
       <ShelfRail
@@ -137,27 +167,76 @@ export function SessionsPanel({
         onOpenSettings={onOpenSettings}
       />
       <div className="shelfMain sessionsBody">
-        {paper && (
-          <div className="chatPaper" title={paper.name}>
-            <FileText size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span className="chatPaperName">{paper.name}</span>
+        <div className="chatContextBar" role="region" aria-label="检索范围与对话模式">
+          <div className="chatContextRow">
+            <SegmentedControl
+              label="检索范围"
+              options={SCOPE_OPTIONS}
+              value={chatScope}
+              className="chatScopeControl"
+              onValueChange={(next) => {
+                if (next === "file" || next === "project") onChatScopeChange(next);
+              }}
+            />
+            <button
+              type="button"
+              className="agentModePill"
+              data-active={agentActive || undefined}
+              aria-pressed={agentActive}
+              aria-label={`研究 Agent 模式：${agentActive ? "已开启" : "已关闭"}`}
+              title={
+                agentActive
+                  ? "研究 Agent 已开启：可自主检索、精读、运行 Python 与写笔记"
+                  : "快速单轮检索模式：直接基于检索片段作答"
+              }
+              onClick={() => onChatModeChange(agentActive ? "rag" : "agent")}
+            >
+              <Compass size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>研究 Agent</span>
+            </button>
           </div>
-        )}
+          <div
+            className="chatContextMeta"
+            title={
+              chatScope === "project"
+                ? `全项目共 ${files.length} 篇文献`
+                : (paper?.name ?? "未打开文献")
+            }
+          >
+            {chatScope === "project" ? (
+              <>
+                <FolderOpen size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span className="chatContextText chatContextCount">全项目 · {files.length} 篇</span>
+              </>
+            ) : (
+              <>
+                <FileText size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span className="chatContextText">{paper ? paper.name : "未打开文献"}</span>
+              </>
+            )}
+          </div>
+        </div>
+
         <AiChat
-          /* 消息是后到的：从空变成有货时重挂一次，否则 ai-chat 的初始消息只在挂载时读一次 */
-          key={`${session?.id ?? "new"}:${seed[0]?.id ?? "empty"}`}
+          /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
+          key={projectId ?? "none"}
           chatId={session?.id}
           className="chatSurface"
           models={models}
           defaultModel={modelId}
           respond={respond}
+          onApprovalDecision={onApprovalDecision}
           initialMessages={seed}
           history={history}
           title={session?.title || "新对话"}
           greeting=""
           placeholder="输入问题"
           suggestions={SUGGESTIONS}
-          captureMeta={() => ({ fileId: paperRef.current })}
+          captureMeta={() => ({
+            fileId: snapshotRef.current.scope === "project" ? null : snapshotRef.current.fileId,
+            scope: snapshotRef.current.scope,
+            mode: snapshotRef.current.mode,
+          })}
           renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
           onModelChange={(next) => onModel(next.id)}
           onPrefsChange={onPrefs}

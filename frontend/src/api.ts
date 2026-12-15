@@ -51,6 +51,9 @@ export interface ReindexResult {
 /** 检索范围：单篇文献或全项目跨文献 */
 export type ChatScope = "file" | "project";
 
+/** 对话模式：快速单轮检索（rag）或研究 Agent 工具循环（agent） */
+export type ChatMode = "rag" | "agent";
+
 /** 整棵树一次拿全，前端自己拼层级 */
 export interface Tree {
   dirs: DirNode[];
@@ -294,19 +297,58 @@ export interface RetrievalProbe {
   reranker: RerankerProbe | null;
 }
 
+/** 审批裁决回执 */
+export interface ApprovalDecisionResult {
+  ok: boolean;
+  approval_id: string;
+  approved: boolean;
+}
+
 /** 流式回合推回来的一段：思考或正文 */
 export interface StreamDelta {
   type: "reasoning" | "text";
   delta: string;
 }
 
-/** 流式回合的几个终点事件：出错、或一轮完成并落库 */
+/** 流式回合的所有事件：推理、正文、工具调用与结果、人工审批、出错或完成落库 */
 export type StreamEvent =
   | StreamDelta
+  | {
+      type: "tool_call";
+      call_id: string;
+      name: string;
+      arguments: Record<string, unknown>;
+    }
+  | {
+      type: "tool_result";
+      call_id: string;
+      name: string;
+      ok: boolean;
+      summary: string;
+      output?: string;
+      evidence_ids?: string[];
+      duration_ms?: number;
+      error?: string | null;
+    }
+  | {
+      type: "approval_required";
+      approval_id: string;
+      call_id: string;
+      tool: string;
+      arguments: Record<string, unknown>;
+      reason: string;
+    }
+  | {
+      type: "approval_resolved";
+      approval_id: string;
+      call_id: string;
+      tool: string;
+      approved: boolean;
+    }
   | { type: "error"; message: string }
   | {
       type: "done";
-      session: Pick<Session, "id" | "title" | "updated_at">;
+      session: Session;
       user: Message;
       assistant: Message;
     };
@@ -365,6 +407,90 @@ async function send<T>(
     signal,
   });
   return parse<T>(response);
+}
+
+/** 流式回合请求载荷 */
+export interface StreamTurnInput {
+  content: string;
+  model?: string;
+  file_id?: string;
+  scope?: ChatScope;
+  mode?: ChatMode;
+}
+
+async function* streamTurnRequest(
+  sessionId: string,
+  input: StreamTurnInput,
+  signal?: AbortSignal,
+): AsyncGenerator<StreamEvent> {
+  const payloadBody: Record<string, unknown> = { content: input.content };
+  if (input.model) payloadBody.model = input.model;
+  if (input.file_id) payloadBody.file_id = input.file_id;
+  if (input.scope) payloadBody.scope = input.scope;
+  if (input.mode) payloadBody.mode = input.mode;
+
+  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payloadBody),
+    signal,
+  });
+  if (!response.ok) throw await failureOf(response);
+  if (!response.body) throw new ApiFailure("这一轮没有返回内容", null, response.status);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let cut = buffer.indexOf("\n\n");
+    while (cut >= 0) {
+      const chunk = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      for (const line of chunk.split("\n")) {
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (payload) yield JSON.parse(payload) as StreamEvent;
+      }
+      cut = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+/** 发一轮对话，按 SSE 流式返回事件；支持 model、fileId、scope 与 mode */
+export async function* streamTurn(
+  sessionId: string,
+  content: string,
+  signal?: AbortSignal,
+  model?: string,
+  fileId?: string | null,
+  scope?: ChatScope | null,
+  mode?: ChatMode | null,
+): AsyncGenerator<StreamEvent> {
+  yield* streamTurnRequest(
+    sessionId,
+    {
+      content,
+      ...(model ? { model } : {}),
+      ...(fileId ? { file_id: fileId } : {}),
+      ...(scope ? { scope } : {}),
+      ...(mode ? { mode } : {}),
+    },
+    signal,
+  );
+}
+
+/** 提交研究 Agent 高风险工具的人工审批裁决 */
+export async function decideApproval(
+  sessionId: string,
+  approvalId: string,
+  approved: boolean,
+): Promise<ApprovalDecisionResult> {
+  return send<ApprovalDecisionResult>(
+    "POST",
+    `/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(approvalId)}`,
+    { approved },
+  );
 }
 
 export const api = {
@@ -445,39 +571,11 @@ export const api = {
   sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
     send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
 
-  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献，scope="project" 为跨全项目检索 */
-  streamTurn: async function* streamTurn(
-    sessionId: string,
-    input: { content: string; model?: string; file_id?: string; scope?: ChatScope },
-    signal?: AbortSignal,
-  ): AsyncGenerator<StreamEvent> {
-    const response = await fetch(`/api/sessions/${sessionId}/turns/stream`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
-      signal,
-    });
-    if (!response.ok) throw await failureOf(response);
-    if (!response.body) throw new ApiFailure("这一轮没有返回内容", null, response.status);
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value;
-      let cut = buffer.indexOf("\n\n");
-      while (cut >= 0) {
-        const chunk = buffer.slice(0, cut);
-        buffer = buffer.slice(cut + 2);
-        for (const line of chunk.split("\n")) {
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (payload) yield JSON.parse(payload) as StreamEvent;
-        }
-        cut = buffer.indexOf("\n\n");
-      }
-    }
-  },
+  /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献，scope="project" 为跨全项目检索，mode 区分 rag / agent */
+  streamTurn: streamTurnRequest,
+
+  /** 提交人工审批裁决（批准或拒绝） */
+  decideApproval,
 
   /** 拉上游模型列表。给了地址与 Key 就试这对，否则用已保存的 */
   listModels: (form: { base_url?: string; api_key?: string } = {}) => {

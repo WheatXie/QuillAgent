@@ -24,6 +24,7 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -31,9 +32,9 @@ import {
   Code,
   Copy,
   Database,
+  FilePen,
   FileText,
-  Globe,
-  LoaderCircle,
+  FolderOpen,
   Paperclip,
   Pencil,
   Search,
@@ -41,7 +42,9 @@ import {
   Settings2,
   SquarePen,
   Brain,
+  Terminal,
   Timer,
+  Wrench,
   X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -51,6 +54,14 @@ import { TextShimmer } from "../text-shimmer/text-shimmer";
 import { Tooltip } from "../tooltip/tooltip";
 import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
+import {
+  ToolCallGroup,
+  type ToolCallData,
+  type ToolCallOutput,
+  type ToolCallStatus,
+  type ToolCallValue,
+} from "../tool-call/tool-call";
+import { AgentApprovalCard, type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import styles from "./ai-chat.module.css";
 
 /* ------------------------------------------------------------------ types */
@@ -179,6 +190,38 @@ export type ChatStreamEvent =
   | { type: "reasoning"; delta: string }
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
+  | {
+      type: "tool_call";
+      call_id: string;
+      name: string;
+      arguments: Record<string, unknown>;
+    }
+  | {
+      type: "tool_result";
+      call_id: string;
+      name: string;
+      ok: boolean;
+      summary: string;
+      output?: string;
+      evidence_ids?: string[];
+      duration_ms?: number;
+      error?: string | null;
+    }
+  | {
+      type: "approval_required";
+      approval_id: string;
+      call_id: string;
+      tool: string;
+      arguments: Record<string, unknown>;
+      reason: string;
+    }
+  | {
+      type: "approval_resolved";
+      approval_id: string;
+      call_id: string;
+      tool: string;
+      approved: boolean;
+    }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "refs"; refs: ChatRef[] }
   | { type: "text"; delta: string }
@@ -230,6 +273,8 @@ export interface AiChatProps {
   onSelectChat?: (id: string) => void;
   /** 渲染回答下方的引用条目。条目由调用方生成，点击也由调用方处理 */
   renderRefs?: (refs: ChatRef[]) => ReactNode;
+  /** 提交研究 Agent 高风险工具的人工审批裁决 */
+  onApprovalDecision?: (approvalId: string, approved: boolean) => Promise<void>;
   /** 新提问创建时取一份上下文，随回合保存，重试沿用，不跟随当前页面变化 */
   captureMeta?: () => unknown;
   /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
@@ -248,6 +293,10 @@ interface ThreadReply {
   reasoning: string;
   thoughtFor?: number;
   tools: ChatTool[];
+  /** Stage 3 研究 Agent 实时工具时间线 */
+  toolCalls: ToolCallData[];
+  /** 本轮产生的人工审批卡片列表 */
+  approvals: AgentApprovalItem[];
   sources: ChatSource[];
   /** 这条回答引用的原文位置 */
   refs: ChatRef[];
@@ -299,6 +348,12 @@ interface ChatActions {
   retryInPlace: (turnId: string, versionId: string) => void;
   select: (turnId: string, index: number) => void;
   feedback: (turnId: string, versionId: string, value: "up" | "down") => void;
+  decideApproval: (
+    turnId: string,
+    versionId: string,
+    approvalId: string,
+    approved: boolean,
+  ) => Promise<void>;
   copied: (ok: boolean) => void;
 }
 
@@ -346,14 +401,6 @@ function chunkText(text: string, size: number): string[] {
   }
   return out;
 }
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
 
 /* ------------------------------------------------------------- primitives */
 
@@ -601,20 +648,6 @@ function ModelMark({ model, className }: { model: ChatModel; className?: string 
       aria-hidden="true"
       title=""
     />
-  );
-}
-
-function SourceMark({ source }: { source: ChatSource }) {
-  const Mark = source.mark;
-  return Mark ? (
-    <Mark
-      className={styles.mark}
-      style={source.color ? { color: source.color } : undefined}
-      aria-hidden="true"
-      title=""
-    />
-  ) : (
-    <Globe className={styles.mark} size={14} strokeWidth={1.75} aria-hidden="true" />
   );
 }
 
@@ -881,177 +914,177 @@ function Reasoning({
 
 /* ------------------------------------------------------------------ tools */
 
-const TOOL_ICONS = {
+interface ResearchToolSpec {
+  label: string;
+  titles: Partial<Record<ToolCallStatus, string>>;
+  icon: ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
+}
+
+const RESEARCH_TOOLS: Record<string, ResearchToolSpec> = {
+  list_files: {
+    label: "文献目录",
+    titles: {
+      running: "正在查看文献目录",
+      success: "已查看文献目录",
+      error: "查看文献目录失败",
+    },
+    icon: FolderOpen,
+  },
+  search_project: {
+    label: "混合检索",
+    titles: {
+      running: "正在跨文献混合检索",
+      success: "已完成混合检索",
+      error: "跨文献混合检索失败",
+    },
+    icon: Search,
+  },
+  read_file: {
+    label: "精读段落",
+    titles: {
+      running: "正在精读文献段落",
+      success: "已精读文献段落",
+      error: "精读文献段落失败",
+    },
+    icon: BookOpen,
+  },
+  run_python: {
+    label: "Python 沙箱",
+    titles: {
+      running: "正在沙箱运行 Python",
+      success: "已完成 Python 计算",
+      approval: "等待确认运行 Python",
+      denied: "已拒绝运行 Python",
+      error: "Python 计算失败",
+    },
+    icon: Terminal,
+  },
+  write_note: {
+    label: "研究笔记",
+    titles: {
+      running: "正在写入研究笔记",
+      success: "已写入研究笔记",
+      approval: "等待确认写入笔记",
+      denied: "已拒绝写入笔记",
+      error: "写入研究笔记失败",
+    },
+    icon: FilePen,
+  },
+};
+
+function toToolCallValue(value: unknown): ToolCallValue {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(toToolCallValue);
+  try {
+    return JSON.stringify(value) ?? null;
+  } catch {
+    return "[不可序列化对象]";
+  }
+}
+
+function toToolCallInput(
+  args: Record<string, unknown> | undefined,
+): Record<string, ToolCallValue> | undefined {
+  if (!args) return undefined;
+  const entries = Object.entries(args);
+  if (!entries.length) return undefined;
+  const mapped: Record<string, ToolCallValue> = {};
+  for (const [key, value] of entries) {
+    mapped[key] = toToolCallValue(value);
+  }
+  return mapped;
+}
+
+function toToolCallOutput(raw?: string): ToolCallOutput | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (
+    (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+    (trimmed.startsWith("[") && trimmed.endsWith("]"))
+  ) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      return { type: "json", value: parsed };
+    } catch {
+      // 非合法 JSON 时退回纯文本展示
+    }
+  }
+  return { type: "text", text: raw };
+}
+
+function buildResearchToolCall(
+  callId: string,
+  name: string,
+  status: ToolCallStatus,
+  args?: Record<string, unknown>,
+  extra?: Partial<ToolCallData>,
+): ToolCallData {
+  const spec = RESEARCH_TOOLS[name];
+  const Icon = spec?.icon ?? Wrench;
+  const label = spec?.label ?? name;
+  const titles: Partial<Record<ToolCallStatus, string>> = spec?.titles ?? {
+    running: `正在执行 ${name}`,
+    success: `已完成 ${name}`,
+    approval: `等待确认 ${name}`,
+    denied: `已拒绝 ${name}`,
+    error: `${name} 执行失败`,
+  };
+  return {
+    id: callId,
+    tool: {
+      name: label,
+      mark: <Icon size={14} strokeWidth={1.75} aria-hidden={true} />,
+    },
+    title: titles.success ?? label,
+    titles,
+    status,
+    input: toToolCallInput(args),
+    ...extra,
+  };
+}
+
+const LEGACY_TOOL_ICONS = {
   search: Search,
   database: Database,
   code: Code,
   file: FileText,
 } as const;
 
-function ToolChip({
-  tool,
-  open,
-  onToggle,
-  detailId,
-  reduced,
-}: {
-  tool: ChatTool;
-  open: boolean;
-  onToggle: () => void;
-  detailId: string;
-  reduced: boolean;
-}) {
-  const running = tool.status === "running";
-  const Icon = TOOL_ICONS[tool.icon ?? "search"];
+function legacyToolToCallData(tool: ChatTool): ToolCallData {
+  const Icon = LEGACY_TOOL_ICONS[tool.icon ?? "search"];
   const Mark = tool.mark;
-  const expandable = !running && Boolean(tool.input?.length || tool.sources?.length || tool.output);
-  const domains = new Set<string>();
-  const marks = (tool.sources ?? []).filter((source) => {
-    const host = hostOf(source.url);
-    if (domains.has(host)) return false;
-    domains.add(host);
-    return true;
-  });
-
-  return (
-    <button
-      type="button"
-      className={styles.toolChip}
-      data-status={tool.status}
-      aria-expanded={expandable ? open : undefined}
-      aria-controls={open ? detailId : undefined}
-      disabled={!expandable}
-      onClick={onToggle}
-    >
-      <IconSwap swapKey={tool.status} reduced={reduced} className={styles.toolIcon}>
-        {running ? (
-          <LoaderCircle className={styles.spin} size={14} strokeWidth={1.75} />
-        ) : tool.status === "error" ? (
-          <X size={14} strokeWidth={1.75} />
-        ) : Mark ? (
-          <Mark
-            className={styles.mark}
-            style={tool.color ? { color: tool.color } : undefined}
-            title=""
-          />
-        ) : (
-          <Icon size={14} strokeWidth={1.75} />
-        )}
-      </IconSwap>
-      <Swap swapKey={running ? "running" : `${tool.status}-${tool.name}`} reduced={reduced}>
-        {running ? (
-          <TextShimmer>{tool.activeName ?? tool.name}</TextShimmer>
-        ) : (
-          <>
-            <span className={styles.toolName}>{tool.name}</span>
-            {marks.length > 0 ? (
-              <span className={styles.toolMarks}>
-                {marks.slice(0, 3).map((source) => (
-                  <SourceMark key={source.url} source={source} />
-                ))}
-              </span>
-            ) : null}
-            {tool.summary ? <span className={styles.toolSummary}>{tool.summary}</span> : null}
-          </>
-        )}
-      </Swap>
-    </button>
-  );
-}
-
-function ToolDetail({ tool }: { tool: ChatTool }) {
-  const statements = tool.icon === "database" || tool.icon === "code";
-
-  if (statements) {
-    return (
-      <div className={styles.toolDetail}>
-        {tool.input?.map((line) => (
-          <pre key={line} className={styles.toolCode}>
-            {line}
-          </pre>
-        ))}
-        {tool.output ? (
-          <p className={styles.toolOutput}>
-            <span>结果</span>
-            <span className={styles.toolOutputValue}>{tool.output}</span>
-          </p>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.toolDetail}>
-      {tool.input && tool.input.length > 0 ? (
-        <ul className={styles.queries} aria-label="检索词">
-          {tool.input.map((query) => (
-            <li key={query}>
-              <Search size={13} strokeWidth={1.75} aria-hidden="true" />
-              {query}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {tool.sources && tool.sources.length > 0 ? (
-        <ol className={styles.sourceList} aria-label="来源">
-          {tool.sources.map((source, index) => (
-            <li key={`${source.url}${index}`}>
-              <a href={source.url} target="_blank" rel="noreferrer" className={styles.sourceRow}>
-                <SourceMark source={source} />
-                <span className={styles.sourceRowTitle}>{source.title}</span>
-                <span className={styles.sourceRowDomain}>{hostOf(source.url)}</span>
-              </a>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </div>
-  );
-}
-
-function ToolList({ tools, reduced }: { tools: ChatTool[]; reduced: boolean }) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const id = useId();
-  const open = tools.find((tool) => tool.id === openId && tool.status !== "running");
-
-  return (
-    <div className={styles.tools}>
-      <div className={styles.toolRow}>
-        {tools.map((tool) => (
-          <ToolChip
-            key={tool.id}
-            tool={tool}
-            open={openId === tool.id}
-            detailId={id}
-            reduced={reduced}
-            onToggle={() => setOpenId((current) => (current === tool.id ? null : tool.id))}
-          />
-        ))}
-      </div>
-      <AnimatePresence initial={false}>
-        {open ? (
-          <motion.div
-            key="detail"
-            id={id}
-            className={styles.clip}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={
-              reduced
-                ? { duration: 0 }
-                : {
-                    height: FOLD,
-                    opacity: { duration: 0.16, ease: [...ENTER] },
-                  }
-            }
-          >
-            <ToolDetail tool={open} />
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
-  );
+  const status: ToolCallStatus =
+    tool.status === "running" ? "running" : tool.status === "error" ? "error" : "success";
+  return {
+    id: tool.id,
+    tool: {
+      name: tool.name,
+      mark: Mark ? (
+        <Mark
+          className={styles.mark}
+          style={tool.color ? { color: tool.color } : undefined}
+          aria-hidden="true"
+          title=""
+        />
+      ) : (
+        <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+      ),
+    },
+    title: tool.name,
+    titles: {
+      running: tool.activeName ?? tool.name,
+      success: tool.name,
+      error: tool.name,
+    },
+    status,
+    input: tool.input?.length ? { query: tool.input } : undefined,
+    output: tool.output ? { type: "text", text: tool.output } : undefined,
+    summary: tool.summary,
+  };
 }
 
 function Versions({
@@ -1438,7 +1471,16 @@ function ReplyView({
 }) {
   const reply = version.reply;
   const live = reply.status === "thinking" || reply.status === "streaming";
-  const thinking = reply.status === "thinking" && reply.thoughtFor === undefined && !reply.text;
+  const timelineCalls = useMemo<ToolCallData[]>(
+    () => (reply.toolCalls.length > 0 ? reply.toolCalls : reply.tools.map(legacyToolToCallData)),
+    [reply.toolCalls, reply.tools],
+  );
+  const hasActiveTool =
+    timelineCalls.some((call) => call.status === "running" || call.status === "approval") ||
+    reply.approvals.some((item) => item.status === "pending");
+  // 工具正在执行或等待审批时，让 Reasoning 退出闪烁态，把视觉焦点交给工具时间线与审批卡片
+  const thinking =
+    reply.status === "thinking" && reply.thoughtFor === undefined && !reply.text && !hasActiveTool;
   const settled = reply.status === "done" || reply.status === "stopped";
   const visible = reply.text.slice(0, reply.shown);
 
@@ -1452,8 +1494,30 @@ function ReplyView({
         thoughtFor={reply.thoughtFor}
         reduced={reduced}
       />
-      {reply.tools.length > 0 ? (
-        <ToolList key={`tools-${reply.id}`} tools={reply.tools} reduced={reduced} />
+      {timelineCalls.length > 0 ? (
+        <ToolCallGroup
+          key={`tools-${reply.id}`}
+          calls={timelineCalls}
+          active={live && timelineCalls.some((call) => call.status === "running")}
+          showInlineApprovalActions={false}
+          className={styles.toolGroup}
+        />
+      ) : null}
+      {reply.approvals.length > 0 ? (
+        <div className={styles.approvals}>
+          {reply.approvals.map((approval) => (
+            <AgentApprovalCard
+              key={approval.approvalId}
+              approval={approval}
+              onApprove={(approvalId) =>
+                actions.decideApproval(turn.id, version.id, approvalId, true)
+              }
+              onDeny={(approvalId) =>
+                actions.decideApproval(turn.id, version.id, approvalId, false)
+              }
+            />
+          ))}
+        </div>
       ) : null}
       {reply.shown > 0 ? (
         <Markdown
@@ -2072,6 +2136,8 @@ function newReply(id: string, model: string): ThreadReply {
     streamDone: false,
     reasoning: "",
     tools: [],
+    toolCalls: [],
+    approvals: [],
     sources: [],
     refs: [],
     feedback: null,
@@ -2144,6 +2210,8 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         reasoning: message.reasoning ?? "",
         thoughtFor: message.thoughtFor,
         tools: message.tools ?? [],
+        toolCalls: [],
+        approvals: [],
         sources: message.sources ?? [],
         refs: message.refs ?? [],
         error: message.error,
@@ -2343,6 +2411,7 @@ export function AiChat({
   onOpenSettings,
   onSelectChat,
   renderRefs,
+  onApprovalDecision,
   captureMeta,
   chatId,
   className,
@@ -2434,11 +2503,89 @@ export function AiChat({
     chatsRef.current = chats;
   }, [chats]);
   const activeRef = useRef(activeId);
+  useEffect(() => {
+    activeRef.current = activeId;
+  }, [activeId]);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [stream, setStream] = useState<ActiveStream | null>(null);
   // The stream identity has to survive a timer closure, so the loop reads the ref, not the render.
   const streamRef = useRef<ActiveStream | null>(null);
+
+  // 同步外部会话切换、标题更新与延迟到达的历史消息，但不销毁重挂载正在进行的对话实例，
+  // 避免首轮 done 时把刚跑完的 ToolCallGroup 轨迹与审批结果卡闪没。
+  const syncSignature = `${chatId ?? ""}|${titleProp ?? ""}|${initialMessages?.[0]?.id ?? ""}|${initialMessages?.length ?? 0}|${stream ? "1" : "0"}`;
+  const [lastSync, setLastSync] = useState(syncSignature);
+  if (syncSignature !== lastSync) {
+    setLastSync(syncSignature);
+    if (chatId) {
+      const currentActive = seeded.find((item) => item.id === activeId);
+      const hasExact = seeded.some((item) => item.id === chatId);
+      const isLocalDraft =
+        currentActive != null &&
+        (currentActive.id === "chat-new" || currentActive.id.startsWith("chat-")) &&
+        !history?.some((item) => item.id === currentActive.id);
+      const streamingDraft = isLocalDraft && stream?.chatId === currentActive.id;
+
+      if (!hasExact && isLocalDraft) {
+        if (streamingDraft) {
+          // 揭示时钟仍在跑：先更新标题，等 stream 结束后再把草稿 id 切为正式 session id
+          if (titleProp && currentActive.title !== titleProp) {
+            setChats((prev) =>
+              prev.map((item) =>
+                item.id === currentActive.id ? { ...item, title: titleProp } : item,
+              ),
+            );
+          }
+        } else {
+          setChats((prev) =>
+            prev.map((item) => {
+              if (item.id !== currentActive.id) return item;
+              const shouldHydrate = !item.thread.root && Boolean(initialMessages?.length);
+              return {
+                ...item,
+                id: chatId,
+                title: titleProp || item.title,
+                thread: shouldHydrate
+                  ? threadFromMessages(initialMessages ?? [], modelId, chatId)
+                  : item.thread,
+              };
+            }),
+          );
+          setActiveId(chatId);
+        }
+      } else if (hasExact) {
+        setChats((prev) =>
+          prev.map((item) => {
+            if (item.id !== chatId) return item;
+            const shouldHydrate =
+              !item.thread.root && stream?.chatId !== item.id && Boolean(initialMessages?.length);
+            const nextTitle = titleProp || item.title;
+            if (!shouldHydrate && nextTitle === item.title) return item;
+            return {
+              ...item,
+              title: nextTitle,
+              thread: shouldHydrate
+                ? threadFromMessages(initialMessages ?? [], modelId, chatId)
+                : item.thread,
+            };
+          }),
+        );
+        if (activeId !== chatId && stream?.chatId !== activeId) setActiveId(chatId);
+      } else {
+        const nextChat: Chat = {
+          id: chatId,
+          title: titleProp ?? "",
+          group: "今天",
+          thread: initialMessages?.length
+            ? threadFromMessages(initialMessages, modelId, chatId)
+            : EMPTY_THREAD,
+        };
+        setChats((prev) => [nextChat, ...prev]);
+        if (stream?.chatId !== activeId) setActiveId(chatId);
+      }
+    }
+  }
   const [live, setLive] = useState({ text: "", n: 0 });
   const [stuck, setStuck] = useState(false);
 
@@ -2591,6 +2738,118 @@ export function AiChat({
                 )
               : [...current.tools, event.tool],
           }));
+        } else if (event.type === "tool_call") {
+          patch((current) => {
+            const nextCall = buildResearchToolCall(
+              event.call_id,
+              event.name,
+              "running",
+              event.arguments,
+            );
+            const exists = current.toolCalls.some((call) => call.id === event.call_id);
+            return {
+              ...current,
+              toolCalls: exists
+                ? current.toolCalls.map((call) =>
+                    call.id === event.call_id ? { ...call, ...nextCall } : call,
+                  )
+                : [...current.toolCalls, nextCall],
+            };
+          });
+        } else if (event.type === "tool_result") {
+          patch((current) => {
+            const existing = current.toolCalls.find((call) => call.id === event.call_id);
+            const nextStatus: ToolCallStatus =
+              existing?.status === "denied" && !event.ok
+                ? "denied"
+                : event.ok
+                  ? "success"
+                  : "error";
+            const output = toToolCallOutput(event.output);
+            const message = event.ok ? undefined : (event.error ?? (event.summary || undefined));
+            const patchCall: Partial<ToolCallData> = {
+              status: nextStatus,
+              summary: event.summary || undefined,
+              durationMs: event.duration_ms,
+              output,
+              message,
+            };
+            return {
+              ...current,
+              toolCalls: existing
+                ? current.toolCalls.map((call) =>
+                    call.id === event.call_id ? { ...call, ...patchCall } : call,
+                  )
+                : [
+                    ...current.toolCalls,
+                    buildResearchToolCall(
+                      event.call_id,
+                      event.name,
+                      nextStatus,
+                      undefined,
+                      patchCall,
+                    ),
+                  ],
+            };
+          });
+        } else if (event.type === "approval_required") {
+          patch((current) => {
+            const item: AgentApprovalItem = {
+              approvalId: event.approval_id,
+              callId: event.call_id,
+              tool: event.tool,
+              arguments: event.arguments,
+              reason: event.reason,
+              status: "pending",
+            };
+            const approvalExists = current.approvals.some(
+              (entry) => entry.approvalId === event.approval_id,
+            );
+            const callExists = current.toolCalls.some((call) => call.id === event.call_id);
+            return {
+              ...current,
+              approvals: approvalExists
+                ? current.approvals.map((entry) =>
+                    entry.approvalId === event.approval_id ? item : entry,
+                  )
+                : [...current.approvals, item],
+              toolCalls: callExists
+                ? current.toolCalls.map((call) =>
+                    call.id === event.call_id
+                      ? {
+                          ...call,
+                          status: "approval",
+                          input: toToolCallInput(event.arguments) ?? call.input,
+                          message: event.reason || undefined,
+                        }
+                      : call,
+                  )
+                : [
+                    ...current.toolCalls,
+                    buildResearchToolCall(event.call_id, event.tool, "approval", event.arguments, {
+                      message: event.reason || undefined,
+                    }),
+                  ],
+            };
+          });
+        } else if (event.type === "approval_resolved") {
+          patch((current) => ({
+            ...current,
+            approvals: current.approvals.map((entry) =>
+              entry.approvalId === event.approval_id
+                ? { ...entry, status: event.approved ? "approved" : "rejected" }
+                : entry,
+            ),
+            toolCalls: current.toolCalls.map((call) =>
+              call.id === event.call_id
+                ? {
+                    ...call,
+                    status: event.approved ? "running" : "denied",
+                    message: event.approved ? undefined : "已拒绝，未执行",
+                  }
+                : call,
+            ),
+          }));
         } else if (event.type === "sources") {
           patch((current) => ({ ...current, sources: event.sources }));
         } else if (event.type === "refs") {
@@ -2628,6 +2887,16 @@ export function AiChat({
         tools: current.tools.map((tool) =>
           tool.status === "running" ? { ...tool, status: "error" } : tool,
         ),
+        toolCalls: current.toolCalls.map((call) =>
+          call.status === "running"
+            ? { ...call, status: "error", message }
+            : call.status === "approval"
+              ? { ...call, status: "denied", message: "已停止 · 未执行" }
+              : call,
+        ),
+        approvals: current.approvals.map((item) =>
+          item.status === "pending" ? { ...item, status: "cancelled" } : item,
+        ),
       }));
       finish(active, "error", message);
     }
@@ -2651,9 +2920,19 @@ export function AiChat({
                 ...tool,
                 status: "error",
                 name: tool.activeName ?? tool.name,
-                summary: "Stopped",
+                summary: "已停止",
               }
             : tool,
+        ),
+        toolCalls: reply.toolCalls.map((call) =>
+          call.status === "running"
+            ? { ...call, status: "error", message: "已停止" }
+            : call.status === "approval"
+              ? { ...call, status: "denied", message: "已停止 · 未执行" }
+              : call,
+        ),
+        approvals: reply.approvals.map((item) =>
+          item.status === "pending" ? { ...item, status: "cancelled" } : item,
         ),
       })),
     );
@@ -2786,6 +3065,35 @@ export function AiChat({
           : "Feedback removed",
       );
     },
+    decideApproval: async (turnId, versionId, approvalId, approved) => {
+      const targetChatId = activeRef.current;
+      await onApprovalDecision?.(approvalId, approved);
+      updateThread(targetChatId, (thread) =>
+        withReply(thread, turnId, versionId, (reply) => {
+          const matched = reply.approvals.find((item) => item.approvalId === approvalId);
+          return {
+            ...reply,
+            approvals: reply.approvals.map((item) =>
+              item.approvalId === approvalId && item.status === "pending"
+                ? { ...item, status: approved ? "approved" : "rejected" }
+                : item,
+            ),
+            toolCalls: matched
+              ? reply.toolCalls.map((call) =>
+                  call.id === matched.callId && call.status === "approval"
+                    ? {
+                        ...call,
+                        status: approved ? "running" : "denied",
+                        message: approved ? undefined : "已拒绝，未执行",
+                      }
+                    : call,
+                )
+              : reply.toolCalls,
+          };
+        }),
+      );
+      announce(approved ? "已批准工具执行" : "已拒绝工具执行");
+    },
     copied: (ok) => announce(ok ? "Copied to clipboard" : "Could not copy"),
   };
   const actionsRef = useRef(actions);
@@ -2799,6 +3107,7 @@ export function AiChat({
       retryInPlace: (...args) => actionsRef.current.retryInPlace(...args),
       select: (...args) => actionsRef.current.select(...args),
       feedback: (...args) => actionsRef.current.feedback(...args),
+      decideApproval: (...args) => actionsRef.current.decideApproval(...args),
       copied: (...args) => actionsRef.current.copied(...args),
     }),
     [],
@@ -3009,7 +3318,7 @@ export function AiChat({
     return order.map((name) => ({ name, chats: grouped.get(name)! }));
   }, [chats]);
 
-  const title = chat.title || "New chat";
+  const title = chat.title || "新对话";
 
   return (
     <section ref={rootRef} className={cx(styles.root, className)} aria-label="对话">
@@ -3039,7 +3348,7 @@ export function AiChat({
             >
               <DropdownMenu.Item className={styles.menuItem} onSelect={newChat}>
                 <SquarePen size={15} strokeWidth={1.75} aria-hidden="true" />
-                <span className={styles.menuName}>New chat</span>
+                <span className={styles.menuName}>新对话</span>
               </DropdownMenu.Item>
               <DropdownMenu.Separator className={styles.menuSeparator} />
               {groups.map((group) => (
@@ -3051,7 +3360,7 @@ export function AiChat({
                       value={item.id}
                       className={styles.menuItem}
                     >
-                      <span className={styles.menuName}>{item.title || "Untitled chat"}</span>
+                      <span className={styles.menuName}>{item.title || "未命名对话"}</span>
                       <span className={styles.menuCheck}>
                         <DropdownMenu.ItemIndicator>
                           <Check size={15} strokeWidth={1.75} aria-hidden="true" />
