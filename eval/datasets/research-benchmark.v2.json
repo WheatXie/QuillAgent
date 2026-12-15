@@ -1,0 +1,1334 @@
+{
+  "schema_version": 2,
+  "corpus": [
+    {
+      "id": "01",
+      "alias": "01-long-survey",
+      "filename": "01_长篇综述_Schmidhuber_2015_Deep_Learning_in_Neural_Networks_An_Overview.pdf",
+      "sha256": "9306f28e5eb896d2684114e7f0068d70fb6baaa2e26bbab47f686078013d309b",
+      "page_count": 88
+    },
+    {
+      "id": "02",
+      "alias": "02-formula",
+      "filename": "02_公式密集_Kingma_Welling_2014_Auto_Encoding_Variational_Bayes.pdf",
+      "sha256": "bdcb63b79ed88f64f8ee2d43a721930d01dde5441a4dba20ecaa2342b34e017c",
+      "page_count": 14
+    },
+    {
+      "id": "03",
+      "alias": "03-table",
+      "filename": "03_表格实验报告_2024_Benchmark_Machine_and_Deep_Learning_Across_Tabular_Datasets.pdf",
+      "sha256": "c1128340f637b0f4580645e749735acb4e5e704b7c4e04195a429d96b71b0e58",
+      "page_count": 27
+    },
+    {
+      "id": "05",
+      "alias": "05-chinese",
+      "filename": "05_中文论文_基于深度学习的类别增量学习算法综述.pdf",
+      "sha256": "8304556056e29fe47430b1e4906fe17e3d69659d4dab35e85f7b606d3bd20a27",
+      "page_count": 28
+    },
+    {
+      "id": "06",
+      "alias": "06-thesis",
+      "filename": "06_学位论文_NTU_2014_Deep_Learning_with_Application_to_Hashing.pdf",
+      "sha256": "154d9a098a140861d75985a42bbe9357ee134a6f133a22d7e25b6b57f51b8ad9",
+      "page_count": 112
+    },
+    {
+      "id": "07",
+      "alias": "07-twocol",
+      "filename": "07_IEEE双栏_He_2016_Deep_Residual_Learning_for_Image_Recognition_CVPR.pdf",
+      "sha256": "51b5de45eb0b558b19c3affe49503cff50cb170a32de602983d6e2ec286942a7",
+      "page_count": 9
+    },
+    {
+      "id": "08",
+      "alias": "08-figure",
+      "filename": "08_图表多_Karras_2019_A_Style_Based_Generator_StyleGAN_CVPR.pdf",
+      "sha256": "6e120b5820ad1b735244a221dbaa3957569f8a9d3d61d24f46957498b3812f81",
+      "page_count": 10
+    },
+    {
+      "id": "09",
+      "alias": "09-short",
+      "filename": "09_四页短文_2026_blaris_Windowless_Random_Access_LZSS_for_Constrained_Microcontrollers.pdf",
+      "sha256": "68dade16d1b9fabc93140436c857b9339e780db1add18b7949b476fae4b60334",
+      "page_count": 4
+    },
+    {
+      "id": "10",
+      "alias": "attention-is-all-you-need",
+      "filename": "1706.03762v7_Attention_Is_All_You_Need.pdf",
+      "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697",
+      "page_count": 15,
+      "title": "Attention Is All You Need"
+    }
+  ],
+  "projects": [
+    {
+      "id": "deep-learning",
+      "name": "深度学习论文研读",
+      "document_ids": [
+        "01",
+        "02",
+        "03",
+        "05",
+        "06",
+        "07",
+        "08",
+        "10"
+      ]
+    },
+    {
+      "id": "embedded-compression",
+      "name": "嵌入式压缩研究",
+      "document_ids": [
+        "09"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev_01_ae_hierarchy_1987",
+      "document_id": "01",
+      "pdf_page": 15,
+      "section": "5.7 1987: UL Through Autoencoder (AE) Hierarchies (Compare Sec. 5.15)",
+      "quote": "Perhaps the ﬁrst work to study potential beneﬁts of UL-based pre-training was published in 1987. It\nproposed unsupervised AE hierarchies (Ballard, 1987), closely related to certain post-2000 feedfor-\nward Deep Learners based on UL (Sec. 5.15)."
+    },
+    {
+      "id": "ev_01_hierarchical_representation",
+      "document_id": "01",
+      "pdf_page": 8,
+      "section": "4.3 Learning Hierarchical Representations Through Deep SL, UL, RL",
+      "quote": "Such hierarchical representation learning (Ring, 1994; Bengio et al., 2013; Deng and Yu, 2014) is also\na recurring theme of DL NNs for SL (Sec. 5), UL-aided SL (Sec. 5.7, 5.10, 5.15), and hierarchical RL\n(Sec. 6.5)."
+    },
+    {
+      "id": "ev_02_elbo_eq2",
+      "document_id": "02",
+      "pdf_page": 3,
+      "section": "2.2 The variational bound",
+      "quote": "$$\n\\operatorname { l o g } p _ { \\theta } ( \\mathbf { x } ^ { ( i ) } ) \\geq \\mathcal { L } ( \\theta , \\phi ; \\mathbf { x } ^ { ( i ) } ) = \\mathbb { E } _ { q _ { \\phi } ( \\mathbf { z } | \\mathbf { x } ) } \\left[ - \\operatorname { l o g } q _ { \\phi } ( \\mathbf { z } | \\mathbf { x } ) + \\operatorname { l o g } p _ { \\theta } ( \\mathbf { x } , \\mathbf { z } ) \\right]\\tag{2}\n$$",
+      "locator": {
+        "formula": true,
+        "equation": "2"
+      }
+    },
+    {
+      "id": "ev_02_reparam_gauss",
+      "document_id": "02",
+      "pdf_page": 5,
+      "section": "2.4 The reparameterization trick",
+      "quote": "Take, for example, the univariate Gaussian case: let z ∼p(z|x) = N(µ, σ2). In this case, a valid\nreparameterization is z = µ + σϵ, where ϵ is an auxiliary noise variable ϵ ∼N(0, 1)."
+    },
+    {
+      "id": "ev_02_vae_autoencoder_connection",
+      "document_id": "02",
+      "pdf_page": 4,
+      "section": "2.3 The SGVB estimator and AEVB algorithm",
+      "quote": "A connection with auto-encoders becomes clear when looking at the objective function given at\neq. (7). The ﬁrst term is (the KL divergence of the approximate posterior from the prior) acts as a\nregularizer, while the second term is a an expected negative reconstruction error."
+    },
+    {
+      "id": "ev_03_table2_number_of_rows",
+      "document_id": "03",
+      "pdf_page": 4,
+      "section": "2.2 Machine learning and deep learning models",
+      "quote": "| Number of Rows | 18576 | 39874 | 43 | 673.75 | 4720 | 14057.5 | 245057 |",
+      "locator": {
+        "table": "Table 2: Descriptive Statistics of the Dataset Variables",
+        "row": "Number of Rows",
+        "columns": [
+          "Mean",
+          "STD",
+          "Min",
+          "25%",
+          "Median",
+          "75%",
+          "Max"
+        ]
+      }
+    },
+    {
+      "id": "ev_03_dl_outperformed_on_tabular",
+      "document_id": "03",
+      "pdf_page": 9,
+      "section": "4 Discussion",
+      "quote": "While DL models are currently\nstate-of-the-art in multiple computational tasks such as computer vision, natural language processing, and signal\nprocessing, to name a few, they are outperformed by ML models for tabular data."
+    },
+    {
+      "id": "ev_05_cil_three_levels",
+      "document_id": "05",
+      "pdf_page": 6,
+      "section": "4 基于深度学习的类别增量学习算法分类",
+      "quote": "考虑到机器学习的三个重要层面——数据层\n面、参数层面和算法层面, 本文依此对当前的类别\n增量学习算法进行分类和总结. 数据层面的类别\n增量学习算法主要关注如何利用范例集增广训练\n集和如何利用范例集样本约束模型更新过程, 并可\n以被细分为数据重放(data replay) 和数据约束(data\nrestriction) 两种子类型. 参数层面的类别增量学习\n算法主要关注如何从参数重要性对模型进行约束\n和如何动态调整模型的网络结构/参数数目, 并可以\n被分为参数正则(parameter regularization) 和动态结\n构(dynamic architecture) 两种子类型. 算法层面的\n类别增量学习算法则主要关注如何设计有效的学\n习范式以维护模型知识和如何发掘类别增量学习\n模型在训练过程中的偏好并进行调节, 并可以被分\n为基于知识蒸馏(knowledge distillation) 和滞后调节\n(post tuning) 两种子类型. 本文主要关注以上三个层\n面的六种子类型学习算法"
+    },
+    {
+      "id": "ev_05_cil_findings",
+      "document_id": "05",
+      "pdf_page": 3,
+      "section": "1 引言",
+      "quote": "通过在基准数据集上的实验比对, 本\n文观察到, 从数据层面考虑, 进行数据重放可以极大\n地提升增量学习模型的性能; 从参数层面考虑, 基\n于动态模型结构的类别增量学习算法能够取得当\n前最优的性能, 同时也消耗了最多的存储开销; 而\n从算法层面考虑的知识蒸馏和滞后调节方法能够\n在性能与存储方面折中."
+    },
+    {
+      "id": "thesis-experimental-testbed-datasets",
+      "document_id": "06",
+      "pdf_page": 67,
+      "section": "4.4.2 Experimental Testbed",
+      "quote": "We adopt three public image datasets: ImageCLEF, Caltech101 [FFFP06] and NUS-\nWide-Lite [CTH+09]."
+    },
+    {
+      "id": "resnet-table2-imagenet-top1",
+      "document_id": "07",
+      "pdf_page": 5,
+      "section": "4. Experiments",
+      "quote": "| 18 layers | 27.94 | 27.88 |\n| 34 layers | 28.54 | 25.03 |",
+      "locator": {
+        "table": "Table 2",
+        "row": "34 layers",
+        "columns": [
+          "plain",
+          "ResNet"
+        ]
+      }
+    },
+    {
+      "id": "resnet-identity-shortcut-paramfree",
+      "document_id": "07",
+      "pdf_page": 2,
+      "section": "3.2 Identity Mapping by Shortcuts",
+      "quote": "Identity short-\ncut connections add neither extra parameter nor computa-\ntional complexity."
+    },
+    {
+      "id": "stylegan-noise-stochastic-detail",
+      "document_id": "08",
+      "pdf_page": 6,
+      "section": "3.3 Separation of global effects from stochasticity",
+      "quote": "the noise affects only in-\nconsequential stochastic variation (differently combed hair,\nbeard, etc.)."
+    },
+    {
+      "id": "blaris-memory-abstract",
+      "document_id": "09",
+      "pdf_page": 1,
+      "section": "Abstract",
+      "quote": "On RV32IMC, it re-\nquires just 548–784 B of Flash and 104–112 B of total RAM,"
+    },
+    {
+      "id": "blaris-memory-conclusion",
+      "document_id": "09",
+      "pdf_page": 4,
+      "section": "Conclusion",
+      "quote": "while using only 548–784 B of\nFlash and 104–112 B of total RAM."
+    },
+    {
+      "id": "blaris-cycles",
+      "document_id": "09",
+      "pdf_page": 3,
+      "section": "Benchmarking Setup",
+      "quote": "execution cycles via the RISC-V rdcycle64 counter."
+    },
+    {
+      "id": "ev_10_sublayer_res_layernorm",
+      "document_id": "10",
+      "pdf_page": 3,
+      "section": "3.1 Encoder and Decoder Stacks",
+      "quote": "We employ a residual connection [11] around each of\nthe two sub-layers, followed by layer normalization [1]. That is, the output of each sub-layer is\nLayerNorm(x + Sublayer(x)), where Sublayer(x) is the function implemented by the sub-layer\nitself. To facilitate these residual connections, all sub-layers in the model, as well as the embedding\nlayers, produce outputs of dimension dmodel = 512.",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p3:b4"
+      }
+    },
+    {
+      "id": "ev_10_residual_dropout",
+      "document_id": "10",
+      "pdf_page": 8,
+      "section": "5.4 Regularization",
+      "quote": "We apply dropout [33] to the output of each sub-layer, before it is added to the\nsub-layer input and normalized. In addition, we apply dropout to the sums of the embeddings and the\npositional encodings in both the encoder and decoder stacks. For the base model, we use a rate of\nPdrop = 0.1.",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p8:b2"
+      }
+    },
+    {
+      "id": "ev_07_bn_position",
+      "document_id": "07",
+      "pdf_page": 4,
+      "section": "3.4. Implementation",
+      "quote": "We adopt batch\nnormalization (BN) [16] right after each convolution and\nbefore activation, following [16].",
+      "locator": {
+        "block_id": "07-twocol:p4:b112"
+      }
+    },
+    {
+      "id": "ev_07_no_dropout",
+      "document_id": "07",
+      "pdf_page": 4,
+      "section": "3.4. Implementation",
+      "quote": "We\ndo not use dropout [13], following the practice in [16].",
+      "locator": {
+        "block_id": "07-twocol:p4:b112"
+      }
+    },
+    {
+      "id": "ev_02_vae_prior_diag_posterior",
+      "document_id": "02",
+      "pdf_page": 5,
+      "section": "3 Example: Variational Auto-Encoder",
+      "quote": "Let the prior over the latent variables be the centered isotropic multivariate Gaussian pθ(z) =\nN(z; 0, I).",
+      "locator": {
+        "block_id": "02-formula:p5:b14"
+      }
+    },
+    {
+      "id": "ev_02_vae_diag_gaussian_posterior",
+      "document_id": "02",
+      "pdf_page": 5,
+      "section": "3 Example: Variational Auto-Encoder",
+      "quote": "In this case, we can let the\nvariational approximate posterior be a multivariate Gaussian with a diagonal covariance structure2:",
+      "locator": {
+        "block_id": "02-formula:p5:b14"
+      }
+    },
+    {
+      "id": "ev_08_mapping_mlp_adain",
+      "document_id": "08",
+      "pdf_page": 2,
+      "section": "2. Style-based generator",
+      "quote": "the mapping f is implemented using\nan 8-layer MLP, a decision we will analyze in Section 4.1.\nLearned affine transformations then specialize w to styles\ny = (ys, yb) that control adaptive instance normalization\n(AdaIN) [26, 16, 20, 15] operations after each convolution\nlayer of the synthesis network g.",
+      "locator": {
+        "block_id": "08-figure:p2:b45"
+      }
+    },
+    {
+      "id": "ev_08_w_space_unwarp",
+      "document_id": "08",
+      "pdf_page": 6,
+      "section": "4. Disentanglement studies",
+      "quote": "This mapping can be adapted to “unwarp” W so\nthat the factors of variation become more linear.",
+      "locator": {
+        "block_id": "08-figure:p6:b12"
+      }
+    },
+    {
+      "id": "ev_01_lstm_cec_mechanism",
+      "document_id": "01",
+      "pdf_page": 19,
+      "section": "5.13 1995: Supervised Recurrent Very Deep Learner (LSTM RNN)",
+      "quote": "Some of the units are called Constant Error Carousels\n(CECs). Each CEC uses as an activation function f, the identity function, and has a connection to itself\nwith ﬁxed weight of 1.0. Due to f’s constant derivative of 1.0, errors backpropagated through a CEC\ncannot vanish or explode (Sec. 5.9)",
+      "locator": {
+        "block_id": "01-long-survey:p19:b2"
+      }
+    },
+    {
+      "id": "ev_10_rnn_sequential_constraint",
+      "document_id": "10",
+      "pdf_page": 2,
+      "section": "1 Introduction",
+      "quote": "This inherently\nsequential nature precludes parallelization within training examples, which becomes critical at longer\nsequence lengths, as memory constraints limit batching across examples.",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p2:b2"
+      }
+    },
+    {
+      "id": "ev_10_table1_self_attn_vs_rnn",
+      "document_id": "10",
+      "pdf_page": 6,
+      "section": "4 Why Self-Attention",
+      "quote": "| Self-Attention | O(n2 · d) | O(1) | O(1) |\n| Recurrent | O(n · d2) | O(n) | O(n) |",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p6:b1",
+        "table": "Table 1",
+        "columns": [
+          "Layer Type",
+          "Complexity per Layer",
+          "Sequential Operations",
+          "Maximum Path Length"
+        ]
+      }
+    },
+    {
+      "id": "ev_05_cil_exp_backbone_and_sgd",
+      "document_id": "05",
+      "pdf_page": 14,
+      "section": "5.2.2 实现细节",
+      "quote": "所有对比方法使用SGD 优\n化器[181] 训练170 轮, 初始学习率为0.1, 并在第80\n和120 轮衰减为0.1 倍. 优化器的动量(momentum)\n参数设定为0.9, 权重衰减系数(weight decay) 设定\n为2e-4, 模型训练阶段的batchsize 设定为128. 优化\n器学习率在每个新的的增量任务到来时重置为0.1.\n对于CIFAR100, 使用ResNet32[182] 作为主干网络\n(backbone), 对于ImageNet100, 使用ResNet18 作为\n主干网络. 按照基准设定, 存储2,000 个样本作为范\n例集样本, 即为每个类存储20 个范例集样本.",
+      "locator": {
+        "block_id": "05-chinese:p14:b10"
+      }
+    },
+    {
+      "id": "ev_07_imagenet_sgd_hparams",
+      "document_id": "07",
+      "pdf_page": 4,
+      "section": "3.4. Implementation",
+      "quote": "We\nuse SGD with a mini-batch size of 256. The learning rate\nstarts from 0.1 and is divided by 10 when the error plateaus,\nand the models are trained for up to 60 × 104 iterations. We\nuse a weight decay of 0.0001 and a momentum of 0.9.",
+      "locator": {
+        "block_id": "07-twocol:p4:b112"
+      }
+    },
+    {
+      "id": "ev_07_table3_plain34",
+      "document_id": "07",
+      "pdf_page": 6,
+      "section": "4. Experiments",
+      "quote": "| plain-34 | 28.54 | 10.02 |",
+      "locator": {
+        "block_id": "07-twocol:p6:b0",
+        "table": "Table 3",
+        "row": "plain-34",
+        "columns": [
+          "model",
+          "top-1 err.",
+          "top-5 err."
+        ]
+      }
+    },
+    {
+      "id": "ev_07_table3_resnet152",
+      "document_id": "07",
+      "pdf_page": 6,
+      "section": "4. Experiments",
+      "quote": "| ResNet-152 | 21.43 | 5.71 |",
+      "locator": {
+        "block_id": "07-twocol:p6:b0",
+        "table": "Table 3",
+        "row": "ResNet-152",
+        "columns": [
+          "model",
+          "top-1 err.",
+          "top-5 err."
+        ]
+      }
+    },
+    {
+      "id": "ev_10_table2_convs2s_ensemble",
+      "document_id": "10",
+      "pdf_page": 8,
+      "section": "6.1 Machine Translation",
+      "quote": "| ConvS2S Ensemble [9] | 26.36 | 41.29 | 7.7 · 1019 | 1.2 · 1021 |",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p8:b1",
+        "table": "Table 2",
+        "row": "ConvS2S Ensemble [9]",
+        "columns": [
+          "Model",
+          "BLEU EN-DE",
+          "BLEU EN-FR"
+        ]
+      }
+    },
+    {
+      "id": "ev_10_table2_transformer_big",
+      "document_id": "10",
+      "pdf_page": 8,
+      "section": "6.1 Machine Translation",
+      "quote": "| Transformer (big) | 28.4 | 41.8 | 2.3 · | 1019 |",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p8:b1",
+        "table": "Table 2",
+        "row": "Transformer (big)",
+        "columns": [
+          "Model",
+          "BLEU EN-DE",
+          "BLEU EN-FR"
+        ]
+      }
+    },
+    {
+      "id": "ev_03_table3_te_dl_ranking",
+      "document_id": "03",
+      "pdf_page": 5,
+      "section": "3.1 Model Ranking",
+      "quote": "| Model | Group | # Best | Average Rank | Median Rank | # in Top 3 Models |\n| --- | --- | --- | --- | --- | --- |\n| CatBoost | TE | 19 | 4.9 | 4 | 50 |\n| LightGBM | TE | 15 | 5 | 4 | 47 |\n| H2O-GBM | TE | 13 | 7 | 6 | 28 |\n| Random Forest | TE | 11 | 6.7 | 6.5 | 28 |\n| AutoGluon-DL | DL | 11 | 6.6 | 7 | 32 |\n| ResNet | DL | 10 | 7.5 | 8 | 23 |\n| TPOT | TE | 7 | 5.9 | 5 | 39 |\n| H2O-DL | DL | 6 | 8.8 | 9 | 13 |\n| MLP | DL | 6 | 7.9 | 8 | 17 |\n| XGBoost | TE | 5 | 6.4 | 6 | 34 |\n| AdaBoost | TE | 4 | 10.1 | 11 | 9 |\n| DCNV2 | DL | 4 | 9 | 10 | 12 |\n| FT-Transformer | DL | 0 | 10.7 | 11 | 1 |\n| TabNet | DL | 0 | 13.1 | 14 | 0 |",
+      "locator": {
+        "block_id": "03-table:p5:b6",
+        "table": "Table 3: Performance ranking of TE and DL models.",
+        "columns": [
+          "Model",
+          "Group",
+          "# Best",
+          "Average Rank",
+          "Median Rank",
+          "# in Top 3 Models"
+        ]
+      }
+    },
+    {
+      "id": "ev_08_table1_baseline_pggan",
+      "document_id": "08",
+      "pdf_page": 2,
+      "section": "2. Style-based generator",
+      "quote": "| a BaselineProgressiveGAN[28] | 7.79 | 8.04 |",
+      "locator": {
+        "block_id": "08-figure:p2:b52",
+        "table": "Table 1",
+        "row": "a BaselineProgressiveGAN[28]",
+        "columns": [
+          "Method",
+          "CelebA-HQ",
+          "FFHQ"
+        ]
+      }
+    },
+    {
+      "id": "ev_08_table1_mixing_reg",
+      "document_id": "08",
+      "pdf_page": 2,
+      "section": "2. Style-based generator",
+      "quote": "| f +Mixingregularization | 5.17 | 4.40 |",
+      "locator": {
+        "block_id": "08-figure:p2:b52",
+        "table": "Table 1",
+        "row": "f +Mixingregularization",
+        "columns": [
+          "Method",
+          "CelebA-HQ",
+          "FFHQ"
+        ]
+      }
+    },
+    {
+      "id": "ev_06_ldrbm_disadvantage",
+      "document_id": "06",
+      "pdf_page": 65,
+      "section": "4.3.4 Deep Learning Architectures.",
+      "quote": "The po-\ntential disadvantage of this learning architecture is that the loose connections of the input\nfeatures from diﬀerent views may not be able to fully capture the interactions among all\nthe features from the beginning, which motivates to explore the following alternative.",
+      "locator": {
+        "block_id": "06-thesis:p65:b6"
+      }
+    },
+    {
+      "id": "ev_06_tdrbm_shared_two_layers",
+      "document_id": "06",
+      "pdf_page": 65,
+      "section": "4.3.4 Deep Learning Architectures.",
+      "quote": "Tight Deep RBMs (TDRBM): As shown in Figure 4.1 (d), the input features\nof both views are tightly connected between visible and ﬁrst hidden layers at the begin-\nning in order to fully explore the interactions between the two kinds of input features.\nIn particular, the TDRBM model essentially learns a two-layer RBM network, i.e, the\nvisible layer and the ﬁrst hidden layer form one SRBM (which we adopt the Gaussian-\nBernoulli RBM for the ﬁrst layer in our approach), and the ﬁrst and second hidden\nlayers form another RBM. By such approach, using the same number of layers as the\nLDRBM network, we can capture the shared representation through two hidden layers\n(while LDRBM captures the share representation only for the second hidden layer).",
+      "locator": {
+        "block_id": "06-thesis:p65:b7"
+      }
+    },
+    {
+      "id": "ev_06_ch4_conclusion_tdrbm",
+      "document_id": "06",
+      "pdf_page": 77,
+      "section": "4.5 Conclusions",
+      "quote": "and the TDRBM model is generally\nmore eﬀective than the LDRBM model.",
+      "locator": {
+        "block_id": "06-thesis:p77:b9"
+      }
+    },
+    {
+      "id": "ev_02_intractability_em_vb",
+      "document_id": "02",
+      "pdf_page": 2,
+      "section": "2.1 Problem scenario",
+      "quote": "where the true posterior density pθ(z|x) = pθ(x|z)pθ(z)/pθ(x) is intractable\n(so the EM algorithm cannot be used), and where the required integrals for any reason-\nable mean-ﬁeld VB algorithm are also intractable.",
+      "locator": {
+        "block_id": "02-formula:p2:b11"
+      }
+    },
+    {
+      "id": "ev_02_kl_analytic_no_estimation",
+      "document_id": "02",
+      "pdf_page": 5,
+      "section": "3 Example: Variational Auto-Encoder",
+      "quote": "With ⊙we signify an element-wise\nproduct. In this model both pθ(z) (the prior) and qφ(z|x) are Gaussian; in this case, we can use the\nestimator of eq. (7) where the KL divergence can be computed and differentiated without estimation\n(see appendix B).",
+      "locator": {
+        "block_id": "02-formula:p5:b17"
+      }
+    },
+    {
+      "id": "ev_02_eq10_vae_estimator",
+      "document_id": "02",
+      "pdf_page": 5,
+      "section": "3 Example: Variational Auto-Encoder",
+      "quote": "$$\n\\mathcal { L } ( \\mathbf { \\theta } , \\mathbf { \\phi } ; \\mathbf { x } ^ { ( i ) } ) \\simeq \\frac { 1 } { 2 } \\sum _ { j = 1 } ^ { J } \\left( 1 + \\operatorname { l o g } ( ( \\sigma _ { j } ^ { ( i ) } ) ^ { 2 } ) - ( \\mu _ { j } ^ { ( i ) } ) ^ { 2 } - ( \\sigma _ { j } ^ { ( i ) } ) ^ { 2 } \\right) + \\frac { 1 } { L } \\sum _ { l = 1 } ^ { L } \\operatorname { l o g } p _ { \\mathbf { \\theta } } ( \\mathbf { x } ^ { ( i ) } | \\mathbf { z } ^ { ( i , l ) } )\n$$",
+      "locator": {
+        "block_id": "02-formula:p5:b19",
+        "formula": true,
+        "equation": "10"
+      }
+    },
+    {
+      "id": "ev_05_bic_formula_eq11",
+      "document_id": "05",
+      "pdf_page": 12,
+      "section": "4.3.2 滞后调节",
+      "quote": "$$\n\\hat { f } ( \\mathbf { x } ) _ { k } = \\left\\{ \\begin{aligned} & \\alpha \\boldsymbol { w } _ { k } ^ { \\top } \\phi ( \\mathbf { x } ) + \\beta , & k \\in Y _ { b } \\\\ & \\boldsymbol { w } _ { k } ^ { \\top } \\phi ( \\mathbf { x } ) , & o t h e r w i s e \\end{aligned} \\right. \\; .\\tag{11}\n$$",
+      "locator": {
+        "block_id": "05-chinese:p12:b26",
+        "formula": true,
+        "equation": "11"
+      }
+    },
+    {
+      "id": "ev_05_bic_alpha_beta",
+      "document_id": "05",
+      "pdf_page": 12,
+      "section": "4.3.2 滞后调节",
+      "quote": "公式11表明模型会对在新类上的输出结果进行调\n整, 模型学得的参数𝛼往往处于(0, 1), 𝛽往往小于\n0, 这表明模型自动地在验证集上学得了对新类的\n校准方式, 并倾向于降低模型预测在新类上的概率.",
+      "locator": {
+        "block_id": "05-chinese:p12:b34"
+      }
+    },
+    {
+      "id": "ev_05_post_tuning_limitation",
+      "document_id": "05",
+      "pdf_page": 12,
+      "section": "4.3.2 滞后调节",
+      "quote": "由于后调节过程与模型训练过程\n解耦, 这样的做法无法从模型训练阶段根除灾难性\n遗忘. 另一方面, 模型的消除偏置过程往往引入了\n额外的需求, 例如BiC 算法中的验证集和IL2M 算\n法中的统计量信息, 这无疑增加了算法运行的复杂\n度.",
+      "locator": {
+        "block_id": "05-chinese:p12:b36"
+      }
+    },
+    {
+      "id": "ev_05_pd_metric",
+      "document_id": "05",
+      "pdf_page": 14,
+      "section": "5.2.3 评测指标",
+      "quote": "性能下降率(perfor-\nmance dropping rate): PD= 𝒜1 −𝒜𝐵, 其中𝒜𝐵\n代表模型训练完最后一个阶段时的分类准确\n率.",
+      "locator": {
+        "block_id": "05-chinese:p14:b19"
+      }
+    },
+    {
+      "id": "ev_10_near_miss_p100_days",
+      "document_id": "10",
+      "pdf_page": 8,
+      "section": "6.1 Machine Translation",
+      "quote": "Training took 3.5 days on 8 P100 GPUs.",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p8:b6"
+      }
+    },
+    {
+      "id": "ev_10_near_miss_gpu_tflops",
+      "document_id": "10",
+      "pdf_page": 8,
+      "section": "6.1 Machine Translation",
+      "quote": "5We used values of 2.8, 3.7, 6.0 and 9.5 TFLOPS for K80, K40, M40 and P100, respectively.",
+      "locator": {
+        "block_id": "attention-is-all-you-need:p8:b12"
+      }
+    },
+    {
+      "id": "ev_07_near_miss_resnet152_flops",
+      "document_id": "07",
+      "pdf_page": 7,
+      "section": "4. Experiments",
+      "quote": "Remarkably, although the depth is signiﬁcantly\nincreased, the 152-layer ResNet (11.3 billion FLOPs) still\nhas lower complexity than VGG-16/19 nets (15.3/19.6 bil-\nlion FLOPs).",
+      "locator": {
+        "block_id": "07-twocol:p7:b1"
+      }
+    },
+    {
+      "id": "ev_05_near_miss_3090_runtime",
+      "document_id": "05",
+      "pdf_page": 14,
+      "section": "5.2.2 实现细节",
+      "quote": "所有的实验均使用Pytorch[180] 实现, 在\nNVIDIA 3090 上运行.",
+      "locator": {
+        "block_id": "05-chinese:p14:b10"
+      }
+    },
+    {
+      "id": "ev_05_near_miss_fig7_runtime_storage",
+      "document_id": "05",
+      "pdf_page": 17,
+      "section": "5.3.3 运行时间和模型大小分析",
+      "quote": "因此, 本文记录了10 阶段CIFAR100 的训\n练过程, 并在图7(a)中对比了以上方法的运行时间,\n在图7(b)中对比了以上算法的模型存储开销.",
+      "locator": {
+        "block_id": "05-chinese:p17:b13"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q01-cross-paper-ae-pretraining-vs-vae",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "cross_paper",
+      "question": "我在读 Schmidhuber 2015 那篇深度学习综述，里面提到 1987 年就有人用自编码器层级做无监督预训练。后来 Kingma 和 Welling 的 VAE 又强调自编码器和概率生成模型之间存在联系。这两篇具体各自说了什么？VAE 的目标函数里哪一部分相当于正则项，哪一部分相当于重建项？",
+      "tags": [
+        "cross_paper",
+        "unsupervised",
+        "autoencoder",
+        "vae"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "综述指出 1987 年 Ballard 的工作最早研究无监督预训练的好处：它提出无监督的自编码器层级，单隐层自编码器先学会把输入映射回自身，再把隐藏层编码送入更高一层的同类自编码器，希望逐层得到的编码具有可用性质。VAE 论文则把这一联系写成显式目标：式 (7) 的第一项是近似后验与先验的 KL 散度，起正则作用；第二项是期望负重建误差。因此 VAE 可以看作带 KL 正则的自编码器。",
+        "required_claims": [
+          "1987 年的自编码器层级逐层训练：低层自编码器的隐藏编码送入更高层自编码器，目的是无监督预训练",
+          "VAE 的 SGVB 目标（式 7）第一项是 qφ(z|x) 与先验 pθ(z) 的 KL 散度，起正则作用",
+          "第二项是期望负重建误差，所以 VAE 可理解为带 KL 正则的自编码器"
+        ],
+        "evidence_sets": [
+          [
+            "ev_01_ae_hierarchy_1987",
+            "ev_02_vae_autoencoder_connection"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q02-vae-elbo-and-reparameterization",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "formula_detail",
+      "question": "VAE 的变分下界到底是怎么定义的？另外论文说可以把对近似后验的采样改写成可微的形式，这个重参数化在高斯情形下具体怎么写，为什么这样就还能对参数求梯度？",
+      "tags": [
+        "single_paper",
+        "formula",
+        "vae",
+        "elbo"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "ELBO 定义为 L(θ,φ;x(i)) = E_{qφ(z|x)}[−log qφ(z|x) + log pθ(x,z)]，且 log pθ(x(i)) ≥ L，它是对数边际似然的下界。重参数化把随机变量写成确定性可微变换：z̃ = gφ(ϵ,x)，ϵ∼p(ϵ)；高斯情形下取 z = µ + σϵ，ϵ∼N(0,1)，于是对 qφ(z|x) 的期望变成对噪声分布的期望，梯度可以穿过采样反传到 µ 和 σ，避免高方差的 score-function 估计。",
+        "required_claims": [
+          "ELBO 为 E_{qφ(z|x)}[log pθ(x,z) − log qφ(z|x)]，且 log pθ(x) ≥ L",
+          "重参数化把采样写成确定性变换 z̃ = gφ(ϵ,x)，ϵ 从固定噪声分布采样",
+          "高斯情形 z = µ + σϵ，ϵ∼N(0,1)，梯度可反传到 µ 与 σ"
+        ],
+        "evidence_sets": [
+          [
+            "ev_02_elbo_eq2",
+            "ev_02_reparam_gauss"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q03-table2-number-of-rows",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "long_doc",
+      "question": "这篇表格数据基准报告用 Table 2 汇总了各数据集变量的描述统计。我想知道数据集行数（Number of Rows）那一行：均值、中位数和最大值分别是多少？顺便说一下这行对应的极差大概是什么量级。",
+      "tags": [
+        "single_paper",
+        "table",
+        "tabular"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "Table 2（Descriptive Statistics of the Dataset Variables）中 Number of Rows 一行：均值 18576，标准差 39874，最小值 43，25% 分位 673.75，中位数 4720，75% 分位 14057.5，最大值 245057。即均值远高于中位数，分布被少数超大数据集拉长，极差约 24.5 万行。",
+        "required_claims": [
+          "Table 2 中 Number of Rows 的均值为 18576",
+          "该行中位数为 4720、最大值为 245057",
+          "标准差 39874 大于均值，说明行数分布右偏"
+        ],
+        "evidence_sets": [
+          [
+            "ev_03_table2_number_of_rows"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q04-chinese-cil-taxonomy-and-findings",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "long_doc",
+      "question": "这篇中文综述按哪些层面给类别增量学习算法分类，每个层面下又分了哪几种子类型？作者在基准数据集上比较了 10 种典型算法之后，对各层面方法的性能和存储开销得出了什么结论？",
+      "tags": [
+        "single_paper",
+        "chinese",
+        "class_incremental_learning",
+        "survey"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "综述从机器学习的三个层面分类：数据层面（数据重放、数据约束）、参数层面（参数正则、动态结构）、算法层面（知识蒸馏、滞后调节），共六个子类。实验结论是：数据重放能极大提升增量学习性能；基于动态模型结构的方法取得当前最优性能，但存储开销最大；知识蒸馏和滞后调节在性能与存储之间折中。",
+        "required_claims": [
+          "按数据层面、参数层面、算法层面三个层面分类",
+          "数据层面分数据重放与数据约束，参数层面分参数正则与动态结构，算法层面分知识蒸馏与滞后调节",
+          "实验结论：数据重放显著提升性能，动态结构性能最优但存储开销最大，知识蒸馏与滞后调节在性能与存储间折中"
+        ],
+        "evidence_sets": [
+          [
+            "ev_05_cil_three_levels",
+            "ev_05_cil_findings"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q05-cross-paper-dl-advantage-boundary",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "cross_paper",
+      "question": "Schmidhuber 的综述把分层表示学习当成深度学习反复出现的主题，还说抽象的层次表示常常是数据压缩的副产品；但 2024 年那篇表格数据基准却报告深度学习平均打不过传统机器学习。把这两篇放在一起看，深度学习的优势到底在什么条件下才成立？",
+      "tags": [
+        "cross_paper",
+        "tabular",
+        "representation_learning"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "综述把分层表示学习列为深度监督、无监督与强化学习的共同主题，认为抽象层次表示常是数据压缩的副产品，深度网络的竞争力来自逐层构建越来越抽象的表示。基准报告则指出：深度学习在计算机视觉、自然语言处理、信号处理等任务上是当前最优，但在表格数据上被传统机器学习平均超越，树集成模型表现最稳定。两者合起来说明深度学习的优势依赖数据形态与任务结构，并非在所有数据上都成立。",
+        "required_claims": [
+          "综述认为分层表示学习是深度监督、无监督和强化学习的共同主题，抽象层次表示常是数据压缩的副产品",
+          "基准报告指出深度学习在视觉、自然语言处理、信号处理等任务上领先，但在表格数据上被传统机器学习平均超越，树集成模型最强",
+          "两篇合起来说明深度学习优势依赖数据形态与任务结构，在表格数据上并不普遍成立"
+        ],
+        "evidence_sets": [
+          [
+            "ev_01_hierarchical_representation",
+            "ev_03_dl_outperformed_on_tabular"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q06-thesis-testbed-datasets",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "long_doc",
+      "question": "我在看《Deep Learning with Application to Hashing》这篇学位论文，4.4 experiments 那一节的 experimental testbed 用了哪三个公开图像数据集？",
+      "tags": [
+        "single_doc",
+        "long_doc",
+        "section_aware",
+        "short_block_merge",
+        "dataset"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "这一节选用了 ImageCLEF、Caltech101 和 NUS-Wide-Lite 三个公开图像数据集。",
+        "required_claims": [
+          "ImageCLEF",
+          "Caltech101",
+          "NUS-Wide-Lite"
+        ],
+        "evidence_sets": [
+          [
+            "thesis-experimental-testbed-datasets"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q07-resnet-table2-top1",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "long_doc",
+      "question": "ResNet 论文在 ImageNet 验证集做 10-crop 测试时，34 层 plain 网络和 34 层 ResNet 的 top-1 错误率分别是多少？",
+      "tags": [
+        "single_doc",
+        "two_column",
+        "table",
+        "experiment"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "34 层 plain 网络 top-1 错误率为 28.54%，34 层 ResNet 为 25.03%。",
+        "required_claims": [
+          "plain-34 top-1 28.54%",
+          "ResNet-34 top-1 25.03%"
+        ],
+        "evidence_sets": [
+          [
+            "resnet-table2-imagenet-top1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q08-resnet-stylegan-design",
+      "project_id": "deep-learning",
+      "split": "dev",
+      "category": "cross_paper",
+      "question": "我在对比 ResNet 和 StyleGAN 两篇论文里「不增加模型复杂度」的设计取舍：ResNet 的 identity shortcut 为什么能和 plain 网络保持同样的参数量？StyleGAN 注入到每层卷积后的噪声又只负责生成哪一类变化，而不会破坏整体构图？",
+      "tags": [
+        "cross_paper",
+        "design_comparison"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "ResNet 的 identity shortcut 只做恒等映射并将输出与堆叠层结果相加，不引入额外参数或计算量；StyleGAN 的噪声只影响无关紧要的随机变化（如发型、胡须），姿态、身份等整体构图仍由 style 控制。",
+        "required_claims": [
+          "identity shortcut 不引入额外参数或计算量",
+          "noise 只影响 inconsequential stochastic variation"
+        ],
+        "evidence_sets": [
+          [
+            "resnet-identity-shortcut-paramfree",
+            "stylegan-noise-stochastic-detail"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q09-blaris-budget",
+      "project_id": "embedded-compression",
+      "split": "dev",
+      "category": "long_doc",
+      "question": "我的微控制器固件空间很紧。按 blaris 论文的 RV32IMC 结果，解压器要预留多少 Flash 和总 RAM？",
+      "tags": [
+        "single_doc",
+        "multi_evidence_or",
+        "memory_budget"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "RV32IMC 上（含 adapter）blaris 解压器需要 548–784 B Flash 和 104–112 B 总 RAM。",
+        "required_claims": [
+          "Flash 548–784 B",
+          "总 RAM 104–112 B"
+        ],
+        "evidence_sets": [
+          [
+            "blaris-memory-abstract"
+          ],
+          [
+            "blaris-memory-conclusion"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q10-blaris-energy",
+      "project_id": "embedded-compression",
+      "split": "dev",
+      "category": "abstain",
+      "question": "我想估算电池寿命。blaris 论文给出 RV32IMC 上每次随机解压读取 32 B 的能耗了吗？有的话是多少微焦耳？",
+      "tags": [
+        "single_doc",
+        "abstain",
+        "near_miss"
+      ],
+      "expected": {
+        "outcome": "abstain",
+        "reason": "论文只报告了 RV32IMC 上的执行周期（rdcycle64）以及 Flash/总 RAM 占用，没有测量或给出每次 32 B 随机读取的能耗，更没有微焦耳数值。",
+        "checked_ranges": [
+          {
+            "document_id": "09",
+            "first_pdf_page": 1,
+            "last_pdf_page": 4
+          }
+        ],
+        "near_miss_evidence_ids": [
+          "blaris-cycles"
+        ]
+      }
+    },
+    {
+      "id": "q11-cross-transformer-vs-resnet-residual-norm",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "cross_paper",
+      "question": "对比 Transformer（Attention Is All You Need）与 ResNet 两篇论文在残差连接、归一化层位置以及 Dropout 正则化上的工程取舍：各自采用什么归一化方式、放在残差或卷积的什么位置？Transformer 为方便残差连接如何统一各子层输出维度？两篇论文对 Dropout 的使用策略有何不同？",
+      "tags": [
+        "cross_paper",
+        "transformer",
+        "resnet",
+        "normalization",
+        "dropout"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "Transformer 在每个子层外包裹残差连接后接层归一化，输出为 LayerNorm(x + Sublayer(x))，并将所有子层与嵌入层的输出维度统一设为 d_model = 512；其采用 Residual Dropout，在子层输出与输入相加并归一化之前施加 dropout（并对嵌入与位置编码之和施加 dropout），base 模型默认 P_drop = 0.1。ResNet 则在每次卷积之后、激活函数之前采用批归一化（Batch Normalization），且遵循 BN 论文做法不使用 dropout。",
+        "required_claims": [
+          "Transformer 在每个子层残差相加后使用 LayerNorm，即 LayerNorm(x + Sublayer(x))，且所有子层与嵌入层输出维度均为 d_model = 512",
+          "Transformer 在子层输出相加归一化前使用 Residual Dropout（base 模型 P_drop = 0.1）",
+          "ResNet 在每次卷积后、激活前使用 Batch Normalization（BN），且不使用 dropout"
+        ],
+        "evidence_sets": [
+          [
+            "ev_10_sublayer_res_layernorm",
+            "ev_10_residual_dropout",
+            "ev_07_bn_position",
+            "ev_07_no_dropout"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q12-cross-vae-vs-stylegan-latent-space",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "cross_paper",
+      "question": "对比 VAE（Kingma & Welling 2014）与 StyleGAN（Karras et al. 2019）两篇生成模型论文对隐空间（latent space）的设计：VAE 第 3 节对隐变量 z 的先验和近似后验分别做了什么分布假设？StyleGAN 为什么引入 8 层 MLP 映射网络把输入隐码映射到中间隐空间 W，它是如何通过 AdaIN 控制合成网络并缓解特征纠缠（entanglement）的？",
+      "tags": [
+        "cross_paper",
+        "vae",
+        "stylegan",
+        "latent_space"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "VAE 第 3 节假设隐变量先验为中心各向同性多元高斯 p_θ(z) = N(z; 0, I)，变分近似后验 q_φ(z|x) 为对角协方差的多元高斯分布。StyleGAN 则用 8 层 MLP 映射网络 f 将输入隐码映射到中间隐空间 W，再通过可学习的仿射变换将 w 转化为风格向量 y = (y_s, y_b)，在合成网络 g 的每层卷积后控制自适应实例归一化（AdaIN）；由于 W 无需服从固定先验采样密度，映射 f 可以“展平（unwarp）”W 空间，使变化因子更趋线性、减少特征纠缠。",
+        "required_claims": [
+          "VAE 假设先验 p_θ(z) = N(z; 0, I) 且近似后验为对角协方差多元高斯分布",
+          "StyleGAN 用 8 层 MLP 将输入映射到中间隐空间 W，经仿射变换生成风格 y 控制每层卷积后的 AdaIN",
+          "W 空间不受固定采样分布约束，映射 f 可 unwarp W 使变化因子更线性、降低纠缠"
+        ],
+        "evidence_sets": [
+          [
+            "ev_02_vae_prior_diag_posterior",
+            "ev_02_vae_diag_gaussian_posterior",
+            "ev_08_mapping_mlp_adain",
+            "ev_08_w_space_unwarp"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q13-cross-transformer-vs-lstm-long-range",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "cross_paper",
+      "question": "对比 Schmidhuber 2015 综述里的 LSTM 与 Attention Is All You Need 中的 Transformer 在建模长距离序列依赖上的两种路线：LSTM 依靠什么核心结构避免反向传播梯度消失或爆炸？Transformer 为什么指出循环模型存在固有并行瓶颈，且其自注意力层与循环层在顺序操作数和最大路径长度上的复杂度分别是多少？",
+      "tags": [
+        "cross_paper",
+        "lstm",
+        "transformer",
+        "sequence_modeling"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "Schmidhuber 综述指出 LSTM 的核心是恒定误差旋转木马（Constant Error Carousels, CECs）：每个 CEC 以恒等函数为激活函数且自连接权重固定为 1.0，导数恒为 1.0，从而误差反向传播不会消失或爆炸，可记住数千步之前的事件。Attention Is All You Need 则指出循环模型按时间步依次由 h_{t-1} 计算 h_t 的固有顺序性阻碍了单条训练样本内的并行化；按 Table 1，Self-Attention 的顺序操作数和最大路径长度均为 O(1)（每层复杂度 O(n^2·d)），而 Recurrent 层两者均为 O(n)（每层复杂度 O(n·d^2)）。",
+        "required_claims": [
+          "LSTM 通过 Constant Error Carousels（CEC，恒等激活且自连接权重固定 1.0，导数恒为 1.0）避免梯度消失或爆炸",
+          "循环模型的固有顺序计算阻碍训练样本内部并行化，在长序列下尤为严重",
+          "Table 1 中 Self-Attention 的顺序操作数与最大路径长度均为 O(1)，而 Recurrent 均为 O(n)"
+        ],
+        "evidence_sets": [
+          [
+            "ev_01_lstm_cec_mechanism",
+            "ev_10_rnn_sequential_constraint",
+            "ev_10_table1_self_attn_vs_rnn"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q14-cross-cil-vs-resnet-training-protocol",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "cross_paper",
+      "question": "中文类别增量学习综述在第 5.2 节基准实验中，针对 CIFAR100 和 ImageNet100 分别使用哪两种 ResNet 主干网络，并如何配置 SGD 优化器（轮数、学习率衰减、动量、weight decay、batch size）与范例集大小？对照 ResNet 原论文第 3.4 节在 ImageNet 上同样使用 SGD（初始学习率 0.1、动量 0.9）的训练配置，原论文的 mini-batch size、weight decay 与训练迭代次数上限分别是多少？",
+      "tags": [
+        "cross_paper",
+        "cross_lingual",
+        "cil",
+        "resnet",
+        "training_protocol"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "中文类别增量学习综述在 CIFAR100 上使用 ResNet32、在 ImageNet100 上使用 ResNet18 作为主干网络；所有方法使用 SGD 训练 170 轮，初始学习率 0.1（第 80 和 120 轮衰减为 0.1 倍，新任务重置为 0.1），动量 0.9，weight decay 为 2e-4，batch size 为 128；范例集共存 2,000 个样本（每类 20 个）。ResNet 原论文在 ImageNet 上使用 SGD，mini-batch size 为 256，初始学习率 0.1（误差停滞时除以 10），最多训练 60×10^4 次迭代，weight decay 为 0.0001（1e-4），动量 0.9。",
+        "required_claims": [
+          "中文综述 CIFAR100 用 ResNet32、ImageNet100 用 ResNet18，SGD 170 轮、batch size 128、weight decay 2e-4、范例集 2000（每类 20）",
+          "ResNet 原论文 ImageNet 使用 SGD，mini-batch size 256、weight decay 0.0001、最多训练 60×10^4 次迭代"
+        ],
+        "evidence_sets": [
+          [
+            "ev_05_cil_exp_backbone_and_sgd",
+            "ev_07_imagenet_sgd_hparams"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q15-numeric-resnet-table3-error-reduction",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "numeric_calc",
+      "question": "根据 ResNet 论文 Table 3（ImageNet 验证集 10-crop 测试结果），提取 plain-34 与 ResNet-152 的 top-1 和 top-5 错误率，使用 Python 工具精确计算 ResNet-152 相比 plain-34 在 top-5 错误率上的相对降幅百分比（即 (plain-34 - ResNet-152) / plain-34 × 100%，保留两位小数），并同时给出 top-1 错误率的绝对百分点降幅。",
+      "tags": [
+        "single_doc",
+        "table",
+        "numeric_calc",
+        "resnet"
+      ],
+      "expected_numeric": {
+        "value": 43.01,
+        "tolerance": 0.05
+      },
+      "expected": {
+        "outcome": "answer",
+        "answer": "Table 3 中 plain-34 的 top-1 / top-5 错误率为 28.54% / 10.02%，ResNet-152 为 21.43% / 5.71%。ResNet-152 相比 plain-34 在 top-5 错误率上的相对降幅为 (10.02 - 5.71) / 10.02 × 100% ≈ 43.01%，top-1 错误率绝对下降 28.54 - 21.43 = 7.11 个百分点。",
+        "required_claims": [
+          "plain-34 top-1 为 28.54%、top-5 为 10.02%",
+          "ResNet-152 top-1 为 21.43%、top-5 为 5.71%",
+          "top-5 相对降幅为 43.01%，top-1 绝对下降 7.11 个百分点"
+        ],
+        "evidence_sets": [
+          [
+            "ev_07_table3_plain34",
+            "ev_07_table3_resnet152"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q16-numeric-transformer-table2-bleu-gain",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "numeric_calc",
+      "question": "根据 Attention Is All You Need 的 Table 2（WMT 2014 newstest2014 结果），提取 Transformer (big) 与 ConvS2S Ensemble 在 EN-DE 和 EN-FR 两个任务上的 BLEU 分数，使用 Python 工具精确计算 Transformer (big) 相比 ConvS2S Ensemble 在 EN-DE 上的相对 BLEU 提升百分比（(28.4 - 26.36) / 26.36 × 100%，保留两位小数），并给出两个任务各自的绝对 BLEU 提升分值。",
+      "tags": [
+        "single_doc",
+        "table",
+        "numeric_calc",
+        "transformer"
+      ],
+      "expected_numeric": {
+        "value": 7.74,
+        "tolerance": 0.05
+      },
+      "expected": {
+        "outcome": "answer",
+        "answer": "Table 2 中 Transformer (big) 的 EN-DE / EN-FR BLEU 分别为 28.4 / 41.8，ConvS2S Ensemble 为 26.36 / 41.29。EN-DE 绝对提升 2.04 BLEU，相对提升 2.04 / 26.36 × 100% ≈ 7.74%；EN-FR 绝对提升 0.51 BLEU。",
+        "required_claims": [
+          "Transformer (big) EN-DE 28.4、EN-FR 41.8；ConvS2S Ensemble EN-DE 26.36、EN-FR 41.29",
+          "EN-DE 绝对提升 2.04 BLEU、EN-FR 绝对提升 0.51 BLEU",
+          "EN-DE 相对提升百分比为 7.74%"
+        ],
+        "evidence_sets": [
+          [
+            "ev_10_table2_convs2s_ensemble",
+            "ev_10_table2_transformer_big"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q17-numeric-tabular-table3-te-vs-dl-mean-rank",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "numeric_calc",
+      "question": "根据 2024 年表格数据基准报告的 Table 3（Performance ranking of TE and DL models），分别汇总 7 个 TE 组模型与 7 个 DL 组模型的 # Best 总次数，并使用 Python 工具精确计算 7 个 DL 模型的 Average Rank 均值减去 7 个 TE 模型的 Average Rank 均值的差值（保留两位小数）。",
+      "tags": [
+        "single_doc",
+        "table",
+        "numeric_calc",
+        "tabular"
+      ],
+      "expected_numeric": {
+        "value": 2.51,
+        "tolerance": 0.05
+      },
+      "expected": {
+        "outcome": "answer",
+        "answer": "Table 3 中 7 个 TE 模型的 # Best 总计 19+15+13+11+7+5+4 = 74 次，Average Rank 均值为 (4.9+5+7+6.7+5.9+6.4+10.1)/7 = 46.0/7 ≈ 6.57；7 个 DL 模型的 # Best 总计 11+10+6+6+4+0+0 = 37 次（TE 为 DL 的 2 倍），Average Rank 均值为 (6.6+7.5+8.8+7.9+9+10.7+13.1)/7 = 63.6/7 ≈ 9.09。两组 Average Rank 均值之差为 9.0857 - 6.5714 ≈ 2.51。",
+        "required_claims": [
+          "7 个 TE 模型 # Best 总和为 74，7 个 DL 模型 # Best 总和为 37",
+          "TE 组 Average Rank 均值约为 6.57，DL 组约为 9.09",
+          "DL 组与 TE 组 Average Rank 均值之差约为 2.51"
+        ],
+        "evidence_sets": [
+          [
+            "ev_03_table3_te_dl_ranking"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q18-numeric-stylegan-table1-fid-drop",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "numeric_calc",
+      "question": "根据 StyleGAN 论文 Table 1（各生成器设计的 FID 指标，越低越好），提取配置 a（Baseline Progressive GAN）与最终配置 f（+ Mixing regularization）在 FFHQ 和 CelebA-HQ 两个数据集上的 FID，使用 Python 工具精确计算配置 f 相比配置 a 在 FFHQ 上的 FID 相对降幅百分比（(8.04 - 4.40) / 8.04 × 100%，保留两位小数），并同时给出 CelebA-HQ 上的 FID 相对降幅百分比。",
+      "tags": [
+        "single_doc",
+        "table",
+        "numeric_calc",
+        "stylegan"
+      ],
+      "expected_numeric": {
+        "value": 45.27,
+        "tolerance": 0.05
+      },
+      "expected": {
+        "outcome": "answer",
+        "answer": "StyleGAN Table 1 中配置 a（Baseline Progressive GAN）的 CelebA-HQ / FFHQ FID 分别为 7.79 / 8.04，配置 f（+ Mixing regularization）分别为 5.17 / 4.40。FFHQ 上 FID 绝对降低 3.64，相对降幅为 3.64 / 8.04 × 100% ≈ 45.27%；CelebA-HQ 上 FID 绝对降低 2.62，相对降幅为 2.62 / 7.79 × 100% ≈ 33.63%。",
+        "required_claims": [
+          "配置 a 在 CelebA-HQ 为 7.79、FFHQ 为 8.04；配置 f 在 CelebA-HQ 为 5.17、FFHQ 为 4.40",
+          "FFHQ 的 FID 相对降幅约为 45.27%",
+          "CelebA-HQ 的 FID 相对降幅约为 33.63%"
+        ],
+        "evidence_sets": [
+          [
+            "ev_08_table1_baseline_pggan",
+            "ev_08_table1_mixing_reg"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q19-thesis-tdrbm-vs-ldrbm-architecture",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "long_doc",
+      "question": "在 112 页学位论文《Deep Learning with Application to Hashing》的第 4 章深层架构设计（4.3.4 节）和 4.5 节结论中，作者提出的 Tight Deep RBMs (TDRBM) 与 Loose Deep RBMs (LDRBM) 在跨视角输入特征连接方式和共享表示层数上有何关键区别？作者指出 LDRBM 的潜在劣势是什么，4.5 节给出的两类模型实证对比结论又如何？",
+      "tags": [
+        "single_doc",
+        "long_doc",
+        "thesis",
+        "architecture"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "在 4.3.4 节中，LDRBM 先用独立 RBM 分别编码两个视角，再在第二隐层拼接学习共享表示，其潜在劣势是底层松散连接可能无法从一开始就充分捕捉跨视角特征交互；TDRBM 则在可见层与第一隐层之间就将两视角特征紧密连接（第一层采用 Gaussian-Bernoulli RBM），在相同两层结构下让两个隐层都能捕捉共享表示（而 LDRBM 仅第二隐层学习共享表示）。4.5 节实证结论表明 TDRBM 总体上比 LDRBM 更有效。",
+        "required_claims": [
+          "LDRBM 的潜在劣势是底层松散连接无法从一开始充分捕捉不同视角特征间的交互",
+          "TDRBM 从可见层到第一隐层就紧密连接两视角输入（第一层为 Gaussian-Bernoulli RBM），可在两层隐层都捕捉共享表示，而 LDRBM 仅第二隐层捕捉共享表示",
+          "4.5 节结论指出 TDRBM 总体上比 LDRBM 更有效"
+        ],
+        "evidence_sets": [
+          [
+            "ev_06_ldrbm_disadvantage",
+            "ev_06_tdrbm_shared_two_layers",
+            "ev_06_ch4_conclusion_tdrbm"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q20-vae-gaussian-kl-closed-form-and-intractability",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "formula_detail",
+      "question": "在 VAE 论文（Kingma & Welling 2014）第 2.1 节与第 3 节中，作者指出传统 EM 和平均场变分贝叶斯（mean-field VB）在什么“不可解性（Intractability）”场景下会失效？在第 3 节高斯先验与对角协方差高斯近似后验的假设下，SGVB 目标中的 KL 散度项是否需要采样估计？请写出完整的闭式估计公式（式 10）并说明其中 ⊙ 的含义。",
+      "tags": [
+        "single_doc",
+        "formula",
+        "vae",
+        "kl_divergence"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "第 2.1 节指出当边际似然积分 p_θ(x) = ∫ p_θ(z)p_θ(x|z)dz 不可解时，真实后验 p_θ(z|x) 也不可解导致 EM 无法使用，且合理平均场 VB 所需积分同样不可解（例如似然由带非线性隐层的神经网络参数化时）。第 3 节在高斯先验 N(0, I) 与对角高斯近似后验 N(μ^(i), σ^{2(i)} I) 假设下，KL 散度可解析计算并直接求导，无需采样估计；完整估计式（式 10）为 L(θ, φ; x^(i)) ≃ (1/2) Σ_{j=1}^J (1 + log((σ_j^(i))^2) - (μ_j^(i))^2 - (σ_j^(i))^2) + (1/L) Σ_{l=1}^L log p_θ(x^(i) | z^(i,l))，其中 ⊙ 表示逐元素乘积（element-wise product）。",
+        "required_claims": [
+          "真实后验 p_θ(z|x) 不可解导致 EM 无法使用，且平均场 VB 所需积分同样不可解",
+          "高斯先验与高斯近似后验下，KL 散度可解析计算与求导而无需采样估计",
+          "给出式 (10) 闭式 KL 项 (1/2) Σ_{j=1}^J (1 + log((σ_j^(i))^2) - (μ_j^(i))^2 - (σ_j^(i))^2) 与蒙特卡洛重建项，且 ⊙ 表示逐元素乘积"
+        ],
+        "evidence_sets": [
+          [
+            "ev_02_intractability_em_vb",
+            "ev_02_kl_analytic_no_estimation",
+            "ev_02_eq10_vae_estimator"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q21-chinese-cil-post-tuning-bic-and-pd-metric",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "long_doc",
+      "question": "在中文类别增量学习综述第 4.3.2 节（滞后调节）与第 5.2.3 节（评测指标）中，BiC（bias correction）算法具体如何对新类输出做线性校准（请给出公式 11 及学得参数 α、β 的典型范围与作用）？综述如何评价滞后调节类方法的局限性？此外，第 5.2.3 节衡量灾难性遗忘程度的性能下降率（PD）是如何定义的？",
+      "tags": [
+        "single_doc",
+        "long_doc",
+        "chinese",
+        "class_incremental_learning",
+        "formula"
+      ],
+      "expected": {
+        "outcome": "answer",
+        "answer": "BiC 用验证集训练两参数线性校正层，仅对新类 k ∈ Y_b 的输出做校准：f̂(x)_k = α w_k^⊤ φ(x) + β，其余旧类保持 w_k^⊤ φ(x) 不变（式 11）；学得的 α 通常在 (0, 1) 内、β 通常小于 0，用于降低模型对新类的预测概率以消除偏置。综述指出滞后调节与模型训练过程解耦，无法在训练阶段根除灾难性遗忘，且常引入额外验证集（如 BiC）或统计量（如 IL2M）增加运行复杂度。第 5.2.3 节定义性能下降率 PD = A_1 - A_B（初始任务准确率减去最后一阶段结束后的准确率），PD 越高代表灾难性遗忘越严重。",
+        "required_claims": [
+          "BiC 式 (11) 对新类 k ∈ Y_b 执行 α w_k^⊤ φ(x) + β 线性校准，旧类不变",
+          "参数 α 常在 (0, 1)、β 常小于 0，倾向于降低新类预测概率",
+          "局限性：与训练过程解耦无法根除灾难性遗忘，且引入验证集或统计量增加复杂度",
+          "性能下降率 PD = A_1 - A_B，衡量首末阶段准确率差值以反映灾难性遗忘程度"
+        ],
+        "evidence_sets": [
+          [
+            "ev_05_bic_formula_eq11",
+            "ev_05_bic_alpha_beta",
+            "ev_05_post_tuning_limitation",
+            "ev_05_pd_metric"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "q22-abstain-transformer-training-kwh-carbon",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "abstain",
+      "question": "Attention Is All You Need 报告了在 8 块 NVIDIA P100 GPU 上训练 Transformer big 模型的用时与 FLOPs 估算，请问该论文是否报告了训练 Transformer big 模型实际消耗的电能（千瓦时 kWh）或碳排放量（kg CO2）？如果有，具体数值是多少？",
+      "tags": [
+        "single_doc",
+        "abstain",
+        "near_miss",
+        "transformer"
+      ],
+      "expected": {
+        "outcome": "abstain",
+        "reason": "论文仅报告了训练硬件（8 块 NVIDIA P100 GPU）、训练时长（base 12 小时 / big 3.5 天）、单精度算力假设（P100 9.5 TFLOPS）及训练 FLOPs，全文未测量或报告实际用电量（kWh）或碳排放量（kg CO2）。",
+        "checked_ranges": [
+          {
+            "document_id": "10",
+            "first_pdf_page": 1,
+            "last_pdf_page": 15
+          }
+        ],
+        "near_miss_evidence_ids": [
+          "ev_10_near_miss_p100_days",
+          "ev_10_near_miss_gpu_tflops"
+        ]
+      }
+    },
+    {
+      "id": "q23-abstain-resnet152-inference-latency-ms",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "abstain",
+      "question": "ResNet 原论文（He et al. 2016）比较了 ResNet-152 与 VGG-16/19 的理论计算量（FLOPs）和 ImageNet 分类错误率，请问论文是否报告了 ResNet-152 在 ImageNet 单张 224×224 图像上的实际 GPU 推理延迟（毫秒 ms）或吞吐量（images/sec）？如果有，具体数值是多少？",
+      "tags": [
+        "single_doc",
+        "abstain",
+        "near_miss",
+        "resnet"
+      ],
+      "expected": {
+        "outcome": "abstain",
+        "reason": "论文只报告了理论计算量（如 152 层 ResNet 为 11.3 billion FLOPs，低于 VGG-16/19 的 15.3/19.6 billion FLOPs）以及验证/测试错误率，全文未给出单张 224×224 图像的实际 GPU 推理延迟（ms）或吞吐量（images/sec）。",
+        "checked_ranges": [
+          {
+            "document_id": "07",
+            "first_pdf_page": 1,
+            "last_pdf_page": 9
+          }
+        ],
+        "near_miss_evidence_ids": [
+          "ev_07_near_miss_resnet152_flops"
+        ]
+      }
+    },
+    {
+      "id": "q24-abstain-chinese-cil-3090-power-vram",
+      "project_id": "deep-learning",
+      "split": "holdout",
+      "category": "abstain",
+      "question": "中文类别增量学习综述说明实验基于 PyTorch 在 NVIDIA 3090 上运行，并比较了 10 阶段 CIFAR100 下各算法的运行时间和模型存储开销。请问该论文是否报告了各增量算法在 NVIDIA 3090 上的实测 GPU 功耗（瓦特 W）或峰值显存占用（GB）？如果有，DER 和 iCaRL 分别是多少？",
+      "tags": [
+        "single_doc",
+        "abstain",
+        "near_miss",
+        "chinese",
+        "class_incremental_learning"
+      ],
+      "expected": {
+        "outcome": "abstain",
+        "reason": "论文仅说明实验在 NVIDIA 3090 上运行，并在图 7 对比了算法相对运行时间和模型参数/额外存储空间（MB），全文从未报告 GPU 实测功耗（W）或峰值显存占用（GB）。",
+        "checked_ranges": [
+          {
+            "document_id": "05",
+            "first_pdf_page": 1,
+            "last_pdf_page": 28
+          }
+        ],
+        "near_miss_evidence_ids": [
+          "ev_05_near_miss_3090_runtime",
+          "ev_05_near_miss_fig7_runtime_storage"
+        ]
+      }
+    }
+  ]
+}
