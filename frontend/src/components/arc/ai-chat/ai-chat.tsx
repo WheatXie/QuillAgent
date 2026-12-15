@@ -2498,12 +2498,13 @@ export function AiChat({
 
   const [activeId, setActiveId] = useState(() => chats[0].id);
   const chatsRef = useRef(chats);
-  // 列表可能在挂载后才变长，引用要跟着更新
-  useEffect(() => {
+  // 列表可能在挂载后才变长，引用要跟着更新；用 useLayoutEffect 保证提交后同步生效，
+  // 避免 finish() 的 240ms 定时器或紧随其后的交互读到旧 ref 覆盖回退。
+  useLayoutEffect(() => {
     chatsRef.current = chats;
   }, [chats]);
   const activeRef = useRef(activeId);
-  useEffect(() => {
+  useLayoutEffect(() => {
     activeRef.current = activeId;
   }, [activeId]);
   const [input, setInput] = useState("");
@@ -2520,14 +2521,17 @@ export function AiChat({
     setLastSync(syncSignature);
     if (chatId) {
       const currentActive = seeded.find((item) => item.id === activeId);
-      const hasExact = seeded.some((item) => item.id === chatId);
+      const existingExact = seeded.find((item) => item.id === chatId);
       const isLocalDraft =
         currentActive != null &&
         (currentActive.id === "chat-new" || currentActive.id.startsWith("chat-")) &&
         !history?.some((item) => item.id === currentActive.id);
       const streamingDraft = isLocalDraft && stream?.chatId === currentActive.id;
+      const shouldPromoteDraft =
+        isLocalDraft &&
+        (!existingExact || (currentActive.thread.root != null && !existingExact.thread.root));
 
-      if (!hasExact && isLocalDraft) {
+      if (shouldPromoteDraft) {
         if (streamingDraft) {
           // 揭示时钟仍在跑：先更新标题，等 stream 结束后再把草稿 id 切为正式 session id
           if (titleProp && currentActive.title !== titleProp) {
@@ -2539,22 +2543,24 @@ export function AiChat({
           }
         } else {
           setChats((prev) =>
-            prev.map((item) => {
-              if (item.id !== currentActive.id) return item;
-              const shouldHydrate = !item.thread.root && Boolean(initialMessages?.length);
-              return {
-                ...item,
-                id: chatId,
-                title: titleProp || item.title,
-                thread: shouldHydrate
-                  ? threadFromMessages(initialMessages ?? [], modelId, chatId)
-                  : item.thread,
-              };
-            }),
+            prev
+              .filter((item) => item.id !== chatId || item.id === currentActive.id)
+              .map((item) => {
+                if (item.id !== currentActive.id) return item;
+                const shouldHydrate = !item.thread.root && Boolean(initialMessages?.length);
+                return {
+                  ...item,
+                  id: chatId,
+                  title: titleProp || item.title,
+                  thread: shouldHydrate
+                    ? threadFromMessages(initialMessages ?? [], modelId, chatId)
+                    : item.thread,
+                };
+              }),
           );
           setActiveId(chatId);
         }
-      } else if (hasExact) {
+      } else if (existingExact) {
         setChats((prev) =>
           prev.map((item) => {
             if (item.id !== chatId) return item;
@@ -2649,15 +2655,17 @@ export function AiChat({
           : "Reply stopped",
     );
 
-    window.setTimeout(
-      () =>
-        updateThread(active.chatId, (thread) =>
-          withReply(thread, active.turnId, active.versionId, (reply) =>
-            reply.marks ? { ...reply, marks: undefined } : reply,
-          ),
+    window.setTimeout(() => {
+      const targetId =
+        chatsRef.current.find((item) => item.id === active.chatId)?.id ??
+        chatsRef.current.find((item) => Boolean(item.thread.turns[active.turnId]))?.id;
+      if (!targetId) return;
+      updateThread(targetId, (thread) =>
+        withReply(thread, active.turnId, active.versionId, (reply) =>
+          reply.marks ? { ...reply, marks: undefined } : reply,
         ),
-      240,
-    );
+      );
+    }, 240);
 
     if (status !== "done" || active.chatId !== DEMO_CHAT) return;
     if (autoplayStep.current === 0) {
@@ -2820,15 +2828,13 @@ export function AiChat({
                           ...call,
                           status: "approval",
                           input: toToolCallInput(event.arguments) ?? call.input,
-                          message: event.reason || undefined,
+                          message: undefined,
                         }
                       : call,
                   )
                 : [
                     ...current.toolCalls,
-                    buildResearchToolCall(event.call_id, event.tool, "approval", event.arguments, {
-                      message: event.reason || undefined,
-                    }),
+                    buildResearchToolCall(event.call_id, event.tool, "approval", event.arguments),
                   ],
             };
           });
