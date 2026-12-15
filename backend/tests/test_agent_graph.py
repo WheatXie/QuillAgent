@@ -1,0 +1,1013 @@
+"""Stage 3 研究 Agent 6 节点 LangGraph 状态图、审批中断恢复、防伪引用校验与上下文压缩测试。"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from helpers import block, line
+from langgraph.checkpoint.memory import MemorySaver
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from quill_agent import config as app_config
+from quill_agent.agent import graph as agent_graph
+from quill_agent.agent.graph import (
+    COMPRESSED_MARKER,
+    NO_EVIDENCE_REPLY,
+    UNVERIFIED_REPLY,
+    USER_REJECTED_TOOL_MESSAGE,
+    AgentRunConfig,
+    build_research_graph,
+    stream_agent_run,
+)
+from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION
+from quill_agent.agent.tools import EvidenceRegistry, ToolContext, ToolOutput
+from quill_agent.blocks import Block, BlocksDoc
+from quill_agent.db.engine import build_engine
+from quill_agent.db.models import File as FileRow
+from quill_agent.db.models import Project, new_id
+from quill_agent.model_providers.client import (
+    TokenUsage,
+    ToolCallRequest,
+    ToolChatMessage,
+    ToolCompletion,
+    ToolDefinition,
+)
+from quill_agent.model_providers.settings import ModelSettings
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_DIR = REPO_ROOT / "backend"
+
+
+@dataclass(slots=True)
+class _GraphEnv:
+    """隔离的状态图测试环境：临时 SQLite、派生目录、项目目录与两篇示例论文。"""
+
+    engine: AsyncEngine
+    session_factory: async_sessionmaker[AsyncSession]
+    derived_dir: Path
+    projects_dir: Path
+    project_id: str
+    file_a_id: str
+    file_b_id: str
+
+
+@dataclass(slots=True)
+class _RecordedCall:
+    """记录假模型收到的单轮消息与工具定义，用于断言上下文压缩与强收尾护栏。"""
+
+    messages: list[ToolChatMessage]
+    tools: Sequence[ToolDefinition] | None
+
+
+class _ScriptedModel:
+    """按轮次返回预置回复或动态回调结果的离线假模型。"""
+
+    def __init__(
+        self,
+        steps: Sequence[
+            ToolCompletion
+            | Callable[[Sequence[ToolChatMessage], Sequence[ToolDefinition] | None], ToolCompletion]
+        ],
+    ) -> None:
+        self._steps = list(steps)
+        self.calls: list[_RecordedCall] = []
+
+    async def __call__(
+        self,
+        _settings: ModelSettings,
+        messages: Sequence[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        """按调用序号取出下一步脚本回复并记录入参快照。"""
+        idx = len(self.calls)
+        self.calls.append(_RecordedCall(messages=list(messages), tools=tools))
+        step = self._steps[idx] if idx < len(self._steps) else self._steps[-1]
+        return step(messages, tools) if callable(step) else step
+
+
+def _dummy_settings() -> ModelSettings:
+    """构造仅用于依赖注入的离线 ModelSettings。"""
+    return ModelSettings(
+        base_url="http://127.0.0.1:9999/v1",
+        api_key="test-key",
+        model="offline-mock",
+    )
+
+
+def _usage(prompt: int, completion: int) -> TokenUsage:
+    """构造单步 token 用量。"""
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+    }
+
+
+def _make_doc(
+    file_id: str,
+    blocks: list[Block],
+    *,
+    page_count: int = 2,
+    parse_revision: int = 1,
+) -> BlocksDoc:
+    """构造带页面元信息与行框的合法 BlocksDoc。"""
+    pages = [
+        {
+            "page": p,
+            "width": 612.0,
+            "height": 792.0,
+            "rotation": 0,
+            "coordinate_space": "page_pt_top_left",
+        }
+        for p in range(1, page_count + 1)
+    ]
+    return {
+        "file_id": file_id,
+        "parse_revision": parse_revision,
+        "engine": "hybrid",
+        "page_count": page_count,
+        "pages": pages,
+        "outline": [],
+        "blocks": blocks,
+        "elapsed_ms": 5,
+    }
+
+
+def _write_blocks(derived_dir: Path, file_id: str, doc: BlocksDoc) -> None:
+    """将 BlocksDoc 写入测试派生目录的 blocks.json。"""
+    out_dir = derived_dir / file_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "blocks.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _paper_a_blocks() -> list[Block]:
+    """构造论文 A（FlashAttention）的两个块，带精确行框。"""
+    return [
+        block(
+            id="fa_title",
+            page=1,
+            source_order=0,
+            reading_order=0,
+            type="title",
+            level=1,
+            text="1 FlashAttention Overview",
+            lines=[line(40.0, 56.0, "1 FlashAttention Overview")],
+            section_path=["1 FlashAttention Overview"],
+            parse_revision=2,
+        ),
+        block(
+            id="fa_sram",
+            page=1,
+            source_order=1,
+            reading_order=1,
+            type="text",
+            text="FlashAttention tiles attention computation inside GPU SRAM and achieves 3.2x speedup.",
+            lines=[
+                line(70.0, 84.0, "FlashAttention tiles attention computation inside GPU SRAM"),
+                line(86.0, 100.0, "and achieves 3.2x speedup."),
+            ],
+            section_path=["1 FlashAttention Overview"],
+            parse_revision=2,
+        ),
+    ]
+
+
+def _paper_b_blocks() -> list[Block]:
+    """构造论文 B（PagedAttention）的两个块，含跨页精读与上下文压缩所需的长段落。"""
+    p1_line_a = (
+        "PagedAttention partitions KV cache into non-contiguous memory blocks to eliminate "
+        "internal fragmentation across concurrent serving requests and long generation contexts. "
+        "Each logical KV block maps dynamically to physical GPU memory blocks via a block table."
+    )
+    p1_line_b = (
+        "Because physical blocks need not be contiguous in GPU HBM, memory allocation grows on "
+        "demand as tokens are generated, avoiding over-reservation and enabling flexible memory "
+        "sharing across parallel beam search and prefix-sharing prompts in production clusters."
+    )
+    p2_line_a = (
+        "vLLM schedules KV cache blocks dynamically and improves serving throughput by 2.4x "
+        "under heavy batching workloads with near-zero memory waste compared to FasterTransformer. "
+        "The runtime also supports copy-on-write block sharing for multi-sample decoding."
+    )
+    p2_line_b = (
+        "Across LLaMA-13B and OPT-66B benchmarks, PagedAttention sustains substantially higher "
+        "request rates at equivalent tail latency while keeping KV cache waste below four percent "
+        "even under bursty online traffic distributions."
+    )
+    return [
+        block(
+            id="pa_p1",
+            page=1,
+            source_order=0,
+            reading_order=0,
+            type="text",
+            text=f"{p1_line_a} {p1_line_b}",
+            lines=[
+                line(60.0, 76.0, p1_line_a),
+                line(78.0, 94.0, p1_line_b),
+            ],
+            section_path=["2 Memory Management"],
+            parse_revision=3,
+        ),
+        block(
+            id="pa_p2",
+            page=2,
+            source_order=1,
+            reading_order=1,
+            type="text",
+            text=f"{p2_line_a} {p2_line_b}",
+            lines=[
+                line(60.0, 76.0, p2_line_a),
+                line(78.0, 94.0, p2_line_b),
+            ],
+            section_path=["3 Evaluation"],
+            parse_revision=3,
+        ),
+    ]
+
+
+def _setup_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _GraphEnv:
+    """初始化带 Alembic 迁移的隔离 SQLite 库及两篇已解析论文。"""
+    db_file = tmp_path / "agent_graph.db"
+    db_url = f"sqlite+aiosqlite:///{db_file}"
+    monkeypatch.setattr(app_config, "DATABASE_URL", db_url)
+
+    alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    command.upgrade(alembic_cfg, "head")
+
+    derived_dir = tmp_path / "derived"
+    projects_dir = tmp_path / "projects"
+    derived_dir.mkdir(parents=True, exist_ok=True)
+    projects_dir.mkdir(parents=True, exist_ok=True)
+
+    engine = build_engine(db_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    project_id = new_id()
+    file_a_id = new_id()
+    file_b_id = new_id()
+
+    async def seed() -> None:
+        async with factory() as db:
+            db.add(Project(id=project_id, name="对比研究项目", path=str(projects_dir / project_id)))
+            db.add(
+                FileRow(
+                    id=file_a_id,
+                    project_id=project_id,
+                    name="flash_attention.pdf",
+                    status="done",
+                    content_hash="hash_fa",
+                    parse_revision=2,
+                )
+            )
+            db.add(
+                FileRow(
+                    id=file_b_id,
+                    project_id=project_id,
+                    name="paged_attention.pdf",
+                    status="done",
+                    content_hash="hash_pa",
+                    parse_revision=3,
+                )
+            )
+            await db.commit()
+
+    asyncio.run(seed())
+    _write_blocks(
+        derived_dir,
+        file_a_id,
+        _make_doc(file_a_id, _paper_a_blocks(), page_count=1, parse_revision=2),
+    )
+    _write_blocks(
+        derived_dir,
+        file_b_id,
+        _make_doc(file_b_id, _paper_b_blocks(), page_count=2, parse_revision=3),
+    )
+    return _GraphEnv(
+        engine=engine,
+        session_factory=factory,
+        derived_dir=derived_dir,
+        projects_dir=projects_dir,
+        project_id=project_id,
+        file_a_id=file_a_id,
+        file_b_id=file_b_id,
+    )
+
+
+def _tool_ctx(env: _GraphEnv) -> ToolContext:
+    """构造隔离且使用 subprocess 沙箱的 ToolContext。"""
+    return ToolContext(
+        project_id=env.project_id,
+        session_factory=env.session_factory,
+        derived_dir=env.derived_dir,
+        projects_dir=env.projects_dir,
+        sandbox_mode="subprocess",
+    )
+
+
+async def _collect_events(
+    graph: agent_graph.ResearchGraph,
+    *,
+    thread_id: str,
+    initial_input: dict[str, Any] | None = None,
+    resume_decision: bool | dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """收集单段 stream_agent_run 产出的全部事件。"""
+    return [
+        event
+        async for event in stream_agent_run(
+            graph,
+            thread_id=thread_id,
+            initial_input=initial_input,
+            resume_decision=resume_decision,
+        )
+    ]
+
+
+def _assert_locator_ref(
+    ref: dict[str, Any],
+    *,
+    file_id: str,
+    block_id: str,
+    parse_revision: int,
+    page: int,
+) -> None:
+    """断言单条可定位 MessageRef 具备精确行级定位字段。"""
+    assert ref["file_id"] == file_id
+    assert ref["block_id"] == block_id
+    assert ref["parse_revision"] == parse_revision
+    assert ref["page"] == page
+    assert ref["line_start"] == 0
+    assert ref["line_end"] == 1
+    assert ref["locatable"] is True
+
+
+def _multihop_model() -> _ScriptedModel:
+    """构造多跳跨论文检索脚本：list_files → 两次 search_project → 引用 E1/E2。"""
+    return _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="先查看项目内全部文献目录",
+                tool_calls=(ToolCallRequest(id="c1", name="list_files", arguments="{}"),),
+                usage=_usage(100, 20),
+            ),
+            ToolCompletion(
+                text="",
+                reasoning="先查论文 A 的 FlashAttention SRAM 加速",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="c2",
+                        name="search_project",
+                        arguments=json.dumps({"query": "FlashAttention SRAM speedup", "top_k": 1}),
+                    ),
+                ),
+                usage=_usage(150, 25),
+            ),
+            ToolCompletion(
+                text="",
+                reasoning="再查论文 B 的 PagedAttention KV cache 吞吐",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="c3",
+                        name="search_project",
+                        arguments=json.dumps({"query": "vLLM throughput batching", "top_k": 1}),
+                    ),
+                ),
+                usage=_usage(180, 25),
+            ),
+            ToolCompletion(
+                text=json.dumps(
+                    {
+                        "answer": (
+                            "FlashAttention 在 SRAM 中分块实现 3.2x 加速 [E1]，"
+                            "而 vLLM 借助 PagedAttention 提升 2.4x 吞吐 [E2]。"
+                        ),
+                        "citations": ["E1", "E2"],
+                        "evidence_insufficient": False,
+                    },
+                    ensure_ascii=False,
+                ),
+                reasoning="两篇证据齐全，输出对比结论",
+                tool_calls=(),
+                usage=_usage(220, 40),
+            ),
+        ]
+    )
+
+
+def test_multihop_cross_paper_retrieval(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 1：多跳跨论文检索（list_files → 两次 search_project → 引用 E1/E2 精确行级定位）。"""
+    env = _setup_env(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=_multihop_model(),
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s1", scope="project")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-multihop",
+                initial_input=dict(cfg.build_initial_state("对比两篇论文的核心加速方式")),
+            )
+
+            assert len([e for e in events if e["type"] == "reasoning"]) == 4
+            assert [e["name"] for e in events if e["type"] == "tool_call"] == [
+                "list_files",
+                "search_project",
+                "search_project",
+            ]
+            tool_results = [e for e in events if e["type"] == "tool_result"]
+            assert tool_results[0]["summary"] == "共 2 篇文献"
+            assert tool_results[1]["evidence_ids"] == ["E1"]
+            assert tool_results[2]["evidence_ids"] == ["E2"]
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["steps"] == 3
+            assert final["forged_citations"] == []
+            assert final["usage"] == {
+                "prompt_tokens": 650,
+                "completion_tokens": 110,
+                "total_tokens": 760,
+            }
+            assert len(final["refs"]) == 2
+            _assert_locator_ref(
+                final["refs"][0],
+                file_id=env.file_a_id,
+                block_id="fa_sram",
+                parse_revision=2,
+                page=1,
+            )
+            _assert_locator_ref(
+                final["refs"][1],
+                file_id=env.file_b_id,
+                block_id="pa_p2",
+                parse_revision=3,
+                page=2,
+            )
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def _run_python_model() -> _ScriptedModel:
+    """构造需审批工具 run_python 的离线假模型脚本。"""
+    return _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="用 Python 复算平均加速比",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="py_1",
+                        name="run_python",
+                        arguments=json.dumps(
+                            {
+                                "code": "print(round(sum(DATA['ratios']) / len(DATA['ratios']), 2))",
+                                "data_json": json.dumps({"ratios": [3.2, 2.4]}),
+                            }
+                        ),
+                    ),
+                ),
+                usage=_usage(80, 30),
+            ),
+            ToolCompletion(
+                text=json.dumps(
+                    {
+                        "answer": "复算结果显示平均加速比为 2.8。",
+                        "citations": [],
+                        "evidence_insufficient": False,
+                    },
+                    ensure_ascii=False,
+                ),
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(120, 20),
+            ),
+        ]
+    )
+
+
+def test_approval_interrupt_and_approve_resume(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 2：调用 run_python 触发 interrupt 暂停，批准后才执行沙箱并正常收尾。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    executed_calls: list[str] = []
+    real_execute_tool = agent_graph.execute_tool
+
+    async def spy_execute_tool(
+        name: str,
+        arguments: str | dict[str, Any],
+        ctx: ToolContext,
+        registry: EvidenceRegistry,
+    ) -> ToolOutput:
+        executed_calls.append(name)
+        return await real_execute_tool(name, arguments, ctx, registry)
+
+    monkeypatch.setattr(agent_graph, "execute_tool", spy_execute_tool)
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=_run_python_model(),
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s2")
+            first_events = await _collect_events(
+                graph,
+                thread_id="thread-approve",
+                initial_input=dict(cfg.build_initial_state("算一下 3.2 和 2.4 的均值")),
+            )
+
+            assert first_events[-1]["type"] == "approval_required"
+            assert first_events[-1]["approval_id"] == "apr_py_1"
+            assert first_events[-1]["tool"] == "run_python"
+            assert executed_calls == [], "审批暂停期间绝不能提前执行沙箱"
+
+            resumed_events = await _collect_events(
+                graph,
+                thread_id="thread-approve",
+                resume_decision={"approved": True},
+            )
+            resolved = [e for e in resumed_events if e["type"] == "approval_resolved"]
+            tool_result = next(e for e in resumed_events if e["type"] == "tool_result")
+            final = resumed_events[-1]
+
+            assert resolved == [
+                {
+                    "type": "approval_resolved",
+                    "approval_id": "apr_py_1",
+                    "call_id": "py_1",
+                    "tool": "run_python",
+                    "approved": True,
+                }
+            ]
+            assert executed_calls == ["run_python"]
+            assert tool_result["ok"] is True and "2.8" in tool_result["output"]
+            assert final["type"] == "final" and "2.8" in final["answer"] and final["steps"] == 1
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def _write_note_model() -> _ScriptedModel:
+    """构造需审批工具 write_note 及拒绝后降级文字说明的假模型脚本。"""
+    return _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="准备把摘要写入研究笔记",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="note_1",
+                        name="write_note",
+                        arguments=json.dumps(
+                            {
+                                "filename": "reading_summary",
+                                "content": "# Research Summary\n- FlashAttention\n",
+                            }
+                        ),
+                    ),
+                ),
+                usage=_usage(90, 25),
+            ),
+            ToolCompletion(
+                text="好的，您已拒绝写入笔记文件，以下直接以纯文字展示摘要要点。",
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(130, 30),
+            ),
+        ]
+    )
+
+
+def test_approval_reject_graceful_degradation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 3：拒绝 write_note 后磁盘绝不落盘，模型收到拒绝反馈后优雅输出文字说明。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _write_note_model()
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s3")
+            first_events = await _collect_events(
+                graph,
+                thread_id="thread-reject",
+                initial_input=dict(cfg.build_initial_state("帮我写一份笔记")),
+            )
+
+            assert first_events[-1]["type"] == "approval_required"
+            assert first_events[-1]["approval_id"] == "apr_note_1"
+            assert first_events[-1]["tool"] == "write_note"
+            assert "reading_summary" in first_events[-1]["reason"]
+
+            resumed_events = await _collect_events(
+                graph,
+                thread_id="thread-reject",
+                resume_decision={"approved": False},
+            )
+            note_path = env.projects_dir / env.project_id / "notes" / "reading_summary.md"
+            assert not note_path.exists(), "用户拒绝后绝不能写入笔记文件"
+
+            results = [e for e in resumed_events if e["type"] == "tool_result"]
+            assert results[0]["ok"] is False
+            assert results[0]["error"] == "user_rejected"
+            assert results[0]["summary"] == "用户已拒绝执行"
+
+            tool_msgs = [m for m in model.calls[1].messages if m.get("role") == "tool"]
+            assert tool_msgs[-1]["content"] == USER_REJECTED_TOOL_MESSAGE
+
+            final = resumed_events[-1]
+            assert final["type"] == "final"
+            assert "纯文字展示摘要要点" in final["answer"]
+            assert final["refs"] == []
+            assert final["tool_trace"][0]["approved"] is False
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_forged_citation_intercepted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 4：模型在 citations 中伪造 E99 时被 finalize 确定性拦截并记录不可定位引用。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="s_forge",
+                        name="search_project",
+                        arguments=json.dumps({"query": "FlashAttention SRAM", "top_k": 1}),
+                    ),
+                ),
+                usage=_usage(60, 15),
+            ),
+            ToolCompletion(
+                text=json.dumps(
+                    {
+                        "answer": "论文声称加速比达到 99x。",
+                        "citations": ["E99"],
+                        "evidence_insufficient": False,
+                    },
+                    ensure_ascii=False,
+                ),
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(100, 20),
+            ),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s4")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-forged",
+                initial_input=dict(cfg.build_initial_state("FlashAttention 加速多少？")),
+            )
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["answer"] == UNVERIFIED_REPLY
+            assert final["forged_citations"] == ["E99"]
+            assert final["refs"] == [
+                {"kind": "evidence", "block_id": "E99", "locatable": False},
+            ]
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_evidence_insufficient_refusal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 5：模型判定 evidence_insufficient=true 时统一返回拒答口径且 refs 为空。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="s_insuff",
+                        name="search_project",
+                        arguments=json.dumps({"query": "quantum supremacy qubits", "top_k": 2}),
+                    ),
+                ),
+                usage=_usage(50, 15),
+            ),
+            ToolCompletion(
+                text=json.dumps(
+                    {
+                        "answer": "文献未提及量子比特数量。",
+                        "citations": [],
+                        "evidence_insufficient": True,
+                    },
+                    ensure_ascii=False,
+                ),
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(80, 20),
+            ),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s5")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-insuff",
+                initial_input=dict(cfg.build_initial_state("论文用了多少量子比特？")),
+            )
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["answer"] == NO_EVIDENCE_REPLY
+            assert final["refs"] == []
+            assert final["forged_citations"] == []
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_max_steps_guardrail_forces_final(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 6：达到 max_steps=2 后强制关闭工具并附带收尾指令，防止死循环。"""
+    env = _setup_env(tmp_path, monkeypatch)
+
+    def relentless_model(
+        messages: Sequence[ToolChatMessage],
+        tools: Sequence[ToolDefinition] | None,
+    ) -> ToolCompletion:
+        if tools is None:
+            assert messages[-1]["content"] == AGENT_FORCE_FINAL_INSTRUCTION
+            return ToolCompletion(
+                text="基于已收集证据，FlashAttention 在 GPU SRAM 内完成分块计算 [E1]。",
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(100, 25),
+            )
+        call_no = sum(1 for m in messages if m.get("role") == "tool") + 1
+        return ToolCompletion(
+            text="",
+            reasoning="",
+            tool_calls=(
+                ToolCallRequest(
+                    id=f"loop_{call_no}",
+                    name="search_project",
+                    arguments=json.dumps({"query": "FlashAttention SRAM", "top_k": 1}),
+                ),
+            ),
+            usage=_usage(70, 15),
+        )
+
+    model = _ScriptedModel([relentless_model])
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s6", max_steps=2)
+            events = await _collect_events(
+                graph,
+                thread_id="thread-max-steps",
+                initial_input=dict(cfg.build_initial_state("持续查证 FlashAttention")),
+            )
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["steps"] == 2
+            assert len(model.calls) == 3
+            assert model.calls[0].tools is not None
+            assert model.calls[1].tools is not None
+            assert model.calls[2].tools is None
+            assert "FlashAttention" in final["answer"]
+            assert len(final["refs"]) == 1
+            assert final["refs"][0]["block_id"] == "fa_sram"
+            assert final["refs"][0]["locatable"] is True
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_context_compression_preserves_evidence_registry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """场景 7：超阈值触发早期工具输出摘要压缩，[E1] 抬头与底层精确 SourceLocator 100% 完整保留。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="r1",
+                        name="read_file",
+                        arguments=json.dumps(
+                            {"file_id": env.file_b_id, "page_start": 1, "page_end": 1}
+                        ),
+                    ),
+                ),
+                usage=_usage(80, 20),
+            ),
+            ToolCompletion(
+                text="",
+                reasoning="",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="r2",
+                        name="read_file",
+                        arguments=json.dumps(
+                            {"file_id": env.file_b_id, "page_start": 2, "page_end": 2}
+                        ),
+                    ),
+                ),
+                usage=_usage(200, 20),
+            ),
+            ToolCompletion(
+                text=json.dumps(
+                    {
+                        "answer": "第 1 页介绍了非连续 KV cache 分块 [E1]，第 2 页评测显示吞吐提升 2.4x [E2]。",
+                        "citations": ["E1", "E2"],
+                        "evidence_insufficient": False,
+                    },
+                    ensure_ascii=False,
+                ),
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(240, 35),
+            ),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+                compress_chars=600,
+            )
+            cfg = AgentRunConfig(
+                project_id=env.project_id,
+                session_id="s7",
+                scope="file",
+                file_id=env.file_b_id,
+                file_name="paged_attention.pdf",
+                tool_context_compress_chars=600,
+            )
+            events = await _collect_events(
+                graph,
+                thread_id="thread-compress",
+                initial_input=dict(cfg.build_initial_state("精读两页并总结")),
+            )
+
+            third_turn_tool_msgs = [m for m in model.calls[2].messages if m.get("role") == "tool"]
+            assert len(third_turn_tool_msgs) == 2
+            early_content = third_turn_tool_msgs[0].get("content") or ""
+            latest_content = third_turn_tool_msgs[1].get("content") or ""
+            assert "[E1]" in early_content
+            assert COMPRESSED_MARKER in early_content
+            assert COMPRESSED_MARKER not in latest_content
+
+            second_turn_early = next(
+                (
+                    m.get("content") or ""
+                    for m in model.calls[1].messages
+                    if m.get("role") == "tool"
+                ),
+                "",
+            )
+            assert len(early_content) < len(second_turn_early)
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["compressed_count"] >= 1
+            assert final["forged_citations"] == []
+            assert [ref["block_id"] for ref in final["refs"]] == ["pa_p1", "pa_p2"]
+            assert [ref["page"] for ref in final["refs"]] == [1, 2]
+            assert all(ref["locatable"] is True for ref in final["refs"])
+            assert all(ref["line_start"] == 0 and ref["line_end"] == 1 for ref in final["refs"])
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_empty_search_without_evidence_cannot_fabricate_answer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """补充护栏：检索无命中时模型强行无引用作答，finalize 必须拦下并返回 NO_EVIDENCE_REPLY。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="s_empty",
+                        name="search_project",
+                        arguments=json.dumps({"query": "nonexistent_topic_xyz"}),
+                    ),
+                ),
+                usage=_usage(50, 15),
+            ),
+            ToolCompletion(
+                text="根据我自己的知识，该算法准确率是 99.9%。",
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(80, 20),
+            ),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s8")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-empty-search",
+                initial_input=dict(cfg.build_initial_state("查一个不存在的主题")),
+            )
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["answer"] == NO_EVIDENCE_REPLY
+            assert final["refs"] == []
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())

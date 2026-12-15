@@ -1,0 +1,872 @@
+"""Stage 3 研究 Agent 6 节点 LangGraph 状态图、审批中断恢复、防伪引用核验与上下文压缩。
+
+拓扑：
+    START -> prepare_context -> think -> (条件路由) -> policy_gate -> run_tools -> observe -> think
+                                  └─ 无工具调用时 -> finalize -> END
+
+所有状态字段均为纯 JSON 可序列化类型，支持 LangGraph MemorySaver / 持久化 Checkpointer
+在 `policy_gate` 处通过 `interrupt()` 安全暂停，并在外部传入人工审批结果后精确恢复执行。
+"""
+
+import json
+import re
+import time
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol, TypedDict, cast
+
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.config import get_stream_writer
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Checkpointer, Command, interrupt
+
+from quill_agent import schemas
+from quill_agent.agent import retrieval
+from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
+from quill_agent.agent.tools import (
+    APPROVAL_REQUIRED_TOOLS,
+    TOOL_DEFINITIONS,
+    EvidenceRegistry,
+    ToolContext,
+    ToolOutput,
+    execute_tool,
+)
+from quill_agent.model_providers.client import (
+    TokenUsage,
+    ToolCallPayload,
+    ToolChatMessage,
+    ToolCompletion,
+    ToolDefinition,
+    complete_with_tools,
+)
+from quill_agent.model_providers.settings import ModelSettings
+
+NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
+UNVERIFIED_REPLY = "无法核实答案来源。"
+
+DEFAULT_MAX_STEPS = 6
+TOOL_CONTEXT_COMPRESS_CHARS = 12000
+MAX_HISTORY_MESSAGES = 10
+COMPRESS_TOOL_MIN_CHARS = 400
+COMPRESS_EXCERPT_CHARS = 200
+MIN_SECTION_EXCERPT_CHARS = 40
+TOOL_OUTPUT_PREVIEW_LIMIT = 1200
+_STREAM_CHUNK_TUPLE_LEN = 2
+
+COMPRESSED_MARKER = "[早期工具输出已摘要压缩，证据编号与定位仍完整保留]"
+USER_REJECTED_TOOL_MESSAGE = (
+    "用户拒绝执行该操作，请勿重复请求该工具，直接基于已有证据继续回答或改用文字说明。"
+)
+
+EVIDENCE_TOOLS: frozenset[str] = frozenset({"search_project", "read_file"})
+NON_EVIDENCE_TOOLS: frozenset[str] = frozenset({"list_files", "run_python", "write_note"})
+
+_EVIDENCE_HEADER_RE = re.compile(r"^\[E\d+\]")
+_BRACKET_CITATION_RE = re.compile(r"\[([Ee]\d+)\]")
+_ANY_CITATION_RE = re.compile(r"\[([Ee]\d+)\]|\b(E\d+)\b")
+_CANONICAL_EID_RE = re.compile(r"^[Ee](\d+)$")
+
+AgentScope = Literal["file", "project"]
+type ResearchGraph = CompiledStateGraph[Any, Any, Any, Any]
+
+
+class ModelCaller(Protocol):
+    """可注入的模型调用协议，默认走 complete_with_tools，单测可注入离线假模型。"""
+
+    async def __call__(
+        self,
+        settings: ModelSettings,
+        messages: Sequence[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        """发起一轮工具对话并返回模型补全结果。"""
+        ...
+
+
+class AgentState(TypedDict, total=False):
+    """6 节点研究 Agent 状态定义，全部字段均可被 LangGraph Checkpointer 序列化。"""
+
+    project_id: str
+    session_id: str
+    scope: AgentScope
+    file_id: str | None
+    file_name: str | None
+    question: str
+    history: list[dict[str, str]]
+    messages: list[ToolChatMessage]
+    pending_tool_calls: list[dict[str, str]]
+    approved_decisions: list[dict[str, Any]]
+    evidence_registry: dict[str, Any]
+    tool_trace: list[dict[str, Any]]
+    step_count: int
+    max_steps: int
+    force_final: bool
+    raw_answer: str
+    final_answer: str
+    final_refs: list[schemas.MessageRef]
+    forged_citations: list[str]
+    usage: dict[str, int]
+    compressed_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class AgentRunConfig:
+    """单次研究 Agent 运行配置与初始状态构造器。"""
+
+    project_id: str
+    session_id: str
+    scope: AgentScope = "project"
+    file_id: str | None = None
+    file_name: str | None = None
+    max_steps: int = DEFAULT_MAX_STEPS
+    tool_context_compress_chars: int = TOOL_CONTEXT_COMPRESS_CHARS
+
+    def build_initial_state(
+        self,
+        question: str,
+        history: Sequence[Mapping[str, str]] = (),
+    ) -> AgentState:
+        """基于当前配置、问题与近期历史构造状态图初始输入。"""
+        clean_history = [
+            {"role": str(item.get("role", "")), "content": str(item.get("content", ""))}
+            for item in history
+        ]
+        return {
+            "project_id": self.project_id,
+            "session_id": self.session_id,
+            "scope": self.scope,
+            "file_id": self.file_id,
+            "file_name": self.file_name,
+            "question": question,
+            "history": clean_history,
+            "max_steps": self.max_steps,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class _ParsedFinal:
+    """从模型最终原始输出中解析出的正文、引用短编号与证据不足标记。"""
+
+    answer: str
+    citations: tuple[str, ...]
+    insufficient: bool
+
+
+def _emit_custom(event: dict[str, Any]) -> None:
+    """通过 LangGraph stream writer 推送自定义运行期事件。"""
+    writer = get_stream_writer()
+    writer(event)
+
+
+def _build_system_prompt(scope: AgentScope, file_id: str | None, file_name: str | None) -> str:
+    """拼装系统提示词并附带当前问答范围（单篇锁定或全项目检索）说明。"""
+    if scope == "file" and file_id:
+        label = f"{file_name}（file_id={file_id}）" if file_name else f"file_id={file_id}"
+        scope_note = (
+            f"\n\n当前研究范围：单篇文献模式，锁定文献 {label}。"
+            f"调用 search_project 时请传入 file_ids=['{file_id}']，"
+            f"调用 read_file 时请指定 file_id='{file_id}'。"
+        )
+    else:
+        scope_note = (
+            "\n\n当前研究范围：全项目跨文献模式。"
+            "可先通过 list_files 浏览项目内所有文献与章节目录，再跨论文检索或精读。"
+        )
+    return AGENT_SYSTEM + scope_note
+
+
+def _trim_history(history: Sequence[Mapping[str, str]]) -> list[ToolChatMessage]:
+    """裁剪历史对话，最多保留最近 10 条合法的 user/assistant 消息。"""
+    trimmed = history[-MAX_HISTORY_MESSAGES:]
+    messages: list[ToolChatMessage] = []
+    for item in trimmed:
+        role = item.get("role")
+        content = item.get("content")
+        if role == "user" and isinstance(content, str) and content.strip():
+            messages.append({"role": "user", "content": content})
+        elif role == "assistant" and isinstance(content, str) and content.strip():
+            messages.append({"role": "assistant", "content": content})
+    return messages
+
+
+def _empty_usage() -> dict[str, int]:
+    """返回归零的 token 用量累计字典。"""
+    return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+
+def _merge_usage(
+    current: Mapping[str, int] | None,
+    added: TokenUsage | None,
+) -> dict[str, int]:
+    """累加本步模型调用的 token 消耗。"""
+    merged = {
+        "prompt_tokens": int((current or {}).get("prompt_tokens", 0)),
+        "completion_tokens": int((current or {}).get("completion_tokens", 0)),
+        "total_tokens": int((current or {}).get("total_tokens", 0)),
+    }
+    if added is not None:
+        merged["prompt_tokens"] += int(added["prompt_tokens"])
+        merged["completion_tokens"] += int(added["completion_tokens"])
+        merged["total_tokens"] += int(added["total_tokens"])
+    return merged
+
+
+def _safe_parse_json_object(raw: str) -> dict[str, Any]:
+    """宽容解析工具参数 JSON 对象，失败时回落空字典交由工具层返回明确错误。"""
+    stripped = raw.strip()
+    if not stripped:
+        return {}
+    try:
+        parsed = json.loads(stripped)
+    except json.JSONDecodeError:
+        return {}
+    return cast(dict[str, Any], parsed) if isinstance(parsed, dict) else {}
+
+
+def _approval_reason(tool_name: str, parsed_args: Mapping[str, Any]) -> str:
+    """为高风险审批工具生成面向用户的中文风险说明。"""
+    if tool_name == "run_python":
+        return "在隔离沙箱中运行 Python 代码"
+    if tool_name == "write_note":
+        raw_name = parsed_args.get("filename")
+        filename = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else ""
+        target = filename or "<filename>"
+        return f"将研究笔记写入项目 notes/{target}"
+    return f"执行需审批工具：{tool_name}"
+
+
+def _parse_approved_decision(resume_val: object) -> bool:
+    """解析 interrupt resume 返回值，兼容 bool 与 {"approved": bool} 两种形态。"""
+    if isinstance(resume_val, bool):
+        return resume_val
+    if isinstance(resume_val, Mapping):
+        return bool(cast(Mapping[str, Any], resume_val).get("approved", False))
+    return False
+
+
+def _summarize_tool_result(name: str, out: ToolOutput) -> str:
+    """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
+    if not out.ok:
+        return "执行超时" if name == "run_python" and out.error == "timeout" else "执行失败"
+    summary_map: dict[str, str] = {
+        "search_project": f"命中 {len(out.evidence_ids)} 条证据",
+        "read_file": "已精读片段" if out.evidence_ids else "未找到匹配段落",
+        "run_python": "执行成功",
+        "write_note": "已写入笔记",
+    }
+    if name == "list_files":
+        count = sum(1 for line in out.content.splitlines() if line.startswith("- file_id="))
+        return f"共 {count} 篇文献"
+    return summary_map.get(name, "执行完成")
+
+
+def _split_evidence_sections(content: str) -> list[tuple[str, str]]:
+    """把工具输出拆分为 (证据行抬头, 正文) 列表；若无 [E*] 抬头则返回空列表。"""
+    sections: list[tuple[str, list[str]]] = []
+    for line in content.splitlines():
+        if _EVIDENCE_HEADER_RE.match(line):
+            sections.append((line.strip(), []))
+        elif sections:
+            sections[-1][1].append(line)
+    return [(header, " ".join(" ".join(body).split())) for header, body in sections]
+
+
+def _render_compressed_sections(sections: Sequence[tuple[str, str]], excerpt_limit: int) -> str:
+    """按给定摘录上限把证据段渲染为压缩文本，完整保留所有 [E*] 抬头。"""
+    blocks: list[str] = []
+    for header, body in sections:
+        excerpt = body[:excerpt_limit].rstrip() + "…" if len(body) > excerpt_limit else body
+        blocks.append(f"{header}\n{excerpt}" if excerpt else header)
+    return "\n\n".join(blocks) + f"\n{COMPRESSED_MARKER}"
+
+
+def _compress_tool_content(content: str) -> str:
+    """对早期超长工具输出做确定性无损编号压缩，完整保留 [E*] 抬头与前 200 字摘录。"""
+    sections = _split_evidence_sections(content)
+    if not sections:
+        excerpt = " ".join(content.split())[:COMPRESS_EXCERPT_CHARS].rstrip()
+        return f"{excerpt}…\n{COMPRESSED_MARKER}"
+
+    rendered = _render_compressed_sections(sections, COMPRESS_EXCERPT_CHARS)
+    if len(rendered) >= len(content):
+        tighter = max(MIN_SECTION_EXCERPT_CHARS, COMPRESS_EXCERPT_CHARS // max(len(sections), 2))
+        rendered = _render_compressed_sections(sections, tighter)
+    return rendered
+
+
+def _latest_tool_batch_start(messages: Sequence[ToolChatMessage]) -> int:
+    """返回尾部最新一批连续 tool 消息的起始下标；若尾部非 tool 消息则返回总长度。"""
+    idx = len(messages)
+    while idx > 0 and messages[idx - 1].get("role") == "tool":
+        idx -= 1
+    return idx
+
+
+def _compress_early_tool_messages(
+    messages: Sequence[ToolChatMessage],
+    compress_chars: int,
+) -> tuple[list[ToolChatMessage], bool]:
+    """当所有 tool 消息总字符数超阈值时，压缩非最新一批的超长早期 tool 消息。"""
+    total_tool_chars = sum(
+        len(msg.get("content") or "") for msg in messages if msg.get("role") == "tool"
+    )
+    if total_tool_chars <= compress_chars:
+        return list(messages), False
+
+    latest_start = _latest_tool_batch_start(messages)
+    updated: list[ToolChatMessage] = []
+    compressed_any = False
+
+    for idx, msg in enumerate(messages):
+        content = msg.get("content") or ""
+        is_early_tool = idx < latest_start and msg.get("role") == "tool"
+        should_compress = (
+            is_early_tool
+            and len(content) > COMPRESS_TOOL_MIN_CHARS
+            and COMPRESSED_MARKER not in content
+        )
+        if should_compress:
+            new_msg = cast(ToolChatMessage, {**msg, "content": _compress_tool_content(content)})
+            updated.append(new_msg)
+            compressed_any = True
+        else:
+            updated.append(msg)
+    return updated, compressed_any
+
+
+def _normalize_citation_id(raw: str) -> str:
+    """规范化单个引用短编号：去括号并统一为大写 E1 格式，非 E* 原样保留以便判伪。"""
+    cleaned = raw.strip()
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1].strip()
+    match = _CANONICAL_EID_RE.match(cleaned)
+    if match:
+        return f"E{match.group(1)}"
+    return cleaned
+
+
+def _extract_text_citations(text: str, *, allow_bare: bool) -> list[str]:
+    """从回答正文提取 [E*]（Markdown 模式下兼容裸 E*），去重保序并规范化。"""
+    pattern = _ANY_CITATION_RE if allow_bare else _BRACKET_CITATION_RE
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in pattern.finditer(text):
+        token = match.group(1) if not allow_bare else (match.group(1) or match.group(2))
+        if not token:
+            continue
+        cid = _normalize_citation_id(token)
+        if cid and cid not in seen:
+            seen.add(cid)
+            found.append(cid)
+    return found
+
+
+def _dedupe_ids(ids: Sequence[str]) -> tuple[str, ...]:
+    """对引用编号列表规范化并去重保序。"""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in ids:
+        cid = _normalize_citation_id(raw)
+        if cid and cid not in seen:
+            seen.add(cid)
+            out.append(cid)
+    return tuple(out)
+
+
+def _parse_final_payload(raw_answer: str) -> _ParsedFinal:
+    """解析模型最终回复：优先识别结构化 JSON，否则按带 [E*] 的 Markdown 正文提取引用。"""
+    payload = retrieval.json_payload(raw_answer, "{", "}")
+    if isinstance(payload, dict):
+        data = cast(dict[str, Any], payload)
+        if "answer" in data or "evidence_insufficient" in data:
+            raw_ans = data.get("answer", "")
+            if raw_ans is None:
+                raw_ans = ""
+            if isinstance(raw_ans, str):
+                answer = raw_ans.strip()
+                raw_cites = data.get("citations", [])
+                json_ids = (
+                    [item for item in cast(list[Any], raw_cites) if isinstance(item, str)]
+                    if isinstance(raw_cites, list)
+                    else []
+                )
+                extra_ids = _extract_text_citations(answer, allow_bare=False)
+                raw_insuff = data.get("evidence_insufficient")
+                insufficient = (
+                    raw_insuff.lower() == "true"
+                    if isinstance(raw_insuff, str)
+                    else raw_insuff is True
+                )
+                return _ParsedFinal(
+                    answer=answer,
+                    citations=_dedupe_ids([*json_ids, *extra_ids]),
+                    insufficient=insufficient,
+                )
+
+    text = raw_answer.strip()
+    return _ParsedFinal(
+        answer=text,
+        citations=tuple(_extract_text_citations(text, allow_bare=True)),
+        insufficient=False,
+    )
+
+
+def _missing_ref(evidence_id: str) -> schemas.MessageRef:
+    """为模型伪造或未登记的证据编号构造不可定位的 MessageRef。"""
+    return {
+        "kind": "evidence",
+        "block_id": evidence_id,
+        "locatable": False,
+    }
+
+
+def _only_non_evidence_tools(tool_trace: Sequence[Mapping[str, Any]]) -> bool:
+    """判断本轮未调用文献证据工具，且存在有效的非证据工具交互（成功执行或拒绝后降级）。"""
+    if not tool_trace:
+        return False
+    if any(str(item.get("name", "")) in EVIDENCE_TOOLS for item in tool_trace):
+        return False
+    return any(
+        str(item.get("name", "")) in NON_EVIDENCE_TOOLS
+        and (bool(item.get("ok")) or item.get("error") == "user_rejected")
+        for item in tool_trace
+    )
+
+
+def _verify_final_answer(
+    raw_answer: str,
+    registry: EvidenceRegistry,
+    tool_trace: Sequence[Mapping[str, Any]],
+) -> tuple[str, list[schemas.MessageRef], list[str]]:
+    """确定性 Citation Verifier：防伪核验、拒绝无依据回答并展开行级 SourceLocator。"""
+    parsed = _parse_final_payload(raw_answer)
+    if parsed.insufficient:
+        return NO_EVIDENCE_REPLY, [], []
+    if not parsed.answer:
+        return UNVERIFIED_REPLY, [], []
+
+    valid_refs, missing_ids = registry.resolve_citations(parsed.citations)
+    missing_refs = [_missing_ref(mid) for mid in missing_ids]
+    if valid_refs:
+        return parsed.answer, [*valid_refs, *missing_refs], missing_ids
+
+    if missing_ids or len(registry) > 0:
+        return UNVERIFIED_REPLY, missing_refs, missing_ids
+    reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
+    return reply, [], []
+
+
+def _prepare_context_node(state: AgentState) -> AgentState:
+    """节点 1：拼装系统提示词、裁剪近期历史与当前问题，初始化状态字段。"""
+    scope: AgentScope = state.get("scope", "project")
+    system_prompt = _build_system_prompt(scope, state.get("file_id"), state.get("file_name"))
+    history_messages = _trim_history(state.get("history", []))
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": system_prompt},
+        *history_messages,
+        {"role": "user", "content": state.get("question", "")},
+    ]
+    return {
+        "messages": messages,
+        "pending_tool_calls": [],
+        "approved_decisions": [],
+        "evidence_registry": EvidenceRegistry().to_dict(),
+        "tool_trace": [],
+        "step_count": 0,
+        "max_steps": int(state.get("max_steps") or DEFAULT_MAX_STEPS),
+        "force_final": False,
+        "raw_answer": "",
+        "final_answer": "",
+        "final_refs": [],
+        "forged_citations": [],
+        "usage": _empty_usage(),
+        "compressed_count": 0,
+    }
+
+
+async def _think_node(
+    state: AgentState,
+    *,
+    settings: ModelSettings,
+    caller: ModelCaller,
+) -> AgentState:
+    """节点 2：调用模型思考下一步工具调用或直接收尾回答，并推送思考流与累计用量。"""
+    messages = list(state.get("messages", []))
+    force_final = bool(state.get("force_final", False))
+    step_count = int(state.get("step_count", 0))
+
+    if force_final:
+        call_messages: list[ToolChatMessage] = [
+            *messages,
+            {"role": "user", "content": AGENT_FORCE_FINAL_INSTRUCTION},
+        ]
+        tools_arg: Sequence[ToolDefinition] | None = None
+    else:
+        call_messages = messages
+        tools_arg = TOOL_DEFINITIONS
+
+    completion = await caller(settings, call_messages, tools=tools_arg)
+    usage = _merge_usage(state.get("usage"), completion.usage)
+
+    if completion.reasoning:
+        _emit_custom({"type": "reasoning", "delta": completion.reasoning})
+
+    if completion.tool_calls and not force_final:
+        pending: list[dict[str, str]] = []
+        payloads: list[ToolCallPayload] = []
+        for idx, call in enumerate(completion.tool_calls):
+            call_id = call.id or f"call_{step_count}_{idx}"
+            pending.append({"id": call_id, "name": call.name, "arguments": call.arguments})
+            payloads.append(
+                {
+                    "id": call_id,
+                    "type": "function",
+                    "function": {"name": call.name, "arguments": call.arguments},
+                }
+            )
+        assistant_msg: ToolChatMessage = {
+            "role": "assistant",
+            "content": completion.text or None,
+            "tool_calls": payloads,
+        }
+        return {
+            "messages": [*messages, assistant_msg],
+            "pending_tool_calls": pending,
+            "usage": usage,
+        }
+
+    final_msg: ToolChatMessage = {"role": "assistant", "content": completion.text}
+    return {
+        "messages": [*messages, final_msg],
+        "pending_tool_calls": [],
+        "raw_answer": completion.text,
+        "usage": usage,
+    }
+
+
+def _policy_gate_node(state: AgentState) -> AgentState:
+    """节点 3：对需审批工具通过 LangGraph interrupt 暂停等待人工确认，只读工具直接放行。"""
+    decisions: list[dict[str, Any]] = []
+    for call in state.get("pending_tool_calls", []):
+        call_id = call["id"]
+        name = call["name"]
+        raw_args = call["arguments"]
+        parsed_args = _safe_parse_json_object(raw_args)
+
+        if name in APPROVAL_REQUIRED_TOOLS:
+            approval_id = f"apr_{call_id}"
+            reason = _approval_reason(name, parsed_args)
+            resume_val = interrupt(
+                {
+                    "approval_id": approval_id,
+                    "call_id": call_id,
+                    "tool": name,
+                    "arguments": parsed_args,
+                    "reason": reason,
+                }
+            )
+            approved = _parse_approved_decision(resume_val)
+            _emit_custom(
+                {
+                    "type": "approval_resolved",
+                    "approval_id": approval_id,
+                    "call_id": call_id,
+                    "tool": name,
+                    "approved": approved,
+                }
+            )
+            decisions.append(
+                {
+                    "id": call_id,
+                    "name": name,
+                    "arguments": raw_args,
+                    "parsed_args": parsed_args,
+                    "approved": approved,
+                    "approval_id": approval_id,
+                    "reason": reason,
+                }
+            )
+        else:
+            decisions.append(
+                {
+                    "id": call_id,
+                    "name": name,
+                    "arguments": raw_args,
+                    "parsed_args": parsed_args,
+                    "approved": True,
+                    "approval_id": None,
+                    "reason": "",
+                }
+            )
+    return {"approved_decisions": decisions}
+
+
+async def _execute_single_decision(
+    decision: Mapping[str, Any],
+    *,
+    step_num: int,
+    tool_ctx: ToolContext,
+    registry: EvidenceRegistry,
+) -> tuple[dict[str, Any], ToolChatMessage]:
+    """执行单条经 policy_gate 裁决的工具调用，并返回 (trace 条目, tool 消息)。"""
+    call_id = str(decision["id"])
+    name = str(decision["name"])
+    raw_args = str(decision["arguments"])
+    parsed_args = dict(decision.get("parsed_args") or {})
+    approval_id = decision.get("approval_id")
+
+    if not bool(decision.get("approved", False)):
+        _emit_custom(
+            {
+                "type": "tool_result",
+                "call_id": call_id,
+                "name": name,
+                "ok": False,
+                "summary": "用户已拒绝执行",
+                "output": "",
+                "evidence_ids": [],
+                "duration_ms": 0,
+                "error": "user_rejected",
+            }
+        )
+        trace = {
+            "step": step_num,
+            "call_id": call_id,
+            "name": name,
+            "arguments": parsed_args,
+            "approval_id": approval_id,
+            "approved": False,
+            "ok": False,
+            "summary": "用户已拒绝执行",
+            "evidence_ids": [],
+            "duration_ms": 0,
+            "error": "user_rejected",
+        }
+        msg: ToolChatMessage = {
+            "role": "tool",
+            "tool_call_id": call_id,
+            "name": name,
+            "content": USER_REJECTED_TOOL_MESSAGE,
+        }
+        return trace, msg
+
+    _emit_custom(
+        {
+            "type": "tool_call",
+            "call_id": call_id,
+            "name": name,
+            "arguments": parsed_args,
+        }
+    )
+    started = time.perf_counter()
+    out = await execute_tool(name, raw_args, tool_ctx, registry)
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    summary = _summarize_tool_result(name, out)
+    evidence_ids = list(out.evidence_ids)
+
+    _emit_custom(
+        {
+            "type": "tool_result",
+            "call_id": call_id,
+            "name": name,
+            "ok": out.ok,
+            "summary": summary,
+            "output": out.content[:TOOL_OUTPUT_PREVIEW_LIMIT],
+            "evidence_ids": evidence_ids,
+            "duration_ms": duration_ms,
+            "error": out.error,
+        }
+    )
+    trace = {
+        "step": step_num,
+        "call_id": call_id,
+        "name": name,
+        "arguments": parsed_args,
+        "approval_id": approval_id,
+        "approved": True,
+        "ok": out.ok,
+        "summary": summary,
+        "evidence_ids": evidence_ids,
+        "duration_ms": duration_ms,
+        "error": out.error,
+    }
+    msg = {
+        "role": "tool",
+        "tool_call_id": call_id,
+        "name": name,
+        "content": out.content,
+    }
+    return trace, msg
+
+
+async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentState:
+    """节点 4：执行已放行的工具调用、记录轨迹并同步更新 EvidenceRegistry。"""
+    registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+    messages = list(state.get("messages", []))
+    tool_trace = list(state.get("tool_trace", []))
+    step_num = int(state.get("step_count", 0)) + 1
+
+    for decision in state.get("approved_decisions", []):
+        trace, tool_msg = await _execute_single_decision(
+            decision,
+            step_num=step_num,
+            tool_ctx=tool_ctx,
+            registry=registry,
+        )
+        tool_trace.append(trace)
+        messages.append(tool_msg)
+
+    return {
+        "evidence_registry": registry.to_dict(),
+        "messages": messages,
+        "tool_trace": tool_trace,
+        "pending_tool_calls": [],
+        "approved_decisions": [],
+        "step_count": step_num,
+    }
+
+
+def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
+    """节点 5：按阈值压缩早期超长工具输出并检查 max_steps 护栏，严禁改动 evidence_registry。"""
+    messages, did_compress = _compress_early_tool_messages(
+        state.get("messages", []),
+        compress_chars,
+    )
+    compressed_count = int(state.get("compressed_count", 0)) + (1 if did_compress else 0)
+    step_count = int(state.get("step_count", 0))
+    max_steps = int(state.get("max_steps") or DEFAULT_MAX_STEPS)
+    force_final = bool(state.get("force_final", False)) or (step_count >= max_steps)
+
+    return {
+        "messages": messages,
+        "compressed_count": compressed_count,
+        "force_final": force_final,
+    }
+
+
+def _finalize_node(state: AgentState) -> AgentState:
+    """节点 6：确定性 Citation Verifier，校验防伪引用并展开精确行级 MessageRef。"""
+    registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+    final_answer, final_refs, forged = _verify_final_answer(
+        state.get("raw_answer", ""),
+        registry,
+        state.get("tool_trace", []),
+    )
+    return {
+        "final_answer": final_answer,
+        "final_refs": final_refs,
+        "forged_citations": forged,
+    }
+
+
+def _route_after_think(state: AgentState) -> Literal["policy_gate", "finalize"]:
+    """条件路由：存在待执行工具调用进入 policy_gate，否则进入 finalize。"""
+    return "policy_gate" if state.get("pending_tool_calls") else "finalize"
+
+
+def build_research_graph(
+    *,
+    tool_ctx: ToolContext,
+    settings: ModelSettings,
+    checkpointer: Checkpointer = None,
+    model_caller: ModelCaller | None = None,
+    compress_chars: int = TOOL_CONTEXT_COMPRESS_CHARS,
+) -> ResearchGraph:
+    """组装并编译 6 节点研究 Agent LangGraph 状态图。"""
+    caller: ModelCaller = model_caller or complete_with_tools
+    effective_checkpointer: Checkpointer = MemorySaver() if checkpointer is None else checkpointer
+
+    async def think(state: AgentState) -> AgentState:
+        return await _think_node(state, settings=settings, caller=caller)
+
+    async def run_tools(state: AgentState) -> AgentState:
+        return await _run_tools_node(state, tool_ctx=tool_ctx)
+
+    def observe(state: AgentState) -> AgentState:
+        return _observe_node(state, compress_chars=compress_chars)
+
+    builder = StateGraph(AgentState)
+    builder.add_node("prepare_context", _prepare_context_node)
+    builder.add_node("think", think)
+    builder.add_node("policy_gate", _policy_gate_node)
+    builder.add_node("run_tools", run_tools)
+    builder.add_node("observe", observe)
+    builder.add_node("finalize", _finalize_node)
+
+    builder.add_edge(START, "prepare_context")
+    builder.add_edge("prepare_context", "think")
+    builder.add_conditional_edges(
+        "think",
+        _route_after_think,
+        {"policy_gate": "policy_gate", "finalize": "finalize"},
+    )
+    builder.add_edge("policy_gate", "run_tools")
+    builder.add_edge("run_tools", "observe")
+    builder.add_edge("observe", "think")
+    builder.add_edge("finalize", END)
+
+    return builder.compile(checkpointer=effective_checkpointer)
+
+
+def _interrupt_events(raw_interrupts: object) -> list[dict[str, Any]]:
+    """把 LangGraph __interrupt__ 负载规范化为对外 approval_required 事件列表。"""
+    items: Sequence[object] = (
+        cast(Sequence[object], raw_interrupts)
+        if isinstance(raw_interrupts, (list, tuple))
+        else (raw_interrupts,)
+    )
+    events: list[dict[str, Any]] = []
+    for item in items:
+        payload = getattr(item, "value", item)
+        if isinstance(payload, Mapping):
+            events.append({"type": "approval_required", **dict(cast(Mapping[str, Any], payload))})
+        else:
+            events.append({"type": "approval_required", "value": payload})
+    return events
+
+
+async def stream_agent_run(
+    graph: ResearchGraph,
+    *,
+    thread_id: str,
+    initial_input: Mapping[str, Any] | None = None,
+    resume_decision: bool | Mapping[str, Any] | None = None,
+) -> AsyncIterator[dict[str, Any]]:
+    """流式运行或恢复研究 Agent 状态图，统一产出 custom、approval_required 与 final 事件。"""
+    if resume_decision is not None:
+        payload: Any = Command(resume=resume_decision)
+    elif initial_input is not None:
+        payload = dict(initial_input)
+    else:
+        raise ValueError("initial_input 与 resume_decision 至少提供一个。")
+
+    config = {"configurable": {"thread_id": thread_id}}
+    async for chunk in graph.astream(
+        payload,
+        config=cast(Any, config),
+        stream_mode=["custom", "updates"],
+    ):
+        if not isinstance(chunk, tuple) or len(chunk) != _STREAM_CHUNK_TUPLE_LEN:
+            continue
+        mode, data = chunk
+        if mode == "custom" and isinstance(data, Mapping):
+            yield dict(cast(Mapping[str, Any], data))
+        elif mode == "updates" and isinstance(data, Mapping) and "__interrupt__" in data:
+            for event in _interrupt_events(data["__interrupt__"]):
+                yield event
+            return
+
+    snapshot = await graph.aget_state(cast(Any, config))
+    values = cast(Mapping[str, Any], snapshot.values)
+    yield {
+        "type": "final",
+        "answer": str(values.get("final_answer", "")),
+        "refs": list(values.get("final_refs", [])),
+        "forged_citations": list(values.get("forged_citations", [])),
+        "tool_trace": list(values.get("tool_trace", [])),
+        "steps": int(values.get("step_count", 0)),
+        "usage": dict(values.get("usage", _empty_usage())),
+        "compressed_count": int(values.get("compressed_count", 0)),
+    }
