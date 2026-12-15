@@ -19,7 +19,7 @@ VALID_STRATEGIES: tuple[Strategy, ...] = ("A", "B", "C", "D")
 # 方案 B/C 与方案 D 的默认切分参数
 CHUNK_TARGET_CHARS = 500
 CHUNK_MAX_OVERLAP = 80
-PARENT_TARGET_CHARS = 1800
+PARENT_TARGET_CHARS = 1000
 CHILD_TARGET_CHARS = 380
 CHILD_MAX_OVERLAP = 60
 
@@ -733,10 +733,16 @@ def _chunk_strategy_c(doc: ReadingDoc, struct: _DocStructure, doc_title: str) ->
     return ChunkSet(strategy="C", chunks=chunks, parents={})
 
 
-def _chunk_strategy_d(doc: ReadingDoc, struct: _DocStructure, doc_title: str) -> ChunkSet:
+def _chunk_strategy_d(
+    doc: ReadingDoc,
+    struct: _DocStructure,
+    doc_title: str,
+    *,
+    parent_target_chars: int = PARENT_TARGET_CHARS,
+) -> ChunkSet:
     """方案 D：按章节生成父块，再在父块内切分精确行级子块并建立 parent_id 映射。"""
     parent_cfg = _SplitConfig(
-        target_chars=PARENT_TARGET_CHARS,
+        target_chars=parent_target_chars,
         max_overlap=0,
         pack_across_atoms=True,
     )
@@ -782,10 +788,13 @@ def chunk_reading_doc(
     *,
     strategy: Strategy = "B",
     doc_title: str = "",
+    parent_target_chars: int = PARENT_TARGET_CHARS,
 ) -> ChunkSet:
     """按指定策略（A/B/C/D）对规范 ReadingDoc 切块，返回统一 ChunkSet。"""
     if strategy not in VALID_STRATEGIES:
         raise ValueError(f"Unsupported chunking strategy: {strategy!r}")
+    if parent_target_chars <= 0:
+        raise ValueError(f"parent_target_chars must be positive: {parent_target_chars}")
 
     if not doc.markdown.strip():
         return ChunkSet(strategy=strategy, chunks=[], parents={})
@@ -798,4 +807,4 @@ def chunk_reading_doc(
         return _chunk_strategy_b(doc, struct)
     if strategy == "C":
         return _chunk_strategy_c(doc, struct, doc_title)
-    return _chunk_strategy_d(doc, struct, doc_title)
+    return _chunk_strategy_d(doc, struct, doc_title, parent_target_chars=parent_target_chars)

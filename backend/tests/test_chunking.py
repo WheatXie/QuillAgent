@@ -12,6 +12,7 @@ from quill_agent.blocks import Block, BlocksDoc, upgrade_doc
 from quill_agent.chunking import (
     CHILD_MAX_OVERLAP,
     CHUNK_MAX_OVERLAP,
+    PARENT_TARGET_CHARS,
     VALID_STRATEGIES,
     ChunkSet,
     Strategy,
@@ -484,7 +485,7 @@ def test_strategy_d_parent_child_closure_and_line_level_locators() -> None:
         assert parent.parent_id == pid
         assert parent.content == reading.markdown[parent.start : parent.end]
         assert parent.source_locators == reading.index.locate(parent.start, parent.end)
-        assert len(parent.content) <= 2000
+        assert len(parent.content) <= PARENT_TARGET_CHARS
 
     seen_parents: set[str] = set()
     for chunk in res.chunks:

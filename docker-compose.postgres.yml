@@ -4,8 +4,8 @@
 
 services:
   postgres:
-    # 用本机已拉过的镜像，不从网络重下
-    image: postgres:17-alpine
+    # PostgreSQL 17 + pgvector 扩展，支撑跨文献向量检索
+    image: pgvector/pgvector:pg17
     container_name: quill-postgres
     ports:
       # 只绑回环，不把开发库暴露到局域网

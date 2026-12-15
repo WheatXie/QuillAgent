@@ -1,4 +1,4 @@
-"""表模型：项目、虚拟目录、文件、会话、消息。
+"""表模型：项目、虚拟目录、文件、切块、向量、会话、消息。
 
 字段变更走 Alembic 迁移，不在这里建表。
 """
@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from quill_agent.db.base import Base
@@ -103,6 +103,15 @@ class File(Base):
     error: Mapped[str] = mapped_column(String(500), default="")
     # 生成当前产物用的解析器：pymupdf / mineru / fused
     parse_engine: Mapped[str] = mapped_column(String(16), default="")
+    # 解析版本号，重解析递增，用于判定切块与向量是否过期
+    parse_revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # 检索索引状态：pending / indexing / ready / failed
+    index_status: Mapped[str] = mapped_column(
+        String(16),
+        default="pending",
+        server_default="pending",
+        index=True,
+    )
     # 删除时间，为空表示还在。撤回窗口过后才真正清掉
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -110,6 +119,68 @@ class File(Base):
 
     project: Mapped[Project] = relationship(back_populates="files")
     dir: Mapped[Dir | None] = relationship(back_populates="files")
+
+
+class ChunkRow(Base):
+    """文献切块记录（方案 D 父块与子块同表存储，由 is_parent 区分）。"""
+
+    __tablename__ = "chunks"
+    __table_args__ = (
+        Index("ix_chunks_project_id_file_id", "project_id", "file_id"),
+        Index("ix_chunks_project_id_is_parent", "project_id", "is_parent"),
+    )
+
+    # 确定性 chunk_id / parent_id
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        index=True,
+    )
+    file_id: Mapped[str] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"),
+        index=True,
+    )
+    parse_revision: Mapped[int] = mapped_column(Integer, default=1)
+    strategy: Mapped[str] = mapped_column(String(8), default="D")
+    is_parent: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    parent_id: Mapped[str | None] = mapped_column(String(128), default=None, index=True)
+    start_offset: Mapped[int] = mapped_column(Integer)
+    end_offset: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    search_text: Mapped[str] = mapped_column(Text)
+    section_path_json: Mapped[list[str]] = mapped_column(JSON, default=list)
+    block_type: Mapped[str] = mapped_column(String(24), default="prose")
+    source_locators_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    project: Mapped[Project] = relationship()
+    file: Mapped[File] = relationship()
+
+
+class ChunkEmbeddingRow(Base):
+    """切块向量记录，与 chunks 分表存储以便更换 Embedding 模型时独立重建。"""
+
+    __tablename__ = "chunk_embeddings"
+
+    chunk_id: Mapped[str] = mapped_column(
+        ForeignKey("chunks.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        index=True,
+    )
+    file_id: Mapped[str] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"),
+        index=True,
+    )
+    model_id: Mapped[str] = mapped_column(String(128), index=True)
+    dimensions: Mapped[int] = mapped_column(Integer)
+    # 双库通用浮点 JSON 字符串载体；PostgreSQL 下由迁移额外建原生 vector(1024) 列与 HNSW 索引
+    embedding_json: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    chunk: Mapped[ChunkRow] = relationship()
 
 
 class Session(Base):
