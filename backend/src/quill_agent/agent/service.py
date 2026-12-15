@@ -6,7 +6,8 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Mapping, Sequence
+from contextlib import aclosing, contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any, cast
@@ -16,7 +17,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
+from quill_agent.agent.graph import (
+    AgentRunConfig,
+    ResearchGraph,
+    build_research_graph,
+    stream_agent_run,
+)
 from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
+from quill_agent.agent.tools import ToolContext
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
@@ -67,6 +75,14 @@ UNVERIFIED_REPLY = "无法核实答案来源。"
 
 # 每会话一把进程内的锁。单进程够用，多进程部署要换成数据库行锁
 _LOCKS: dict[str, asyncio.Lock] = {}
+
+# 研究 Agent 挂起审批表：(session_id, approval_id) -> 审批裁决 Future
+_PENDING_APPROVALS: dict[tuple[str, str], asyncio.Future[bool]] = {}
+
+# 研究 Agent 需直接透传到 SSE 的运行期事件类型
+_PASSTHROUGH_AGENT_EVENTS: frozenset[str] = frozenset(
+    {"reasoning", "tool_call", "tool_result", "approval_resolved"}
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +140,27 @@ class _FileCandidate:
 def _build_retriever() -> PgHybridRetriever:
     """构造线上混合检索器；单测可 monkeypatch 本函数注入离线检索器。"""
     return PgHybridRetriever()
+
+
+def _build_agent_graph(tool_ctx: ToolContext, settings: ModelSettings) -> ResearchGraph:
+    """构造 6 节点研究 Agent 状态图；单测可 monkeypatch 本函数注入离线假模型。"""
+    return build_research_graph(tool_ctx=tool_ctx, settings=settings)
+
+
+def submit_approval_decision(
+    session_id: str,
+    approval_id: str,
+    *,
+    approved: bool,
+) -> schemas.ApprovalDecisionOut:
+    """提交人工审批裁决并唤醒挂起中的研究 Agent 流。"""
+    future = _PENDING_APPROVALS.get((session_id, approval_id))
+    if future is None:
+        raise ApiError(ErrorCode.APPROVAL_MISSING)
+    if future.done():
+        raise ApiError(ErrorCode.APPROVAL_RESOLVED)
+    future.set_result(approved)
+    return {"ok": True, "approval_id": approval_id, "approved": approved}
 
 
 def _resolve_qa_scope(
@@ -947,6 +984,7 @@ async def prepare_stream(
     file_id: str | None = None,
     *,
     scope: schemas.ChatScope | None = None,
+    mode: schemas.ChatMode | None = None,
 ) -> None:
     """流式开跑前的检查：会话还在、没人占用、模型已配置，单篇模式再查文件与产物或索引。
 
@@ -960,7 +998,14 @@ async def prepare_stream(
         await db.rollback()
     if _lock_for(session_id).locked():
         raise ApiError(ErrorCode.SESSION_BUSY)
-    if _resolve_qa_scope(file_id, scope) == "file" and file_id:
+    qa_scope = _resolve_qa_scope(file_id, scope)
+    logger.debug(
+        "prepare_stream session=%s scope=%s mode=%s",
+        session_id,
+        qa_scope or "plain",
+        mode or "rag",
+    )
+    if qa_scope == "file" and file_id:
         await _ensure_paper(session_id, file_id)
         async with SessionFactory() as db:
             has_chunks = await _has_chunks_in_scope(db, project_id, file_id)
@@ -1041,7 +1086,7 @@ async def _plain_events(
     messages: list[ChatMessage],
     first_turn: bool,
     settings: ModelSettings,
-) -> AsyncIterator[dict[str, object]]:
+) -> AsyncGenerator[dict[str, object]]:
     """普通聊天的一轮：逐段转发模型流，收尾落两条消息。"""
     parts: list[str] = []
     usage: TokenUsage | None = None
@@ -1077,7 +1122,7 @@ async def _stream_qa_events(
     model: str | None,
     file_id: str | None,
     qa_scope: schemas.ChatScope,
-) -> AsyncIterator[dict[str, object]]:
+) -> AsyncGenerator[dict[str, object]]:
     """流式问答分发：优先混合检索，单篇无索引时平滑回退 blocks.json。"""
     target: _HybridTarget | None = None
     paper: BlocksDoc | None = None
@@ -1111,19 +1156,253 @@ async def _stream_qa_events(
         yield event
 
 
-async def stream_turn(
+@dataclass(frozen=True, slots=True)
+class _AgentRunContext:
+    """单轮研究 Agent 流式执行所需的编译图、初始状态与落库元信息。"""
+
+    graph: ResearchGraph
+    thread_id: str
+    initial_input: dict[str, Any]
+    first_turn: bool
+    user_refs: list[schemas.MessageRef]
+
+
+async def _resolve_agent_scope(
+    session_id: str,
+    file_id: str | None,
+    qa_scope: schemas.ChatScope,
+) -> tuple[str, str | None]:
+    """校验研究 Agent 会话与单篇归属，返回 (project_id, file_name)。"""
+    async with SessionFactory() as db:
+        session_row = await db.get(Session, session_id)
+        if session_row is None:
+            raise ApiError(ErrorCode.SESSION_MISSING)
+        project_id = session_row.project_id
+        file_name: str | None = None
+        if qa_scope == "file":
+            if not file_id:
+                raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
+            file_row = await db.get(FileRow, file_id)
+            if (
+                file_row is None
+                or file_row.deleted_at is not None
+                or file_row.project_id != project_id
+            ):
+                raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
+            file_name = file_row.name
+        await db.rollback()
+        return project_id, file_name
+
+
+async def _prepare_agent_run(
+    session_id: str,
+    content: str,
+    *,
+    model: str | None,
+    file_id: str | None,
+    qa_scope: schemas.ChatScope,
+) -> _AgentRunContext:
+    """校验范围、读取近期历史与设置，构造研究 Agent 状态图与初始输入。"""
+    project_id, file_name = await _resolve_agent_scope(session_id, file_id, qa_scope)
+    history, first_turn = await _read_history(session_id)
+    settings = _load_settings()
+    if model:
+        settings = replace(settings, model=model)
+    scoped_file_id = file_id if qa_scope == "file" else None
+    user_refs: list[schemas.MessageRef] = (
+        [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
+    )
+    tool_ctx = ToolContext(
+        project_id=project_id,
+        session_factory=SessionFactory,
+        derived_dir=DERIVED_DIR,
+        retriever_factory=_build_retriever,
+    )
+    graph = _build_agent_graph(tool_ctx, settings)
+    cfg = AgentRunConfig(
+        project_id=project_id,
+        session_id=session_id,
+        scope=qa_scope,
+        file_id=scoped_file_id,
+        file_name=file_name,
+    )
+    clean_history = [{"role": msg["role"], "content": msg["content"]} for msg in history]
+    return _AgentRunContext(
+        graph=graph,
+        thread_id=f"{session_id}:{new_id()}",
+        initial_input=dict(cfg.build_initial_state(content, clean_history)),
+        first_turn=first_turn,
+        user_refs=user_refs,
+    )
+
+
+def _log_agent_usage(session_id: str, raw_usage: object) -> None:
+    """当研究 Agent 累计 total_tokens 大于 0 时写入 token 用量日志。"""
+    if not isinstance(raw_usage, Mapping):
+        return
+    usage_map = cast(Mapping[str, Any], raw_usage)
+    usage: TokenUsage = {
+        "prompt_tokens": int(usage_map.get("prompt_tokens", 0)),
+        "completion_tokens": int(usage_map.get("completion_tokens", 0)),
+        "total_tokens": int(usage_map.get("total_tokens", 0)),
+    }
+    if usage["total_tokens"] > 0:
+        _log_usage(session_id, usage)
+
+
+@contextmanager
+def _pending_approval(session_id: str, approval_id: str) -> Iterator[asyncio.Future[bool]]:
+    """登记待人工审批 Future，并在恢复或客户端取消断开时立即清理。"""
+    key = (session_id, approval_id)
+    future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+    _PENDING_APPROVALS[key] = future
+    try:
+        yield future
+    finally:
+        _PENDING_APPROVALS.pop(key, None)
+
+
+async def _emit_agent_final(
+    session_id: str,
+    content: str,
+    ctx: _AgentRunContext,
+    final_event: Mapping[str, Any],
+) -> AsyncGenerator[dict[str, object]]:
+    """处理研究 Agent final 事件：记用量、发 text、原子落库并输出 done。"""
+    _log_agent_usage(session_id, final_event.get("usage"))
+    reply = str(final_event.get("answer", ""))
+    refs = cast(list[schemas.MessageRef], list(final_event.get("refs") or []))
+    yield {"type": "text", "delta": reply}
+    result = await _write_turn(
+        session_id,
+        content,
+        reply,
+        first_turn=ctx.first_turn,
+        user_refs=ctx.user_refs,
+        assistant_refs=refs,
+    )
+    yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
+
+
+@dataclass(slots=True)
+class _SegmentResult:
+    """单段 stream_agent_run 的收尾标记：待续跑裁决、最终结果或已上报错误。"""
+
+    next_resume: dict[str, bool] | None = None
+    final_event: dict[str, Any] | None = None
+    errored: bool = False
+
+
+async def _run_agent_segment(
+    session_id: str,
+    ctx: _AgentRunContext,
+    *,
+    initial_input: Mapping[str, Any] | None,
+    resume_decision: Mapping[str, Any] | None,
+    outcome: _SegmentResult,
+) -> AsyncGenerator[dict[str, object]]:
+    """执行单段研究 Agent 流，透传过程事件并处理审批暂停或上游报错。"""
+    run_gen = cast(
+        AsyncGenerator[dict[str, Any]],
+        stream_agent_run(
+            ctx.graph,
+            thread_id=ctx.thread_id,
+            initial_input=initial_input,
+            resume_decision=resume_decision,
+        ),
+    )
+    async with aclosing(run_gen) as run_stream:
+        try:
+            async for event in run_stream:
+                ev_type = str(event.get("type", ""))
+                if ev_type in _PASSTHROUGH_AGENT_EVENTS:
+                    yield event
+                elif ev_type == "approval_required":
+                    with _pending_approval(session_id, str(event.get("approval_id", ""))) as future:
+                        yield event
+                        outcome.next_resume = {"approved": await future}
+                    return
+                elif ev_type == "final":
+                    outcome.final_event = event
+        except ProviderError as exc:
+            outcome.errored = True
+            yield {"type": "error", "message": str(exc)}
+
+
+async def _drive_agent_loop(
+    session_id: str,
+    content: str,
+    ctx: _AgentRunContext,
+) -> AsyncGenerator[dict[str, object]]:
+    """驱动 stream_agent_run，支持同连接内一次或多次人工审批挂起与恢复。"""
+    initial_input: Mapping[str, Any] | None = ctx.initial_input
+    resume_decision: Mapping[str, Any] | None = None
+
+    while True:
+        outcome = _SegmentResult()
+        async with aclosing(
+            _run_agent_segment(
+                session_id,
+                ctx,
+                initial_input=initial_input,
+                resume_decision=resume_decision,
+                outcome=outcome,
+            )
+        ) as segment:
+            async for event in segment:
+                yield event
+        if outcome.errored:
+            return
+        if outcome.next_resume is not None:
+            initial_input = None
+            resume_decision = outcome.next_resume
+            continue
+        if outcome.final_event is None:
+            yield {"type": "error", "message": "研究助手未返回最终结果"}
+            return
+        async with aclosing(
+            _emit_agent_final(session_id, content, ctx, outcome.final_event)
+        ) as final_events:
+            async for event in final_events:
+                yield event
+        return
+
+
+async def _agent_stream_events(
+    session_id: str,
+    content: str,
+    *,
+    model: str | None,
+    file_id: str | None,
+    qa_scope: schemas.ChatScope,
+) -> AsyncGenerator[dict[str, object]]:
+    """研究 Agent 流式回合：准备状态图、驱动工具与审批事件并最终落库。"""
+    ctx = await _prepare_agent_run(
+        session_id,
+        content,
+        model=model,
+        file_id=file_id,
+        qa_scope=qa_scope,
+    )
+    async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
+        async for event in stream:
+            yield event
+
+
+async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为独立可选维度
     session_id: str,
     content: str,
     *,
     model: str | None = None,
     file_id: str | None = None,
     scope: schemas.ChatScope | None = None,
-) -> AsyncIterator[dict[str, object]]:
+    mode: schemas.ChatMode | None = None,
+) -> AsyncGenerator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
 
-    scope == "project" 走跨全项目混合检索问答；file_id 有值且非全项目走单篇问答
-    （已建索引走混合检索，否则平滑回退 blocks.json）；两者均为空仍是普通聊天。
-    事件形状：{type: reasoning|text, delta}、{type: error, message}、{type: done, session, user, assistant}。
+    scope == "project" 走跨全项目问答；file_id 有值且非全项目走单篇问答；
+    当具备问答范围且 mode == "agent" 时走 6 节点研究 Agent 流式执行（含人工审批恢复），
+    否则沿用 Stage 2 混合检索或 blocks.json 回退；两者均为空仍是普通聊天。
     落库在收尾那一步；中途断开或上游报错都不写半轮。
     """
     lock = _lock_for(session_id)
@@ -1132,21 +1411,36 @@ async def stream_turn(
     qa_scope = _resolve_qa_scope(file_id, scope)
     async with lock:
         if qa_scope is not None:
-            async for event in _stream_qa_events(
-                session_id,
-                content,
-                model=model,
-                file_id=file_id,
-                qa_scope=qa_scope,
-            ):
-                yield event
+            events = (
+                _agent_stream_events(
+                    session_id,
+                    content,
+                    model=model,
+                    file_id=file_id,
+                    qa_scope=qa_scope,
+                )
+                if mode == "agent"
+                else _stream_qa_events(
+                    session_id,
+                    content,
+                    model=model,
+                    file_id=file_id,
+                    qa_scope=qa_scope,
+                )
+            )
+            async with aclosing(events) as stream:
+                async for event in stream:
+                    yield event
             return
         messages, first_turn, settings = await _prepare(session_id, content, model)
-        async for event in _plain_events(
-            session_id,
-            content,
-            messages=messages,
-            first_turn=first_turn,
-            settings=settings,
-        ):
-            yield event
+        async with aclosing(
+            _plain_events(
+                session_id,
+                content,
+                messages=messages,
+                first_turn=first_turn,
+                settings=settings,
+            )
+        ) as stream:
+            async for event in stream:
+                yield event

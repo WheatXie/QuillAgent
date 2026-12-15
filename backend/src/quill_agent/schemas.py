@@ -56,6 +56,7 @@ class PatchFile(BaseModel):
 
 
 ChatScope = Literal["file", "project"]
+ChatMode = Literal["rag", "agent"]
 
 
 class CreateTurn(BaseModel):
@@ -64,6 +65,7 @@ class CreateTurn(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
     file_id: str | None = Field(default=None, max_length=32)
     scope: ChatScope | None = None
+    mode: ChatMode | None = None
 
     @field_validator("content")
     @classmethod
@@ -270,10 +272,24 @@ class StreamTurn(CreateTurn):
     """流式回合的请求体：内容照旧，可以临时换一个模型。
 
     file_id 有值且 scope != "project" 时锁单篇；scope == "project" 时跨全项目检索；
-    两者均为空时走普通聊天。
+    两者均为空时走普通聊天。mode == "agent" 且具备问答范围时走 6 节点研究 Agent。
     """
 
     model: str | None = None
+
+
+class ApprovalDecision(BaseModel):
+    """人工审批工具执行的裁决请求体。"""
+
+    approved: bool
+
+
+class ApprovalDecisionOut(TypedDict):
+    """人工审批裁决回执。"""
+
+    ok: bool
+    approval_id: str
+    approved: bool
 
 
 class ModelSettingsOut(TypedDict):

@@ -6,6 +6,7 @@ OpenAI Chat Completions，密钥不经过任何读取接口。
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -80,22 +81,40 @@ async def create_stream_turn(
     form.scope == "project" 时跨当前项目全部活跃文献检索；form.file_id 有值且非全项目
     模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；断开时关掉上游流。
     """
-    await service.prepare_stream(session_id, form.file_id, scope=form.scope)
+    await service.prepare_stream(session_id, form.file_id, scope=form.scope, mode=form.mode)
 
     async def events() -> AsyncIterator[bytes]:
-        async for event in service.stream_turn(
-            session_id,
-            form.content,
-            model=form.model,
-            file_id=form.file_id,
-            scope=form.scope,
-        ):
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
+        async with aclosing(
+            service.stream_turn(
+                session_id,
+                form.content,
+                model=form.model,
+                file_id=form.file_id,
+                scope=form.scope,
+                mode=form.mode,
+            )
+        ) as stream:
+            async for event in stream:
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
 
     return StreamingResponse(
         events(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/sessions/{session_id}/approvals/{approval_id}")
+async def decide_approval(
+    session_id: str,
+    approval_id: str,
+    form: schemas.ApprovalDecision,
+) -> schemas.ApprovalDecisionOut:
+    """提交人工审批裁决，恢复对应流式研究 Agent 的挂起执行。"""
+    return service.submit_approval_decision(
+        session_id,
+        approval_id,
+        approved=form.approved,
     )
 
 

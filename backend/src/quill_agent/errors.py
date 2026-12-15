@@ -18,6 +18,7 @@ class ErrorCode(IntEnum):
     FILE_MISSING_ON_DISK = 40404
     SESSION_MISSING = 40405
     NOTHING_TO_RESTORE = 40406
+    APPROVAL_MISSING = 40407
 
     # 409 当前状态不允许
     PROJECT_EXISTS = 40901
@@ -27,6 +28,7 @@ class ErrorCode(IntEnum):
     PARSE_BUSY = 40905
     PARSE_INCOMPLETE = 40906
     SESSION_BUSY = 40907
+    APPROVAL_RESOLVED = 40908
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -53,6 +55,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.FILE_MISSING_ON_DISK: "文件在磁盘上已缺失",
     ErrorCode.SESSION_MISSING: "会话不存在",
     ErrorCode.NOTHING_TO_RESTORE: "没有可撤回的删除",
+    ErrorCode.APPROVAL_MISSING: "审批请求不存在或已失效",
     ErrorCode.PROJECT_EXISTS: "项目已存在",
     ErrorCode.DIR_EXISTS: "文件夹已存在",
     ErrorCode.DIR_NOT_EMPTY: "文件夹里还有内容",
@@ -60,6 +63,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.PARSE_BUSY: "这份文件正在解析",
     ErrorCode.PARSE_INCOMPLETE: "解析还没完成",
     ErrorCode.SESSION_BUSY: "上一轮还在生成",
+    ErrorCode.APPROVAL_RESOLVED: "该审批请求已处理",
     ErrorCode.MODEL_NOT_CONFIGURED: "还没配置模型",
     ErrorCode.SETTINGS_UNREADABLE: "模型设置读不出来",
     ErrorCode.PROVIDER_REJECTED: "模型服务拒绝了这次请求",
