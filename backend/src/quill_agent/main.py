@@ -27,7 +27,9 @@ from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
 from .errors import ApiError, ErrorCode
 from .merge import fuse
+from .model_providers.client import ProviderConfigError, ProviderError, ProviderTimeoutError
 from .parse import fast_parse, is_scanned, load_blocks
+from .retrieval.hybrid import PgHybridRetriever
 
 # 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
 PURGE_DELAY_SECONDS = 10
@@ -40,6 +42,12 @@ _BACKGROUND: set[asyncio.Task[None]] = set()
 
 # 同时交给 MinerU 的份数。它在一张卡上跑，并发两份不会更快，只会互相抢显存
 _MINERU_SLOTS = asyncio.Semaphore(2)
+
+# 单文献建索引串行锁，避免快通道与 MinerU 补结构并发覆盖同一份分块
+_INDEX_LOCKS: dict[str, asyncio.Lock] = {}
+
+# 默认跨文献混合检索器实例，供解析后自动建索引与显式重建接口共用
+retriever = PgHybridRetriever()
 
 # 文件名里不能出现的字符，统一换成下划线
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -189,6 +197,60 @@ async def save_progress(
         await session.commit()
 
 
+async def save_index_status(
+    file_id: str,
+    *,
+    index_status: str,
+    parse_revision: int | None = None,
+) -> None:
+    """更新文献的检索索引状态与可选解析版本号，绝不改动阅读 status。"""
+    async with SessionFactory() as session:
+        row = await session.get(FileRow, file_id)
+        if row is None:
+            return
+        row.index_status = index_status
+        if parse_revision is not None:
+            row.parse_revision = parse_revision
+        row.updated_at = utcnow()
+        await session.commit()
+
+
+def _index_lock(file_id: str) -> asyncio.Lock:
+    """按文献 ID 取串行锁，防止同一份文献并发建索引互相踩踏。"""
+    return _INDEX_LOCKS.setdefault(file_id, asyncio.Lock())
+
+
+async def run_index(file_id: str) -> None:
+    """解析就绪后的后台建索引钩子；失败仅标记 index_status=failed，不影响文献可读。"""
+    async with _index_lock(file_id):
+        out_dir = DERIVED_DIR / file_id
+        if not (out_dir / "blocks.json").is_file():
+            await save_index_status(file_id, index_status="failed")
+            return
+        try:
+            blocks_doc = await asyncio.to_thread(load_blocks, out_dir)
+            async with SessionFactory() as session:
+                row = await session.get(FileRow, file_id)
+                if row is None or row.deleted_at is not None:
+                    return
+                summary = await retriever.index_document(
+                    session,
+                    project_id=row.project_id,
+                    file_id=row.id,
+                    blocks_doc=blocks_doc,
+                    file_hash=row.content_hash,
+                    doc_title=Path(row.name).stem,
+                )
+        except Exception:  # noqa: BLE001 兜住建索引异常，仅标记索引失败不影响文献可读
+            await save_index_status(file_id, index_status="failed")
+            return
+        await save_index_status(
+            file_id,
+            index_status="ready",
+            parse_revision=summary.parse_revision,
+        )
+
+
 async def run_parse(file_id: str) -> None:
     """后台解析一个文件：PyMuPDF 抽块，产物写 data/derived/<id>/blocks.json。
 
@@ -201,6 +263,7 @@ async def run_parse(file_id: str) -> None:
         project = await session.get(Project, row.project_id)
         if project is None:
             return
+        revision = max(1, int(row.parse_revision or 1))
         source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
     await save_progress(file_id, status="parsing", progress=10, error="", engine_name="")
 
@@ -217,7 +280,7 @@ async def run_parse(file_id: str) -> None:
 
     try:
         summary = await asyncio.to_thread(
-            fast_parse, source, DERIVED_DIR / file_id, file_id=file_id, parse_revision=1
+            fast_parse, source, DERIVED_DIR / file_id, file_id=file_id, parse_revision=revision
         )
     except Exception as exc:  # noqa: BLE001  兜住解析异常并落库失败状态
         await save_progress(
@@ -237,6 +300,8 @@ async def run_parse(file_id: str) -> None:
         error=detail,
         engine_name="pymupdf",
     )
+    await save_index_status(file_id, index_status="indexing", parse_revision=revision)
+    spawn(run_index(file_id))
     # 快通道已经能读了，接着去补公式与表格的结构，用户在读的时候它自己在跑
     spawn(run_enrich(file_id))
 
@@ -332,6 +397,12 @@ async def run_enrich(file_id: str) -> None:
         error=f"{pages} 页 {len(fused['blocks'])} 块",
         engine_name="hybrid",
     )
+    await save_index_status(
+        file_id,
+        index_status="indexing",
+        parse_revision=int(fused["parse_revision"]),
+    )
+    spawn(run_index(file_id))
 
 
 def schedule_purge(file_id: str) -> None:
@@ -636,9 +707,70 @@ async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     row.parse_engine = "pymupdf" if ready else ""
     row.error = ""
     row.progress = 100 if ready else 0
+    if not ready:
+        row.parse_revision = max(1, int(row.parse_revision or 0)) + 1
     await session.commit()
     spawn(run_enrich(file_id) if ready else run_parse(file_id))
     return schemas.file_out(row)
+
+
+def _reindex_provider_error(exc: ProviderError) -> ApiError:
+    """将建索引时的模型供应商异常映射为统一业务错误码。"""
+    if isinstance(exc, ProviderConfigError):
+        return ApiError(ErrorCode.PROVIDER_BAD_REQUEST, str(exc))
+    if isinstance(exc, ProviderTimeoutError):
+        return ApiError(ErrorCode.PROVIDER_TIMEOUT, str(exc))
+    return ApiError(ErrorCode.PROVIDER_UNREACHABLE, str(exc))
+
+
+async def _mark_reindex_failed(session: AsyncSession, file_id: str) -> None:
+    """回滚失败的建索引事务，仅把 index_status 置为 failed，不改动阅读 status。"""
+    await session.rollback()
+    row = await session.get(FileRow, file_id)
+    if row is not None:
+        row.index_status = "failed"
+        row.updated_at = utcnow()
+        await session.commit()
+
+
+@app.post("/api/files/{file_id}/reindex")
+async def reindex_file(file_id: str, session: SessionDep) -> schemas.IndexFileOut:
+    """显式重建单篇文献的切块与向量索引，用于手动触发或切换模型后重建。"""
+    row = await get_file(session, file_id)
+    if row.status in ("parsing", "enriching"):
+        raise ApiError(ErrorCode.PARSE_BUSY)
+    out_dir = DERIVED_DIR / file_id
+    if not (out_dir / "blocks.json").is_file():
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+
+    blocks_doc = await asyncio.to_thread(load_blocks, out_dir)
+    revision = int(blocks_doc.get("parse_revision", row.parse_revision or 1))
+    async with _index_lock(file_id):
+        row.index_status = "indexing"
+        row.parse_revision = revision
+        row.updated_at = utcnow()
+        await session.commit()
+        try:
+            summary = await retriever.index_document(
+                session,
+                project_id=row.project_id,
+                file_id=row.id,
+                blocks_doc=blocks_doc,
+                file_hash=row.content_hash,
+                doc_title=Path(row.name).stem,
+            )
+        except ProviderError as exc:
+            await _mark_reindex_failed(session, file_id)
+            raise _reindex_provider_error(exc) from exc
+        except Exception:
+            await _mark_reindex_failed(session, file_id)
+            raise
+
+        row.index_status = "ready"
+        row.parse_revision = summary.parse_revision
+        row.updated_at = utcnow()
+        await session.commit()
+        return schemas.index_file_out(summary, index_status="ready")
 
 
 @app.get("/api/files/{file_id}/blocks")

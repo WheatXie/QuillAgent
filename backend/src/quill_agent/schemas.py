@@ -17,6 +17,7 @@ from .model_providers.settings import (
     ModelSettings,
     RetrievalSettings,
 )
+from .retrieval.protocol import IndexSummary
 
 
 class CreateProject(BaseModel):
@@ -174,7 +175,22 @@ class FileOut(TypedDict):
     progress: int
     error: str
     engine: str
+    parse_revision: int
+    index_status: str
     created_at: str
+
+
+class IndexFileOut(TypedDict):
+    """单篇文献重建检索索引的响应结果。"""
+
+    file_id: str
+    parse_revision: int
+    index_status: str
+    strategy: str
+    chunk_count: int
+    parent_count: int
+    embedded_count: int
+    model_id: str
 
 
 class TreeOut(TypedDict):
@@ -354,7 +370,23 @@ def file_out(row: File) -> FileOut:
         "progress": row.progress,
         "error": row.error,
         "engine": row.parse_engine,
+        "parse_revision": int(row.parse_revision if row.parse_revision is not None else 1),
+        "index_status": row.index_status or "pending",
         "created_at": iso(row.created_at),
+    }
+
+
+def index_file_out(summary: IndexSummary, *, index_status: str) -> IndexFileOut:
+    """拼单篇文献重建索引的响应字段。"""
+    return {
+        "file_id": summary.file_id,
+        "parse_revision": summary.parse_revision,
+        "index_status": index_status,
+        "strategy": summary.strategy,
+        "chunk_count": summary.chunk_count,
+        "parent_count": summary.parent_count,
+        "embedded_count": summary.embedded_count,
+        "model_id": summary.model_id,
     }
 
 
