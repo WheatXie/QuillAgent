@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from quill_agent import schemas
 from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
-from quill_agent.model_providers import client, settings
+from quill_agent.model_providers import client, embeddings, reranker, settings
 
 from . import service
 
@@ -151,3 +151,100 @@ async def test_model_settings(
     except client.ProviderError as exc:
         raise _provider_error(exc) from exc
     return {"ok": True, "model": current.model, "latency_ms": elapsed, "reply": reply[:200]}
+
+
+@router.get("/retrieval-settings")
+async def read_retrieval_settings() -> schemas.RetrievalSettingsOut:
+    """读检索模型设置，Key 只回是否已配置。"""
+    try:
+        current = settings.load_retrieval_settings()
+    except settings.SettingsError as exc:
+        raise _settings_error(exc) from exc
+    return schemas.retrieval_settings_out(current)
+
+
+@router.put("/retrieval-settings")
+async def save_retrieval_settings(
+    form: schemas.UpdateRetrievalSettings,
+) -> schemas.RetrievalSettingsOut:
+    """保存检索模型设置，不覆盖已有对话模型设置。"""
+    embedding_update = settings.EmbeddingUpdate(
+        base_url=form.embedding.base_url,
+        model=form.embedding.model,
+        api_key=form.embedding.api_key,
+        dimensions=form.embedding.dimensions,
+    )
+    reranker_update = (
+        settings.RerankerUpdate(
+            enabled=form.reranker.enabled,
+            base_url=form.reranker.base_url,
+            model=form.reranker.model,
+            api_key=form.reranker.api_key,
+        )
+        if form.reranker is not None
+        else None
+    )
+    try:
+        current = settings.save_retrieval_settings(
+            embedding=embedding_update,
+            reranker=reranker_update,
+        )
+    except settings.SettingsError as exc:
+        raise _settings_error(exc) from exc
+    return schemas.retrieval_settings_out(current)
+
+
+@router.post("/retrieval-settings/test")
+async def test_retrieval_settings(
+    form: schemas.ProbeRetrievalRequest | None = None,
+) -> schemas.ProbeRetrievalOut:
+    """探测向量模型及可选重排模型的连通性。"""
+    emb_form = form.embedding if form else None
+    rr_form = form.reranker if form else None
+    try:
+        current = settings.resolve_retrieval_test_settings(
+            embedding=settings.EmbeddingProbeInput(
+                base_url=emb_form.base_url,
+                model=emb_form.model,
+                api_key=emb_form.api_key,
+                dimensions=emb_form.dimensions,
+            )
+            if emb_form is not None
+            else None,
+            reranker=settings.RerankerProbeInput(
+                enabled=rr_form.enabled,
+                base_url=rr_form.base_url,
+                model=rr_form.model,
+                api_key=rr_form.api_key,
+            )
+            if rr_form is not None
+            else None,
+        )
+    except settings.SettingsError as exc:
+        raise _settings_error(exc) from exc
+    try:
+        emb_probe = await embeddings.probe_embedding(current.embedding)
+        rr_probe = (
+            await reranker.probe_reranker(current.reranker) if current.reranker.enabled else None
+        )
+    except client.ProviderError as exc:
+        raise _provider_error(exc) from exc
+    return {
+        "ok": True,
+        "embedding": {
+            "ok": True,
+            "model": emb_probe.model,
+            "dimensions": emb_probe.dimensions,
+            "latency_ms": emb_probe.latency_ms,
+        },
+        "reranker": (
+            {
+                "ok": True,
+                "model": rr_probe.model,
+                "result_count": rr_probe.result_count,
+                "latency_ms": rr_probe.latency_ms,
+            }
+            if rr_probe is not None
+            else None
+        ),
+    }

@@ -10,7 +10,13 @@ from typing import Literal, TypedDict
 from pydantic import BaseModel, Field, field_validator
 
 from .db.models import Dir, File, Message, Project, Session
-from .model_providers.settings import ModelSettings
+from .model_providers.settings import (
+    DEFAULT_EMBEDDING_DIMENSIONS,
+    MAX_EMBEDDING_DIMENSIONS,
+    MIN_EMBEDDING_DIMENSIONS,
+    ModelSettings,
+    RetrievalSettings,
+)
 
 
 class CreateProject(BaseModel):
@@ -80,6 +86,64 @@ class TestModelSettings(BaseModel):
     base_url: str | None = None
     model: str | None = None
     api_key: str | None = None
+
+
+class UpdateEmbeddingSettings(BaseModel):
+    """保存向量模型设置的请求体片段。"""
+
+    base_url: str = Field(min_length=1, max_length=2048)
+    model: str = Field(min_length=1, max_length=200)
+    api_key: str | None = None
+    dimensions: int = Field(
+        default=DEFAULT_EMBEDDING_DIMENSIONS,
+        ge=MIN_EMBEDDING_DIMENSIONS,
+        le=MAX_EMBEDDING_DIMENSIONS,
+    )
+
+
+class UpdateRerankerSettings(BaseModel):
+    """保存重排模型设置的请求体片段；enabled 为假时地址与模型可留空。"""
+
+    enabled: bool = False
+    base_url: str = Field(default="", max_length=2048)
+    model: str = Field(default="", max_length=200)
+    api_key: str | None = None
+
+
+class UpdateRetrievalSettings(BaseModel):
+    """保存检索模型设置的请求体。"""
+
+    embedding: UpdateEmbeddingSettings
+    reranker: UpdateRerankerSettings | None = None
+
+
+class ProbeEmbeddingInput(BaseModel):
+    """测试向量模型连通性的覆盖字段，缺省用已保存值。"""
+
+    base_url: str | None = None
+    model: str | None = None
+    api_key: str | None = None
+    dimensions: int | None = Field(
+        default=None,
+        ge=MIN_EMBEDDING_DIMENSIONS,
+        le=MAX_EMBEDDING_DIMENSIONS,
+    )
+
+
+class ProbeRerankerInput(BaseModel):
+    """测试重排模型连通性的覆盖字段，缺省用已保存值。"""
+
+    enabled: bool | None = None
+    base_url: str | None = None
+    model: str | None = None
+    api_key: str | None = None
+
+
+class ProbeRetrievalRequest(BaseModel):
+    """测试检索模型连通性的请求体，字段全可选，缺的回落已保存值。"""
+
+    embedding: ProbeEmbeddingInput | None = None
+    reranker: ProbeRerankerInput | None = None
 
 
 class ProjectOut(TypedDict):
@@ -205,6 +269,59 @@ class ModelTestOut(TypedDict):
     reply: str
 
 
+class EmbeddingSettingsOut(TypedDict):
+    """向量模型设置的对外字段，Key 只回是否已配置。"""
+
+    base_url: str
+    model: str
+    dimensions: int
+    has_api_key: bool
+    configured: bool
+
+
+class RerankerSettingsOut(TypedDict):
+    """重排模型设置的对外字段，Key 只回是否已配置。"""
+
+    enabled: bool
+    base_url: str
+    model: str
+    has_api_key: bool
+    configured: bool
+
+
+class RetrievalSettingsOut(TypedDict):
+    """检索模型设置的读取结果，密钥不出网。"""
+
+    embedding: EmbeddingSettingsOut
+    reranker: RerankerSettingsOut
+
+
+class ProbeEmbeddingOut(TypedDict):
+    """向量模型探针结果。"""
+
+    ok: bool
+    model: str
+    dimensions: int
+    latency_ms: int
+
+
+class ProbeRerankerOut(TypedDict):
+    """重排模型探针结果。"""
+
+    ok: bool
+    model: str
+    result_count: int
+    latency_ms: int
+
+
+class ProbeRetrievalOut(TypedDict):
+    """检索模型连通性测试结果，未开启重排时 reranker 为 None。"""
+
+    ok: bool
+    embedding: ProbeEmbeddingOut
+    reranker: ProbeRerankerOut | None
+
+
 def iso(moment: datetime) -> str:
     """库里的时间是不带时区的 UTC，出网前补上时区并截到秒。"""
     return moment.replace(tzinfo=UTC).isoformat(timespec="seconds")
@@ -279,4 +396,24 @@ def model_settings_out(current: ModelSettings) -> ModelSettingsOut:
         "base_url": current.base_url,
         "model": current.model,
         "has_api_key": bool(current.api_key),
+    }
+
+
+def retrieval_settings_out(current: RetrievalSettings) -> RetrievalSettingsOut:
+    """拼检索模型设置的读取结果，Key 只折成布尔值。"""
+    return {
+        "embedding": {
+            "base_url": current.embedding.base_url,
+            "model": current.embedding.model,
+            "dimensions": current.embedding.dimensions,
+            "has_api_key": bool(current.embedding.api_key),
+            "configured": current.embedding.configured,
+        },
+        "reranker": {
+            "enabled": current.reranker.enabled,
+            "base_url": current.reranker.base_url,
+            "model": current.reranker.model,
+            "has_api_key": bool(current.reranker.api_key),
+            "configured": current.reranker.configured,
+        },
     }

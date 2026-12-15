@@ -201,6 +201,81 @@ export interface ModelSettingsInput {
   api_key?: string;
 }
 
+/** 向量模型设置的读取结果，Key 只回是否已配置 */
+export interface EmbeddingSettings {
+  base_url: string;
+  model: string;
+  dimensions: number;
+  has_api_key: boolean;
+  configured: boolean;
+}
+
+/** 重排模型设置的读取结果，Key 只回是否已配置 */
+export interface RerankerSettings {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  configured: boolean;
+}
+
+/** 检索模型设置的读取结果 */
+export interface RetrievalSettings {
+  embedding: EmbeddingSettings;
+  reranker: RerankerSettings;
+}
+
+/** 保存向量模型设置的表单 */
+export interface EmbeddingSettingsInput {
+  base_url: string;
+  model: string;
+  api_key?: string;
+  dimensions: number;
+}
+
+/** 保存重排模型设置的表单 */
+export interface RerankerSettingsInput {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  api_key?: string;
+}
+
+/** 保存检索模型设置的请求体 */
+export interface RetrievalSettingsInput {
+  embedding: EmbeddingSettingsInput;
+  reranker?: RerankerSettingsInput;
+}
+
+/** 检索模型连通性测试的请求体，缺省字段由后端回落到已保存值 */
+export interface ProbeRetrievalInput {
+  embedding?: Partial<EmbeddingSettingsInput>;
+  reranker?: Partial<RerankerSettingsInput>;
+}
+
+/** 向量模型连通性探针结果 */
+export interface EmbeddingProbe {
+  ok: boolean;
+  model: string;
+  dimensions: number;
+  latency_ms: number;
+}
+
+/** 重排模型连通性探针结果 */
+export interface RerankerProbe {
+  ok: boolean;
+  model: string;
+  result_count: number;
+  latency_ms: number;
+}
+
+/** 检索模型连通性测试结果 */
+export interface RetrievalProbe {
+  ok: boolean;
+  embedding: EmbeddingProbe;
+  reranker: RerankerProbe | null;
+}
+
 /** 流式回合推回来的一段：思考或正文 */
 export interface StreamDelta {
   type: "reasoning" | "text";
@@ -402,4 +477,16 @@ export const api = {
   /** 用表单当前值发一条短消息，确认推理通路 */
   testModelSettings: (form: Partial<ModelSettingsInput> = {}) =>
     send<ModelTest>("POST", "/api/model-settings/test", form),
+
+  /** 读检索模型设置，Key 不回传 */
+  getRetrievalSettings: (signal?: AbortSignal) =>
+    send<RetrievalSettings>("GET", "/api/retrieval-settings", undefined, signal),
+
+  /** 保存检索模型设置，不覆盖对话模型设置 */
+  saveRetrievalSettings: (form: RetrievalSettingsInput) =>
+    send<RetrievalSettings>("PUT", "/api/retrieval-settings", form),
+
+  /** 探测向量模型及可选重排模型连通性 */
+  testRetrievalSettings: (form: ProbeRetrievalInput = {}) =>
+    send<RetrievalProbe>("POST", "/api/retrieval-settings/test", form),
 };
