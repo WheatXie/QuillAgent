@@ -7,9 +7,9 @@ SDK 的自动重试与自动重定向都关掉：一次业务请求只发一次�
 """
 
 import time
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, TypedDict
+from typing import Any, Literal, Required, TypedDict, cast
 
 from openai import (
     APIConnectionError,
@@ -20,13 +20,24 @@ from openai import (
     AsyncStream,
     AuthenticationError,
     DefaultAsyncHttpxClient,
+    Omit,
     OpenAIError,
     PermissionDeniedError,
+    omit,
 )
-from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageParam,
+    ChatCompletionMessageToolCallUnionParam,
+    ChatCompletionToolChoiceOptionParam,
+    ChatCompletionToolUnionParam,
+)
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_chunk import ChatCompletionChunk, ChoiceDelta
 from openai.types.chat.chat_completion_message import ChatCompletionMessage
+from openai.types.chat.chat_completion_message_function_tool_call import (
+    ChatCompletionMessageFunctionToolCall,
+)
 from openai.types.completion_usage import CompletionUsage
 
 from .settings import ModelSettings, SettingsInvalidError, normalize_base_url
@@ -88,6 +99,65 @@ class Completion:
     usage: TokenUsage | None
 
 
+@dataclass(frozen=True, slots=True)
+class ToolCallRequest:
+    """模型发出的一条函数工具调用请求。"""
+
+    id: str
+    name: str
+    arguments: str
+
+
+class ToolFunctionDefinition(TypedDict):
+    """OpenAI Chat Completions 标准 function tool 的函数元数据与参数 Schema。"""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+class ToolDefinition(TypedDict):
+    """OpenAI Chat Completions 标准的工具定义。"""
+
+    type: Literal["function"]
+    function: ToolFunctionDefinition
+
+
+class ToolCallPayloadFunction(TypedDict):
+    """发往上游的 assistant tool_calls 条目内的函数名与参数串。"""
+
+    name: str
+    arguments: str
+
+
+class ToolCallPayload(TypedDict):
+    """发往上游的 assistant tool_calls 条目。"""
+
+    id: str
+    type: Literal["function"]
+    function: ToolCallPayloadFunction
+
+
+class ToolChatMessage(TypedDict, total=False):
+    """支持多轮工具调用的消息结构：system / user / assistant（可选 tool_calls）/ tool。"""
+
+    role: Required[Literal["system", "user", "assistant", "tool"]]
+    content: str | None
+    tool_calls: list[ToolCallPayload]
+    tool_call_id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCompletion:
+    """支持工具调用的一次模型回复：正文、思考过程、工具调用列表与 token 统计。"""
+
+    text: str
+    reasoning: str
+    tool_calls: tuple[ToolCallRequest, ...]
+    usage: TokenUsage | None
+
+
 class ProviderError(RuntimeError):
     """模型服务调用失败。"""
 
@@ -130,6 +200,41 @@ async def complete(
     finally:
         await client.close()
     return Completion(text=_text_of(completion), usage=_usage_of(completion.usage))
+
+
+async def complete_with_tools(
+    settings: ModelSettings,
+    messages: Sequence[ToolChatMessage],
+    *,
+    tools: Sequence[ToolDefinition] | None = None,
+    tool_choice: str | None = None,
+    timeout_seconds: float = CHAT_TIMEOUT,
+) -> ToolCompletion:
+    """发一轮支持 function calling 的非流式对话，返回正文、思考过程、工具调用与用量。"""
+    base_url = _chat_base_url(settings)
+    client = _open(settings, base_url, timeout_seconds=timeout_seconds)
+    sdk_tools: list[ChatCompletionToolUnionParam] | Omit = (
+        cast(list[ChatCompletionToolUnionParam], list(tools)) if tools else omit
+    )
+    sdk_tool_choice: ChatCompletionToolChoiceOptionParam | Omit = (
+        cast(ChatCompletionToolChoiceOptionParam, tool_choice)
+        if tools and tool_choice is not None
+        else omit
+    )
+    try:
+        raw = await client.chat.completions.with_raw_response.create(
+            model=settings.model,
+            messages=_sdk_tool_messages(messages),
+            tools=sdk_tools,
+            tool_choice=sdk_tool_choice,
+        )
+        _ensure_not_redirected(raw.status_code)
+        completion = raw.parse()
+    except OpenAIError as exc:
+        raise _provider_error(exc) from exc
+    finally:
+        await client.close()
+    return _tool_completion_of(completion)
 
 
 async def test_connection(
@@ -291,14 +396,90 @@ def _events_of(chunk: ChatCompletionChunk) -> Iterator[TextEvent]:
         yield {"type": "text", "delta": delta.content}
 
 
-def _reasoning_of(delta: ChoiceDelta) -> str:
-    """思考过程：SDK 的类型里没有这个字段，上游扩展留在 model_extra。"""
-    extra = delta.model_extra or {}
+def _sdk_tool_messages(messages: Sequence[ToolChatMessage]) -> list[ChatCompletionMessageParam]:
+    """把含工具调用轨迹的业务消息转为 SDK 所需的消息列表。"""
+    params: list[ChatCompletionMessageParam] = []
+    for message in messages:
+        role = message["role"]
+        content = message.get("content")
+        if role == "system":
+            params.append({"role": "system", "content": content or ""})
+        elif role == "user":
+            params.append({"role": "user", "content": content or ""})
+        elif role == "tool":
+            params.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": message.get("tool_call_id") or "",
+                    "content": content or "",
+                }
+            )
+        else:
+            assistant_msg: ChatCompletionAssistantMessageParam = {
+                "role": "assistant",
+                "content": content,
+            }
+            tool_calls = message.get("tool_calls")
+            if tool_calls:
+                assistant_msg["tool_calls"] = cast(
+                    list[ChatCompletionMessageToolCallUnionParam],
+                    list(tool_calls),
+                )
+            params.append(assistant_msg)
+    return params
+
+
+def _tool_calls_of(message: ChatCompletionMessage) -> tuple[ToolCallRequest, ...]:
+    """提取模型返回的函数工具调用列表。"""
+    parsed: list[ToolCallRequest] = []
+    for call in message.tool_calls or []:
+        if isinstance(call, ChatCompletionMessageFunctionToolCall):
+            parsed.append(
+                ToolCallRequest(
+                    id=call.id,
+                    name=call.function.name,
+                    arguments=call.function.arguments,
+                )
+            )
+    return tuple(parsed)
+
+
+def _tool_completion_of(completion: object) -> ToolCompletion:
+    """解析工具调用响应：正文与工具调用可二选一，同时为空才视为异常。"""
+    if not isinstance(completion, ChatCompletion):
+        raise ProviderResponseError("响应格式错误")
+    if not completion.choices:
+        raise ProviderResponseError("无候选回复")
+    message = completion.choices[0].message
+    if not isinstance(message, ChatCompletionMessage):
+        raise ProviderResponseError("响应格式错误")
+    text = message.content if isinstance(message.content, str) else ""
+    reasoning = _extra_reasoning(message.model_extra)
+    calls = _tool_calls_of(message)
+    if not text.strip() and not calls:
+        raise ProviderResponseError("空回复")
+    return ToolCompletion(
+        text=text,
+        reasoning=reasoning,
+        tool_calls=calls,
+        usage=_usage_of(completion.usage),
+    )
+
+
+def _extra_reasoning(extra: Mapping[str, Any] | None) -> str:
+    """从 Pydantic model_extra 里读取上游扩展的思考过程字段。"""
+    if not extra:
+        return ""
     for key in REASONING_KEYS:
         value = extra.get(key)
         if isinstance(value, str) and value:
             return value
     return ""
+
+
+def _reasoning_of(delta: ChoiceDelta) -> str:
+    """思考过程：SDK 的类型里没有这个字段，上游扩展留在 model_extra。"""
+    return _extra_reasoning(delta.model_extra)
 
 
 def _usage_of(usage: CompletionUsage | None) -> TokenUsage | None:

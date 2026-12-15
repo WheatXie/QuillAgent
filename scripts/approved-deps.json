@@ -4,6 +4,7 @@
     "alembic",
     "asyncpg",
     "fastapi",
+    "langgraph",
     "openai",
     "pymupdf",
     "python-dotenv",
