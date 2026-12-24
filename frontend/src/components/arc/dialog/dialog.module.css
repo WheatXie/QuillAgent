@@ -26,11 +26,15 @@
   color: var(--foreground);
   box-shadow: var(--shadow-floating);
 }
-/* 暗色浮层抬高一层后，内部块面顺势再提亮，避免弹层里的控件块凹成暗坑 */
+/* 暗色浮层抬高一层后，内部块面与交互阶梯顺势提亮，避免弹层里的控件块凹成暗坑 */
 :global(:root[data-theme="dark"]) .content {
-  --surface: oklch(20.6% 0 0);
-  --surface-muted: oklch(24.6% 0 0);
-  --surface-inset: oklch(28.4% 0 0);
+  --surface: oklch(20.6% 0.0045 255);
+  --surface-hover: oklch(24.2% 0.005 255);
+  --surface-active: oklch(27.2% 0.005 255);
+  --surface-muted: oklch(24.6% 0.005 255);
+  --surface-muted-hover: oklch(28% 0.0055 255);
+  --surface-muted-active: oklch(30.8% 0.006 255);
+  --surface-inset: oklch(28.4% 0.0055 255);
 }
 /* Motion animates both layers. Keyframes only run when DialogContent sits under a bare Radix root. */
 .keyframes.overlay[data-state="open"] {
@@ -61,7 +65,7 @@
   align-items: flex-start;
   gap: var(--space-5);
   padding: var(--space-6);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .title {
   margin: 0;
@@ -109,11 +113,12 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .close:hover {
-    background: var(--surface-muted);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
     color: var(--foreground);
   }
 }
 .close:active {
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
   transform: scale(0.96);
   transition:
     background-color var(--duration-fast) var(--ease-standard),

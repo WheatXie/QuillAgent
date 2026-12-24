@@ -103,7 +103,7 @@
   background: var(--border-strong);
 }
 .handle[data-active] .grip {
-  background: var(--accent-strong);
+  background: var(--accent);
   opacity: 1;
   transform: translate(-50%, -50%) scaleY(1);
 }

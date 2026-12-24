@@ -13,14 +13,14 @@
   --color-card-foreground: var(--foreground);
   --color-popover: var(--surface-raised);
   --color-popover-foreground: var(--foreground);
-  --color-primary: var(--accent-strong);
+  --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-foreground);
   --color-secondary: var(--surface-muted);
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--surface-muted);
   --color-muted-foreground: var(--text-secondary);
-  /* shadcn 的 accent 是悬停底色，这里接 Arc 的浅表面，避开与 Arc 的 --accent 重名 */
-  --color-accent: var(--surface-muted);
+  /* shadcn 的 accent 是悬停底色，这里接统一中性悬停面，避开与 Arc 的 --accent 重名 */
+  --color-accent: var(--surface-hover);
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--danger);
   --color-destructive-foreground: var(--background);

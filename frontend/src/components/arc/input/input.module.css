@@ -10,14 +10,14 @@
   font-weight: 500;
   line-height: var(--leading-body);
 }
-/* Focus answers with the border colour alone (no rings or halos); the field itself never changes size. */
+/* Recessed well at rest on near-white cards; focus lifts to paper with an accent hairline. */
 .input {
   width: 100%;
   min-height: var(--control-height-md);
   padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--surface-muted);
   color: var(--foreground);
   font: inherit;
   font-size: var(--text-sm);
@@ -32,20 +32,23 @@
   color: var(--text-muted);
 }
 @media (hover: hover) and (pointer: fine) {
-  .input:hover:not(:disabled, [aria-invalid="true"]) {
-    border-color: var(--foreground);
+  .input:hover:not(:disabled, :focus-visible, [aria-invalid="true"]) {
+    border-color: var(--border);
+    background: var(--surface-muted-hover);
   }
 }
 .input:focus-visible {
-  border-color: var(--foreground);
+  border-color: var(--accent);
+  background: var(--surface);
 }
 .input[aria-invalid="true"] {
   border-color: var(--danger);
 }
 .input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.52;
   background: var(--surface-muted);
+  border-color: var(--border-subtle);
 }
 /* The row's space is padding inside the clipped slot, so the height animates from a true zero. */
 .messageSlot {

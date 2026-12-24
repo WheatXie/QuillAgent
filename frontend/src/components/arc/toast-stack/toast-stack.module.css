@@ -213,10 +213,10 @@
 @media (hover: hover) and (pointer: fine) {
   .action:hover {
     border-color: var(--border-strong);
-    background: var(--surface-muted);
+    background: var(--surface-hover);
   }
   .close:hover {
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
 }

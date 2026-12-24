@@ -130,7 +130,7 @@
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .outlineHead {
@@ -181,7 +181,7 @@
   top: 0;
   width: 2.5px;
   border-radius: 999px;
-  background: var(--accent-strong);
+  background: var(--accent);
   pointer-events: none;
   will-change: transform, height, opacity;
 }
@@ -213,10 +213,19 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .outlineRow:hover {
-    background: var(--surface-muted);
+  .outlineRow:not([data-active="true"]):hover {
+    background: var(--surface-hover);
     color: var(--foreground);
   }
+
+  .outlineRow[data-active="true"]:hover {
+    background: var(--accent-subtle-hover);
+  }
+}
+
+.outlineRow:not([data-active="true"]):active {
+  background: var(--surface-active);
+  color: var(--foreground);
 }
 
 .outlineRow[data-active="true"] {

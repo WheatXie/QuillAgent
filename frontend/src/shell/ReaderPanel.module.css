@@ -75,9 +75,14 @@
 
 @media (hover: hover) and (pointer: fine) {
   .restoreBtn:hover {
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
+}
+
+.restoreBtn:active {
+  background: var(--surface-active);
+  color: var(--foreground);
 }
 
 .restoreBtnFloating {
@@ -86,39 +91,20 @@
   right: 10px;
   z-index: 4;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-resting);
 }
 
-/* 引用落点：PDF 纸面永远保持纯白原色，中性和深色下同样保证清晰纸面墨度 */
+/* 引用落点：PDF 纸面永远保持纯白原色，深浅色均以当前主题强调色保持清晰纸面墨度 */
 .refOverlay {
-  --ref-mark-ink: oklch(24% 0 0);
+  --ref-mark-ink: var(--accent-strong);
   position: absolute;
   z-index: 2;
   pointer-events: none;
 }
 
-:global(:root[data-accent="blue"]) .refOverlay,
-:global(:root[data-accent="green"]) .refOverlay,
-:global(:root[data-accent="violet"]) .refOverlay,
-:global(:root[data-accent="orange"]) .refOverlay,
-:global(:root[data-accent="amber"]) .refOverlay,
-:global(:root[data-accent="coral"]) .refOverlay,
-:global(:root[data-accent="rose"]) .refOverlay {
-  --ref-mark-ink: var(--accent-strong);
-}
-
-:global(:root[data-theme="dark"][data-accent="blue"]) .refOverlay,
-:global(:root[data-theme="dark"][data-accent="green"]) .refOverlay,
-:global(:root[data-theme="dark"][data-accent="violet"]) .refOverlay,
-:global(:root[data-theme="dark"][data-accent="orange"]) .refOverlay,
-:global(:root[data-theme="dark"][data-accent="amber"]) .refOverlay,
-:global(:root[data-theme="dark"][data-accent="coral"]) .refOverlay,
-:global(:root[data-theme="dark"][data-accent="rose"]) .refOverlay {
-  --ref-mark-ink: color-mix(in oklab, var(--control-on) 82%, oklch(20% 0 0));
-}
-
-:global(:root[data-theme="dark"][data-accent="neutral"]) .refOverlay {
-  --ref-mark-ink: oklch(24% 0 0);
+:global(:root[data-theme="dark"]) .refOverlay {
+  --ref-mark-ink: color-mix(in oklab, var(--control-on) 84%, oklch(18% 0 0));
 }
 
 /* 行内柔和底色 + 细底线，略微外扩 2px 让文字脚线留呼吸空间 */

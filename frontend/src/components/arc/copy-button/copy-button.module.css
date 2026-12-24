@@ -34,12 +34,12 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .button:hover:not(:disabled) {
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     border-color: var(--border-strong);
   }
   .plain:hover:not(:disabled) {
     border-color: transparent;
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
 }

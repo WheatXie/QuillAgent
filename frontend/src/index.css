@@ -48,7 +48,7 @@
   z-index: 2;
   width: 3px;
   border-radius: var(--radius-pill);
-  background: var(--accent-strong);
+  background: var(--accent);
   pointer-events: none;
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
@@ -82,12 +82,16 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .shelfRailItem:hover {
+  .shelfRailItem:not([aria-pressed="true"]):hover {
     color: var(--foreground);
   }
 
-  .shelfRailItem:hover .shelfRailSurface {
-    background: var(--surface-muted);
+  .shelfRailItem:not([aria-pressed="true"]):hover .shelfRailSurface {
+    background: var(--surface-hover);
+  }
+
+  .shelfRailItem[aria-pressed="true"]:hover .shelfRailSurface {
+    background: var(--accent-subtle-hover);
   }
 }
 
@@ -100,8 +104,12 @@
   background: var(--accent-subtle);
 }
 
-.shelfRailItem[data-pressed="true"] .shelfRailSurface {
-  background: var(--surface-inset, var(--surface-muted));
+.shelfRailItem[data-pressed="true"]:not([aria-pressed="true"]) .shelfRailSurface {
+  background: var(--surface-active);
+}
+
+.shelfRailItem[data-pressed="true"][aria-pressed="true"] .shelfRailSurface {
+  background: var(--accent-subtle-hover);
 }
 
 .shelfRailIcon {
@@ -136,7 +144,7 @@
   left: -4px;
   width: 3px;
   border-radius: var(--radius-pill);
-  background: var(--accent-strong);
+  background: var(--accent);
   pointer-events: none;
 }
 
@@ -239,8 +247,8 @@
 
 @media (hover: hover) and (pointer: fine) {
   .uploadBannerClear:hover {
-    background: var(--surface);
-    color: var(--foreground);
+    background: color-mix(in oklab, var(--accent) 14%, transparent);
+    color: var(--accent-strong);
   }
 }
 
@@ -319,7 +327,7 @@
   min-height: 0;
 }
 
-/* 卡片：工作区面板实体，用面色阶与极淡发丝边浮在桌面上，不堆叠投影 */
+/* 卡片：工作区面板实体，用淡灰桌面托起近白纸面，浅色仅留极淡发丝边、不堆叠投影 */
 .card {
   position: relative;
   display: flex;
@@ -327,9 +335,13 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card, 14px);
   background: var(--surface);
+}
+
+:root[data-theme="dark"] .card {
+  border-color: var(--border);
 }
 
 .cardHead {
@@ -374,7 +386,7 @@
   padding: var(--space-4) var(--space-3);
 }
 
-/* 项目标识：浅强调底配高对比强调墨色，明暗与五档强调色下均清晰可读 */
+/* 项目标识：浅强调底配高对比强调墨色，明暗与各强调色下均清晰可读 */
 .projectMark {
   display: grid;
   width: 22px;
@@ -452,13 +464,13 @@
 
 @media (hover: hover) and (pointer: fine) {
   .iconAction:hover:not(:disabled) {
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
 }
 
 .iconAction[data-pressed="true"]:not(:disabled) {
-  background: var(--surface-inset, var(--surface-muted));
+  background: var(--surface-active);
   color: var(--foreground);
 }
 
@@ -592,10 +604,22 @@
   height: 28px;
 }
 
-/* 设置弹窗：固定高度防抖，左目录带弹性指示条，右内容按功能分块 */
+/* 设置弹窗：浅色用淡灰画布托起近白分组卡片，暗色整体抬一层再逐层提亮 */
 .settingsDialog.settingsDialog {
   width: min(94vw, 880px);
   max-width: 880px;
+  background: var(--background);
+}
+
+:root[data-theme="dark"] .settingsDialog.settingsDialog {
+  background: oklch(17.6% 0.004 255);
+  --surface: oklch(21.8% 0.0045 255);
+  --surface-hover: oklch(25.2% 0.005 255);
+  --surface-active: oklch(28.2% 0.005 255);
+  --surface-muted: oklch(25.8% 0.005 255);
+  --surface-muted-hover: oklch(29.2% 0.0055 255);
+  --surface-muted-active: oklch(32% 0.006 255);
+  --surface-inset: oklch(29.6% 0.0055 255);
 }
 
 .settingsShell {
@@ -613,7 +637,7 @@
   gap: 2px;
   overflow-y: auto;
   padding-right: var(--space-4);
-  border-right: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border);
 }
 
 .settingsNavIndicator {
@@ -623,7 +647,7 @@
   z-index: 2;
   width: 2.5px;
   border-radius: var(--radius-pill);
-  background: var(--accent-strong);
+  background: var(--accent);
   pointer-events: none;
 }
 
@@ -650,20 +674,37 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settingsNavItem:hover {
-    background: var(--surface-muted);
+  .settingsNavItem:not([aria-current="page"]):hover {
+    background: var(--surface-muted-hover);
     color: var(--foreground);
+  }
+
+  .settingsNavItem[aria-current="page"]:hover {
+    background: color-mix(in oklab, var(--accent) 16%, var(--surface));
+  }
+
+  :root[data-theme="dark"] .settingsNavItem[aria-current="page"]:hover {
+    background: color-mix(in oklab, var(--accent) 24%, var(--surface));
   }
 }
 
-.settingsNavItem[aria-current="page"] {
-  background: var(--accent-subtle);
+.settingsNavItem:not([aria-current="page"]):active {
+  background: var(--surface-muted-active);
   color: var(--foreground);
+}
+
+.settingsNavItem[aria-current="page"] {
+  background: color-mix(in oklab, var(--accent) 11%, var(--surface));
+  color: var(--accent-strong);
   font-weight: 500;
 }
 
+:root[data-theme="dark"] .settingsNavItem[aria-current="page"] {
+  background: color-mix(in oklab, var(--accent) 18%, var(--surface));
+}
+
 .settingsNavItem[aria-current="page"] svg {
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 /* 滚动条位置恒定，切分区不横向抖 */
@@ -687,28 +728,28 @@
   gap: 14px;
 }
 
-/* 设置子块：用温和面色阶把相关字段收拢成安静的一组，减少杂乱描边 */
+/* 设置子块：近白纸面卡片落在淡灰设置画布上，靠明度差成组，不叠厚描边 */
 .settingsGroup {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border-radius: 12px;
-  background: var(--surface-muted);
+  border-radius: 14px;
+  background: var(--surface);
 }
 
 .settingsMono {
   font-family: var(--mono);
 }
 
-/* 连接测试：上面是要打的地址与模型，下面是每次的返回 */
+/* 连接测试：同样为纸面卡片，下方记录行退为浅灰子块 */
 .probePanel {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 12px;
-  background: var(--surface-muted);
+  border-radius: 14px;
+  background: var(--surface);
 }
 
 .probeRequest {
@@ -756,10 +797,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
-  padding: 8px 10px;
-  border: 1px solid var(--border);
+  padding: 9px 11px;
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--surface-muted);
 }
 
 .probeModel {
@@ -811,7 +852,7 @@
 
 .settingsGroup .settingRow + .settingRow {
   padding-top: 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 /* 控件自带宽度的项，说明占满整行 */
@@ -927,11 +968,11 @@
   flex-direction: column;
   gap: 2px;
   margin: 0;
-  padding: 4px;
+  padding: 0;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   list-style: none;
 }
 
@@ -939,29 +980,39 @@
   position: relative;
   display: flex;
   width: 100%;
-  height: 32px;
+  height: 34px;
   align-items: center;
   gap: 8px;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--foreground);
   font: inherit;
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
+  --focus-outline-offset: -2px;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .modelRow:hover {
-    background: var(--surface-muted);
+  .modelRow:not([data-active]):hover {
+    background: var(--surface-hover);
   }
+
+  .modelRow[data-active]:hover {
+    background: var(--accent-subtle-hover);
+  }
+}
+
+.modelRow:not([data-active]):active {
+  background: var(--surface-active);
 }
 
 .modelRow[data-active] {
   background: var(--accent-subtle);
+  font-weight: 500;
 }
 
 .modelLogo {

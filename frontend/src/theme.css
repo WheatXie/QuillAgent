@@ -1,37 +1,44 @@
-/* QuillAgent 全局表面色阶、圆角与强调色校准（紧随 Arc foundation.css 加载）
-   原则：阅读纸面是主角，黑白中性底靠面色阶分层，暗色只逐层提亮不挖暗坑；
-   主操作、当前项、焦点与定位提示共用同一套 --accent* 语义，状态色保持独立。 */
+/* QuillAgent 全局表面色阶、状态反馈与强调色校准（紧随 Arc foundation.css 加载）
+   原则：阅读纸面是主角，浅色以淡灰画布托起近白纸面，暗色逐层提亮不挖暗坑；
+   普通控件悬停与按压使用克制的中性明度反馈，明亮的强调色专留给主操作、当前选中与定位标记；
+   始终存在一个主题重点色（默认蓝，支持蓝/绿/紫/橙），状态色保持独立。 */
 
 :root {
   color-scheme: light;
 
-  /* 浅色四层表面：桌面淡灰 → 面板近白纸面 → 控件块浅灰 → 凹槽/轨道 */
-  --background: oklch(95.4% 0 0);
-  --surface: oklch(99.3% 0 0);
-  --surface-raised: oklch(99.8% 0 0);
-  --surface-muted: oklch(94.8% 0 0);
-  --surface-inset: oklch(92.4% 0 0);
+  /* 浅色四层表面 + 统一中性交互反馈：
+     画布淡灰(94.6%) → 纸面近白(98.8%) → 控件块浅灰(95.4%) → 凹槽/轨道(92.2%) */
+  --background: oklch(94.6% 0.0035 255);
+  --surface: oklch(98.8% 0.0012 255);
+  --surface-raised: oklch(99.5% 0.0008 255);
+  --surface-hover: oklch(96% 0.003 255);
+  --surface-active: oklch(93.6% 0.004 255);
+  --surface-muted: oklch(95.4% 0.003 255);
+  --surface-muted-hover: oklch(93% 0.004 255);
+  --surface-muted-active: oklch(90.8% 0.0045 255);
+  --surface-inset: oklch(92.2% 0.0042 255);
 
-  /* 文字与分隔：标题清晰，次要与弱化文字保持三档层次，且 --text-muted 在卡片/桌面/浅灰块上均 >= 4.7:1 */
-  --foreground: oklch(16% 0 0);
-  --text-secondary: oklch(41% 0 0);
-  --text-muted: oklch(52% 0 0);
-  --border: oklch(90.6% 0 0);
-  --border-subtle: oklch(93.8% 0 0);
-  --border-strong: oklch(80% 0 0);
+  /* 文字与分隔：标题清晰、标签安静、--text-muted 在纸面/浅灰块/画布均 >= 4.5:1 */
+  --foreground: oklch(19.5% 0.006 255);
+  --text-secondary: oklch(43.5% 0.008 255);
+  --text-muted: oklch(52.5% 0.007 255);
+  --border: oklch(90.4% 0.004 255);
+  --border-subtle: oklch(93.6% 0.003 255);
+  --border-strong: oklch(81.5% 0.006 255);
 
-  /* 默认中性强调色（黑白墨色） */
-  --accent: oklch(30% 0 0);
-  --accent-strong: oklch(19% 0 0);
-  --accent-subtle: oklch(20% 0 0 / 0.085);
-  --accent-foreground: oklch(99.2% 0 0);
+  /* 默认主题强调色（清亮蓝）：实底白字 >= 4.6:1，浅强调底配小字 >= 5.2:1 */
+  --accent: #1370eb;
+  --accent-strong: #0b5cc9;
+  --accent-subtle: rgb(19 112 235 / 0.1);
+  --accent-subtle-hover: rgb(19 112 235 / 0.155);
+  --accent-foreground: #ffffff;
 
-  --control-on: oklch(20% 0 0);
-  --control-glyph: oklch(99.5% 0 0);
-  --control-track: oklch(88.5% 0 0);
-  --control-track-hover: oklch(84.5% 0 0);
-  --control-thumb: oklch(100% 0 0);
-  --control-thumb-on: oklch(100% 0 0);
+  --control-on: #1370eb;
+  --control-glyph: #ffffff;
+  --control-track: oklch(88.5% 0.005 255);
+  --control-track-hover: oklch(84.5% 0.006 255);
+  --control-thumb: #ffffff;
+  --control-thumb-on: #ffffff;
   --control-fill: var(--control-on);
 
   /* 建筑感圆角体系：避免万物胶囊，让外轮廓、子控件与接缝各有性格 */
@@ -40,13 +47,13 @@
   --radius-surface: 14px;
   --radius-card: 14px;
 
-  /* 克制投影：仅用于浮层（菜单、弹窗、通知），工作区平铺卡片无投影 */
+  /* 克制接地投影：仅用于浮层与少量独立表面，无白高光与彩色光晕 */
   --shadow-resting: 0 1px 2px oklch(0% 0 0 / 0.04);
   --shadow-raised: 0 6px 18px oklch(0% 0 0 / 0.07), 0 1px 3px oklch(0% 0 0 / 0.04);
-  --shadow-floating: 0 18px 44px oklch(0% 0 0 / 0.12), 0 3px 10px oklch(0% 0 0 / 0.05);
+  --shadow-floating: 0 18px 44px oklch(0% 0 0 / 0.11), 0 3px 10px oklch(0% 0 0 / 0.045);
 
   /* 键盘焦点轮廓：留出 2px 空隙，不与实色按钮粘连 */
-  --focus-outline: color-mix(in oklab, var(--accent-strong) 76%, transparent);
+  --focus-outline: color-mix(in oklab, var(--accent) 82%, transparent);
   --focus-outline-width: 2px;
   --focus-outline-offset: 2px;
 }
@@ -54,144 +61,141 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* 暗色四层表面：桌面深底 → 卡片抬一层 → 浮层再抬一层 → 控件块/轨道逐层提亮 */
-  --background: oklch(12.2% 0 0);
-  --surface: oklch(16.8% 0 0);
-  --surface-raised: oklch(20.6% 0 0);
-  --surface-muted: oklch(22.4% 0 0);
-  --surface-inset: oklch(26.4% 0 0);
+  /* 暗色四层表面：桌面深底 → 卡片抬一层 → 浮层/控件块逐层提亮，绝不挖暗坑 */
+  --background: oklch(12.4% 0.004 255);
+  --surface: oklch(16.8% 0.004 255);
+  --surface-raised: oklch(20.6% 0.0045 255);
+  --surface-hover: oklch(21.4% 0.005 255);
+  --surface-active: oklch(24.6% 0.005 255);
+  --surface-muted: oklch(22.6% 0.005 255);
+  --surface-muted-hover: oklch(26.2% 0.0055 255);
+  --surface-muted-active: oklch(29.2% 0.006 255);
+  --surface-inset: oklch(26.6% 0.0055 255);
 
-  --foreground: oklch(94.8% 0 0);
-  --text-secondary: oklch(77% 0 0);
-  --text-muted: oklch(64% 0 0);
-  --border: oklch(26.5% 0 0);
-  --border-subtle: oklch(22.5% 0 0);
-  --border-strong: oklch(37% 0 0);
+  --foreground: oklch(94.8% 0.003 255);
+  --text-secondary: oklch(77% 0.005 255);
+  --text-muted: oklch(64% 0.005 255);
+  --border: oklch(26.8% 0.005 255);
+  --border-subtle: oklch(22.8% 0.004 255);
+  --border-strong: oklch(37.5% 0.006 255);
 
-  /* 默认中性强调色（暗色下翻转为纸白高对比） */
-  --accent: oklch(83% 0 0);
-  --accent-strong: oklch(94% 0 0);
-  --accent-subtle: oklch(90% 0 0 / 0.125);
-  --accent-foreground: oklch(13% 0 0);
+  /* 暗色默认强调色（明澈蓝） */
+  --accent: #5299ff;
+  --accent-strong: #80b6ff;
+  --accent-subtle: rgb(82 153 255 / 0.17);
+  --accent-subtle-hover: rgb(82 153 255 / 0.24);
+  --accent-foreground: #091526;
 
-  --control-on: oklch(93% 0 0);
-  --control-glyph: oklch(14% 0 0);
-  --control-track: oklch(30% 0 0);
-  --control-track-hover: oklch(35% 0 0);
-  --control-thumb: oklch(96% 0 0);
-  --control-thumb-on: oklch(14% 0 0);
-  --control-fill: oklch(68% 0 0);
+  --control-on: #3f89fa;
+  --control-glyph: #091526;
+  --control-track: oklch(30% 0.005 255);
+  --control-track-hover: oklch(35% 0.006 255);
+  --control-thumb: oklch(96% 0.002 255);
+  --control-thumb-on: #091526;
+  --control-fill: #3f89fa;
 
   --shadow-resting: 0 1px 2px oklch(0% 0 0 / 0.28);
   --shadow-raised: 0 8px 24px oklch(0% 0 0 / 0.36);
   --shadow-floating: 0 24px 60px oklch(0% 0 0 / 0.56), 0 4px 14px oklch(0% 0 0 / 0.32);
 
-  --focus-outline: color-mix(in oklab, var(--accent-strong) 82%, transparent);
+  --focus-outline: color-mix(in oklab, var(--accent-strong) 84%, transparent);
 }
 
-/* 强调色：五档精选色相，浅色深润耐看、暗色明澈不刺眼，均满足文字与主按钮 AA 对比 */
-:root[data-accent="neutral"] {
-  --accent: oklch(30% 0 0);
-  --accent-strong: oklch(19% 0 0);
-  --accent-subtle: oklch(20% 0 0 / 0.085);
-  --accent-foreground: oklch(99.2% 0 0);
-  --control-on: oklch(20% 0 0);
-  --control-thumb-on: oklch(100% 0 0);
-  --control-glyph: oklch(100% 0 0);
-}
-
+/* 四档精选主题强调色（蓝/绿/紫/橙）：浅色清亮通透、暗色明澈柔和，文字与实底均达 AA 对比 */
 :root[data-accent="blue"] {
-  --accent: #0960e6;
-  --accent-strong: #064ec0;
-  --accent-subtle: rgb(9 96 230 / 0.11);
+  --accent: #1370eb;
+  --accent-strong: #0b5cc9;
+  --accent-subtle: rgb(19 112 235 / 0.1);
+  --accent-subtle-hover: rgb(19 112 235 / 0.155);
   --accent-foreground: #ffffff;
-  --control-on: #0960e6;
+  --control-on: #1370eb;
   --control-thumb-on: #ffffff;
   --control-glyph: #ffffff;
+  --control-fill: #1370eb;
 }
 
 :root[data-accent="green"] {
-  --accent: #0a8054;
-  --accent-strong: #076b45;
-  --accent-subtle: rgb(10 128 84 / 0.11);
+  --accent: #0b875b;
+  --accent-strong: #07704b;
+  --accent-subtle: rgb(11 135 91 / 0.1);
+  --accent-subtle-hover: rgb(11 135 91 / 0.155);
   --accent-foreground: #ffffff;
-  --control-on: #0a8054;
+  --control-on: #0b875b;
   --control-thumb-on: #ffffff;
   --control-glyph: #ffffff;
+  --control-fill: #0b875b;
 }
 
 :root[data-accent="violet"] {
-  --accent: #683de8;
-  --accent-strong: #5229cc;
-  --accent-subtle: rgb(104 61 232 / 0.11);
+  --accent: #6f47ec;
+  --accent-strong: #5a34d4;
+  --accent-subtle: rgb(111 71 236 / 0.1);
+  --accent-subtle-hover: rgb(111 71 236 / 0.155);
   --accent-foreground: #ffffff;
-  --control-on: #683de8;
+  --control-on: #6f47ec;
   --control-thumb-on: #ffffff;
   --control-glyph: #ffffff;
+  --control-fill: #6f47ec;
 }
 
 :root[data-accent="orange"] {
-  --accent: #bf5104;
-  --accent-strong: #a34102;
-  --accent-subtle: rgb(191 81 4 / 0.115);
+  --accent: #c45208;
+  --accent-strong: #a64304;
+  --accent-subtle: rgb(196 82 8 / 0.1);
+  --accent-subtle-hover: rgb(196 82 8 / 0.155);
   --accent-foreground: #ffffff;
-  --control-on: #bf5104;
+  --control-on: #c45208;
   --control-thumb-on: #ffffff;
   --control-glyph: #ffffff;
-}
-
-:root[data-theme="dark"][data-accent="neutral"] {
-  --accent: oklch(83% 0 0);
-  --accent-strong: oklch(94% 0 0);
-  --accent-subtle: oklch(90% 0 0 / 0.125);
-  --accent-foreground: oklch(13% 0 0);
-  --control-on: oklch(93% 0 0);
-  --control-thumb-on: oklch(14% 0 0);
-  --control-glyph: oklch(14% 0 0);
+  --control-fill: #c45208;
 }
 
 :root[data-theme="dark"][data-accent="blue"] {
-  --accent: #6ba3ff;
-  --accent-strong: #93bdff;
-  --accent-subtle: rgb(107 163 255 / 0.18);
-  --accent-foreground: #0c1729;
-  --control-on: #5896fa;
-  --control-thumb-on: #0c1729;
-  --control-glyph: #0c1729;
-  --control-fill: #5896fa;
+  --accent: #5299ff;
+  --accent-strong: #80b6ff;
+  --accent-subtle: rgb(82 153 255 / 0.17);
+  --accent-subtle-hover: rgb(82 153 255 / 0.24);
+  --accent-foreground: #091526;
+  --control-on: #3f89fa;
+  --control-thumb-on: #091526;
+  --control-glyph: #091526;
+  --control-fill: #3f89fa;
 }
 
 :root[data-theme="dark"][data-accent="green"] {
-  --accent: #4ad49e;
-  --accent-strong: #7be4b9;
-  --accent-subtle: rgb(74 212 158 / 0.17);
-  --accent-foreground: #092016;
-  --control-on: #34be89;
-  --control-thumb-on: #092016;
-  --control-glyph: #092016;
-  --control-fill: #34be89;
+  --accent: #38ca8f;
+  --accent-strong: #68deae;
+  --accent-subtle: rgb(56 202 143 / 0.16);
+  --accent-subtle-hover: rgb(56 202 143 / 0.23);
+  --accent-foreground: #071d14;
+  --control-on: #2ab77f;
+  --control-thumb-on: #071d14;
+  --control-glyph: #071d14;
+  --control-fill: #2ab77f;
 }
 
 :root[data-theme="dark"][data-accent="violet"] {
-  --accent: #a78bff;
-  --accent-strong: #c2b0ff;
-  --accent-subtle: rgb(167 139 255 / 0.18);
-  --accent-foreground: #170f2e;
-  --control-on: #9776ff;
-  --control-thumb-on: #170f2e;
-  --control-glyph: #170f2e;
-  --control-fill: #9776ff;
+  --accent: #9f81ff;
+  --accent-strong: #c0abff;
+  --accent-subtle: rgb(159 129 255 / 0.18);
+  --accent-subtle-hover: rgb(159 129 255 / 0.25);
+  --accent-foreground: #160d2b;
+  --control-on: #8d6dff;
+  --control-thumb-on: #160d2b;
+  --control-glyph: #160d2b;
+  --control-fill: #8d6dff;
 }
 
 :root[data-theme="dark"][data-accent="orange"] {
-  --accent: #f69f54;
-  --accent-strong: #ffbc80;
-  --accent-subtle: rgb(246 159 84 / 0.18);
-  --accent-foreground: #241306;
-  --control-on: #ee8c3d;
-  --control-thumb-on: #241306;
-  --control-glyph: #241306;
-  --control-fill: #ee8c3d;
+  --accent: #f59445;
+  --accent-strong: #ffb374;
+  --accent-subtle: rgb(245 148 69 / 0.17);
+  --accent-subtle-hover: rgb(245 148 69 / 0.24);
+  --accent-foreground: #241205;
+  --control-on: #eb8434;
+  --control-thumb-on: #241205;
+  --control-glyph: #241205;
+  --control-fill: #eb8434;
 }
 
 /* 基础重置：统一滚动条与文字渲染，避免白屏闪动 */

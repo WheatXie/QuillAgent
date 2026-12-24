@@ -24,7 +24,7 @@
   right: 5px;
   left: 5px;
   border-radius: calc(var(--radius-panel) - 6px);
-  background: var(--surface-muted);
+  background: var(--surface-hover);
   opacity: 0;
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
@@ -63,7 +63,7 @@
 }
 /* Rows press with a tint, not a scale. */
 .item:active:not(:disabled) {
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  background: var(--surface-active);
 }
 .item:disabled {
   opacity: 0.45;

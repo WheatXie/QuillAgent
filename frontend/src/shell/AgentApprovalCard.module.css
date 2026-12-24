@@ -172,6 +172,7 @@
 @media (hover: hover) and (pointer: fine) {
   .settledDisclosure:hover {
     border-color: var(--border-strong);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
 }
@@ -247,6 +248,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .dataToggle:hover {
+    background: var(--surface-muted-hover);
     color: var(--foreground);
   }
 }
@@ -414,6 +416,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .noteToggle:hover {
+    background: var(--surface-muted-hover);
     color: var(--foreground);
   }
 }
@@ -479,9 +482,14 @@
 @media (hover: hover) and (pointer: fine) {
   .denyBtn:not(:disabled):hover {
     border-color: var(--border-strong);
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
+}
+
+.denyBtn:not(:disabled):active {
+  background: var(--surface-active);
+  color: var(--foreground);
 }
 
 .approveBtn {
@@ -494,6 +502,10 @@
   .approveBtn:not(:disabled):hover {
     background: var(--accent-strong);
   }
+}
+
+.approveBtn:not(:disabled):active {
+  background: color-mix(in oklab, var(--accent-strong) 90%, var(--foreground));
 }
 
 .denyBtn:disabled,

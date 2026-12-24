@@ -64,8 +64,8 @@
 }
 .primary {
   color: var(--accent-foreground);
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .secondary {
   color: var(--foreground);
@@ -99,16 +99,16 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .primary:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--accent-strong) 88%, var(--foreground));
-    border-color: color-mix(in oklab, var(--accent-strong) 88%, var(--foreground));
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
   }
   .secondary:hover:not(:disabled) {
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     border-color: var(--border-strong);
   }
   .ghost:hover:not(:disabled) {
     color: var(--foreground);
-    background: var(--surface-muted);
+    background: var(--surface-hover);
   }
   .danger:hover:not(:disabled) {
     border-color: var(--danger);
@@ -117,17 +117,17 @@
 }
 /* Color feedback on press, so touch and menu triggers (which never scale) still answer the finger. */
 .primary:active:not(:disabled) {
-  background: color-mix(in oklab, var(--accent-strong) 80%, var(--foreground));
-  border-color: color-mix(in oklab, var(--accent-strong) 80%, var(--foreground));
+  background: color-mix(in oklab, var(--accent-strong) 90%, var(--foreground));
+  border-color: color-mix(in oklab, var(--accent-strong) 90%, var(--foreground));
 }
 .secondary:active:not(:disabled),
 .ghost:active:not(:disabled) {
   color: var(--foreground);
-  background: var(--surface-muted);
+  background: var(--surface-active);
 }
 .danger:active:not(:disabled) {
   border-color: var(--danger);
-  background: var(--surface-muted);
+  background: color-mix(in oklab, var(--danger) 12%, var(--surface));
 }
 .sm {
   min-height: var(--control-height-sm);

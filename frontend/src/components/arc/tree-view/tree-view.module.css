@@ -51,7 +51,8 @@
   inset: 0;
   z-index: 0;
   border-radius: 8px;
-  background: var(--surface-muted);
+  background: var(--surface-hover);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 /* 本地：选中行对应当前正在阅读的文献，左侧细条与强调浅底共同标识 */
 .item[aria-selected="true"] .selection {
@@ -64,7 +65,7 @@
   left: 2px;
   width: 2.5px;
   border-radius: var(--radius-pill);
-  background: var(--accent-strong);
+  background: var(--accent);
   content: "";
 }
 .branch {
@@ -174,10 +175,16 @@
   padding-right: 26px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .item:hover {
-    background: var(--surface-muted);
+  .item:not([aria-selected="true"]):hover {
+    background: var(--surface-hover);
     color: var(--foreground);
   }
+  .item[aria-selected="true"]:hover .selection {
+    background: var(--accent-subtle-hover);
+  }
+}
+.item:not([aria-selected="true"]):active {
+  background: var(--surface-active);
 }
 @media (prefers-reduced-motion: reduce) {
   .item,

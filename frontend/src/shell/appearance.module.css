@@ -4,14 +4,14 @@
   gap: 20px;
 }
 
-/* 缩略工作区预览：纯平表面色阶，无光晕无渐变 */
+/* 缩略工作区预览：纯平纸面卡片坐在淡灰设置画布上，无光晕无渐变 */
 .previewCard {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
   border-radius: 14px;
-  background: var(--surface-muted);
+  background: var(--surface);
 }
 
 .previewDesk {
@@ -20,7 +20,7 @@
   gap: 6px;
   height: 112px;
   padding: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: var(--background);
 }
@@ -28,7 +28,7 @@
 .previewShelf {
   display: flex;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 7px;
   background: var(--surface);
 }
@@ -52,14 +52,14 @@
   width: 2px;
   height: 9px;
   border-radius: 99px;
-  background: var(--accent-strong);
+  background: var(--accent);
 }
 
 .previewRailDotActive {
   width: 6px;
   height: 6px;
   border-radius: 2px;
-  background: var(--accent-strong);
+  background: var(--accent);
 }
 
 .previewRailDot {
@@ -94,7 +94,7 @@
   height: 9px;
   flex: none;
   border-radius: 99px;
-  background: var(--accent-strong);
+  background: var(--accent);
 }
 
 .previewLineShort {
@@ -135,7 +135,7 @@
   display: grid;
   place-items: center;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 7px;
   background: var(--surface-muted);
 }
@@ -191,7 +191,7 @@
   flex-direction: column;
   gap: 7px;
   padding: 9px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 7px;
   background: var(--surface);
 }
@@ -210,7 +210,7 @@
   height: 12px;
   margin-top: auto;
   border-radius: 4px;
-  background: var(--accent-strong);
+  background: var(--accent);
 }
 
 .previewCaption {
@@ -240,9 +240,14 @@
 
 @media (hover: hover) and (pointer: fine) {
   .resetButton:hover {
-    background: var(--surface);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
+}
+
+.resetButton:active {
+  background: var(--surface-active);
+  color: var(--foreground);
 }
 
 .section {
@@ -286,7 +291,7 @@
   gap: 7px;
   padding: 0 12px;
   border: 0;
-  background: var(--surface-muted);
+  background: var(--surface);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-sm);
@@ -302,15 +307,20 @@
   z-index: 3;
 }
 
+.modeButton[data-pressed="true"]:not([data-selected="true"]) {
+  background: var(--surface-active);
+  color: var(--foreground);
+}
+
 .modeButton[data-selected="true"] {
   z-index: 2;
-  background: var(--accent-strong);
+  background: var(--accent);
   color: var(--accent-foreground);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .modeButton:not([data-selected="true"]):hover {
-    background: var(--surface-inset);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
 }
@@ -321,10 +331,10 @@
   flex: none;
 }
 
-/* 五档强调色连排选择器 */
+/* 四档强调色连排选择器 */
 .accentRow {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -339,7 +349,7 @@
   min-height: 68px;
   padding: 10px 6px;
   border: 0;
-  background: var(--surface-muted);
+  background: var(--surface);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
@@ -355,17 +365,34 @@
   z-index: 3;
 }
 
+.accentButton[data-pressed="true"]:not([data-selected="true"]) {
+  background: var(--surface-active);
+  color: var(--foreground);
+}
+
 .accentButton[data-selected="true"] {
   z-index: 2;
-  background: var(--accent-subtle);
-  color: var(--foreground);
-  box-shadow: inset 0 0 0 1.5px var(--accent-strong);
+  background: color-mix(in oklab, var(--accent) 11%, var(--surface));
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+:global(:root[data-theme="dark"]) .accentButton[data-selected="true"] {
+  background: color-mix(in oklab, var(--accent) 18%, var(--surface));
 }
 
 @media (hover: hover) and (pointer: fine) {
   .accentButton:not([data-selected="true"]):hover {
-    background: var(--surface-inset);
+    background: var(--surface-hover);
     color: var(--foreground);
+  }
+
+  .accentButton[data-selected="true"]:hover {
+    background: color-mix(in oklab, var(--accent) 16%, var(--surface));
+  }
+
+  :global(:root[data-theme="dark"]) .accentButton[data-selected="true"]:hover {
+    background: color-mix(in oklab, var(--accent) 24%, var(--surface));
   }
 }
 
@@ -384,17 +411,6 @@
   box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.14);
 }
 
-.swatchNeutral {
-  background: transparent;
-}
-
-.neutralSplit {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
 .checkWrap {
   position: relative;
   z-index: 1;
@@ -402,26 +418,9 @@
   place-items: center;
 }
 
-.neutralCheckBadge {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  width: 15px;
-  height: 15px;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  background: var(--accent-strong);
-  color: var(--accent-foreground);
-}
-
 .swatchCheck {
   width: 13px;
   height: 13px;
-}
-
-.neutralCheckBadge .swatchCheck {
-  width: 11px;
-  height: 11px;
 }
 
 .accentLabel {

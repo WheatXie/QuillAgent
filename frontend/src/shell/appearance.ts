@@ -3,7 +3,9 @@ import { useSyncExternalStore } from "react";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
-export type AccentTone = "neutral" | "blue" | "green" | "violet" | "orange";
+export type AccentTone = "blue" | "green" | "violet" | "orange";
+
+export const DEFAULT_ACCENT: AccentTone = "blue";
 
 export interface AppearanceState {
   mode: ThemeMode;
@@ -15,7 +17,7 @@ const THEME_MODE_KEY = "quill:theme-mode";
 const ACCENT_KEY = "quill:accent";
 
 const THEME_MODES = new Set<ThemeMode>(["system", "light", "dark"]);
-const ACCENT_TONES = new Set<AccentTone>(["neutral", "blue", "green", "violet", "orange"]);
+const ACCENT_TONES = new Set<AccentTone>(["blue", "green", "violet", "orange"]);
 
 function isThemeMode(value: string | null): value is ThemeMode {
   return value !== null && THEME_MODES.has(value as ThemeMode);
@@ -41,12 +43,12 @@ function readStoredMode(): ThemeMode {
 }
 
 function readStoredAccent(): AccentTone {
-  if (typeof window === "undefined") return "neutral";
+  if (typeof window === "undefined") return DEFAULT_ACCENT;
   try {
     const raw = window.localStorage.getItem(ACCENT_KEY);
-    return isAccentTone(raw) ? raw : "neutral";
+    return isAccentTone(raw) ? raw : DEFAULT_ACCENT;
   } catch {
-    return "neutral";
+    return DEFAULT_ACCENT;
   }
 }
 
@@ -154,7 +156,7 @@ export function setAccentTone(accent: AccentTone) {
 
 export function resetAppearance() {
   setThemeMode("system");
-  setAccentTone("neutral");
+  setAccentTone(DEFAULT_ACCENT);
 }
 
 function subscribe(listener: () => void) {

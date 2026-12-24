@@ -1,4 +1,4 @@
-/* PDF 阅读器界面样式：完全基于 Arc 全局变量，覆盖明暗与五种强调色，不污染纸张原色 */
+/* PDF 阅读器界面样式：完全基于全局语义变量，覆盖明暗与四档主题强调色，不污染纸张原色 */
 
 .root {
   position: relative;
@@ -30,7 +30,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 0 10px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
   background: var(--surface);
 }
 
@@ -94,10 +94,19 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .iconBtn:hover:not(:disabled) {
-    background: var(--surface-muted);
+  .iconBtn:hover:not(:disabled):not([data-active="true"]) {
+    background: var(--surface-hover);
     color: var(--foreground);
   }
+
+  .iconBtn[data-active="true"]:hover:not(:disabled) {
+    background: var(--accent-subtle-hover);
+  }
+}
+
+.iconBtn:active:not(:disabled):not([data-active="true"]) {
+  background: var(--surface-active);
+  color: var(--foreground);
 }
 
 .iconBtn[data-active="true"] {
@@ -143,8 +152,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .pageButton:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--surface-muted) 65%, var(--border-strong));
+    background: var(--surface-muted-hover);
   }
+}
+
+.pageButton:active:not(:disabled) {
+  background: var(--surface-muted-active);
 }
 
 .pageButton:disabled {
@@ -157,7 +170,7 @@
   width: 44px;
   height: 26px;
   padding: 0 6px;
-  border: 1px solid var(--accent-strong);
+  border: 1px solid var(--accent);
   border-radius: 7px;
   background: var(--surface);
   color: var(--foreground);
@@ -245,15 +258,22 @@
 
 @media (hover: hover) and (pointer: fine) {
   .zoomStepBtn:hover:not(:disabled),
-  .zoomValueBtn:hover:not(:disabled) {
-    background: var(--surface);
+  .zoomValueBtn:not([aria-expanded="true"]):hover:not(:disabled) {
+    background: var(--surface-muted-hover);
     color: var(--foreground);
   }
+}
+
+.zoomStepBtn:active:not(:disabled),
+.zoomValueBtn:not([aria-expanded="true"]):active:not(:disabled) {
+  background: var(--surface-muted-active);
+  color: var(--foreground);
 }
 
 .zoomValueBtn[aria-expanded="true"] {
   background: var(--surface);
   color: var(--foreground);
+  box-shadow: var(--shadow-resting);
 }
 
 .zoomStepBtn:disabled,
@@ -315,8 +335,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .zoomMenuStepBtn:hover:not(:disabled) {
-    background: var(--surface);
+    background: var(--surface-muted-hover);
   }
+}
+
+.zoomMenuStepBtn:active:not(:disabled) {
+  background: var(--surface-muted-active);
 }
 
 .zoomMenuStepBtn:disabled {
@@ -363,8 +387,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .zoomOption:hover {
-    background: var(--surface-muted);
+  .zoomOption:not([aria-selected="true"]):hover {
+    background: var(--surface-hover);
+  }
+
+  .zoomOption[aria-selected="true"]:hover {
+    background: var(--accent-subtle-hover);
   }
 }
 
@@ -442,7 +470,7 @@
 }
 
 .searchClear:hover {
-  background: var(--surface-muted);
+  background: var(--surface-hover);
   color: var(--foreground);
 }
 
@@ -501,9 +529,14 @@
 
 @media (hover: hover) and (pointer: fine) {
   .searchNavBtn:hover:not(:disabled) {
-    background: var(--surface);
+    background: var(--surface-muted-hover);
     color: var(--foreground);
   }
+}
+
+.searchNavBtn:active:not(:disabled) {
+  background: var(--surface-muted-active);
+  color: var(--foreground);
 }
 
 .searchNavBtn:disabled {
@@ -531,22 +564,22 @@
 }
 
 .searchCloseBtn:hover {
-  background: var(--surface-muted);
+  background: var(--surface-hover);
   color: var(--foreground);
 }
 
-/* ── 阅读工作台：让纯白 PDF 纸面自然浮现，暗色沉静托底、绝不反色纸张 ── */
+/* ── 阅读工作台：浅色用清爽淡灰画布托起纯白纸面，暗色沉静托底、绝不反色纸张 ── */
 .stage {
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: color-mix(in oklab, var(--surface-muted) 78%, var(--border));
+  background: var(--background);
 }
 
 :global(:root[data-theme="dark"]) .stage {
-  background: oklch(16.5% 0 0);
+  background: oklch(14.5% 0.004 255);
 }
 
 .stageInner {
@@ -616,9 +649,13 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .thumbOption:hover {
-    background: var(--surface-muted);
+  .thumbOption:not([data-selected="true"]):hover {
+    background: var(--surface-hover);
     color: var(--foreground);
+  }
+
+  .thumbOption[data-selected="true"]:hover {
+    background: var(--accent-subtle-hover);
   }
 }
 
@@ -648,7 +685,7 @@
 
 .thumbOption[data-active="true"] .thumbPaper {
   box-shadow:
-    0 0 0 1.5px var(--accent-strong),
+    0 0 0 1.5px var(--accent),
     0 2px 8px oklch(0% 0 0 / 0.12);
 }
 
@@ -674,7 +711,7 @@
 }
 
 .thumbOption[data-active="true"] .thumbPageNum {
-  background: var(--accent-strong);
+  background: var(--accent);
   color: var(--accent-foreground);
   font-weight: 500;
 }
@@ -685,11 +722,11 @@
   inset: 0;
   z-index: 20;
   display: flex;
-  background: color-mix(in oklab, var(--surface-muted) 78%, var(--border));
+  background: var(--background);
 }
 
 :global(:root[data-theme="dark"]) .loadingOverlay {
-  background: oklch(16.5% 0 0);
+  background: oklch(14.5% 0.004 255);
 }
 
 .loadingCenter {

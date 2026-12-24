@@ -19,22 +19,25 @@
     box-shadow var(--duration-fast) var(--ease-standard);
 }
 @media (hover: hover) and (pointer: fine) {
-  .trigger:hover {
+  .trigger:hover:not(:disabled) {
     border-color: var(--border-strong);
-    background: var(--surface-muted);
-    box-shadow: var(--shadow-resting);
+    background: var(--surface-hover);
   }
 }
 /* The trigger anchors the menu, so press feedback stays in color. A scaled rect would be measured on pointerdown and shift the menu. */
 .trigger[data-state="open"] {
   border-color: var(--border-strong);
-  background: var(--surface-muted);
+  background: var(--surface-active);
   box-shadow: none;
 }
-.trigger:active {
+.trigger:active:not(:disabled) {
   border-color: var(--border-strong);
-  background: color-mix(in oklab, var(--surface-muted), var(--border) 55%);
+  background: var(--surface-active);
   box-shadow: none;
+}
+.trigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .item:focus-visible {
   outline: none;
@@ -49,15 +52,16 @@
   background: transparent;
 }
 @media (hover: hover) and (pointer: fine) {
-  .ghostTrigger:hover {
+  .ghostTrigger:hover:not(:disabled) {
     border-color: transparent;
-    background: var(--surface-muted);
+    background: var(--surface-hover);
     box-shadow: none;
   }
 }
-.ghostTrigger[data-state="open"] {
+.ghostTrigger[data-state="open"],
+.ghostTrigger:active:not(:disabled) {
   border-color: transparent;
-  background: var(--surface-muted);
+  background: var(--surface-active);
 }
 .iconTrigger {
   width: 26px;
@@ -69,17 +73,18 @@
   background: transparent;
   color: var(--text-secondary);
 }
-/* 悬停用一层淡墨，不用白底：图标常在灰底的行上当操作位，白块会像浮起来的按钮 */
+/* 悬停用一层克制的中性浅墨，不抢重点色也不用白块，在近白纸面与悬停行上均自然融合 */
 @media (hover: hover) and (pointer: fine) {
-  .iconTrigger:hover {
+  .iconTrigger:hover:not(:disabled) {
     border-color: transparent;
-    background: var(--accent-subtle);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
     color: var(--foreground);
   }
 }
-.iconTrigger[data-state="open"] {
+.iconTrigger[data-state="open"],
+.iconTrigger:active:not(:disabled) {
   border-color: transparent;
-  background: var(--accent-subtle);
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
   color: var(--foreground);
 }
 .triggerIcon {
@@ -175,7 +180,7 @@
   right: 5px;
   left: 5px;
   border-radius: calc(var(--radius-panel) - 6px);
-  background: var(--surface-muted);
+  background: var(--surface-hover);
   opacity: 0;
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);

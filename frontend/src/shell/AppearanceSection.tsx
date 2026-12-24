@@ -1,7 +1,8 @@
-/** 外观设置分区：跟随系统/浅色/深色 + 五档强调色，按住/取消/确认手感独立，即改即见 */
+/** 外观设置分区：跟随系统/浅色/深色 + 四档主题强调色，按住/取消/确认手感独立，即改即见 */
 import { useRef, useState, type KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
+  DEFAULT_ACCENT,
   resetAppearance,
   setAccentTone,
   setThemeMode,
@@ -32,39 +33,32 @@ const THEME_OPTIONS: ThemeOption[] = [
 
 const ACCENT_OPTIONS: AccentOption[] = [
   {
-    value: "neutral",
-    label: "中性",
-    swatchLight: "#1f1f1f",
-    swatchDark: "#ececec",
-    checkDark: "#141414",
-  },
-  {
     value: "blue",
     label: "蓝",
-    swatchLight: "#0960e6",
-    swatchDark: "#6ba3ff",
-    checkDark: "#0c1729",
+    swatchLight: "#1370eb",
+    swatchDark: "#5299ff",
+    checkDark: "#091526",
   },
   {
     value: "green",
     label: "绿",
-    swatchLight: "#0a8054",
-    swatchDark: "#4ad49e",
-    checkDark: "#092016",
+    swatchLight: "#0b875b",
+    swatchDark: "#38ca8f",
+    checkDark: "#071d14",
   },
   {
     value: "violet",
     label: "紫",
-    swatchLight: "#683de8",
-    swatchDark: "#a78bff",
-    checkDark: "#170f2e",
+    swatchLight: "#6f47ec",
+    swatchDark: "#9f81ff",
+    checkDark: "#160d2b",
   },
   {
     value: "orange",
     label: "橙",
-    swatchLight: "#bf5104",
-    swatchDark: "#f69f54",
-    checkDark: "#241306",
+    swatchLight: "#c45208",
+    swatchDark: "#f59445",
+    checkDark: "#241205",
   },
 ];
 
@@ -171,7 +165,7 @@ export function AppearanceSection() {
   const modeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const accentRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const isDefault = mode === "system" && accent === "neutral";
+  const isDefault = mode === "system" && accent === DEFAULT_ACCENT;
 
   const handleModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = THEME_OPTIONS.length - 1;
@@ -346,14 +340,14 @@ export function AppearanceSection() {
         </div>
       </section>
 
-      {/* 强调色：五档精选色相，默认黑白中性 */}
+      {/* 强调色：四档精选色相，默认蓝色 */}
       <section className={styles.section} aria-labelledby="appearance-accent-heading">
         <div className={styles.sectionHead}>
           <span id="appearance-accent-heading" className={styles.sectionLabel}>
             强调色
           </span>
           <span className={styles.sectionHint}>
-            用于当前项、主操作与定位标记。默认黑白中性，随时可换回。
+            用于主操作、当前选中与定位标记。默认蓝色，随时可切换。
           </span>
         </div>
 
@@ -379,7 +373,9 @@ export function AppearanceSection() {
                 role="radio"
                 aria-checked={selected}
                 aria-label={
-                  option.value === "neutral" ? "中性（黑白默认）" : `${option.label}色强调`
+                  option.value === DEFAULT_ACCENT
+                    ? `${option.label}色强调（默认）`
+                    : `${option.label}色强调`
                 }
                 tabIndex={selected ? 0 : -1}
                 className={styles.accentButton}
@@ -413,30 +409,11 @@ export function AppearanceSection() {
                 onKeyDown={(event) => handleAccentKeyDown(event, index)}
               >
                 <span
-                  className={[
-                    styles.swatchDisc,
-                    option.value === "neutral" ? styles.swatchNeutral : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  style={
-                    option.value === "neutral"
-                      ? { color: checkColor }
-                      : { backgroundColor: swatchColor, color: checkColor }
-                  }
+                  className={styles.swatchDisc}
+                  style={{ backgroundColor: swatchColor, color: checkColor }}
                 >
-                  {option.value === "neutral" && (
-                    <svg className={styles.neutralSplit} viewBox="0 0 22 22" aria-hidden="true">
-                      <circle cx="11" cy="11" r="10.5" fill="#f3f3f1" />
-                      <path d="M11 0.5A10.5 10.5 0 0 0 11 21.5Z" fill="#1c1c1c" />
-                    </svg>
-                  )}
                   {selected && (
-                    <span
-                      className={
-                        option.value === "neutral" ? styles.neutralCheckBadge : styles.checkWrap
-                      }
-                    >
+                    <span className={styles.checkWrap}>
                       <SwatchCheck reduced={reduced} />
                     </span>
                   )}
