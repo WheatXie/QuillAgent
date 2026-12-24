@@ -48,8 +48,8 @@ type VisibleNode = {
   setSize: number;
 };
 
-/** A row is 36px plus the 2px gap above it; both collapse together, so nothing snaps when a row leaves. */
-const rowHeight = 38;
+/** A row is 34px plus the 2px gap above it; both collapse together, so nothing snaps when a row leaves. */
+const rowHeight = 36;
 const still = { duration: 0 } as const;
 const fadeIn = {
   duration: motionTokens.duration.fast,
@@ -59,7 +59,6 @@ const fadeOut = {
   duration: motionTokens.duration.instant,
   ease: [...motionTokens.ease.standard],
 } as const;
-const blur = (px: number) => `blur(${px}px)`;
 
 function flatten(
   nodes: TreeNode[],
@@ -91,25 +90,24 @@ function FolderIcon({ open, reduced }: { open: boolean; reduced: boolean }) {
       <motion.span
         key={open ? "open" : "closed"}
         className={styles.folderGlyph}
-        initial={
-          reduced ? false : { opacity: 0, scale: 0.6, filter: blur(motionTokens.blur.subtle) }
-        }
-        animate={{ opacity: 1, scale: 1, filter: blur(0) }}
+        initial={reduced ? false : { opacity: 0, scale: 0.78 }}
+        animate={{ opacity: 1, scale: 1 }}
         exit={
           reduced
             ? { opacity: 0, transition: still }
             : {
                 opacity: 0,
-                scale: 0.6,
-                filter: blur(motionTokens.blur.subtle),
+                scale: 0.78,
                 transition: fadeOut,
               }
         }
-        transition={
-          reduced ? still : { ...motionTokens.spring.snappy, opacity: fadeIn, filter: fadeIn }
-        }
+        transition={reduced ? still : { ...motionTokens.spring.snappy, opacity: fadeIn }}
       >
-        {open ? <FolderOpen size={16} strokeWidth={1.7} /> : <Folder size={16} strokeWidth={1.7} />}
+        {open ? (
+          <FolderOpen size={15} strokeWidth={1.75} />
+        ) : (
+          <Folder size={15} strokeWidth={1.75} />
+        )}
       </motion.span>
     </AnimatePresence>
   );
@@ -383,7 +381,7 @@ export function TreeView({
                     (isFolder ? (
                       <FolderIcon open={isExpanded} reduced={reduced} />
                     ) : (
-                      <File size={16} strokeWidth={1.7} />
+                      <File size={15} strokeWidth={1.7} />
                     ))}
                 </span>
                 <span className={styles.label} title={item.node.label}>

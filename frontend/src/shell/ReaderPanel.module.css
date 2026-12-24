@@ -1,0 +1,161 @@
+.card {
+  width: 100%;
+  min-width: 0;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.emptyStage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--surface);
+}
+
+.emptyInner {
+  display: flex;
+  max-width: 280px;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.emptyGlyph {
+  color: var(--text-secondary);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.emptyHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+/* 恢复信息栏按钮：工具栏内与空态右上角共享同一视觉语言，不再叠盖工具按钮 */
+.restoreBtn {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .restoreBtn:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.restoreBtnFloating {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* 引用落点：PDF 纸面永远保持纯白原色，中性和深色下同样保证清晰纸面墨度 */
+.refOverlay {
+  --ref-mark-ink: oklch(24% 0 0);
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+:global(:root[data-accent="blue"]) .refOverlay,
+:global(:root[data-accent="green"]) .refOverlay,
+:global(:root[data-accent="violet"]) .refOverlay,
+:global(:root[data-accent="orange"]) .refOverlay,
+:global(:root[data-accent="amber"]) .refOverlay,
+:global(:root[data-accent="coral"]) .refOverlay,
+:global(:root[data-accent="rose"]) .refOverlay {
+  --ref-mark-ink: var(--accent-strong);
+}
+
+:global(:root[data-theme="dark"][data-accent="blue"]) .refOverlay,
+:global(:root[data-theme="dark"][data-accent="green"]) .refOverlay,
+:global(:root[data-theme="dark"][data-accent="violet"]) .refOverlay,
+:global(:root[data-theme="dark"][data-accent="orange"]) .refOverlay,
+:global(:root[data-theme="dark"][data-accent="amber"]) .refOverlay,
+:global(:root[data-theme="dark"][data-accent="coral"]) .refOverlay,
+:global(:root[data-theme="dark"][data-accent="rose"]) .refOverlay {
+  --ref-mark-ink: color-mix(in oklab, var(--control-on) 82%, oklch(20% 0 0));
+}
+
+:global(:root[data-theme="dark"][data-accent="neutral"]) .refOverlay {
+  --ref-mark-ink: oklch(24% 0 0);
+}
+
+/* 行内柔和底色 + 细底线，略微外扩 2px 让文字脚线留呼吸空间 */
+.refWash {
+  position: absolute;
+  inset: -2px -3px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--ref-mark-ink) 14%, transparent);
+  transform-origin: left center;
+}
+
+.refRule {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  left: -3px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--ref-mark-ink) 62%, transparent);
+  transform-origin: left center;
+}
+
+/* 页边铅笔竖标：落在命中行左侧外缘，绝不遮挡正文首字 */
+.refAnchor {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -8px;
+  width: 2.5px;
+  min-height: 10px;
+  border-radius: 999px;
+  background: var(--ref-mark-ink);
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .restoreBtn {
+    transition: none;
+  }
+}

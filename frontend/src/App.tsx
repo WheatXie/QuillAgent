@@ -25,6 +25,7 @@ import {
 import type { PDFViewerHandle } from "@/components/extend/pdf-viewer";
 import type { ChatEffort, ChatRespond } from "@/components/arc/ai-chat/ai-chat";
 import { MetaPanel } from "@/shell/MetaPanel";
+import { ShelfRail } from "@/shell/ActivityRail";
 import { SessionsPanel } from "@/shell/SessionsPanel";
 import { SettingsDialog } from "@/shell/SettingsDialog";
 import { toChatModels } from "@/shell/modelMarks";
@@ -729,70 +730,73 @@ function Shell() {
           minSize={shelf === "sessions" ? 300 : 208}
           maxSize={420}
         >
-          {/* 两块常驻，只切换显示：去文件页挑另一篇时不打断正在流式的这一轮 */}
-          <div className="shelfPanes">
-            <div className="shelfPane" hidden={shelf === "sessions"}>
-              <SidePanel
-                shelf={shelf}
-                projects={projects}
-                project={project}
-                tree={tree}
-                nodes={nodes}
-                expanded={expanded}
-                uploadDir={uploadDir}
-                busy={busy}
-                settingsOpen={settingsOpen}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onShelfChange={changeShelf}
-                onExpandedChange={setExpanded}
-                onPickFolder={setUploadDir}
-                onOpenFile={openFile}
-                onSwitchProject={(next) => void switchProject(next)}
-                onCreateProject={createProject}
-                onCreateDir={createDir}
-                onRenameDir={renameDir}
-                onRemoveDir={removeDir}
-                onUpload={(file, dirId) => void upload(file, dirId)}
-                onMove={fire(move)}
-                onRefresh={() => {
-                  if (project)
-                    loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
-                }}
-                onRename={rename}
-                onRemove={remove}
-              />
+          {/* 唯一导航轨常驻左栏卡片外壳，切栏不丢键盘焦点；文件与会话内容持续挂载保持流与草稿 */}
+          <aside className="card shelfCard" aria-label="文件与会话">
+            <ShelfRail
+              shelf={shelf}
+              onChange={changeShelf}
+              settingsOpen={settingsOpen}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+            <div className="shelfPanes">
+              <div className="shelfPane" hidden={shelf === "sessions"}>
+                <SidePanel
+                  projects={projects}
+                  project={project}
+                  tree={tree}
+                  nodes={nodes}
+                  readingId={current?.id ?? null}
+                  expanded={expanded}
+                  uploadDir={uploadDir}
+                  busy={busy}
+                  onExpandedChange={setExpanded}
+                  onPickFolder={setUploadDir}
+                  onOpenFile={openFile}
+                  onSwitchProject={(next) => void switchProject(next)}
+                  onCreateProject={createProject}
+                  onCreateDir={createDir}
+                  onRenameDir={renameDir}
+                  onRemoveDir={removeDir}
+                  onUpload={(file, dirId) => void upload(file, dirId)}
+                  onMove={fire(move)}
+                  onRefresh={() => {
+                    if (project)
+                      loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+                  }}
+                  onRename={rename}
+                  onRemove={remove}
+                />
+              </div>
+              <div className="shelfPane" hidden={shelf !== "sessions"}>
+                <SessionsPanel
+                  hasProject={project !== null}
+                  projectId={project?.id ?? null}
+                  sessions={sessions.sessions}
+                  session={sessions.selected}
+                  messages={sessions.messages}
+                  files={tree.files}
+                  paper={current}
+                  chatScope={chatScope}
+                  onChatScopeChange={setChatScope}
+                  chatMode={chatMode}
+                  onChatModeChange={setChatMode}
+                  models={chatModels}
+                  modelId={modelId}
+                  respond={respond}
+                  onApprovalDecision={handleApprovalDecision}
+                  onSelect={sessions.select}
+                  onCreate={() => void sessions.create()}
+                  onRefSelect={(target) => void jumpToRef(target)}
+                  onModel={setModelId}
+                  onPrefs={(next) => {
+                    setEffort(next.effort);
+                    setThinking(next.thinking);
+                  }}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                />
+              </div>
             </div>
-            <div className="shelfPane" hidden={shelf !== "sessions"}>
-              <SessionsPanel
-                shelf={shelf}
-                onShelfChange={changeShelf}
-                hasProject={project !== null}
-                projectId={project?.id ?? null}
-                sessions={sessions.sessions}
-                session={sessions.selected}
-                messages={sessions.messages}
-                files={tree.files}
-                paper={current}
-                chatScope={chatScope}
-                onChatScopeChange={setChatScope}
-                chatMode={chatMode}
-                onChatModeChange={setChatMode}
-                models={chatModels}
-                modelId={modelId}
-                respond={respond}
-                onApprovalDecision={handleApprovalDecision}
-                onSelect={sessions.select}
-                onCreate={() => void sessions.create()}
-                onRefSelect={(target) => void jumpToRef(target)}
-                onModel={setModelId}
-                onPrefs={(next) => {
-                  setEffort(next.effort);
-                  setThinking(next.thinking);
-                }}
-                onOpenSettings={() => setSettingsOpen(true)}
-              />
-            </div>
-          </div>
+          </aside>
         </ResizablePanel>
 
         <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>

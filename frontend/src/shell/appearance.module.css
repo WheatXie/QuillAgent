@@ -1,0 +1,460 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 缩略工作区预览：纯平表面色阶，无光晕无渐变 */
+.previewCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-muted);
+}
+
+.previewDesk {
+  display: grid;
+  grid-template-columns: 1.05fr 1.65fr 0.85fr;
+  gap: 6px;
+  height: 112px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.previewShelf {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.previewRail {
+  position: relative;
+  display: flex;
+  width: 16px;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.previewRailTick {
+  position: absolute;
+  top: 9px;
+  left: 2px;
+  width: 2px;
+  height: 9px;
+  border-radius: 99px;
+  background: var(--accent-strong);
+}
+
+.previewRailDotActive {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent-strong);
+}
+
+.previewRailDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.previewTree {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 7px;
+}
+
+.previewRowActive {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--accent-subtle);
+}
+
+.previewRowBar {
+  width: 2px;
+  height: 9px;
+  flex: none;
+  border-radius: 99px;
+  background: var(--accent-strong);
+}
+
+.previewLineShort {
+  display: block;
+  width: 58%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.previewLineStrong {
+  display: block;
+  width: 72%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--foreground);
+  opacity: 0.78;
+}
+
+.previewLineMuted {
+  display: block;
+  width: 78%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.previewLineMutedShort {
+  display: block;
+  width: 50%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+/* 中央阅读区：无论深浅色模式，纸张本身始终保持洁净纸白 */
+.previewReader {
+  display: grid;
+  place-items: center;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-muted);
+}
+
+.previewPaper {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid oklch(88% 0 0);
+  border-radius: 4px;
+  background: #fdfdfc;
+}
+
+.previewPaperTitle {
+  display: block;
+  width: 64%;
+  height: 5px;
+  border-radius: 2px;
+  background: #232323;
+  opacity: 0.85;
+}
+
+.previewPaperLine {
+  display: block;
+  width: 92%;
+  height: 3.5px;
+  border-radius: 2px;
+  background: #c7c7c4;
+}
+
+.previewPaperHighlight {
+  display: block;
+  width: 78%;
+  height: 6px;
+  border-bottom: 1.5px solid color-mix(in oklab, var(--accent-strong) 75%, #232323);
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--accent) 22%, #fdfdfc);
+}
+
+.previewPaperLineShort {
+  display: block;
+  width: 56%;
+  height: 3.5px;
+  border-radius: 2px;
+  background: #d5d5d2;
+}
+
+.previewMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.previewMetaActive {
+  display: block;
+  width: 84%;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--accent-subtle);
+}
+
+.previewActionBtn {
+  display: block;
+  width: 64%;
+  height: 12px;
+  margin-top: auto;
+  border-radius: 4px;
+  background: var(--accent-strong);
+}
+
+.previewCaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.resetButton {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .resetButton:hover {
+    background: var(--surface);
+    color: var(--foreground);
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sectionLabel {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.sectionHint {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+/* 连排按钮组：外缘舒展，相邻接缝收紧，按压态抬到邻居上方 */
+.connectedRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.modeButton {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-standard) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.modeButton[data-pressed="true"] {
+  z-index: 3;
+}
+
+.modeButton[data-selected="true"] {
+  z-index: 2;
+  background: var(--accent-strong);
+  color: var(--accent-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .modeButton:not([data-selected="true"]):hover {
+    background: var(--surface-inset);
+    color: var(--foreground);
+  }
+}
+
+.modeGlyph {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+/* 五档强调色连排选择器 */
+.accentRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.accentButton {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 68px;
+  padding: 10px 6px;
+  border: 0;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-standard) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.accentButton[data-pressed="true"] {
+  z-index: 3;
+}
+
+.accentButton[data-selected="true"] {
+  z-index: 2;
+  background: var(--accent-subtle);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1.5px var(--accent-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .accentButton:not([data-selected="true"]):hover {
+    background: var(--surface-inset);
+    color: var(--foreground);
+  }
+}
+
+.swatchDisc {
+  position: relative;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.12);
+}
+
+:global(:root[data-theme="dark"]) .swatchDisc {
+  box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.14);
+}
+
+.swatchNeutral {
+  background: transparent;
+}
+
+.neutralSplit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.checkWrap {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.neutralCheckBadge {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent-strong);
+  color: var(--accent-foreground);
+}
+
+.swatchCheck {
+  width: 13px;
+  height: 13px;
+}
+
+.neutralCheckBadge .swatchCheck {
+  width: 11px;
+  height: 11px;
+}
+
+.accentLabel {
+  line-height: 1.2;
+}
+
+.footnote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .previewDesk {
+    height: 92px;
+  }
+
+  .modeButton {
+    padding: 0 8px;
+    font-size: var(--text-xs);
+  }
+
+  .accentButton {
+    min-height: 60px;
+    padding: 8px 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modeButton,
+  .accentButton,
+  .resetButton {
+    transition: none;
+  }
+}

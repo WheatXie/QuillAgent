@@ -1,8 +1,7 @@
-/** 阅读区面板：有文件时铺阅读器，没文件时是空态 */
-import { useCallback, useEffect, useState, type RefObject } from "react";
-import { FileText, PanelRightOpen } from "lucide-react";
+/** 阅读区面板：有文件时铺阅读器，没文件时是安静的空阅读台 */
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { FileNode } from "@/api";
-import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import {
   PDFViewer,
@@ -10,7 +9,10 @@ import {
   type PDFViewerPageOverlayProps,
 } from "@/components/extend/pdf-viewer";
 import { pageBoxPercent } from "./geometry";
+import { EmptyPaperGlyph, MetaRestoreGlyph } from "./ReaderGlyphs";
+import { READER_MOTION, usePressFeedback, useSyncCardToHostWidth } from "./readerMotion";
 import type { RefHighlight } from "./refs";
+import styles from "./ReaderPanel.module.css";
 
 export interface ReaderPanelProps {
   reading: FileNode | null;
@@ -21,12 +23,120 @@ export interface ReaderPanelProps {
   onViewportReady: (element: HTMLDivElement | null) => void;
   /** 引用定位到的原文范围，换文件时上层会清空 */
   highlight: RefHighlight | null;
-  /** 信息栏被折起来时，这里出一个小按钮把它叫回来 */
+  /** 信息栏被折起来时，这里出一个按钮把它叫回来 */
   metaHidden: boolean;
   onShowMeta: () => void;
 }
 
-/** 阅读区本体，文件名由阅读器自己的工具栏承担，不再单开一条标签 */
+/**
+ * 单页上的引用证据落点：
+ * - 常驻轻壳让 AnimatePresence 能完整播放退场与连续点击的无缝交接
+ * - 严格沿用 pageBoxPercent 坐标，不改动任何定位与旋转算法
+ */
+function PageRefOverlay({
+  pageNumber,
+  highlight,
+}: {
+  pageNumber: number;
+  highlight: RefHighlight | null;
+}) {
+  const reduced = useReducedMotion();
+  const box =
+    highlight && highlight.page === pageNumber && highlight.bbox && highlight.frame
+      ? pageBoxPercent(highlight.bbox, highlight.frame, highlight.rotation)
+      : null;
+
+  return (
+    <AnimatePresence>
+      {highlight && box ? (
+        <motion.div
+          key={highlight.token}
+          className={styles.refOverlay}
+          data-ref-highlight={pageNumber}
+          aria-hidden="true"
+          style={{
+            left: `${box.left}%`,
+            top: `${box.top}%`,
+            width: `${box.width}%`,
+            height: `${box.height}%`,
+          }}
+          initial={{ opacity: 1 }}
+          animate={{ opacity: 1 }}
+          exit={
+            reduced
+              ? { opacity: 0, transition: { duration: 0 } }
+              : { opacity: 0, transition: READER_MOTION.exit }
+          }
+        >
+          <motion.span
+            className={styles.refWash}
+            initial={reduced ? { opacity: 1, scaleX: 1 } : { opacity: 0.25, scaleX: 0.08 }}
+            animate={{ opacity: 1, scaleX: 1 }}
+            transition={reduced ? { duration: 0 } : READER_MOTION.highlightIn}
+          />
+          <motion.span
+            className={styles.refRule}
+            initial={reduced ? { opacity: 1, scaleX: 1 } : { opacity: 0, scaleX: 0 }}
+            animate={{ opacity: 1, scaleX: 1 }}
+            transition={reduced ? { duration: 0 } : READER_MOTION.highlightIn}
+          />
+          <motion.span
+            className={styles.refAnchor}
+            initial={reduced ? { opacity: 1, scaleY: 1 } : { opacity: 0, scaleY: 0.2 }}
+            animate={{ opacity: 1, scaleY: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scaleY: 0.4 }}
+            transition={reduced ? { duration: 0 } : READER_MOTION.snappy}
+          />
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+function MetaRestoreButton({
+  floating,
+  onShowMeta,
+}: {
+  floating: boolean;
+  onShowMeta: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const [hovered, setHovered] = useState(false);
+  const [pressed, pressHandlers] = usePressFeedback(false);
+
+  return (
+    <Tooltip content="显示文献信息" side={floating ? "left" : "bottom"}>
+      <motion.button
+        type="button"
+        className={
+          floating ? `${styles.restoreBtn} ${styles.restoreBtnFloating}` : styles.restoreBtn
+        }
+        aria-label="显示文献信息"
+        animate={{ scale: reduced ? 1 : pressed ? 0.92 : 1 }}
+        transition={READER_MOTION.press}
+        onClick={onShowMeta}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => {
+          setHovered(false);
+          pressHandlers.onPointerLeave();
+        }}
+        onPointerDown={pressHandlers.onPointerDown}
+        onPointerUp={pressHandlers.onPointerUp}
+        onPointerCancel={pressHandlers.onPointerCancel}
+        onKeyDown={pressHandlers.onKeyDown}
+        onKeyUp={pressHandlers.onKeyUp}
+        onBlur={() => {
+          setHovered(false);
+          pressHandlers.onBlur();
+        }}
+      >
+        <MetaRestoreGlyph hinted={hovered || pressed} />
+      </motion.button>
+    </Tooltip>
+  );
+}
+
+/** 阅读区本体，文件名与工具由阅读器工具栏承担，信息栏恢复入口自然并入工具栏右端 */
 export function ReaderPanel({
   reading,
   src,
@@ -36,6 +146,8 @@ export function ReaderPanel({
   metaHidden,
   onShowMeta,
 }: ReaderPanelProps) {
+  const cardRef = useRef<HTMLElement>(null);
+  useSyncCardToHostWidth(cardRef, 180);
   // 哪一份 src 的文档已经挂上；换文件后要等新的 onDocumentLoadSuccess
   const [readySrc, setReadySrc] = useState<string | null>(null);
 
@@ -63,47 +175,18 @@ export function ReaderPanel({
     };
   }, [reading, readySrc, src, viewerRef, onViewportReady]);
 
-  // 只给命中页画一条行框：百分比定位，阅读器缩放时页尺寸变了但比例不变
+  // 只给命中页画行框：百分比定位，阅读器缩放时页尺寸变了但比例不变
   const renderOverlay = useCallback(
-    ({ pageNumber }: PDFViewerPageOverlayProps) => {
-      if (!highlight || highlight.page !== pageNumber || !highlight.bbox || !highlight.frame) {
-        return null;
-      }
-      const box = pageBoxPercent(highlight.bbox, highlight.frame, highlight.rotation);
-      if (!box) return null;
-      return (
-        <div
-          className="refHighlight"
-          data-ref-highlight={pageNumber}
-          aria-hidden="true"
-          style={{
-            left: `${box.left}%`,
-            top: `${box.top}%`,
-            width: `${box.width}%`,
-            height: `${box.height}%`,
-          }}
-        />
-      );
-    },
+    ({ pageNumber }: PDFViewerPageOverlayProps) => (
+      <PageRefOverlay pageNumber={pageNumber} highlight={highlight} />
+    ),
     [highlight],
   );
 
   return (
-    <main className="card" aria-label="阅读区">
-      {metaHidden && (
-        <Tooltip content="显示文献信息" side="left">
-          <button
-            type="button"
-            className="readerRestore"
-            aria-label="显示文献信息"
-            onClick={onShowMeta}
-          >
-            <PanelRightOpen size={16} strokeWidth={1.8} />
-          </button>
-        </Tooltip>
-      )}
+    <main ref={cardRef} className={`card ${styles.card}`} aria-label="阅读区">
       {reading ? (
-        <div className="stageBody">
+        <div className={styles.stage}>
           <PDFViewer
             ref={viewerRef}
             src={src}
@@ -112,6 +195,11 @@ export function ReaderPanel({
             /* 阅读区是主体：默认按卡宽铺满，窗口窄了也不出现横向裁切 */
             defaultZoom="fit-width"
             className="viewer"
+            toolbarActions={
+              metaHidden ? (
+                <MetaRestoreButton floating={false} onShowMeta={onShowMeta} />
+              ) : undefined
+            }
             renderPageOverlay={renderOverlay}
             onDocumentLoadSuccess={() => {
               // 新文档真正挂上才放行；容器由上面的轮询等这个信号后再交出去
@@ -120,8 +208,13 @@ export function ReaderPanel({
           />
         </div>
       ) : (
-        <div className="stageBody emptyStage">
-          <EmptyState title="未选择文档" icon={<FileText size={20} strokeWidth={1.7} />} />
+        <div className={styles.emptyStage}>
+          {metaHidden ? <MetaRestoreButton floating onShowMeta={onShowMeta} /> : null}
+          <div className={styles.emptyInner}>
+            <EmptyPaperGlyph className={styles.emptyGlyph} />
+            <h3 className={styles.emptyTitle}>未选择文档</h3>
+            <p className={styles.emptyHint}>从左侧选择文献，原文与目录会在此展开</p>
+          </div>
         </div>
       )}
     </main>

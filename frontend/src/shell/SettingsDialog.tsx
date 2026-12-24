@@ -1,6 +1,15 @@
-/** 设置弹窗：左侧分区目录，右侧放那一区的内容 */
-import { useEffect, useMemo, useState } from "react";
-import { Info, Plug, Search, SlidersHorizontal } from "lucide-react";
+/** 设置弹窗：左侧分区目录带弹性指示条，右侧包含模型连接、检索模型、会话偏好、外观与关于 */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Info, Palette, Plug, Search, SlidersHorizontal } from "lucide-react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type AnimationPlaybackControls,
+} from "motion/react";
 import {
   api,
   type ProbeRetrievalInput,
@@ -16,16 +25,32 @@ import { PasswordField } from "@/components/arc/password-field/password-field";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Slider } from "@/components/arc/slider/slider";
 import type { ChatEffort } from "@/components/arc/ai-chat/ai-chat";
+import { AppearanceSection } from "./AppearanceSection";
 import { ModelConnect } from "./ModelConnect";
 
 const SECTIONS = [
   { id: "model", label: "模型连接", icon: Plug },
   { id: "retrieval", label: "检索模型", icon: Search },
   { id: "chat", label: "会话偏好", icon: SlidersHorizontal },
+  { id: "appearance", label: "外观", icon: Palette },
   { id: "about", label: "关于", icon: Info },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
+
+// 与 index.css .settingsNavItem 高度(34px) + 间距(2px) 对齐
+const NAV_ROW_STEP = 36;
+const NAV_IND_HEIGHT = 18;
+const NAV_IND_OFFSET = 8;
+
+function navBoundsOf(section: SectionId) {
+  const index = Math.max(
+    0,
+    SECTIONS.findIndex((item) => item.id === section),
+  );
+  const top = index * NAV_ROW_STEP + NAV_IND_OFFSET;
+  return { top, bottom: top + NAV_IND_HEIGHT };
+}
 
 /** 思考强度的三档，顺序就是滑轨上的位置 */
 const EFFORTS = [
@@ -257,107 +282,113 @@ function RetrievalSection() {
 
   return (
     <div className="settingsSurface">
-      <div className="settingRow">
-        <div className="settingRowText">
-          <span className="settingLabel">向量模型（Embedding）</span>
-          <span className="settingHint">用于跨文献语义召回，默认 1024 维适配 pgvector。</span>
+      <div className="settingsGroup">
+        <div className="settingRow">
+          <div className="settingRowText">
+            <span className="settingLabel">向量模型（Embedding）</span>
+            <span className="settingHint">用于跨文献语义召回，默认 1024 维适配 pgvector。</span>
+          </div>
+          {saved?.embedding.configured ? (
+            <Badge tone="success" size="sm" dot>
+              已配置
+            </Badge>
+          ) : (
+            <Badge tone="warning" size="sm">
+              未完成
+            </Badge>
+          )}
         </div>
-        {saved?.embedding.configured ? (
-          <Badge tone="success" size="sm" dot>
-            已配置
-          </Badge>
-        ) : (
-          <Badge tone="warning" size="sm">
-            未完成
-          </Badge>
-        )}
-      </div>
 
-      <Input
-        label="Base URL"
-        placeholder="https://api.siliconflow.cn/v1"
-        value={embUrl}
-        onChange={(event) => setEmbUrl(event.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-      />
+        <Input
+          label="Base URL"
+          placeholder="https://api.siliconflow.cn/v1"
+          value={embUrl}
+          onChange={(event) => setEmbUrl(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
 
-      <Input
-        label="模型名"
-        placeholder="Qwen/Qwen3-Embedding-8B"
-        value={embModel}
-        onChange={(event) => setEmbModel(event.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-      />
+        <Input
+          label="模型名"
+          placeholder="Qwen/Qwen3-Embedding-8B"
+          value={embModel}
+          onChange={(event) => setEmbModel(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
 
-      <Input
-        label="向量维度"
-        type="number"
-        min={MIN_DIMENSIONS}
-        max={MAX_DIMENSIONS}
-        value={embDims}
-        onChange={(event) => setEmbDims(event.target.value)}
-        description="默认 1024（MRL 截断，范围 1–4096）"
-      />
+        <Input
+          label="向量维度"
+          type="number"
+          min={MIN_DIMENSIONS}
+          max={MAX_DIMENSIONS}
+          value={embDims}
+          onChange={(event) => setEmbDims(event.target.value)}
+          description="默认 1024（MRL 截断，范围 1–4096）"
+        />
 
-      <PasswordField
-        label="API Key"
-        placeholder="sk-…"
-        value={embKey}
-        onChange={(event) => setEmbKey(event.target.value)}
-        description={embKeyHint}
-        autoComplete="new-password"
-        spellCheck={false}
-      />
-
-      <div className="settingRow">
-        <div className="settingRowText">
-          <span className="settingLabel">重排模型（Reranker，可选）</span>
-          <span className="settingHint">开启后对召回候选做二次精排，留空 Key 可复用同源密钥。</span>
-        </div>
-        <SegmentedControl
-          label="重排模型"
-          value={rrEnabled ? "on" : "off"}
-          onValueChange={(value) => setRrEnabled(value === "on")}
-          options={[
-            { value: "off", label: "关" },
-            { value: "on", label: "开" },
-          ]}
+        <PasswordField
+          label="API Key"
+          placeholder="sk-…"
+          value={embKey}
+          onChange={(event) => setEmbKey(event.target.value)}
+          description={embKeyHint}
+          autoComplete="new-password"
+          spellCheck={false}
         />
       </div>
 
-      {rrEnabled ? (
-        <>
-          <Input
-            label="Reranker Base URL"
-            placeholder="https://api.siliconflow.cn/v1"
-            value={rrUrl}
-            onChange={(event) => setRrUrl(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
+      <div className="settingsGroup">
+        <div className="settingRow">
+          <div className="settingRowText">
+            <span className="settingLabel">重排模型（Reranker，可选）</span>
+            <span className="settingHint">
+              开启后对召回候选做二次精排，留空 Key 可复用同源密钥。
+            </span>
+          </div>
+          <SegmentedControl
+            label="重排模型"
+            value={rrEnabled ? "on" : "off"}
+            onValueChange={(value) => setRrEnabled(value === "on")}
+            options={[
+              { value: "off", label: "关" },
+              { value: "on", label: "开" },
+            ]}
           />
+        </div>
 
-          <Input
-            label="Reranker 模型名"
-            placeholder="Qwen/Qwen3-Reranker-8B"
-            value={rrModel}
-            onChange={(event) => setRrModel(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
+        {rrEnabled ? (
+          <>
+            <Input
+              label="Reranker Base URL"
+              placeholder="https://api.siliconflow.cn/v1"
+              value={rrUrl}
+              onChange={(event) => setRrUrl(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
 
-          <PasswordField
-            label="Reranker API Key"
-            placeholder="同源可留空"
-            value={rrKey}
-            onChange={(event) => setRrKey(event.target.value)}
-            description={rrKeyHint}
-            autoComplete="new-password"
-            spellCheck={false}
-          />
-        </>
-      ) : null}
+            <Input
+              label="Reranker 模型名"
+              placeholder="Qwen/Qwen3-Reranker-8B"
+              value={rrModel}
+              onChange={(event) => setRrModel(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+
+            <PasswordField
+              label="Reranker API Key"
+              placeholder="同源可留空"
+              value={rrKey}
+              onChange={(event) => setRrKey(event.target.value)}
+              description={rrKeyHint}
+              autoComplete="new-password"
+              spellCheck={false}
+            />
+          </>
+        ) : null}
+      </div>
 
       <section className="probePanel" aria-label="检索连通性测试">
         <div className="probeRequest">
@@ -379,6 +410,7 @@ function RetrievalSection() {
           ) : null}
           <Button
             variant="secondary"
+            size="sm"
             loading={testing}
             disabled={saving}
             onClick={() => void test()}
@@ -409,13 +441,12 @@ function RetrievalSection() {
         <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
           保存设置
         </Button>
+        {notice ? (
+          <p className="settingsResult" data-tone={notice.tone} role="status">
+            {notice.text}
+          </p>
+        ) : null}
       </div>
-
-      {notice ? (
-        <p className="settingsResult" data-tone={notice.tone} role="status">
-          {notice.text}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -440,12 +471,73 @@ export function SettingsDialog({
   onPrefs,
 }: SettingsDialogProps) {
   const [section, setSection] = useState<SectionId>("model");
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const reduced = useReducedMotion() ?? false;
+
+  const initNav = navBoundsOf(section);
+  const navTop = useMotionValue(initNav.top);
+  const navBottom = useMotionValue(initNav.bottom);
+  const navHeight = useTransform(() => Math.max(6, navBottom.get() - navTop.get()));
+  const navTopAnim = useRef<AnimationPlaybackControls | null>(null);
+  const navBottomAnim = useRef<AnimationPlaybackControls | null>(null);
+  const navFirst = useRef(true);
+
+  useLayoutEffect(() => {
+    const target = navBoundsOf(section);
+    if (navFirst.current) {
+      navFirst.current = false;
+      navTop.jump(target.top);
+      navBottom.jump(target.bottom);
+      return;
+    }
+
+    navTopAnim.current?.stop();
+    navBottomAnim.current?.stop();
+
+    if (reduced) {
+      navTop.jump(target.top);
+      navBottom.jump(target.bottom);
+      return;
+    }
+
+    const currTop = navTop.get();
+    const currBottom = navBottom.get();
+    const movingDown = (target.top + target.bottom) * 0.5 > (currTop + currBottom) * 0.5;
+    const lead = { duration: 0.17, delay: 0, ease: [0.22, 1, 0.36, 1] as const };
+    const trail = { duration: 0.19, delay: 0.08, ease: [0.22, 1, 0.36, 1] as const };
+
+    if (movingDown) {
+      navBottomAnim.current = animate(navBottom, target.bottom, lead);
+      navTopAnim.current = animate(navTop, target.top, trail);
+    } else {
+      navTopAnim.current = animate(navTop, target.top, lead);
+      navBottomAnim.current = animate(navBottom, target.bottom, trail);
+    }
+
+    return () => {
+      navTopAnim.current?.stop();
+      navBottomAnim.current?.stop();
+    };
+  }, [section, reduced, navTop, navBottom]);
+
+  function selectSection(next: SectionId) {
+    if (next === section) return;
+    const currIndex = SECTIONS.findIndex((item) => item.id === section);
+    const nextIndex = SECTIONS.findIndex((item) => item.id === next);
+    setDirection(nextIndex >= currIndex ? 1 : -1);
+    setSection(next);
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="设置" className="settingsDialog" aria-describedby={undefined}>
         <div className="settingsShell">
           <nav className="settingsNav" aria-label="设置分区">
+            <motion.span
+              className="settingsNavIndicator"
+              aria-hidden="true"
+              style={{ y: navTop, height: navHeight }}
+            />
             {SECTIONS.map((item) => {
               const Icon = item.icon;
               return (
@@ -454,7 +546,7 @@ export function SettingsDialog({
                   type="button"
                   className="settingsNavItem"
                   aria-current={section === item.id ? "page" : undefined}
-                  onClick={() => setSection(item.id)}
+                  onClick={() => selectSection(item.id)}
                 >
                   <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
                   <span>{item.label}</span>
@@ -464,56 +556,81 @@ export function SettingsDialog({
           </nav>
 
           <div className="settingsPane">
-            {section === "model" ? (
-              <ModelConnect modelId={modelId} onModelId={onModelId} />
-            ) : section === "retrieval" ? (
-              <RetrievalSection />
-            ) : section === "chat" ? (
-              <div className="settingsSurface">
-                <div className="settingRow settingRowWide">
-                  <Slider
-                    label="思考强度"
-                    value={Math.max(
-                      0,
-                      EFFORTS.findIndex((item) => item.value === effort),
-                    )}
-                    onValueChange={(next) =>
-                      onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
-                    }
-                    min={0}
-                    max={EFFORTS.length - 1}
-                    step={1}
-                    marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
-                    format={(next) => EFFORTS[next]?.label ?? ""}
-                  />
-                </div>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={section}
+                initial={reduced ? false : { opacity: 0, y: direction * 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, y: direction * -4 }}
+                transition={
+                  reduced ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
+                }
+              >
+                {section === "model" ? (
+                  <ModelConnect modelId={modelId} onModelId={onModelId} />
+                ) : section === "retrieval" ? (
+                  <RetrievalSection />
+                ) : section === "chat" ? (
+                  <div className="settingsSurface">
+                    <div className="settingsGroup">
+                      <div className="settingRow settingRowWide">
+                        <Slider
+                          label="思考强度"
+                          value={Math.max(
+                            0,
+                            EFFORTS.findIndex((item) => item.value === effort),
+                          )}
+                          onValueChange={(next) =>
+                            onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
+                          }
+                          min={0}
+                          max={EFFORTS.length - 1}
+                          step={1}
+                          marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
+                          format={(next) => EFFORTS[next]?.label ?? ""}
+                        />
+                      </div>
 
-                <div className="settingRow">
-                  <div className="settingRowText">
-                    <span className="settingLabel">深度思考</span>
-                    <span className="settingHint">先推理再作答，耗时更长。</span>
+                      <div className="settingRow">
+                        <div className="settingRowText">
+                          <span className="settingLabel">深度思考</span>
+                          <span className="settingHint">先推理再作答，耗时更长。</span>
+                        </div>
+                        <SegmentedControl
+                          label="深度思考"
+                          value={thinking ? "on" : "off"}
+                          onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
+                          options={[
+                            { value: "off", label: "关" },
+                            { value: "on", label: "开" },
+                          ]}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <SegmentedControl
-                    label="深度思考"
-                    value={thinking ? "on" : "off"}
-                    onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
-                    options={[
-                      { value: "off", label: "关" },
-                      { value: "on", label: "开" },
-                    ]}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="settingsSurface">
-                <div className="settingRow">
-                  <div className="settingRowText">
-                    <span className="settingLabel">数据目录</span>
+                ) : section === "appearance" ? (
+                  <AppearanceSection />
+                ) : (
+                  <div className="settingsSurface">
+                    <div className="settingsGroup">
+                      <div className="settingRow">
+                        <div className="settingRowText">
+                          <span className="settingLabel">应用</span>
+                          <span className="settingHint">面向长文献阅读与引文核查的研究工作台</span>
+                        </div>
+                        <span className="settingValue">QuillAgent</span>
+                      </div>
+                      <div className="settingRow">
+                        <div className="settingRowText">
+                          <span className="settingLabel">数据目录</span>
+                        </div>
+                        <span className="settingValue settingsMono">data/quill.db</span>
+                      </div>
+                    </div>
                   </div>
-                  <span className="settingValue">data/quill.db</span>
-                </div>
-              </div>
-            )}
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </DialogContent>

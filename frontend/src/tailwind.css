@@ -27,9 +27,9 @@
   --color-border: var(--border);
   --color-input: var(--border);
   --color-ring: var(--border-strong);
-  /* 圆角比 shadcn 默认略大，和 Arc 的控件手感对齐 */
-  --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1.125rem;
+  /* 圆角与全局表面体系对齐，避免过度胶囊化 */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
 }

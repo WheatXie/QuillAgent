@@ -200,70 +200,76 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
 
   return (
     <div className="settingsSurface">
-      <Input
-        label="基础地址"
-        placeholder="https://api.openai.com/v1"
-        value={baseUrl}
-        onChange={(event) => setBaseUrl(event.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-      />
+      <div className="settingsGroup">
+        <Input
+          label="基础地址"
+          placeholder="https://api.openai.com/v1"
+          value={baseUrl}
+          onChange={(event) => setBaseUrl(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
 
-      <PasswordField
-        label="API Key"
-        placeholder="sk-…"
-        value={apiKey}
-        onChange={(event) => setApiKey(event.target.value)}
-        description={keyHint}
-        autoComplete="new-password"
-        spellCheck={false}
-      />
-
-      <div className="modelHead">
-        <span className="settingLabel">可用模型</span>
-        <span className="modelHeadMeta">
-          {modelId ? `当前 ${modelId}` : "还没选"}
-          {saved?.has_api_key ? null : (
-            <Badge tone="warning" size="sm">
-              还没有 Key
-            </Badge>
-          )}
-        </span>
-        <IconAction label="刷新列表" onClick={() => void detect()} disabled={listing}>
-          <RefreshCw size={15} strokeWidth={1.75} className={listing ? "spin" : undefined} />
-        </IconAction>
+        <PasswordField
+          label="API Key"
+          placeholder="sk-…"
+          value={apiKey}
+          onChange={(event) => setApiKey(event.target.value)}
+          description={keyHint}
+          autoComplete="new-password"
+          spellCheck={false}
+        />
       </div>
 
-      {models === undefined || listing ? (
-        <p className="settingsNote">加载中…</p>
-      ) : models === null ? (
-        <p className="settingsNote">未加载模型列表</p>
-      ) : models.length === 0 ? (
-        <p className="settingsNote">未返回模型</p>
-      ) : (
-        <ul className="modelList">
-          {models.map((id) => (
-            <li key={id}>
-              <button
-                type="button"
-                className="modelRow"
-                data-active={id === modelId || undefined}
-                aria-pressed={id === modelId}
-                onClick={() => onModelId(id)}
-              >
-                <ModelLogo id={id} />
-                <span className="modelName">{id}</span>
-                <span className="modelProvider">{providerLabel(id)}</span>
-                {id === modelId ? (
-                  <Check size={15} strokeWidth={2} className="modelChecked" aria-hidden="true" />
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="settingsGroup">
+        <div className="modelHead">
+          <span className="settingLabel">可用模型</span>
+          <span className="modelHeadMeta" title={modelId || undefined}>
+            <span className="modelHeadCurrent">{modelId ? `当前 ${modelId}` : "还没选"}</span>
+            {saved?.has_api_key ? null : (
+              <Badge tone="warning" size="sm">
+                还没有 Key
+              </Badge>
+            )}
+          </span>
+          <IconAction label="刷新列表" onClick={() => void detect()} disabled={listing}>
+            <RefreshCw size={15} strokeWidth={1.75} className={listing ? "spin" : undefined} />
+          </IconAction>
+        </div>
 
-      {/* 连接测试：左边是这次要打的地址与模型，右边是每次的返回 */}
+        {models === undefined || listing ? (
+          <p className="settingsNote">加载中…</p>
+        ) : models === null ? (
+          <p className="settingsNote">未加载模型列表</p>
+        ) : models.length === 0 ? (
+          <p className="settingsNote">未返回模型</p>
+        ) : (
+          <ul className="modelList">
+            {models.map((id) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  className="modelRow"
+                  data-active={id === modelId || undefined}
+                  aria-pressed={id === modelId}
+                  onClick={() => onModelId(id)}
+                >
+                  <ModelLogo id={id} />
+                  <span className="modelName" title={id}>
+                    {id}
+                  </span>
+                  <span className="modelProvider">{providerLabel(id)}</span>
+                  {id === modelId ? (
+                    <Check size={15} strokeWidth={2} className="modelChecked" aria-hidden="true" />
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* 连接测试：上面是这次要打的地址与模型，下面是每次的返回 */}
       <section className="probePanel" aria-label="连接测试">
         <div className="probeRequest">
           <div className="probeField">
@@ -280,6 +286,7 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
           </div>
           <Button
             variant="secondary"
+            size="sm"
             loading={testing}
             disabled={saving}
             onClick={() => void test()}
@@ -298,7 +305,9 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
                   <Badge tone={probe.ok ? "success" : "danger"} size="sm" dot>
                     {probe.ok ? "已连通" : "失败"}
                   </Badge>
-                  <span className="probeModel">{probe.model}</span>
+                  <span className="probeModel" title={probe.model}>
+                    {probe.model}
+                  </span>
                   <span className="probeMeta">
                     {probe.ok ? `${probe.latency} ms · ` : ""}
                     {probe.at}
@@ -316,13 +325,12 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
         <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
           保存设置
         </Button>
+        {result && (
+          <p className="settingsResult" data-tone={result.tone} role="status">
+            {result.text}
+          </p>
+        )}
       </div>
-
-      {result && (
-        <p className="settingsResult" data-tone={result.tone} role="status">
-          {result.text}
-        </p>
-      )}
     </div>
   );
 }

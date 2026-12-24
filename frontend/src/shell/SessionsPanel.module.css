@@ -1,0 +1,16 @@
+.sessionsBody {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chatSurface {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  background: transparent;
+  --chat-height: 100%;
+  --chat-column: 100%;
+}

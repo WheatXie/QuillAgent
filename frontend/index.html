@@ -1,10 +1,45 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>QuillAgent</title>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var mode = "system";
+        var accent = "neutral";
+        try {
+          var savedMode = localStorage.getItem("quill:theme-mode");
+          if (savedMode === "system" || savedMode === "light" || savedMode === "dark") {
+            mode = savedMode;
+          }
+          var savedAccent = localStorage.getItem("quill:accent");
+          if (
+            savedAccent === "neutral" ||
+            savedAccent === "blue" ||
+            savedAccent === "green" ||
+            savedAccent === "violet" ||
+            savedAccent === "orange"
+          ) {
+            accent = savedAccent;
+          }
+        } catch (e) {
+          // 隐私模式或禁用存储时回退默认外观
+        }
+        var dark =
+          mode === "dark" ||
+          (mode === "system" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var resolved = dark ? "dark" : "light";
+        root.dataset.theme = resolved;
+        root.dataset.accent = accent;
+        root.style.colorScheme = resolved;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -6,7 +7,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
 import {
   Check,
   ChevronDown,
@@ -19,8 +27,6 @@ import {
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Badge, type BadgeTone } from "@/components/arc/badge/badge";
-import { Button } from "@/components/arc/button/button";
 import { CodeBlock } from "@/components/arc/code-block/code-block";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import styles from "./AgentApprovalCard.module.css";
@@ -60,6 +66,8 @@ const EXIT_TWEEN = {
 } as const;
 
 const INSTANT = { duration: 0 } as const;
+const PRESS_SPRING = { type: "spring", stiffness: 620, damping: 34, mass: 0.72 } as const;
+const RELEASE_SPRING = { type: "spring", stiffness: 460, damping: 28, mass: 0.76 } as const;
 
 /** 平滑跟随子内容高度，切换按钮态与结果条时不跳动 */
 function AutoHeight({
@@ -100,6 +108,71 @@ function AutoHeight({
   );
 }
 
+/** 审批操作按钮：按住即时压感，移出立刻取消回弹，提交态锁定防重复触发 */
+function DecisionButton({
+  tone,
+  loading,
+  disabled,
+  reduced,
+  shortcut,
+  onClick,
+  children,
+}: {
+  tone: "primary" | "secondary";
+  loading?: boolean;
+  disabled?: boolean;
+  reduced: boolean;
+  shortcut?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const [pressed, setPressed] = useState(false);
+  const pressP = useMotionValue(0);
+
+  useEffect(() => {
+    const target = pressed && !disabled ? 1 : 0;
+    if (reduced) {
+      pressP.jump(target);
+      return;
+    }
+    const ctrl = animate(pressP, target, pressed ? PRESS_SPRING : RELEASE_SPRING);
+    return () => ctrl.stop();
+  }, [pressed, disabled, reduced, pressP]);
+
+  const scale = useTransform(() => 1 - pressP.get() * 0.036);
+
+  return (
+    <motion.button
+      type="button"
+      className={tone === "primary" ? styles.approveBtn : styles.denyBtn}
+      data-loading={loading || undefined}
+      aria-busy={loading || undefined}
+      disabled={disabled}
+      style={disabled ? undefined : { scale }}
+      onPointerDown={(event) => {
+        if (!disabled && event.button === 0) setPressed(true);
+      }}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onBlur={() => setPressed(false)}
+      onKeyDown={(event) => {
+        if (!disabled && (event.key === " " || event.key === "Enter")) setPressed(true);
+      }}
+      onKeyUp={() => setPressed(false)}
+      onClick={onClick}
+    >
+      {loading ? <span className={styles.btnSpinner} aria-hidden="true" /> : null}
+      <span className={styles.btnLabel}>{children}</span>
+      {shortcut && !loading ? (
+        <kbd className={styles.shortcutHint} aria-hidden="true">
+          {shortcut}
+        </kbd>
+      ) : null}
+    </motion.button>
+  );
+}
+
 function toolMeta(tool: string): {
   title: string;
   approveLabel: string;
@@ -109,24 +182,27 @@ function toolMeta(tool: string): {
     return {
       title: "执行 Python 代码",
       approveLabel: "批准执行",
-      icon: <Terminal size={16} strokeWidth={1.75} aria-hidden="true" />,
+      icon: <Terminal size={14} strokeWidth={1.75} aria-hidden="true" />,
     };
   }
   if (tool === "write_note") {
     return {
       title: "写入项目笔记",
       approveLabel: "批准写入",
-      icon: <FilePen size={16} strokeWidth={1.75} aria-hidden="true" />,
+      icon: <FilePen size={14} strokeWidth={1.75} aria-hidden="true" />,
     };
   }
   return {
     title: `执行工具 ${tool}`,
     approveLabel: "批准执行",
-    icon: <ShieldAlert size={16} strokeWidth={1.75} aria-hidden="true" />,
+    icon: <ShieldAlert size={14} strokeWidth={1.75} aria-hidden="true" />,
   };
 }
 
-function badgeMeta(status: AgentApprovalStatus): { tone: BadgeTone; label: string } {
+function statusTagMeta(status: AgentApprovalStatus): {
+  tone: "warning" | "success" | "neutral";
+  label: string;
+} {
   switch (status) {
     case "pending":
       return { tone: "warning", label: "需确认" };
@@ -145,6 +221,20 @@ function stringArg(args: Record<string, unknown>, keys: string[]): string {
     if (typeof value === "string" && value.length > 0) return value;
   }
   return "";
+}
+
+function payloadTargetSummary(tool: string, args: Record<string, unknown>): string {
+  if (tool === "run_python") {
+    const code = stringArg(args, ["code", "script", "source"]);
+    const lines = code ? code.split("\n").length : 0;
+    return lines > 0 ? `sandbox.py · ${lines} 行` : "sandbox.py";
+  }
+  if (tool === "write_note") {
+    const rawName = stringArg(args, ["filename", "path", "name", "file"]) || "note.md";
+    return rawName.startsWith("notes/") ? rawName : `notes/${rawName}`;
+  }
+  const keys = Object.keys(args);
+  return keys.length > 0 ? `参数 · ${keys.length} 项` : "查看详情";
 }
 
 function formatDataPreview(value: unknown): string | null {
@@ -280,16 +370,23 @@ function GenericPayload({ args }: { args: Record<string, unknown> }) {
 export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApprovalCardProps) {
   const reduced = useReducedMotion() ?? false;
   const titleId = useId();
+  const payloadId = useId();
   const [submission, setSubmission] = useState<SubmissionState>({ phase: "idle" });
+  /** 已落定（批准/拒绝/停止）后默认收束请求详情，用户随时可一键展开核查原始请求 */
+  const [settledExpanded, setSettledExpanded] = useState(false);
+  const inFlightRef = useRef(false);
 
   const meta = toolMeta(approval.tool);
-  const badge = badgeMeta(approval.status);
+  const tag = statusTagMeta(approval.status);
   const isPending = approval.status === "pending";
   const submittingAction =
     isPending && submission.phase === "submitting" ? submission.action : null;
+  const showPayload = isPending || settledExpanded;
+  const summaryLabel = payloadTargetSummary(approval.tool, approval.arguments);
 
   async function submit(action: DecisionAction) {
-    if (!isPending || submission.phase === "submitting") return;
+    if (!isPending || inFlightRef.current) return;
+    inFlightRef.current = true;
     setSubmission({ phase: "submitting", action });
     try {
       if (action === "approve") {
@@ -301,6 +398,8 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : "提交失败，请重试";
       setSubmission({ phase: "error", action, message });
+    } finally {
+      inFlightRef.current = false;
     }
   }
 
@@ -326,27 +425,74 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
       aria-labelledby={titleId}
       onKeyDown={handleCardKeyDown}
     >
+      <span className={styles.statusRail} aria-hidden="true" />
+
       <header className={styles.header}>
-        <span className={styles.toolIcon}>{meta.icon}</span>
+        <span className={styles.toolWell}>{meta.icon}</span>
         <h4 id={titleId} className={styles.title}>
           {meta.title}
         </h4>
-        <Badge size="sm" pill tone={badge.tone} className={styles.badge}>
-          {badge.label}
-        </Badge>
+        <span className={styles.statusTag} data-tone={tag.tone}>
+          {tag.label}
+        </span>
       </header>
 
       {approval.reason ? <p className={styles.reason}>{approval.reason}</p> : null}
 
-      <div className={styles.payload}>
-        {approval.tool === "run_python" ? (
-          <PythonPayload args={approval.arguments} reduced={reduced} />
-        ) : approval.tool === "write_note" ? (
-          <NotePayload args={approval.arguments} />
-        ) : (
-          <GenericPayload args={approval.arguments} />
-        )}
-      </div>
+      {!isPending ? (
+        <button
+          type="button"
+          className={styles.settledDisclosure}
+          aria-expanded={settledExpanded}
+          aria-controls={payloadId}
+          onClick={() => setSettledExpanded((open) => !open)}
+        >
+          <span className={styles.settledSummary} title={summaryLabel}>
+            {summaryLabel}
+          </span>
+          <span className={styles.settledAction}>
+            <span>{settledExpanded ? "收起" : "查看"}</span>
+            <ChevronDown
+              size={13}
+              strokeWidth={1.75}
+              className={styles.dataChevron}
+              data-open={settledExpanded || undefined}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+      ) : null}
+
+      <AnimatePresence initial={false}>
+        {showPayload ? (
+          <motion.div
+            key="payload"
+            id={payloadId}
+            className={styles.payloadClip}
+            initial={isPending ? false : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={
+              reduced
+                ? INSTANT
+                : {
+                    ...motionTokens.spring.smooth,
+                    opacity: { duration: motionTokens.duration.fast },
+                  }
+            }
+          >
+            <div className={styles.payload}>
+              {approval.tool === "run_python" ? (
+                <PythonPayload args={approval.arguments} reduced={reduced} />
+              ) : approval.tool === "write_note" ? (
+                <NotePayload args={approval.arguments} />
+              ) : (
+                <GenericPayload args={approval.arguments} />
+              )}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <AutoHeight reduced={reduced} className={styles.footerSlot}>
         <AnimatePresence initial={false} mode="popLayout">
@@ -356,13 +502,17 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
               className={styles.resultRow}
               initial={{ opacity: 0, y: reduced ? 0 : 2 }}
               animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
-              exit={{ opacity: 0, transition: reduced ? INSTANT : EXIT_TWEEN }}
+              exit={{
+                opacity: 0,
+                pointerEvents: "none",
+                transition: reduced ? INSTANT : EXIT_TWEEN,
+              }}
             >
               {approval.status === "approved" ? (
                 <>
                   <Check
-                    size={15}
-                    strokeWidth={1.75}
+                    size={14}
+                    strokeWidth={2}
                     className={styles.resultIcon}
                     data-tone="success"
                     aria-hidden="true"
@@ -372,8 +522,8 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
               ) : approval.status === "rejected" ? (
                 <>
                   <X
-                    size={15}
-                    strokeWidth={1.75}
+                    size={14}
+                    strokeWidth={2}
                     className={styles.resultIcon}
                     data-tone="muted"
                     aria-hidden="true"
@@ -383,8 +533,8 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
               ) : (
                 <>
                   <X
-                    size={15}
-                    strokeWidth={1.75}
+                    size={14}
+                    strokeWidth={2}
                     className={styles.resultIcon}
                     data-tone="muted"
                     aria-hidden="true"
@@ -400,11 +550,15 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
               role="alert"
               initial={{ opacity: 0, y: reduced ? 0 : 2 }}
               animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
-              exit={{ opacity: 0, transition: reduced ? INSTANT : EXIT_TWEEN }}
+              exit={{
+                opacity: 0,
+                pointerEvents: "none",
+                transition: reduced ? INSTANT : EXIT_TWEEN,
+              }}
             >
               <p className={styles.errorText}>
                 <CircleAlert
-                  size={15}
+                  size={14}
                   strokeWidth={1.75}
                   className={styles.resultIcon}
                   data-tone="danger"
@@ -413,25 +567,21 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
                 <span>{submission.message}</span>
               </p>
               <div className={styles.actions}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className={styles.actionBtn}
+                <DecisionButton
+                  tone="secondary"
+                  reduced={reduced}
                   onClick={() => void submit("deny")}
                 >
                   拒绝
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  className={styles.actionBtn}
+                </DecisionButton>
+                <DecisionButton
+                  tone="primary"
+                  reduced={reduced}
                   onClick={() => void submit(submission.action)}
                 >
-                  <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <RotateCcw size={13} strokeWidth={1.75} aria-hidden="true" />
                   重试
-                </Button>
+                </DecisionButton>
               </div>
             </motion.div>
           ) : (
@@ -440,30 +590,31 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
               className={styles.actions}
               initial={{ opacity: 0, y: reduced ? 0 : 2 }}
               animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
-              exit={{ opacity: 0, transition: reduced ? INSTANT : EXIT_TWEEN }}
+              exit={{
+                opacity: 0,
+                pointerEvents: "none",
+                transition: reduced ? INSTANT : EXIT_TWEEN,
+              }}
             >
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className={styles.actionBtn}
+              <DecisionButton
+                tone="secondary"
                 loading={submittingAction === "deny"}
                 disabled={submittingAction !== null}
+                reduced={reduced}
                 onClick={() => void submit("deny")}
               >
                 拒绝
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                className={styles.actionBtn}
+              </DecisionButton>
+              <DecisionButton
+                tone="primary"
                 loading={submittingAction === "approve"}
                 disabled={submittingAction !== null}
+                reduced={reduced}
+                shortcut="⌘↵"
                 onClick={() => void submit("approve")}
               >
                 {meta.approveLabel}
-              </Button>
+              </DecisionButton>
             </motion.div>
           )}
         </AnimatePresence>

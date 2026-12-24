@@ -19,7 +19,15 @@ import {
   type ReactNode,
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { AnimatePresence, animate, motion, useInView, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useInView,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
 import {
   Activity,
   ArrowDown,
@@ -149,6 +157,15 @@ export interface ChatAttachment {
 
 export type ChatReplyStatus = "thinking" | "streaming" | "done" | "stopped" | "error";
 
+/** 当前会话的实时执行活跃态，供外层上下文栏联动展示 */
+export interface AiChatActivity {
+  busy: boolean;
+  waitingApproval: boolean;
+  activeTools: number;
+  /** 当前流式回合实际持有的发问上下文快照（来自对应 TurnVersion.meta），重试与切栏均与真实请求一致 */
+  activeMeta?: unknown;
+}
+
 /** One message in the conversation, in the shape `respond` receives. */
 export interface AiChatMessage {
   id?: string;
@@ -275,6 +292,8 @@ export interface AiChatProps {
   renderRefs?: (refs: ChatRef[]) => ReactNode;
   /** 提交研究 Agent 高风险工具的人工审批裁决 */
   onApprovalDecision?: (approvalId: string, approved: boolean) => Promise<void>;
+  /** 实时汇报当前会话的流式、工具执行与等待审批状态，供外层范围与模式栏联动 */
+  onActivityChange?: (activity: AiChatActivity) => void;
   /** 新提问创建时取一份上下文，随回合保存，重试沿用，不跟随当前页面变化 */
   captureMeta?: () => unknown;
   /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
@@ -1133,12 +1152,118 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** 发送 / 停止主动作按钮：按压可取消回弹，运行中收紧转角并呈现轨道环以区分静止态 */
+function SendStopButton({
+  busy,
+  waitingApproval,
+  disabled,
+  reduced,
+}: {
+  busy: boolean;
+  waitingApproval: boolean;
+  disabled: boolean;
+  reduced: boolean;
+}) {
+  const [pressed, setPressed] = useState(false);
+  const pressP = useMotionValue(0);
+  const busyP = useMotionValue(busy ? 1 : 0);
+
+  useEffect(() => {
+    const target = pressed && !disabled ? 1 : 0;
+    if (reduced) {
+      pressP.jump(target);
+      return;
+    }
+    const ctrl = animate(
+      pressP,
+      target,
+      pressed
+        ? { type: "spring", stiffness: 640, damping: 34, mass: 0.7 }
+        : { type: "spring", stiffness: 460, damping: 28, mass: 0.75 },
+    );
+    return () => ctrl.stop();
+  }, [pressed, disabled, reduced, pressP]);
+
+  useEffect(() => {
+    const target = busy ? 1 : 0;
+    if (reduced) {
+      busyP.jump(target);
+      return;
+    }
+    const ctrl = animate(busyP, target, { duration: 0.22, ease: [...ENTER] });
+    return () => ctrl.stop();
+  }, [busy, reduced, busyP]);
+
+  const scale = useTransform(() => 1 - pressP.get() * 0.065);
+  const borderRadius = useTransform(() => 10 - busyP.get() * 2);
+
+  return (
+    <motion.button
+      type="submit"
+      className={styles.send}
+      data-busy={busy || undefined}
+      data-approval={waitingApproval || undefined}
+      aria-label={busy ? "停止生成" : "发送消息"}
+      disabled={disabled}
+      style={disabled ? { borderRadius: 10 } : { scale, borderRadius }}
+      onPointerDown={(event) => {
+        if (!disabled && event.button === 0) setPressed(true);
+      }}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onBlur={() => setPressed(false)}
+      onKeyDown={(event) => {
+        if (!disabled && (event.key === " " || event.key === "Enter")) setPressed(true);
+      }}
+      onKeyUp={() => setPressed(false)}
+    >
+      {busy && !waitingApproval ? (
+        <svg className={styles.sendOrbit} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect
+            x="1.5"
+            y="1.5"
+            width="29"
+            height="29"
+            rx="7"
+            stroke="currentColor"
+            strokeOpacity="0.2"
+            strokeWidth="1.25"
+          />
+          <rect
+            className={cx(styles.sendOrbitTrace, reduced && styles.sendOrbitStatic)}
+            x="1.5"
+            y="1.5"
+            width="29"
+            height="29"
+            rx="7"
+            pathLength={100}
+            stroke="currentColor"
+            strokeOpacity="0.88"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeDasharray="26 74"
+          />
+        </svg>
+      ) : null}
+      <IconSwap swapKey={busy ? "stop" : "send"} reduced={reduced}>
+        {busy ? (
+          <Square size={11} strokeWidth={0} fill="currentColor" />
+        ) : (
+          <ArrowUp size={16} strokeWidth={2.1} />
+        )}
+      </IconSwap>
+    </motion.button>
+  );
+}
+
 function Composer({
   value,
   onChange,
   onSubmit,
   onStop,
   busy,
+  waitingApproval,
   placeholder,
   attachments,
   onAttach,
@@ -1158,6 +1283,7 @@ function Composer({
   onSubmit: () => void;
   onStop: () => void;
   busy: boolean;
+  waitingApproval: boolean;
   placeholder: string;
   attachments: ChatAttachment[];
   onAttach: (files: File[]) => void;
@@ -1174,17 +1300,19 @@ function Composer({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
-  const [fieldHeight, setFieldHeight] = useState(36);
+  const [fieldHeight, setFieldHeight] = useState(34);
 
   useLayoutEffect(() => {
     const mirror = mirrorRef.current;
-    if (mirror) setFieldHeight(Math.min(mirror.offsetHeight, 180));
+    if (mirror) setFieldHeight(Math.min(Math.max(mirror.offsetHeight, 34), 168));
   }, [value]);
 
   useEffect(() => {
     const mirror = mirrorRef.current;
     if (!mirror || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setFieldHeight(Math.min(mirror.offsetHeight, 180)));
+    const observer = new ResizeObserver(() =>
+      setFieldHeight(Math.min(Math.max(mirror.offsetHeight, 34), 168)),
+    );
     observer.observe(mirror);
     return () => observer.disconnect();
   }, []);
@@ -1198,7 +1326,34 @@ function Composer({
   }
 
   return (
-    <form className={styles.composer} onSubmit={submit}>
+    <form
+      className={styles.composer}
+      data-busy={busy || undefined}
+      data-approval={waitingApproval || undefined}
+      onSubmit={submit}
+    >
+      <AnimatePresence initial={false}>
+        {waitingApproval ? (
+          <motion.div
+            key="approval-banner"
+            className={styles.clip}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={
+              reduced
+                ? { duration: 0 }
+                : { height: RESIZE, opacity: { duration: 0.14, ease: [...ENTER] } }
+            }
+          >
+            <div className={styles.composerNotice} role="status">
+              <span className={styles.composerNoticeDot} aria-hidden="true" />
+              <span>等待确认上方工具操作，或按 Esc 停止</span>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
       <AnimatePresence initial={false}>
         {attachments.length > 0 ? (
           <motion.div
@@ -1219,7 +1374,7 @@ function Composer({
             <ul className={styles.attachRow} aria-label="附件">
               {attachments.map((file) => (
                 <li key={file.id} className={styles.attachChip}>
-                  <FileText size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <FileText size={13} strokeWidth={1.75} aria-hidden="true" />
                   <span className={styles.attachName}>{file.name}</span>
                   <span className={styles.attachSize}>{formatSize(file.size)}</span>
                   <button
@@ -1237,58 +1392,8 @@ function Composer({
         ) : null}
       </AnimatePresence>
 
-      {/* 模型与思考开关独占一行：挤进输入行会把文本框压没 */}
-      <div className={styles.composerMeta}>
-        {model ? (
-          <ModelPicker
-            models={models}
-            value={model}
-            onChange={onModelPick}
-            reduced={reduced}
-            effort={effort}
-            onEffortPick={onEffortPick}
-            compact
-          />
-        ) : null}
-        <Tooltip content="深度思考">
-          <button
-            type="button"
-            className={styles.thinkPill}
-            data-active={thinking || undefined}
-            aria-pressed={thinking}
-            aria-label={`深度思考：${thinking ? "开" : "关"}`}
-            onClick={onThinking}
-          >
-            <Brain size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>深度思考</span>
-            <span className={styles.thinkState}>{thinking ? "开" : "关"}</span>
-          </button>
-        </Tooltip>
-      </div>
-
-      <div className={styles.composerRow}>
-        <Tooltip content="添加附件">
-          <button
-            type="button"
-            className={styles.roundButton}
-            aria-label="添加附件"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Paperclip size={18} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </Tooltip>
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          hidden
-          tabIndex={-1}
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? []);
-            if (files.length) onAttach(files);
-            event.target.value = "";
-          }}
-        />
+      {/* 文本输入独占整行宽度：在 300px 窄栏里把可打字宽度留满 */}
+      <div className={styles.composerFieldWrap}>
         <div className={styles.field} style={{ height: fieldHeight }}>
           <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">
             {value + "\u200b"}
@@ -1313,21 +1418,66 @@ function Composer({
             }}
           />
         </div>
-        <button
-          type="submit"
-          className={styles.send}
-          data-busy={busy || undefined}
-          aria-label={busy ? "停止生成" : "发送消息"}
+      </div>
+
+      {/* 底部工具条：附件、模型、思考开关沉在底缘，主发送/停止键锚定右下角 */}
+      <div className={styles.composerFooter}>
+        <Tooltip content="添加附件">
+          <button
+            type="button"
+            className={styles.composerIconBtn}
+            aria-label="添加附件"
+            onClick={() => fileRef.current?.click()}
+          >
+            <Paperclip size={15} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          hidden
+          tabIndex={-1}
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            if (files.length) onAttach(files);
+            event.target.value = "";
+          }}
+        />
+
+        {model ? (
+          <ModelPicker
+            models={models}
+            value={model}
+            onChange={onModelPick}
+            reduced={reduced}
+            effort={effort}
+            onEffortPick={onEffortPick}
+            compact
+          />
+        ) : null}
+
+        <Tooltip content={thinking ? "深度思考已开启" : "深度思考已关闭"}>
+          <button
+            type="button"
+            className={styles.thinkPill}
+            data-active={thinking || undefined}
+            aria-pressed={thinking}
+            aria-label={`深度思考：${thinking ? "开" : "关"}`}
+            onClick={onThinking}
+          >
+            <Brain size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span className={styles.thinkLabel}>思考</span>
+            <span className={styles.thinkDot} aria-hidden="true" />
+          </button>
+        </Tooltip>
+
+        <SendStopButton
+          busy={busy}
+          waitingApproval={waitingApproval}
           disabled={!busy && !hasContent}
-        >
-          <IconSwap swapKey={busy ? "stop" : "send"} reduced={reduced}>
-            {busy ? (
-              <Square size={13} strokeWidth={0} fill="currentColor" />
-            ) : (
-              <ArrowUp size={18} strokeWidth={2} />
-            )}
-          </IconSwap>
-        </button>
+          reduced={reduced}
+        />
       </div>
     </form>
   );
@@ -1668,19 +1818,68 @@ const MermaidDiagram = memo(function MermaidDiagram({ chart }: { chart: string }
   return <DiagramCanvas svg={markup} label="流程图" />;
 });
 
-/** 代码块：mermaid 走图，其余保留高亮过的 pre/code */
+/** 代码块：mermaid 走图，其余带语言栏与一键复制，窄栏下可读不撑出 */
 function PreBlock({ children }: { children?: ReactNode }) {
-  // children 可能是单个元素或数组；归一成数组再取第一个，别在 any 上做判断
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+
   const child: ReactNode = Array.isArray(children) ? (children as ReactNode[])[0] : children;
+  let language = "";
+  let rawCode = "";
+
   if (isValidElement<{ className?: string; children?: ReactNode }>(child)) {
     const className = child.props.className ?? "";
-    if (className.includes("language-mermaid")) {
-      const raw: unknown = child.props.children;
-      const chart = typeof raw === "string" ? raw.trimEnd() : "";
-      if (chart) return <MermaidDiagram chart={chart} />;
+    const langMatch = /language-([\w-]+)/.exec(className);
+    language = langMatch?.[1] ?? "";
+    rawCode = textOf(child.props.children).replace(/\n$/, "");
+
+    if (language === "mermaid" && rawCode) {
+      return <MermaidDiagram chart={rawCode} />;
     }
   }
-  return <pre>{children}</pre>;
+
+  async function handleCopy() {
+    if (!rawCode) return;
+    try {
+      await copyText(rawCode);
+      setCopied(true);
+      window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // 忽略剪贴板权限拒绝，不打断阅读
+    }
+  }
+
+  return (
+    <div className={styles.codeBlock}>
+      <div className={styles.codeHead}>
+        <span className={styles.codeLang}>{language || "code"}</span>
+        {rawCode ? (
+          <button
+            type="button"
+            className={styles.codeCopyBtn}
+            aria-label={copied ? "已复制代码" : "复制代码"}
+            data-copied={copied || undefined}
+            onClick={() => void handleCopy()}
+          >
+            {copied ? (
+              <>
+                <Check size={12} strokeWidth={2} aria-hidden="true" />
+                <span>已复制</span>
+              </>
+            ) : (
+              <>
+                <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span>复制</span>
+              </>
+            )}
+          </button>
+        ) : null}
+      </div>
+      <pre className={styles.codePre}>{children}</pre>
+    </div>
+  );
 }
 
 /** 取一段节点的纯文本，用来判断这一列是不是序号这类短内容 */
@@ -2412,6 +2611,7 @@ export function AiChat({
   onSelectChat,
   renderRefs,
   onApprovalDecision,
+  onActivityChange,
   captureMeta,
   chatId,
   className,
@@ -2610,6 +2810,27 @@ export function AiChat({
   const chat = chats.find((item) => item.id === activeId) ?? chats[0];
   const turns = visibleTurns(chat.thread);
   const busy = stream?.chatId === chat.id;
+  // 按 stream 指向的真实回合版本读取审批、工具与发问快照，确保重试历史回合或编辑重发时不漂移
+  const activeVersion =
+    stream && stream.chatId === chat.id
+      ? chat.thread.turns[stream.turnId]?.versions.find((item) => item.id === stream.versionId)
+      : undefined;
+  const activeReply = activeVersion?.reply;
+  const waitingApproval = Boolean(
+    busy && activeReply?.approvals.some((item) => item.status === "pending"),
+  );
+  const activeTools = busy
+    ? (activeReply?.toolCalls.filter((call) => call.status === "running").length ?? 0)
+    : 0;
+  const activeMeta = busy ? activeVersion?.meta : undefined;
+
+  const activityCbRef = useRef(onActivityChange);
+  useEffect(() => {
+    activityCbRef.current = onActivityChange;
+  }, [onActivityChange]);
+  useEffect(() => {
+    activityCbRef.current?.({ busy, waitingApproval, activeTools, activeMeta });
+  }, [busy, waitingApproval, activeTools, activeMeta]);
 
   const setChatList = useCallback((update: (current: Chat[]) => Chat[]) => {
     chatsRef.current = update(chatsRef.current);
@@ -3444,8 +3665,8 @@ export function AiChat({
                   </div>
                 ) : (
                   <div className={styles.empty}>
-                    <h2 className={styles.greeting}>{greeting}</h2>
-                    <ul className={styles.suggestions}>
+                    {greeting ? <h2 className={styles.greeting}>{greeting}</h2> : null}
+                    <ul className={styles.suggestions} aria-label="快捷提问">
                       {suggestions.map((suggestion) => {
                         const Icon = SUGGESTION_ICONS[suggestion.icon ?? "search"];
                         return (
@@ -3455,8 +3676,14 @@ export function AiChat({
                               className={styles.suggestion}
                               onClick={() => send(suggestion.prompt ?? suggestion.label, [])}
                             >
-                              <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-                              {suggestion.label}
+                              <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                              <span className={styles.suggestionText}>{suggestion.label}</span>
+                              <ChevronRight
+                                size={14}
+                                strokeWidth={1.75}
+                                className={styles.suggestionArrow}
+                                aria-hidden="true"
+                              />
                             </button>
                           </li>
                         );
@@ -3503,6 +3730,7 @@ export function AiChat({
         <Composer
           value={input}
           busy={busy}
+          waitingApproval={waitingApproval}
           placeholder={placeholder}
           attachments={attachments}
           inputRef={inputRef}

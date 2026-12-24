@@ -309,7 +309,7 @@ export function ResizablePanels({
     if (mode === "after" && b > 0) restoreSizes.current[handle + 1] = b;
   }
 
-  /** 把外部要的 px 宽度落成一次过渡：差额按现有宽度比例摊给别的 pane，组总宽不变。 */
+  /** 把外部要的 px 宽度落成一次过渡：仅动用其余可见栏高出最低宽的富余量，保持总和且不压破任一可见栏底线。 */
   function applySizes(wanted: { id: string; size: number }[]) {
     if (!available) return;
     begin(configs.map((_, index) => index));
@@ -318,26 +318,54 @@ export function ResizablePanels({
       .slice(0, count)
       .map((node) => node?.getBoundingClientRect().width ?? 0);
     const total = base.reduce((sum, width) => sum + width, 0) || available;
+    const floorOf = (spot: number) => {
+      const min = configs[spot]?.minSize ?? DEFAULT_MIN;
+      return total > 0 && total < minTotal ? (min * total) / minTotal : min;
+    };
     const target = [...base];
     for (const request of wanted) {
       const index = configs.findIndex((config) => config.id === request.id);
-      if (index < 0) continue;
-      const next = clamp(request.size, minOf(index), maxOf(index));
-      const delta = next - target[index];
-      if (Math.abs(delta) < 0.5) continue;
-      target[index] = next;
-      // 折叠着的 pane 宽度是 0，不该被当成可让出空间的邻居
+      if (index < 0 || collapsed[index]) continue;
+      // 折叠着的 pane 宽度是 0，不参与让出或接收空间
       const others = target
         .map((_, spot) => spot)
         .filter((spot) => spot !== index && !collapsed[spot] && target[spot] > 0);
-      const rest = others.reduce((sum, spot) => sum + target[spot], 0) || 1;
-      others.forEach((spot) => {
-        target[spot] = Math.max(minOf(spot), target[spot] - (delta * target[spot]) / rest);
-      });
+      const desired = clamp(request.size, floorOf(index), maxOf(index));
+      const rawDelta = desired - target[index];
+      if (Math.abs(rawDelta) < 0.5 || !others.length) continue;
+
+      if (rawDelta > 0) {
+        const slacks = others.map((spot) => Math.max(0, target[spot] - floorOf(spot)));
+        const giveable = slacks.reduce((sum, slack) => sum + slack, 0);
+        const delta = Math.min(rawDelta, giveable);
+        if (delta < 0.5 || giveable <= 0) continue;
+        target[index] += delta;
+        others.forEach((spot, at) => {
+          target[spot] -= (delta * slacks[at]) / giveable;
+        });
+      } else {
+        let remaining = -rawDelta;
+        let open = others.filter((spot) => target[spot] < maxOf(spot));
+        while (remaining > 0.01 && open.length) {
+          const weight = open.reduce((sum, spot) => sum + target[spot], 0) || open.length;
+          let given = 0;
+          const nextOpen: number[] = [];
+          for (const spot of open) {
+            const room = maxOf(spot) - target[spot];
+            const share = (remaining * (target[spot] || 1)) / weight;
+            const add = Math.min(room, share);
+            target[spot] += add;
+            given += add;
+            if (room - add > 0.01) nextOpen.push(spot);
+          }
+          if (given <= 0.01) break;
+          remaining -= given;
+          open = nextOpen;
+        }
+        target[index] -= -rawDelta - remaining;
+      }
     }
-    // flex-grow 是相对权重：总和要跟可用宽度同量级，落到屏幕才是请求的像素
-    const sum = target.reduce((acc, width) => acc + width, 0);
-    glide(sum > 0 ? target.map((width) => (width * total) / sum) : target);
+    glide(target);
   }
 
   // 外部请求只在引用变化时生效一次；拖拽仍归内部所有。
@@ -681,7 +709,7 @@ function Pane({
   // The group is a size container: below the sum of the minimums, each floor becomes its share of the room between the dividers.
   const style = {
     flexGrow: grow,
-    "--panel-min": `min(${min}px, (100cqw - ${gaps}px) * ${+(min / Math.max(1, minTotal)).toFixed(5)})`,
+    "--panel-min": `min(${min}px, (100cqw - ${gaps} * var(--panel-gap, 1px)) * ${+(min / Math.max(1, minTotal)).toFixed(5)})`,
     "--panel-max": config.maxSize ? `${config.maxSize}px` : "none",
   } as unknown as CSSProperties;
   // The content stays anchored to the moving edge, so a closing pane slides away like a drawer instead of being crushed.

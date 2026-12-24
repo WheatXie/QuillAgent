@@ -1,10 +1,13 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 50; /* 本地：遮罩压到 .22、模糊 2px，后面的工作区还得看得见，不要整屏发糊 */
+  z-index: 50; /* 本地：浅色遮罩克制、暗色适度加深，同时保留背后工作区实时预览可见 */
   background: oklch(10% 0 0 / 0.22);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
+}
+:global(:root[data-theme="dark"]) .overlay {
+  background: oklch(0% 0 0 / 0.54);
 }
 /* Centered with auto margins (like a native modal dialog) so transform stays free for the entrance spring. */
 .content {
@@ -22,6 +25,12 @@
   background: var(--surface-raised);
   color: var(--foreground);
   box-shadow: var(--shadow-floating);
+}
+/* 暗色浮层抬高一层后，内部块面顺势再提亮，避免弹层里的控件块凹成暗坑 */
+:global(:root[data-theme="dark"]) .content {
+  --surface: oklch(20.6% 0 0);
+  --surface-muted: oklch(24.6% 0 0);
+  --surface-inset: oklch(28.4% 0 0);
 }
 /* Motion animates both layers. Keyframes only run when DialogContent sits under a bare Radix root. */
 .keyframes.overlay[data-state="open"] {

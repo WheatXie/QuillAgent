@@ -244,18 +244,24 @@ function derivedSummary(output?: ToolCallOutput): string | undefined {
   return undefined;
 }
 
-function Spinner() {
+function Spinner({ reduced }: { reduced: boolean }) {
   return (
     <svg
-      className={styles.spinner}
+      className={reduced ? undefined : styles.spinner}
       width="100%"
       height="100%"
       viewBox="0 0 16 16"
       fill="none"
       aria-hidden="true"
     >
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity=".2" strokeWidth="1.75" />
-      <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity=".22" strokeWidth="1.6" />
+      <path
+        d="M8 2.5a5.5 5.5 0 0 1 5.5 5.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      {reduced ? <circle cx="8" cy="8" r="1.5" fill="currentColor" /> : null}
     </svg>
   );
 }
@@ -304,7 +310,7 @@ function StatusIcon({ status, reduced }: { status: ToolCallStatus; reduced: bool
           }
         >
           {status === "running" ? (
-            <Spinner />
+            <Spinner reduced={reduced} />
           ) : status === "success" ? (
             <DrawnCheck reduced={reduced} />
           ) : status === "error" ? (
@@ -1050,6 +1056,14 @@ export function ToolCallGroup({
   );
   const stack = tools.slice(0, 4);
 
+  const groupState = anyApproval
+    ? "approval"
+    : anyRunning || running
+      ? "running"
+      : errorCount > 0
+        ? "error"
+        : "settled";
+
   return (
     <GroupTouch.Provider
       value={{
@@ -1061,6 +1075,7 @@ export function ToolCallGroup({
       <div
         className={[styles.root, styles.group, className].filter(Boolean).join(" ")}
         data-open={expanded || undefined}
+        data-state={groupState}
       >
         <div className={styles.groupHead}>
           <button

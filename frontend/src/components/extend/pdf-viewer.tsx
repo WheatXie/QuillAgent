@@ -50,35 +50,38 @@ import {
 } from "@embedpdf/plugin-viewport/react";
 import { useZoom, ZoomMode, ZoomPluginPackage } from "@embedpdf/plugin-zoom/react";
 import { flushSync } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Ellipsis,
+  LoaderCircle,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 
 import { getPdfSourceUrl, loadSharedPdfEngine } from "@/lib/pdf-thumbnail-utils";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, type DropdownItem } from "@/components/arc/dropdown-menu/dropdown-menu";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DocumentViewerSidebarSkeleton,
   DocumentViewerThumbnailSidebar,
   useElementWidth,
   useInlineThumbnailSidebar,
 } from "@/components/extend/document-viewer-sidebar";
-import { IconPlaceholder } from "@/components/icon-placeholder";
+import {
+  RotateGlyph,
+  SearchStatusGlyph,
+  ThumbnailsToggleGlyph,
+  ZoomStepGlyph,
+} from "@/shell/ReaderGlyphs";
+import { READER_MOTION, usePressFeedback } from "@/shell/readerMotion";
+import styles from "./pdf-viewer.module.css";
 
 export type PDFViewerPageOverlayProps = {
   pageNumber: number;
@@ -145,15 +148,16 @@ const THUMBNAIL_SIDEBAR_CLOSED_CLASS = "-ml-40";
 const PAGE_BASE_RENDER_MAX_SCALE = 1;
 const PAGE_BASE_RENDER_DPR = 1;
 const PDF_SEARCH_DEBOUNCE_MS = 300;
-const TEXT_SELECTION_BACKGROUND = "rgba(59, 130, 246, 0.14)";
-const THUMBNAIL_FOCUS_RING_CLASS =
-  "group-focus-visible/pdf-thumbnail-sidebar:ring-2 group-focus-visible/pdf-thumbnail-sidebar:ring-ring group-focus-visible/pdf-thumbnail-sidebar:ring-offset-1 group-focus-visible/pdf-thumbnail-sidebar:ring-offset-background";
+const TEXT_SELECTION_BACKGROUND = "rgba(59, 130, 246, 0.16)";
+const COMPACT_ROTATE_BREAKPOINT = 580;
+const COMPACT_ZOOM_BREAKPOINT = 370;
 const DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR = '[data-slot="scroll-area-viewport"]';
 const ZOOM_MODE_LABELS: Record<ZoomMode, string> = {
-  [ZoomMode.FitPage]: "Fit page",
-  [ZoomMode.FitWidth]: "Fit width",
-  [ZoomMode.Automatic]: "Automatic",
+  [ZoomMode.FitWidth]: "适合页宽",
+  [ZoomMode.FitPage]: "适合整页",
+  [ZoomMode.Automatic]: "自动缩放",
 };
+const ZOOM_MODES: readonly ZoomMode[] = [ZoomMode.FitWidth, ZoomMode.FitPage, ZoomMode.Automatic];
 function toZoomLevel(level: PDFViewerZoomLevel): ZoomMode | number {
   if (level === "fit-page") return ZoomMode.FitPage;
   if (level === "fit-width") return ZoomMode.FitWidth;
@@ -385,25 +389,75 @@ function PDFViewerLoadingSkeleton({
   sidebarInline: boolean;
 }) {
   return (
-    <div className="absolute inset-0 z-20 flex bg-muted/30">
+    <div className={styles.loadingOverlay}>
       {sidebarOpen ? (
         <DocumentViewerSidebarSkeleton
           className={THUMBNAIL_SIDEBAR_WIDTH_CLASS}
           inline={sidebarInline}
         />
       ) : null}
-      <div className="grid min-w-0 flex-1 place-items-center">
-        <InlineSpinner className="size-4" />
+      <div className={styles.loadingCenter}>
+        <InlineSpinner />
+        <span>正在加载文档…</span>
       </div>
     </div>
   );
 }
+
+/** 带按压微缩与移出取消的阅读器工具按钮 */
+function ToolbarIconButton({
+  active = false,
+  buttonRef,
+  children,
+  disabled = false,
+  label,
+  tooltip,
+  onClick,
+}: {
+  active?: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  children: React.ReactNode;
+  disabled?: boolean;
+  label: string;
+  tooltip?: string;
+  onClick?: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const [pressed, pressHandlers] = usePressFeedback(disabled);
+
+  const button = (
+    <motion.button
+      ref={buttonRef}
+      type="button"
+      className={styles.iconBtn}
+      aria-label={label}
+      aria-pressed={active || undefined}
+      data-active={active ? "true" : undefined}
+      disabled={disabled}
+      animate={{ scale: reduced ? 1 : pressed ? 0.92 : 1 }}
+      transition={READER_MOTION.press}
+      onClick={onClick}
+      {...pressHandlers}
+    >
+      {children}
+    </motion.button>
+  );
+
+  if (disabled) return button;
+  return (
+    <Tooltip content={tooltip ?? label} side="bottom">
+      {button}
+    </Tooltip>
+  );
+}
+
 // Rendered while the engine or document is not ready: same frame and controls
 // as the full viewer, with document-dependent controls disabled.
 function PDFViewerFallbackShell({
   className,
   defaultZoom,
-  errorMessage = "Unable to load the PDF preview.",
+  errorMessage = "无法加载 PDF 预览，请稍后重试。",
+  fileName,
   showDownload,
   showRotateControls,
   showToolbar,
@@ -416,6 +470,7 @@ function PDFViewerFallbackShell({
   className?: string;
   defaultZoom: PDFViewerZoomLevel;
   errorMessage?: string;
+  fileName?: string;
   showDownload: boolean;
   showRotateControls: boolean;
   showToolbar: boolean;
@@ -426,40 +481,19 @@ function PDFViewerFallbackShell({
   onUploadFile?: (file: File) => void;
 }) {
   return (
-    <div
-      data-slot="pdf-viewer"
-      className={cn(
-        "flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden bg-background",
-        className,
-      )}
-    >
+    <div data-slot="pdf-viewer" className={cn(styles.root, className)}>
       {showToolbar ? (
         <PDFViewerToolbar
           activePage={1}
+          compactRotate={false}
+          compactZoom={false}
           controlsDisabled
           currentZoomLevel={typeof defaultZoom === "number" ? defaultZoom : DEFAULT_ZOOM}
+          fileName={fileName}
           zoomLevel={toZoomLevel(defaultZoom)}
           numPages={0}
-          searchControl={
-            <ToolbarTooltip label="Search text">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Search text"
-                disabled
-              >
-                <IconPlaceholder
-                  lucide="Search"
-                  tabler="IconSearch"
-                  hugeicons="Search01Icon"
-                  phosphor="MagnifyingGlassIcon"
-                  remixicon="RiSearchLine"
-                  className="size-4"
-                />
-              </Button>
-            </ToolbarTooltip>
-          }
+          searchActive={false}
+          searchHasQuery={false}
           sidebarOpen={sidebarOpen}
           showDownload={showDownload}
           showRotateControls={showRotateControls}
@@ -467,64 +501,97 @@ function PDFViewerFallbackShell({
           toolbarActions={toolbarActions}
           onPageChange={() => undefined}
           onRotate={() => undefined}
+          onToggleSearch={() => undefined}
           onToggleSidebar={() => undefined}
           onUploadFile={onUploadFile}
           onZoomChange={() => undefined}
         />
       ) : null}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden bg-muted/30">
+      <section className={styles.stage} aria-label="文档预览区">
         {state === "loading" ? (
           <PDFViewerLoadingSkeleton sidebarInline sidebarOpen={sidebarOpen} />
         ) : null}
-        {state === "error" ? (
-          <div className="absolute inset-0 z-20 grid place-items-center bg-background p-6 text-sm text-muted-foreground">
-            {errorMessage}
-          </div>
-        ) : null}
+        {state === "error" ? <div className={styles.fallbackMessage}>{errorMessage}</div> : null}
         {state === "empty" ? (
-          <div className="absolute inset-0 z-20 grid place-items-center bg-background p-6 text-center text-sm text-muted-foreground">
-            <div className="max-w-sm space-y-3">
-              <div className="font-medium text-foreground">Upload a PDF to preview</div>
-              <div>
-                Pass a PDF URL with the <code>src</code> prop or use the upload control.
-              </div>
-            </div>
-          </div>
+          <div className={styles.fallbackMessage}>请选择或上传一份 PDF 文档</div>
         ) : null}
-      </div>
+      </section>
     </div>
   );
 }
-function ToolbarTooltip({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex">{children}</span>}></TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
+
 function PDFViewerFileActionsMenu({
+  compactRotate = false,
+  controlsDisabled = false,
   downloadDisabled,
   isPreparingDownload = false,
   onDownload,
+  onRotate,
   onUploadFile,
   showDownload = false,
+  showRotateControls = false,
   showUpload = false,
 }: {
+  compactRotate?: boolean;
+  controlsDisabled?: boolean;
   downloadDisabled?: boolean;
   isPreparingDownload?: boolean;
   onDownload?: () => void;
+  onRotate?: (direction: 1 | -1) => void;
   onUploadFile?: (file: File) => void;
   showDownload?: boolean;
+  showRotateControls?: boolean;
   showUpload?: boolean;
 }) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  if (!showDownload && !showUpload) return null;
+  const uploadInputId = React.useId();
+  const triggerUpload = React.useCallback(() => {
+    const input = document.getElementById(uploadInputId);
+    if (input instanceof HTMLInputElement) input.click();
+  }, [uploadInputId]);
+  const items: DropdownItem[] = [];
+
+  if (compactRotate && showRotateControls && onRotate) {
+    items.push(
+      {
+        label: "逆时针旋转",
+        icon: <RotateGlyph direction={-1} />,
+        disabled: controlsDisabled,
+        onSelect: () => onRotate(-1),
+      },
+      {
+        label: "顺时针旋转",
+        icon: <RotateGlyph direction={1} />,
+        disabled: controlsDisabled,
+        onSelect: () => onRotate(1),
+      },
+    );
+  }
+
+  if (showDownload) {
+    items.push({
+      label: isPreparingDownload ? "正在准备下载…" : "下载 PDF",
+      icon: isPreparingDownload ? <InlineSpinner /> : <Download size={14} strokeWidth={1.8} />,
+      disabled: downloadDisabled,
+      separatorBefore: items.length > 0,
+      onSelect: onDownload,
+    });
+  }
+
+  if (showUpload && onUploadFile) {
+    items.push({
+      label: "上传 PDF",
+      icon: <Upload size={14} strokeWidth={1.8} />,
+      onSelect: triggerUpload,
+    });
+  }
+
+  if (items.length === 0) return null;
+
   return (
     <>
       {showUpload && onUploadFile ? (
         <input
-          ref={inputRef}
+          id={uploadInputId}
           type="file"
           accept="application/pdf,.pdf"
           className="sr-only"
@@ -538,57 +605,17 @@ function PDFViewerFileActionsMenu({
           }}
         />
       ) : null}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Open PDF actions">
-              <IconPlaceholder
-                lucide="Ellipsis"
-                tabler="IconDots"
-                hugeicons="MoreHorizontalIcon"
-                phosphor="DotsThreeIcon"
-                remixicon="RiMoreLine"
-                className="size-4"
-              />
-            </Button>
-          }
-        ></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          {showDownload ? (
-            <DropdownMenuItem disabled={downloadDisabled} onClick={onDownload}>
-              {isPreparingDownload ? (
-                <InlineSpinner className="size-4" />
-              ) : (
-                <IconPlaceholder
-                  lucide="Download"
-                  tabler="IconDownload"
-                  hugeicons="Download01Icon"
-                  phosphor="DownloadSimpleIcon"
-                  remixicon="RiDownload2Line"
-                  className="size-4"
-                />
-              )}
-              Download
-            </DropdownMenuItem>
-          ) : null}
-          {showUpload && onUploadFile ? (
-            <DropdownMenuItem onClick={() => inputRef.current?.click()}>
-              <IconPlaceholder
-                lucide="Upload"
-                tabler="IconUpload"
-                hugeicons="Upload01Icon"
-                phosphor="UploadSimpleIcon"
-                remixicon="RiUpload2Line"
-                className="size-4"
-              />
-              Upload
-            </DropdownMenuItem>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <DropdownMenu
+        appearance="icon"
+        align="end"
+        label="更多阅读操作"
+        icon={<Ellipsis size={15} strokeWidth={1.9} />}
+        items={items}
+      />
     </>
   );
 }
+
 function PDFViewerPageNumberControl({
   activePage,
   controlsDisabled,
@@ -600,15 +627,21 @@ function PDFViewerPageNumberControl({
   numPages: number;
   onPageChange: (pageNumber: number) => void;
 }) {
+  const reduced = useReducedMotion();
+  const [pressed, pressHandlers] = usePressFeedback(controlsDisabled || !numPages);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // Enter 已提交或 Esc 已取消后，阻止随后触发的 blur 再次提交或误跳页
+  const skipBlurCommitRef = React.useRef(false);
   const displayPage = numPages ? activePage : 1;
   const [isEditing, setIsEditing] = React.useState(false);
   const [draftPage, setDraftPage] = React.useState(() => String(displayPage));
+
   React.useEffect(() => {
     if (!isEditing) return;
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [isEditing]);
+
   const applyPageDraft = React.useCallback(
     (value: string) => {
       const trimmedValue = value.trim();
@@ -619,75 +652,383 @@ function PDFViewerPageNumberControl({
     },
     [numPages, onPageChange],
   );
+
   return (
-    <div className="flex items-center text-sm whitespace-nowrap text-primary">
-      <span>Page</span>
+    <div className={styles.pageControl}>
       {isEditing ? (
-        <Input
+        <input
           ref={inputRef}
-          aria-label="Page number"
+          className={styles.pageInput}
+          aria-label="跳转页码"
           inputMode="numeric"
           pattern="[0-9]*"
           value={draftPage}
-          onBlur={() => setIsEditing(false)}
+          onBlur={() => {
+            if (skipBlurCommitRef.current) {
+              skipBlurCommitRef.current = false;
+              return;
+            }
+            applyPageDraft(draftPage);
+            setIsEditing(false);
+          }}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            const nextValue = event.target.value;
-            setDraftPage(nextValue);
-            applyPageDraft(nextValue);
+            setDraftPage(event.target.value);
           }}
           onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter" || event.key === "Escape") {
-              event.currentTarget.blur();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              skipBlurCommitRef.current = true;
+              applyPageDraft(draftPage);
+              setIsEditing(false);
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              skipBlurCommitRef.current = true;
+              setDraftPage(String(displayPage));
+              setIsEditing(false);
             }
           }}
-          className={cn(
-            "h-8 px-2.5",
-            "mx-1 w-14 min-w-14 rounded-md [&_[data-slot=input]]:text-center",
-          )}
         />
       ) : (
-        <Button
+        <motion.button
           type="button"
-          variant="ghost"
-          size="sm"
-          className="font-normal"
-          aria-label={`Current page ${displayPage}. Edit page number`}
+          className={styles.pageButton}
+          aria-label={`当前第 ${displayPage} 页，共 ${numPages || 0} 页，点击输入页码`}
           disabled={controlsDisabled || !numPages}
+          animate={{ scale: reduced ? 1 : pressed ? 0.94 : 1 }}
+          transition={READER_MOTION.press}
           onClick={() => {
+            skipBlurCommitRef.current = false;
             setDraftPage(String(displayPage));
             setIsEditing(true);
           }}
+          {...pressHandlers}
         >
           {displayPage}
-        </Button>
+        </motion.button>
       )}
-      <span>of {numPages || "–"}</span>
+      <span className={styles.pageSlash} aria-hidden="true">
+        /
+      </span>
+      <span className={styles.pageTotal}>{numPages || "–"}</span>
     </div>
   );
 }
-function PDFViewerSearchControl({
-  documentId,
+
+/**
+ * 缩放连排控件（Connected Zoom Cluster）：
+ * 常规宽度展示 `− | 100% ▾ | +` 外圆内紧连排组；
+ * 极窄阅读区（< 370px）自动将 `−` / `+` 折入比例弹出菜单顶部，保留比例入口与完整缩放能力。
+ */
+function PDFViewerZoomControl({
+  compact = false,
   controlsDisabled,
+  currentZoomLevel,
+  zoomLevel,
+  onZoomChange,
 }: {
-  documentId: string;
+  compact?: boolean;
   controlsDisabled: boolean;
+  currentZoomLevel: number;
+  zoomLevel: ZoomMode | number;
+  onZoomChange: (zoomLevel: ZoomMode | number) => void;
 }) {
+  const reduced = useReducedMotion();
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const anchorRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+
+  const canZoomOut = !controlsDisabled && currentZoomLevel > ZOOM_OPTIONS[0];
+  const canZoomIn = !controlsDisabled && currentZoomLevel < ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1];
+  const [outPressed, outHandlers] = usePressFeedback(!canZoomOut);
+  const [valPressed, valHandlers] = usePressFeedback(controlsDisabled);
+  const [inPressed, inHandlers] = usePressFeedback(!canZoomIn);
+
+  const stepZoomOut = React.useCallback(() => {
+    const nextZoom = [...ZOOM_OPTIONS].reverse().find((option) => option < currentZoomLevel);
+    onZoomChange(nextZoom ?? ZOOM_OPTIONS[0]);
+  }, [currentZoomLevel, onZoomChange]);
+
+  const stepZoomIn = React.useCallback(() => {
+    const nextZoom = ZOOM_OPTIONS.find((option) => option > currentZoomLevel);
+    onZoomChange(nextZoom ?? ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]);
+  }, [currentZoomLevel, onZoomChange]);
+
+  const roundedZoom = Number(currentZoomLevel.toFixed(2));
+  const zoomOptions = React.useMemo(
+    () =>
+      ZOOM_OPTIONS.includes(roundedZoom)
+        ? ZOOM_OPTIONS
+        : [...ZOOM_OPTIONS, roundedZoom].sort((left, right) => left - right),
+    [roundedZoom],
+  );
+
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!anchorRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const buttons = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [],
+    );
+    if (!buttons.length) return;
+    const currentIdx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      buttons[(currentIdx + 1) % buttons.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      buttons[(currentIdx - 1 + buttons.length) % buttons.length]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      buttons[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      buttons[buttons.length - 1]?.focus();
+    }
+  };
+
+  const choose = (next: ZoomMode | number) => {
+    onZoomChange(next);
+    setMenuOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  return (
+    <div ref={anchorRef} className={styles.zoomAnchor}>
+      <div className={styles.zoomCluster} role="group" aria-label="缩放控制">
+        {!compact ? (
+          canZoomOut ? (
+            <Tooltip content="缩小" side="bottom">
+              <motion.button
+                type="button"
+                className={cn(styles.zoomStepBtn, styles.zoomStepLeft)}
+                aria-label="缩小"
+                animate={{ scale: reduced ? 1 : outPressed ? 0.9 : 1 }}
+                transition={READER_MOTION.press}
+                onClick={stepZoomOut}
+                {...outHandlers}
+              >
+                <ZoomStepGlyph kind="out" />
+              </motion.button>
+            </Tooltip>
+          ) : (
+            <button
+              type="button"
+              className={cn(styles.zoomStepBtn, styles.zoomStepLeft)}
+              aria-label="缩小"
+              disabled
+            >
+              <ZoomStepGlyph kind="out" />
+            </button>
+          )
+        ) : null}
+
+        <motion.button
+          ref={triggerRef}
+          type="button"
+          className={cn(styles.zoomValueBtn, compact && styles.zoomValueSolo)}
+          aria-label="缩放比例"
+          aria-haspopup="listbox"
+          aria-expanded={menuOpen}
+          disabled={controlsDisabled}
+          animate={{ scale: reduced ? 1 : valPressed ? 0.96 : 1 }}
+          transition={READER_MOTION.press}
+          onClick={() => setMenuOpen((open) => !open)}
+          onKeyDown={(event) => {
+            valHandlers.onKeyDown(event);
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setMenuOpen(true);
+              window.requestAnimationFrame(() => {
+                const selected = menuRef.current?.querySelector<HTMLButtonElement>(
+                  '[role="option"][aria-selected="true"]',
+                );
+                const first =
+                  menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+                (selected ?? first)?.focus();
+              });
+            }
+          }}
+          onKeyUp={valHandlers.onKeyUp}
+          onPointerDown={valHandlers.onPointerDown}
+          onPointerUp={valHandlers.onPointerUp}
+          onPointerLeave={valHandlers.onPointerLeave}
+          onPointerCancel={valHandlers.onPointerCancel}
+          onBlur={valHandlers.onBlur}
+        >
+          <span>{Math.round(currentZoomLevel * 100)}%</span>
+          <ChevronDown className={styles.zoomChevron} size={12} strokeWidth={2} aria-hidden />
+        </motion.button>
+
+        {!compact ? (
+          canZoomIn ? (
+            <Tooltip content="放大" side="bottom">
+              <motion.button
+                type="button"
+                className={cn(styles.zoomStepBtn, styles.zoomStepRight)}
+                aria-label="放大"
+                animate={{ scale: reduced ? 1 : inPressed ? 0.9 : 1 }}
+                transition={READER_MOTION.press}
+                onClick={stepZoomIn}
+                {...inHandlers}
+              >
+                <ZoomStepGlyph kind="in" />
+              </motion.button>
+            </Tooltip>
+          ) : (
+            <button
+              type="button"
+              className={cn(styles.zoomStepBtn, styles.zoomStepRight)}
+              aria-label="放大"
+              disabled
+            >
+              <ZoomStepGlyph kind="in" />
+            </button>
+          )
+        ) : null}
+      </div>
+
+      <AnimatePresence>
+        {menuOpen && !controlsDisabled ? (
+          <motion.div
+            ref={menuRef}
+            className={styles.zoomMenu}
+            role="listbox"
+            aria-label="选择缩放比例"
+            initial={reduced ? { opacity: 1 } : { opacity: 0, y: -4, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={
+              reduced
+                ? { opacity: 0, transition: { duration: 0 } }
+                : { opacity: 0, y: -3, scale: 0.98, transition: READER_MOTION.exit }
+            }
+            transition={reduced ? { duration: 0 } : READER_MOTION.popover}
+            onKeyDown={handleMenuKeyDown}
+          >
+            {compact ? (
+              <>
+                <div className={styles.zoomMenuStepRow} role="group" aria-label="快捷缩放">
+                  <button
+                    type="button"
+                    className={styles.zoomMenuStepBtn}
+                    aria-label="缩小"
+                    disabled={!canZoomOut}
+                    onClick={stepZoomOut}
+                  >
+                    <ZoomStepGlyph kind="out" />
+                    <span>缩小</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.zoomMenuStepBtn}
+                    aria-label="放大"
+                    disabled={!canZoomIn}
+                    onClick={stepZoomIn}
+                  >
+                    <ZoomStepGlyph kind="in" />
+                    <span>放大</span>
+                  </button>
+                </div>
+                <div className={styles.zoomMenuSep} role="separator" />
+              </>
+            ) : null}
+            {ZOOM_MODES.map((mode) => {
+              const selected = isZoomMode(zoomLevel) && zoomLevel === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={styles.zoomOption}
+                  onClick={() => choose(mode)}
+                >
+                  <span>{ZOOM_MODE_LABELS[mode]}</span>
+                  {selected ? (
+                    <Check className={styles.zoomOptionCheck} size={13} strokeWidth={2.2} />
+                  ) : null}
+                </button>
+              );
+            })}
+            <div className={styles.zoomMenuSep} role="separator" />
+            {zoomOptions.map((option) => {
+              const selected = !isZoomMode(zoomLevel) && roundedZoom === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={styles.zoomOption}
+                  onClick={() => choose(option)}
+                >
+                  <span>{Math.round(option * 100)}%</span>
+                  {selected ? (
+                    <Check className={styles.zoomOptionCheck} size={13} strokeWidth={2.2} />
+                  ) : null}
+                </button>
+              );
+            })}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+type PdfSearchPhase = "idle" | "debouncing" | "searching" | "settled";
+
+/** 保持原有 EmbedPDF 检索协议，明确区分防抖等待、已提交等待与当前词已完成 */
+function usePdfSearchController(documentId: string) {
   const { state, provides } = useSearch(documentId);
   const { provides: scroll } = useScroll(documentId);
   const [searchDraft, setSearchDraft] = React.useState("");
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [isSearching, setIsSearching] = React.useState(false);
+  const [settledQuery, setSettledQuery] = React.useState("");
+  const [phase, setPhase] = React.useState<PdfSearchPhase>("idle");
   const providesRef = React.useRef(provides);
   const scrollRef = React.useRef(scroll);
   const searchRequestIdRef = React.useRef(0);
-  const hasActiveQuery = Boolean(searchQuery.trim());
-  const resultLabel = isSearching
-    ? "Searching"
-    : !hasActiveQuery
-      ? "No search"
-      : state.total
-        ? `${state.activeResultIndex + 1} / ${state.total}`
-        : "No results";
+  const debounceTimerRef = React.useRef<number | null>(null);
+  const submittedQueryRef = React.useRef<string | null>(null);
+
+  const clearDebounceTimer = React.useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  React.useEffect(() => {
+    providesRef.current = provides;
+    scrollRef.current = scroll;
+  }, [provides, scroll]);
+
+  React.useEffect(() => {
+    return () => {
+      clearDebounceTimer();
+      searchRequestIdRef.current += 1;
+    };
+  }, [clearDebounceTimer]);
+
   const scrollToResult = React.useCallback(
     (index: number) => {
       const result = state.results[index];
@@ -709,204 +1050,317 @@ function PDFViewerSearchControl({
     },
     [scroll, state.results],
   );
-  React.useEffect(() => {
-    providesRef.current = provides;
-    scrollRef.current = scroll;
-  }, [provides, scroll]);
-  const runSearch = React.useCallback((rawQuery: string) => {
-    const query = rawQuery.trim();
-    const requestId = searchRequestIdRef.current + 1;
-    searchRequestIdRef.current = requestId;
-    setSearchQuery(query);
-    const searchProvider = providesRef.current;
-    const scrollProvider = scrollRef.current;
-    if (!searchProvider) {
-      setIsSearching(false);
-      return;
-    }
-    if (!query) {
-      searchProvider.stopSearch();
-      setIsSearching(false);
-      return;
-    }
-    setIsSearching(true);
-    searchProvider.startSearch();
-    searchProvider.searchAllPages(query).wait(
-      (result) => {
-        if (searchRequestIdRef.current !== requestId) return;
-        const firstResult = result.results[0];
-        if (firstResult && scrollProvider) {
-          searchProvider.goToResult(0);
-          const firstRect = firstResult.rects[0];
-          scrollProvider.scrollToPage({
-            pageNumber: firstResult.pageIndex + 1,
-            ...(firstRect
-              ? {
-                  pageCoordinates: {
-                    x: firstRect.origin.x,
-                    y: firstRect.origin.y,
-                  },
-                  alignY: 30,
-                }
-              : {}),
-            behavior: "auto",
-          });
-        }
-        setIsSearching(false);
-      },
-      () => {
-        if (searchRequestIdRef.current !== requestId) return;
-        setIsSearching(false);
-      },
-    );
-  }, []);
-  React.useEffect(() => {
-    if (!searchDraft.trim()) return;
-    const timeoutId = window.setTimeout(() => {
-      runSearch(searchDraft);
-    }, PDF_SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timeoutId);
-  }, [runSearch, searchDraft]);
+
+  const runSearch = React.useCallback(
+    (rawQuery: string) => {
+      clearDebounceTimer();
+      const query = rawQuery.trim();
+      const requestId = searchRequestIdRef.current + 1;
+      searchRequestIdRef.current = requestId;
+      const searchProvider = providesRef.current;
+      const scrollProvider = scrollRef.current;
+      if (!query) {
+        submittedQueryRef.current = null;
+        setSettledQuery("");
+        setPhase("idle");
+        searchProvider?.stopSearch();
+        return;
+      }
+      if (!searchProvider) {
+        submittedQueryRef.current = null;
+        setPhase("idle");
+        return;
+      }
+      submittedQueryRef.current = query;
+      setPhase("searching");
+      searchProvider.startSearch();
+      searchProvider.searchAllPages(query).wait(
+        (result) => {
+          if (searchRequestIdRef.current !== requestId) return;
+          submittedQueryRef.current = null;
+          setSettledQuery(query);
+          setPhase("settled");
+          const firstResult = result.results[0];
+          if (firstResult && scrollProvider) {
+            searchProvider.goToResult(0);
+            const firstRect = firstResult.rects[0];
+            scrollProvider.scrollToPage({
+              pageNumber: firstResult.pageIndex + 1,
+              ...(firstRect
+                ? {
+                    pageCoordinates: {
+                      x: firstRect.origin.x,
+                      y: firstRect.origin.y,
+                    },
+                    alignY: 30,
+                  }
+                : {}),
+              behavior: "auto",
+            });
+          }
+        },
+        () => {
+          if (searchRequestIdRef.current !== requestId) return;
+          submittedQueryRef.current = null;
+          setSettledQuery(query);
+          setPhase("settled");
+        },
+      );
+    },
+    [clearDebounceTimer],
+  );
+
   const handleSearchDraftChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const nextDraft = event.target.value;
+      const trimmed = nextDraft.trim();
+      clearDebounceTimer();
       setSearchDraft(nextDraft);
-      if (nextDraft.trim()) {
-        setIsSearching(true);
+
+      if (!trimmed) {
+        searchRequestIdRef.current += 1;
+        submittedQueryRef.current = null;
+        setSettledQuery("");
+        setPhase("idle");
+        providesRef.current?.stopSearch();
         return;
       }
+
+      // 删改回已完成的当前词且无在途请求时，直接保持已完成态，避免重复搜索
+      if (trimmed === settledQuery && submittedQueryRef.current === null) {
+        setPhase("settled");
+        return;
+      }
+
+      // 新词使旧的在途响应失效，避免旧结果晚到抢占滚动位置
       searchRequestIdRef.current += 1;
-      setSearchQuery("");
-      setIsSearching(false);
-      provides?.stopSearch();
+      submittedQueryRef.current = null;
+      setPhase("debouncing");
+      debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
+        runSearch(trimmed);
+      }, PDF_SEARCH_DEBOUNCE_MS);
     },
-    [provides],
+    [clearDebounceTimer, runSearch, settledQuery],
   );
+
   const clearSearch = React.useCallback(() => {
+    clearDebounceTimer();
     searchRequestIdRef.current += 1;
+    submittedQueryRef.current = null;
     setSearchDraft("");
-    setSearchQuery("");
-    setIsSearching(false);
-    provides?.stopSearch();
-  }, [provides]);
+    setSettledQuery("");
+    setPhase("idle");
+    providesRef.current?.stopSearch();
+  }, [clearDebounceTimer]);
+
   const navigate = React.useCallback(
     (direction: 1 | -1) => {
-      if (!provides || state.total === 0) return;
+      if (phase !== "settled" || !provides || state.total === 0) return;
       const index = direction === 1 ? provides.nextResult() : provides.previousResult();
       scrollToResult(index);
     },
-    [provides, scrollToResult, state.total],
+    [phase, provides, scrollToResult, state.total],
   );
+
+  const handleEnter = React.useCallback(
+    (shiftKey: boolean) => {
+      const trimmed = searchDraft.trim();
+      if (!trimmed) return;
+      if (phase === "settled" && settledQuery === trimmed) {
+        if (state.total > 0) {
+          navigate(shiftKey ? -1 : 1);
+        }
+        return;
+      }
+      if (phase === "searching" && submittedQueryRef.current === trimmed) {
+        // 当前词已提交在途：不重复发搜索，也不误导航旧结果
+        return;
+      }
+      runSearch(trimmed);
+    },
+    [navigate, phase, runSearch, searchDraft, settledQuery, state.total],
+  );
+
+  const hasActiveQuery = Boolean(settledQuery) || phase === "searching";
+  const isBusy = phase === "debouncing" || phase === "searching";
+  const isSettled = phase === "settled";
+
+  return {
+    activeResultIndex: state.activeResultIndex,
+    clearSearch,
+    handleEnter,
+    handleSearchDraftChange,
+    hasActiveQuery,
+    isBusy,
+    isSettled,
+    navigate,
+    searchDraft,
+    total: state.total,
+  };
+}
+
+/** 紧凑单行悬浮查找条：贴靠阅读工作台右上角，Esc 关闭并归还焦点 */
+function PDFViewerSearchBar({
+  activeResultIndex,
+  hasActiveQuery,
+  isBusy,
+  isSettled,
+  open,
+  searchDraft,
+  total,
+  onChange,
+  onClear,
+  onClose,
+  onEnter,
+  onNavigate,
+}: {
+  activeResultIndex: number;
+  hasActiveQuery: boolean;
+  isBusy: boolean;
+  isSettled: boolean;
+  open: boolean;
+  searchDraft: string;
+  total: number;
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onClear: () => void;
+  onClose: () => void;
+  onEnter: (shiftKey: boolean) => void;
+  onNavigate: (direction: 1 | -1) => void;
+}) {
+  const reduced = useReducedMotion();
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const navDisabled = !isSettled || total === 0;
+  const [prevPressed, prevHandlers] = usePressFeedback(navDisabled);
+  const [nextPressed, nextHandlers] = usePressFeedback(navDisabled);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
   return (
-    <Popover>
-      <ToolbarTooltip label="Search text">
-        <PopoverTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search text"
-              disabled={controlsDisabled}
-            >
-              <IconPlaceholder
-                lucide="Search"
-                tabler="IconSearch"
-                hugeicons="Search01Icon"
-                phosphor="MagnifyingGlassIcon"
-                remixicon="RiSearchLine"
-                className="size-4"
-              />
-            </Button>
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          className={styles.searchBar}
+          role="search"
+          aria-label="查找文内文字"
+          initial={reduced ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={
+            reduced
+              ? { opacity: 0, transition: { duration: 0 } }
+              : { opacity: 0, y: -5, scale: 0.98, transition: READER_MOTION.exit }
           }
-        ></PopoverTrigger>
-      </ToolbarTooltip>
-      <PopoverContent align="end" className="w-72">
-        <div className="space-y-3">
-          <Input
-            placeholder="Search text"
+          transition={reduced ? { duration: 0 } : READER_MOTION.popover}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              onClose();
+            }
+          }}
+        >
+          <Search className={styles.searchIcon} size={14} strokeWidth={1.8} aria-hidden />
+          <input
+            ref={inputRef}
+            className={styles.searchInput}
+            type="text"
+            placeholder="查找文内文字…"
+            aria-label="查找文内文字"
             value={searchDraft}
-            onChange={handleSearchDraftChange}
+            onChange={onChange}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
-              if (event.shiftKey && state.total) {
-                navigate(-1);
-              } else if (state.total) {
-                navigate(1);
-              } else if (searchDraft.trim()) {
-                runSearch(searchDraft);
-              }
+              onEnter(event.shiftKey);
             }}
           />
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 text-xs text-muted-foreground">
-              <div className="truncate">
-                {state.total ? (
-                  <>
-                    <span className="text-primary">{state.activeResultIndex + 1}</span>
-                    {` / ${state.total}`}
-                  </>
-                ) : (
-                  resultLabel
-                )}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Previous result"
-                disabled={isSearching || state.total === 0}
-                onClick={() => navigate(-1)}
-              >
-                <IconPlaceholder
-                  lucide="ChevronLeft"
-                  tabler="IconChevronLeft"
-                  hugeicons="ArrowLeft01Icon"
-                  phosphor="CaretLeftIcon"
-                  remixicon="RiArrowLeftSLine"
-                  className="size-4"
-                />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Next result"
-                disabled={isSearching || state.total === 0}
-                onClick={() => navigate(1)}
-              >
-                <IconPlaceholder
-                  lucide="ArrowRight"
-                  tabler="IconArrowRight"
-                  hugeicons="ArrowRight01Icon"
-                  phosphor="ArrowRightIcon"
-                  remixicon="RiArrowRightLine"
-                  className="size-4"
-                />
-              </Button>
-            </div>
+          {searchDraft ? (
+            <button
+              type="button"
+              className={styles.searchClear}
+              aria-label="清空查找"
+              onClick={() => {
+                onClear();
+                inputRef.current?.focus();
+              }}
+            >
+              <X size={13} strokeWidth={2} />
+            </button>
+          ) : null}
+
+          {isBusy ? (
+            <span className={styles.searchMeta}>查找中…</span>
+          ) : isSettled && hasActiveQuery ? (
+            total > 0 ? (
+              <span className={styles.searchMeta}>
+                <span className={styles.searchMetaActive}>{activeResultIndex + 1}</span>
+                {` / ${total}`}
+              </span>
+            ) : (
+              <span className={cn(styles.searchMeta, styles.searchMetaEmpty)}>无结果</span>
+            )
+          ) : null}
+
+          <div className={styles.searchNavGroup} role="group" aria-label="切换查找结果">
+            <motion.button
+              type="button"
+              className={cn(styles.searchNavBtn, styles.searchNavPrev)}
+              aria-label="上一处匹配"
+              disabled={navDisabled}
+              animate={{ scale: reduced ? 1 : prevPressed ? 0.9 : 1 }}
+              transition={READER_MOTION.press}
+              onClick={() => onNavigate(-1)}
+              {...prevHandlers}
+            >
+              <ChevronUp size={14} strokeWidth={2} />
+            </motion.button>
+            <motion.button
+              type="button"
+              className={cn(styles.searchNavBtn, styles.searchNavNext)}
+              aria-label="下一处匹配"
+              disabled={navDisabled}
+              animate={{ scale: reduced ? 1 : nextPressed ? 0.9 : 1 }}
+              transition={READER_MOTION.press}
+              onClick={() => onNavigate(1)}
+              {...nextHandlers}
+            >
+              <ChevronDown size={14} strokeWidth={2} />
+            </motion.button>
           </div>
-          <div className="flex justify-end">
-            <Button type="button" variant="outline" size="sm" onClick={clearSearch}>
-              Clear
-            </Button>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
+
+          <button
+            type="button"
+            className={styles.searchCloseBtn}
+            aria-label="关闭查找"
+            onClick={onClose}
+          >
+            <X size={14} strokeWidth={1.9} />
+          </button>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
+
 function PDFViewerToolbar({
   activePage,
+  compactRotate,
+  compactZoom,
   controlsDisabled,
   currentZoomLevel,
   downloadDisabled = controlsDisabled,
+  fileName,
   isPreparingDownload = false,
   numPages,
-  searchControl,
+  searchActive,
+  searchHasQuery,
+  searchTriggerRef,
   sidebarOpen,
   showDownload,
   showRotateControls,
@@ -915,18 +1369,24 @@ function PDFViewerToolbar({
   onDownload,
   onPageChange,
   onRotate,
+  onToggleSearch,
   onToggleSidebar,
   onUploadFile,
   onZoomChange,
   zoomLevel,
 }: {
   activePage: number;
+  compactRotate: boolean;
+  compactZoom: boolean;
   controlsDisabled: boolean;
   currentZoomLevel: number;
   downloadDisabled?: boolean;
+  fileName?: string;
   isPreparingDownload?: boolean;
   numPages: number;
-  searchControl: React.ReactNode;
+  searchActive: boolean;
+  searchHasQuery: boolean;
+  searchTriggerRef?: React.Ref<HTMLButtonElement>;
   sidebarOpen: boolean;
   showDownload: boolean;
   showRotateControls: boolean;
@@ -935,46 +1395,28 @@ function PDFViewerToolbar({
   onDownload?: () => void;
   onPageChange: (pageNumber: number) => void;
   onRotate: (direction: 1 | -1) => void;
+  onToggleSearch: () => void;
   onToggleSidebar: () => void;
   onUploadFile?: (file: File) => void;
   onZoomChange: (zoomLevel: ZoomMode | number) => void;
   zoomLevel: ZoomMode | number;
 }) {
-  const selectValue = isZoomMode(zoomLevel)
-    ? zoomLevel
-    : String(Number(currentZoomLevel.toFixed(2)));
-  const zoomOptions = ZOOM_OPTIONS.includes(Number(currentZoomLevel.toFixed(2)))
-    ? ZOOM_OPTIONS
-    : [...ZOOM_OPTIONS, Number(currentZoomLevel.toFixed(2))].sort((left, right) => left - right);
+  const showInlineRotate = showRotateControls && !compactRotate;
+  const hasOverflowMenu = showDownload || showUpload || (compactRotate && showRotateControls);
+
   return (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <TooltipProvider>
-          <ToolbarTooltip label="Pages sidebar">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Pages sidebar"
-              aria-pressed={sidebarOpen}
-              data-active={sidebarOpen ? "" : undefined}
-              className={cn(
-                sidebarOpen && "bg-accent text-accent-foreground ring-1 ring-ring/40 ring-inset",
-              )}
-              disabled={controlsDisabled}
-              onClick={onToggleSidebar}
-            >
-              <IconPlaceholder
-                lucide="PanelLeft"
-                tabler="IconLayoutSidebar"
-                hugeicons="SidebarLeftIcon"
-                phosphor="SidebarIcon"
-                remixicon="RiLayoutLeftLine"
-                className="size-4"
-              />
-            </Button>
-          </ToolbarTooltip>
-        </TooltipProvider>
+    <header className={styles.toolbar} role="toolbar" aria-label="阅读工具栏">
+      <div className={styles.toolbarLeft}>
+        <ToolbarIconButton
+          active={sidebarOpen}
+          disabled={controlsDisabled}
+          label="页面缩略图"
+          tooltip={sidebarOpen ? "收起缩略图" : "页面缩略图"}
+          onClick={onToggleSidebar}
+        >
+          <ThumbnailsToggleGlyph open={sidebarOpen} />
+        </ToolbarIconButton>
+
         <PDFViewerPageNumberControl
           activePage={activePage}
           controlsDisabled={controlsDisabled}
@@ -982,152 +1424,78 @@ function PDFViewerToolbar({
           onPageChange={onPageChange}
         />
       </div>
-      <TooltipProvider>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-          {showRotateControls ? (
-            <>
-              <div className="flex flex-none items-center gap-1">
-                <ToolbarTooltip label="Rotate counterclockwise">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Rotate counterclockwise"
-                    disabled={controlsDisabled}
-                    onClick={() => onRotate(-1)}
-                  >
-                    <IconPlaceholder
-                      lucide="RotateCw"
-                      tabler="IconRotateClockwise"
-                      hugeicons="RotateClockwiseIcon"
-                      phosphor="ArrowClockwiseIcon"
-                      remixicon="RiClockwiseLine"
-                      className="size-4"
-                    />
-                  </Button>
-                </ToolbarTooltip>
-                <ToolbarTooltip label="Rotate clockwise">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Rotate clockwise"
-                    disabled={controlsDisabled}
-                    onClick={() => onRotate(1)}
-                  >
-                    <IconPlaceholder
-                      lucide="RotateCw"
-                      tabler="IconRotateClockwise"
-                      hugeicons="RotateClockwiseIcon"
-                      phosphor="ArrowClockwiseIcon"
-                      remixicon="RiClockwiseLine"
-                      className="size-4 -scale-x-100"
-                    />
-                  </Button>
-                </ToolbarTooltip>
-              </div>
-              <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-            </>
-          ) : null}
-          <div className="flex flex-none items-center gap-1">
-            <ToolbarTooltip label="Zoom out">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Zoom out"
-                disabled={controlsDisabled || currentZoomLevel <= ZOOM_OPTIONS[0]}
-                onClick={() => {
-                  const nextZoom = [...ZOOM_OPTIONS]
-                    .reverse()
-                    .find((option) => option < currentZoomLevel);
-                  onZoomChange(nextZoom ?? ZOOM_OPTIONS[0]);
-                }}
-              >
-                <IconPlaceholder
-                  lucide="CircleMinus"
-                  tabler="IconCircleMinus"
-                  hugeicons="MinusSignCircleIcon"
-                  phosphor="MinusCircleIcon"
-                  remixicon="RiIndeterminateCircleLine"
-                  className="size-4"
-                />
-              </Button>
-            </ToolbarTooltip>
-            <Select
-              value={selectValue}
-              onValueChange={(value) => {
-                const next = String(value);
-                onZoomChange(isZoomMode(next) ? next : Number(next));
-              }}
+
+      {fileName ? (
+        <span className={styles.toolbarTitle} title={fileName}>
+          {fileName}
+        </span>
+      ) : null}
+
+      <div className={styles.toolbarRight}>
+        {showInlineRotate ? (
+          <>
+            <ToolbarIconButton
               disabled={controlsDisabled}
-              modal={false}
+              label="逆时针旋转"
+              onClick={() => onRotate(-1)}
             >
-              <SelectTrigger size="sm" className="w-[104px] min-w-[104px]" aria-label="Zoom level">
-                <SelectValue placeholder="Zoom">{Math.round(currentZoomLevel * 100)}%</SelectValue>
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false}>
-                {(Object.keys(ZOOM_MODE_LABELS) as ZoomMode[]).map((mode) => (
-                  <SelectItem key={mode} value={mode}>
-                    {ZOOM_MODE_LABELS[mode]}
-                  </SelectItem>
-                ))}
-                {zoomOptions.map((option) => (
-                  <SelectItem key={option} value={String(option)}>
-                    {Math.round(option * 100)}%
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <ToolbarTooltip label="Zoom in">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Zoom in"
-                disabled={
-                  controlsDisabled || currentZoomLevel >= ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]
-                }
-                onClick={() => {
-                  const nextZoom = ZOOM_OPTIONS.find((option) => option > currentZoomLevel);
-                  onZoomChange(nextZoom ?? ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1]);
-                }}
-              >
-                <IconPlaceholder
-                  lucide="CirclePlusIcon"
-                  tabler="IconCirclePlusFilled"
-                  hugeicons="PlusSignCircleIcon"
-                  phosphor="PlusCircleIcon"
-                  remixicon="RiAddCircleFill"
-                  className="size-4"
-                />
-              </Button>
-            </ToolbarTooltip>
-          </div>
-          <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-          {searchControl}
-          {toolbarActions ? (
-            <>
-              <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-              {toolbarActions}
-            </>
-          ) : null}
-          {showDownload || showUpload ? (
-            <>
-              <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-              <PDFViewerFileActionsMenu
-                downloadDisabled={downloadDisabled}
-                isPreparingDownload={isPreparingDownload}
-                onDownload={onDownload}
-                onUploadFile={onUploadFile}
-                showDownload={showDownload}
-                showUpload={showUpload}
-              />
-            </>
-          ) : null}
-        </div>
-      </TooltipProvider>
-    </div>
+              <RotateGlyph direction={-1} />
+            </ToolbarIconButton>
+            <ToolbarIconButton
+              disabled={controlsDisabled}
+              label="顺时针旋转"
+              onClick={() => onRotate(1)}
+            >
+              <RotateGlyph direction={1} />
+            </ToolbarIconButton>
+            <span className={styles.divider} aria-hidden="true" />
+          </>
+        ) : null}
+
+        <PDFViewerZoomControl
+          compact={compactZoom}
+          controlsDisabled={controlsDisabled}
+          currentZoomLevel={currentZoomLevel}
+          zoomLevel={zoomLevel}
+          onZoomChange={onZoomChange}
+        />
+
+        <span className={styles.divider} aria-hidden="true" />
+
+        <ToolbarIconButton
+          buttonRef={searchTriggerRef}
+          active={searchActive || searchHasQuery}
+          disabled={controlsDisabled}
+          label="查找文字"
+          tooltip={searchActive ? "关闭查找" : "查找文字"}
+          onClick={onToggleSearch}
+        >
+          <SearchStatusGlyph active={searchActive} hasQuery={searchHasQuery} />
+        </ToolbarIconButton>
+
+        {hasOverflowMenu ? (
+          <PDFViewerFileActionsMenu
+            compactRotate={compactRotate}
+            controlsDisabled={controlsDisabled}
+            downloadDisabled={downloadDisabled}
+            isPreparingDownload={isPreparingDownload}
+            onDownload={onDownload}
+            onRotate={onRotate}
+            onUploadFile={onUploadFile}
+            showDownload={showDownload}
+            showRotateControls={showRotateControls}
+            showUpload={showUpload}
+          />
+        ) : null}
+
+        {toolbarActions ? (
+          <>
+            <span className={styles.divider} aria-hidden="true" />
+            {toolbarActions}
+          </>
+        ) : null}
+      </div>
+    </header>
   );
 }
 function setPdfViewerRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
@@ -1279,18 +1647,13 @@ function PDFViewerThumbnails({
               role="option"
               data-pdf-viewer-thumbnail-option={pageNumber}
               aria-current={isActive ? "page" : undefined}
-              aria-label={`Page ${pageNumber}`}
+              aria-label={`第 ${pageNumber} 页`}
               aria-posinset={pageNumber}
               aria-selected={isSelected}
               aria-setsize={pageCount}
-              data-selected={isSelected ? "" : undefined}
-              className={cn(
-                "flex h-full w-full cursor-default flex-col items-center justify-between rounded-md px-2 py-0 text-xs transition-shadow outline-none select-none hover:bg-sidebar-accent",
-                isActive || isSelected
-                  ? "bg-sidebar-accent text-foreground"
-                  : "text-muted-foreground",
-                isActive && THUMBNAIL_FOCUS_RING_CLASS,
-              )}
+              data-active={isActive ? "true" : undefined}
+              data-selected={isSelected ? "true" : undefined}
+              className={styles.thumbOption}
               onClick={(event) => {
                 const mode = event.shiftKey
                   ? "range"
@@ -1301,7 +1664,7 @@ function PDFViewerThumbnails({
               }}
             >
               <span
-                className="mt-0 flex items-center justify-center overflow-hidden rounded-md bg-transparent"
+                className={styles.thumbPaperWrap}
                 style={{
                   width: meta.width + imagePadding * 2,
                   height: meta.height + imagePadding * 2,
@@ -1311,17 +1674,12 @@ function PDFViewerThumbnails({
                 <ThumbImg
                   documentId={documentId}
                   meta={meta}
-                  className="block rounded-sm object-contain"
+                  className={styles.thumbPaper}
                   style={thumbnailImageStyle}
                 />
               </span>
-              <span
-                className="flex items-center justify-center tabular-nums"
-                style={{ height: meta.labelHeight }}
-              >
-                <span className="flex min-w-5 items-center justify-center px-1.5 text-center leading-5">
-                  {pageNumber}
-                </span>
+              <span className={styles.thumbLabel} style={{ height: meta.labelHeight }}>
+                <span className={styles.thumbPageNum}>{pageNumber}</span>
               </span>
             </div>
           </div>
@@ -1447,7 +1805,7 @@ function PDFViewerThumbnailScrollArea({
       viewportClassName="group/pdf-thumbnail-sidebar px-4 focus-visible:ring-0 focus-visible:ring-offset-0"
       viewportProps={{
         "aria-activedescendant": activeDescendantId,
-        "aria-label": "PDF pages",
+        "aria-label": "PDF 页面缩略图",
         "aria-multiselectable": true,
         onKeyDown,
         onMouseDown: (event) => {
@@ -1942,6 +2300,9 @@ function PDFViewerInner({
   const { provides: thumbnails } = useThumbnailCapability();
   const { plugin: thumbnailPlugin } = useThumbnailPlugin();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const searchTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const search = usePdfSearchController(documentId);
   const [isPreparingDownload, setIsPreparingDownload] = React.useState(false);
   const [pageRotationDeltas, setPageRotationDeltas] = React.useState<PageRotationDeltas>(
     () => new Map(),
@@ -1953,8 +2314,10 @@ function PDFViewerInner({
     () => pdfDocument?.pages.map((page) => normalizeRotation(page.rotation)) ?? [],
     [pdfDocument],
   );
-  const [viewerShellRef, viewerShellWidth] = useElementWidth<HTMLDivElement>();
+  const [viewerShellRef, viewerShellWidth] = useElementWidth<HTMLElement>();
   const sidebarInline = useInlineThumbnailSidebar(viewerShellWidth);
+  const compactRotate = viewerShellWidth > 0 && viewerShellWidth < COMPACT_ROTATE_BREAKPOINT;
+  const compactZoom = viewerShellWidth > 0 && viewerShellWidth < COMPACT_ZOOM_BREAKPOINT;
   const viewportElementRef = React.useRef<HTMLDivElement | null>(null);
   const pageRotationDeltasRef = React.useRef(pageRotationDeltas);
   const selectedPageIndexesRef = React.useRef(selectedPageIndexes);
@@ -2213,7 +2576,8 @@ function PDFViewerInner({
             key={`${page.pageIndex}-${pageRotation}`}
             data-pdf-viewer-page={pageNumber}
             className={cn(
-              "relative border border-transparent bg-transparent shadow-xs select-none selection:bg-transparent selection:text-inherit",
+              styles.pageFrame,
+              "selection:bg-transparent selection:text-inherit",
               pageClassName?.(pageNumber),
             )}
             style={{ backgroundColor: "transparent" }}
@@ -2332,29 +2696,27 @@ function PDFViewerInner({
     };
   }, [zoom, documentId, viewerShellRef]);
 
+  const closeSearch = React.useCallback(() => {
+    setSearchOpen(false);
+    searchTriggerRef.current?.focus();
+  }, []);
+
   return (
-    <div
-      data-slot="pdf-viewer"
-      className={cn(
-        "flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden bg-background",
-        className,
-      )}
-    >
+    <div data-slot="pdf-viewer" className={cn(styles.root, className)}>
       {showToolbar ? (
         <PDFViewerToolbar
           activePage={activePage}
+          compactRotate={compactRotate}
+          compactZoom={compactZoom}
           controlsDisabled={controlsDisabled}
           currentZoomLevel={currentZoomLevel}
           downloadDisabled={downloadDisabled}
+          fileName={fileName}
           isPreparingDownload={isPreparingDownload}
           numPages={numPages}
-          searchControl={
-            <PDFViewerSearchControl
-              key={documentId}
-              documentId={documentId}
-              controlsDisabled={controlsDisabled}
-            />
-          }
+          searchActive={searchOpen}
+          searchHasQuery={search.hasActiveQuery}
+          searchTriggerRef={searchTriggerRef}
           sidebarOpen={sidebarOpen}
           showDownload={showDownload}
           showRotateControls={showRotateControls}
@@ -2363,20 +2725,32 @@ function PDFViewerInner({
           onDownload={() => void handleDownload()}
           onPageChange={(page) => void scrollToPage(page)}
           onRotate={rotateSelectedPages}
+          onToggleSearch={() => setSearchOpen((open) => !open)}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
           onUploadFile={(file) => void handleUpload(file)}
           onZoomChange={(zoomLevel) => zoom?.requestZoom(zoomLevel)}
           zoomLevel={zoomState.zoomLevel}
         />
       ) : null}
-      <div
-        ref={viewerShellRef}
-        className="relative flex min-h-0 flex-1 overflow-hidden bg-muted/30"
-      >
+      <section ref={viewerShellRef} className={styles.stage} aria-label="文档预览区">
+        <PDFViewerSearchBar
+          activeResultIndex={search.activeResultIndex}
+          hasActiveQuery={search.hasActiveQuery}
+          isBusy={search.isBusy}
+          isSettled={search.isSettled}
+          open={searchOpen && !controlsDisabled}
+          searchDraft={search.searchDraft}
+          total={search.total}
+          onChange={search.handleSearchDraftChange}
+          onClear={search.clearSearch}
+          onClose={closeSearch}
+          onEnter={search.handleEnter}
+          onNavigate={search.navigate}
+        />
         {isLoading ? (
           <PDFViewerLoadingSkeleton sidebarInline={sidebarInline} sidebarOpen={sidebarOpen} />
         ) : null}
-        <div className="flex h-full max-h-full min-h-0 w-full flex-1 overflow-hidden">
+        <div className={styles.stageInner}>
           <DocumentViewerThumbnailSidebar
             closedInlineClassName={THUMBNAIL_SIDEBAR_CLOSED_CLASS}
             inline={sidebarInline}
@@ -2414,7 +2788,7 @@ function PDFViewerInner({
             <CopyToClipboard />
           </PDFViewerScrollAreaViewport>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -2470,6 +2844,7 @@ function PDFViewerDocumentLoader({
       <PDFViewerFallbackShell
         className={innerProps.className}
         defaultZoom={innerProps.defaultZoom}
+        fileName={innerProps.fileName}
         showDownload={innerProps.showDownload}
         showRotateControls={innerProps.showRotateControls}
         showToolbar={innerProps.showToolbar}
@@ -2586,7 +2961,8 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(funct
       <PDFViewerFallbackShell
         className={className}
         defaultZoom={defaultZoom}
-        errorMessage="Unable to load the PDF engine."
+        errorMessage="无法加载 PDF 阅读引擎，请刷新重试。"
+        fileName={fileName}
         showDownload={showDownload}
         showRotateControls={showRotateControls}
         showToolbar={showToolbar}
@@ -2606,6 +2982,7 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(funct
       <PDFViewerFallbackShell
         className={className}
         defaultZoom={defaultZoom}
+        fileName={fileName}
         showDownload={showDownload}
         showRotateControls={showRotateControls}
         showToolbar={showToolbar}
@@ -2651,21 +3028,14 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(funct
     </PDFViewerScrollAreaResolverContext.Provider>
   );
 });
-function InlineSpinner({ className, ...props }: InlineRegistryIconProps) {
+function InlineSpinner({ className }: { className?: string }) {
   return (
-    <IconPlaceholder
-      lucide="LoaderCircle"
-      tabler="IconLoader2"
-      hugeicons="Loading03Icon"
-      phosphor="CircleNotchIcon"
-      remixicon="RiLoader4Line"
+    <LoaderCircle
+      size={15}
+      strokeWidth={1.9}
       role="status"
-      aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
-      {...props}
+      aria-label="加载中"
+      className={cn(styles.spinner, className)}
     />
   );
 }
-type InlineRegistryIconProps = Omit<React.ComponentProps<"svg">, "children" | "strokeWidth"> & {
-  strokeWidth?: number;
-};

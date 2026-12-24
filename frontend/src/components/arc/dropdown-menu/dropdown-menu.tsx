@@ -153,6 +153,7 @@ export function DropdownMenu({
         className={triggerClass}
         type="button"
         aria-label={iconOnly ? label : undefined}
+        title={iconOnly ? undefined : label}
       >
         {icon && (
           <span className={styles.triggerIcon} aria-hidden="true">
