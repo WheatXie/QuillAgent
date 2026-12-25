@@ -100,7 +100,7 @@
   }
 
   .iconBtn[data-active="true"]:hover:not(:disabled) {
-    background: var(--accent-subtle-hover);
+    background: var(--surface-muted-hover);
   }
 }
 
@@ -110,8 +110,12 @@
 }
 
 .iconBtn[data-active="true"] {
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
   color: var(--accent-strong);
+}
+
+:global(:root[data-theme="dark"]) .iconBtn[data-active="true"] {
+  color: var(--accent);
 }
 
 .iconBtn:disabled {
@@ -276,6 +280,10 @@
   box-shadow: var(--shadow-resting);
 }
 
+:global(:root[data-theme="dark"]) .zoomValueBtn[aria-expanded="true"] {
+  background: var(--surface-inset);
+}
+
 .zoomStepBtn:disabled,
 .zoomValueBtn:disabled {
   color: var(--text-muted);
@@ -304,6 +312,10 @@
   padding: 2px;
   border-radius: 8px;
   background: var(--surface-muted);
+}
+
+:global(:root[data-theme="dark"]) .zoomMenuStepRow {
+  background: var(--surface-inset);
 }
 
 .zoomMenuStepBtn {
@@ -349,7 +361,7 @@
   opacity: 0.42;
 }
 
-/* 缩放弹出菜单：平涂浮面 + 轻阴影，无假 3D 高光边 */
+/* 缩放弹出菜单：平涂浮面 + 轻阴影（暗色 T21 浮于 T15 之上），不画外框描边 */
 .zoomMenu {
   position: absolute;
   top: calc(100% + 6px);
@@ -358,7 +370,7 @@
   min-width: 140px;
   max-width: calc(100cqw - 16px);
   padding: 4px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised);
@@ -387,17 +399,13 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .zoomOption:not([aria-selected="true"]):hover {
-    background: var(--surface-hover);
-  }
-
-  .zoomOption[aria-selected="true"]:hover {
-    background: var(--accent-subtle-hover);
+  .zoomOption:hover {
+    background: color-mix(in oklab, var(--foreground) 6.5%, transparent);
   }
 }
 
 .zoomOption[aria-selected="true"] {
-  background: var(--accent-subtle);
+  background: transparent;
   color: var(--foreground);
   font-weight: 500;
 }
@@ -413,7 +421,7 @@
   background: var(--border-subtle);
 }
 
-/* ── 悬浮查找条：贴靠工具栏右下方滑落，单行克制、窄屏自适应 ── */
+/* ── 悬浮查找条：贴靠工具栏右下方滑落，靠浮面层级与投影分离 ── */
 .searchBar {
   position: absolute;
   top: 10px;
@@ -424,7 +432,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px 5px 4px 10px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised);
@@ -502,6 +510,10 @@
   background: var(--surface-muted);
 }
 
+:global(:root[data-theme="dark"]) .searchNavGroup {
+  background: var(--surface-inset);
+}
+
 .searchNavBtn {
   display: inline-flex;
   width: 24px;
@@ -568,18 +580,19 @@
   color: var(--foreground);
 }
 
-/* ── 阅读工作台：浅色用清爽淡灰画布托起纯白纸面，暗色沉静托底、绝不反色纸张 ── */
+/* ── 阅读工作台：浅色取 T96.5 柔白灰（介于 T94 工作台桌面与 T98 工具栏/纯白纸之间），
+   暗色取 T10 chrome（介于 T6 桌面与 T15 工具栏之间），缩放留白时面板边界与底角始终清晰 ── */
 .stage {
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: var(--background);
+  background: oklch(96.6% 0.002 255);
 }
 
 :global(:root[data-theme="dark"]) .stage {
-  background: oklch(14.5% 0.004 255);
+  background: var(--surface-chrome);
 }
 
 .stageInner {
@@ -655,12 +668,12 @@
   }
 
   .thumbOption[data-selected="true"]:hover {
-    background: var(--accent-subtle-hover);
+    background: var(--surface-muted-hover);
   }
 }
 
 .thumbOption[data-selected="true"] {
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
   color: var(--foreground);
 }
 
@@ -722,11 +735,11 @@
   inset: 0;
   z-index: 20;
   display: flex;
-  background: var(--background);
+  background: oklch(96.6% 0.002 255);
 }
 
 :global(:root[data-theme="dark"]) .loadingOverlay {
-  background: oklch(14.5% 0.004 255);
+  background: var(--surface-chrome);
 }
 
 .loadingCenter {
