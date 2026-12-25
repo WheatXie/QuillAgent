@@ -192,144 +192,170 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
 
   if (loadError) {
     return (
-      <p className="settingsAlert" role="alert">
-        {loadError}
-      </p>
+      <div className="settingsBody">
+        <p className="settingsAlert" role="alert">
+          {loadError}
+        </p>
+      </div>
     );
   }
 
   return (
-    <div className="settingsSurface">
-      <div className="settingsGroup">
-        <Input
-          label="基础地址"
-          placeholder="https://api.openai.com/v1"
-          value={baseUrl}
-          onChange={(event) => setBaseUrl(event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-        />
+    <div className="settingsSection">
+      <div className="settingsBody">
+        <div className="settingsSurface">
+          <div className="settingsGroup">
+            <div className="settingRow">
+              <span className="settingLabel">接口连接</span>
+              {saved && !saved.has_api_key ? (
+                <Badge tone="warning" size="sm">
+                  还没有 Key
+                </Badge>
+              ) : null}
+            </div>
 
-        <PasswordField
-          label="API Key"
-          placeholder="sk-…"
-          value={apiKey}
-          onChange={(event) => setApiKey(event.target.value)}
-          description={keyHint}
-          autoComplete="new-password"
-          spellCheck={false}
-        />
-      </div>
+            <Input
+              label="基础地址"
+              placeholder="https://api.openai.com/v1"
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
 
-      <div className="settingsGroup">
-        <div className="modelHead">
-          <span className="settingLabel">可用模型</span>
-          <span className="modelHeadMeta" title={modelId || undefined}>
-            <span className="modelHeadCurrent">{modelId ? `当前 ${modelId}` : "还没选"}</span>
-            {saved?.has_api_key ? null : (
-              <Badge tone="warning" size="sm">
-                还没有 Key
-              </Badge>
+            <PasswordField
+              label="API Key"
+              placeholder="sk-…"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+              description={keyHint}
+              autoComplete="new-password"
+              spellCheck={false}
+            />
+          </div>
+
+          <div className="settingsGroup">
+            <div className="modelHead">
+              <span className="settingLabel">可用模型</span>
+              <span className="modelHeadMeta" title={modelId || undefined}>
+                <span className="modelHeadCurrent">{modelId ? `当前 ${modelId}` : "还没选"}</span>
+              </span>
+              <IconAction label="刷新列表" onClick={() => void detect()} disabled={listing}>
+                <RefreshCw size={15} strokeWidth={1.75} className={listing ? "spin" : undefined} />
+              </IconAction>
+            </div>
+
+            {models === undefined || listing ? (
+              <p className="settingsNote">加载中…</p>
+            ) : models === null ? (
+              <p className="settingsNote">未加载模型列表</p>
+            ) : models.length === 0 ? (
+              <p className="settingsNote">未返回模型</p>
+            ) : (
+              <ul className="modelList">
+                {models.map((id) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      className="modelRow"
+                      data-active={id === modelId || undefined}
+                      aria-pressed={id === modelId}
+                      onClick={() => onModelId(id)}
+                    >
+                      <ModelLogo id={id} />
+                      <span className="modelName" title={id}>
+                        {id}
+                      </span>
+                      <span className="modelProvider">{providerLabel(id)}</span>
+                      {id === modelId ? (
+                        <Check
+                          size={15}
+                          strokeWidth={2}
+                          className="modelChecked"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-          </span>
-          <IconAction label="刷新列表" onClick={() => void detect()} disabled={listing}>
-            <RefreshCw size={15} strokeWidth={1.75} className={listing ? "spin" : undefined} />
-          </IconAction>
-        </div>
+          </div>
 
-        {models === undefined || listing ? (
-          <p className="settingsNote">加载中…</p>
-        ) : models === null ? (
-          <p className="settingsNote">未加载模型列表</p>
-        ) : models.length === 0 ? (
-          <p className="settingsNote">未返回模型</p>
-        ) : (
-          <ul className="modelList">
-            {models.map((id) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  className="modelRow"
-                  data-active={id === modelId || undefined}
-                  aria-pressed={id === modelId}
-                  onClick={() => onModelId(id)}
+          {/* 连接测试：独立于保存主操作，顶部给目标与触发键，下方记每次返回 */}
+          <section className="probePanel" aria-label="连接测试">
+            <div className="probeRequest">
+              <div className="probeHead">
+                <span className="probeTitle">连接测试</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={testing}
+                  disabled={saving}
+                  onClick={() => void test()}
                 >
-                  <ModelLogo id={id} />
-                  <span className="modelName" title={id}>
-                    {id}
+                  发送测试
+                </Button>
+              </div>
+              <div className="probeFields">
+                <div className="probeField">
+                  <span className="probeKey">地址</span>
+                  <span className="probeValue" title={baseUrl.trim() || undefined}>
+                    {baseUrl.trim() || "未填写"}
                   </span>
-                  <span className="modelProvider">{providerLabel(id)}</span>
-                  {id === modelId ? (
-                    <Check size={15} strokeWidth={2} className="modelChecked" aria-hidden="true" />
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                </div>
+                <div className="probeField">
+                  <span className="probeKey">模型</span>
+                  <span className="probeValue" title={modelId || undefined}>
+                    {modelId || "未选择"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="probeResponse">
+              {probes.length === 0 ? (
+                <p className="settingsNote">还没有测试记录</p>
+              ) : (
+                <ul className="probeList">
+                  {probes.map((probe) => (
+                    <li
+                      key={probe.id}
+                      className="probeRow"
+                      data-tone={probe.ok ? "success" : "danger"}
+                    >
+                      <Badge tone={probe.ok ? "success" : "danger"} size="sm" dot>
+                        {probe.ok ? "已连通" : "失败"}
+                      </Badge>
+                      <span className="probeModel" title={probe.model}>
+                        {probe.model}
+                      </span>
+                      <span className="probeMeta">
+                        {probe.ok ? `${probe.latency} ms · ` : ""}
+                        {probe.at}
+                      </span>
+                      <p className="probeMessage">{probe.message}</p>
+                      {probe.reply.trim() && <pre className="probeReply">{probe.reply}</pre>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
 
-      {/* 连接测试：上面是这次要打的地址与模型，下面是每次的返回 */}
-      <section className="probePanel" aria-label="连接测试">
-        <div className="probeRequest">
-          <div className="probeField">
-            <span className="probeKey">地址</span>
-            <span className="probeValue" title={baseUrl.trim() || undefined}>
-              {baseUrl.trim() || "未填写"}
-            </span>
-          </div>
-          <div className="probeField">
-            <span className="probeKey">模型</span>
-            <span className="probeValue" title={modelId || undefined}>
-              {modelId || "未选择"}
-            </span>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={testing}
-            disabled={saving}
-            onClick={() => void test()}
-          >
-            发送测试
+      <div className="settingsFooter">
+        <div className="settingsActions">
+          {result && (
+            <p className="settingsResult" data-tone={result.tone} role="status">
+              {result.text}
+            </p>
+          )}
+          <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
+            保存设置
           </Button>
         </div>
-
-        <div className="probeResponse">
-          {probes.length === 0 ? (
-            <p className="settingsNote">还没有测试记录</p>
-          ) : (
-            <ul className="probeList">
-              {probes.map((probe) => (
-                <li key={probe.id} className="probeRow" data-tone={probe.ok ? "success" : "danger"}>
-                  <Badge tone={probe.ok ? "success" : "danger"} size="sm" dot>
-                    {probe.ok ? "已连通" : "失败"}
-                  </Badge>
-                  <span className="probeModel" title={probe.model}>
-                    {probe.model}
-                  </span>
-                  <span className="probeMeta">
-                    {probe.ok ? `${probe.latency} ms · ` : ""}
-                    {probe.at}
-                  </span>
-                  <p className="probeMessage">{probe.message}</p>
-                  {probe.reply.trim() && <pre className="probeReply">{probe.reply}</pre>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <div className="settingsActions">
-        <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
-          保存设置
-        </Button>
-        {result && (
-          <p className="settingsResult" data-tone={result.tone} role="status">
-            {result.text}
-          </p>
-        )}
       </div>
     </div>
   );

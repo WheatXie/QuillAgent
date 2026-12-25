@@ -1,17 +1,18 @@
 .root {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
 }
 
-/* 缩略工作区预览：纯平纸面卡片坐在淡灰设置画布上，无光晕无渐变 */
+/* 缩略工作区预览：轻透微灰画框嵌在近白主面板中，内部如实呈现真实工作台桌面 */
 .previewCard {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--settings-well, var(--surface-muted));
 }
 
 .previewDesk {
@@ -240,13 +241,13 @@
 
 @media (hover: hover) and (pointer: fine) {
   .resetButton:hover {
-    background: var(--surface-hover);
+    background: var(--settings-well-hover, var(--surface-hover));
     color: var(--foreground);
   }
 }
 
 .resetButton:active {
-  background: var(--surface-active);
+  background: var(--settings-well-active, var(--surface-active));
   color: var(--foreground);
 }
 
@@ -291,7 +292,8 @@
   gap: 7px;
   padding: 0 12px;
   border: 0;
-  background: var(--surface);
+  background: var(--settings-well, var(--surface-muted));
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-sm);
@@ -300,27 +302,33 @@
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--duration-standard) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .modeButton[data-pressed="true"] {
   z-index: 3;
 }
 
+.modeButton:focus-visible {
+  z-index: 4;
+}
+
 .modeButton[data-pressed="true"]:not([data-selected="true"]) {
-  background: var(--surface-active);
+  background: var(--settings-well-active, var(--surface-active));
   color: var(--foreground);
 }
 
 .modeButton[data-selected="true"] {
   z-index: 2;
   background: var(--accent);
+  box-shadow: none;
   color: var(--accent-foreground);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .modeButton:not([data-selected="true"]):hover {
-    background: var(--surface-hover);
+    background: var(--settings-well-hover, var(--surface-hover));
     color: var(--foreground);
   }
 }
@@ -349,7 +357,8 @@
   min-height: 68px;
   padding: 10px 6px;
   border: 0;
-  background: var(--surface);
+  background: var(--settings-well, var(--surface-muted));
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
@@ -358,41 +367,46 @@
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--duration-standard) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .accentButton[data-pressed="true"] {
   z-index: 3;
 }
 
+.accentButton:focus-visible {
+  z-index: 4;
+}
+
 .accentButton[data-pressed="true"]:not([data-selected="true"]) {
-  background: var(--surface-active);
+  background: var(--settings-well-active, var(--surface-active));
   color: var(--foreground);
 }
 
 .accentButton[data-selected="true"] {
   z-index: 2;
-  background: color-mix(in oklab, var(--accent) 11%, var(--surface));
+  background: color-mix(in oklab, var(--accent) 8.5%, var(--surface));
   color: var(--accent-strong);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 :global(:root[data-theme="dark"]) .accentButton[data-selected="true"] {
-  background: color-mix(in oklab, var(--accent) 18%, var(--surface));
+  background: color-mix(in oklab, var(--accent) 17%, var(--surface));
 }
 
 @media (hover: hover) and (pointer: fine) {
   .accentButton:not([data-selected="true"]):hover {
-    background: var(--surface-hover);
+    background: var(--settings-well-hover, var(--surface-hover));
     color: var(--foreground);
   }
 
   .accentButton[data-selected="true"]:hover {
-    background: color-mix(in oklab, var(--accent) 16%, var(--surface));
+    background: color-mix(in oklab, var(--accent) 13.5%, var(--surface));
   }
 
   :global(:root[data-theme="dark"]) .accentButton[data-selected="true"]:hover {
-    background: color-mix(in oklab, var(--accent) 24%, var(--surface));
+    background: color-mix(in oklab, var(--accent) 23%, var(--surface));
   }
 }
 

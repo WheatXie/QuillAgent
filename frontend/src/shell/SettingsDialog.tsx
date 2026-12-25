@@ -274,178 +274,193 @@ function RetrievalSection() {
 
   if (loadError) {
     return (
-      <p className="settingsAlert" role="alert">
-        {loadError}
-      </p>
+      <div className="settingsBody">
+        <p className="settingsAlert" role="alert">
+          {loadError}
+        </p>
+      </div>
     );
   }
 
   return (
-    <div className="settingsSurface">
-      <div className="settingsGroup">
-        <div className="settingRow">
-          <div className="settingRowText">
-            <span className="settingLabel">向量模型（Embedding）</span>
-            <span className="settingHint">用于跨文献语义召回，默认 1024 维适配 pgvector。</span>
-          </div>
-          {saved?.embedding.configured ? (
-            <Badge tone="success" size="sm" dot>
-              已配置
-            </Badge>
-          ) : (
-            <Badge tone="warning" size="sm">
-              未完成
-            </Badge>
-          )}
-        </div>
+    <div className="settingsSection">
+      <div className="settingsBody">
+        <div className="settingsSurface">
+          <div className="settingsGroup">
+            <div className="settingRow">
+              <div className="settingRowText">
+                <span className="settingLabel">向量模型（Embedding）</span>
+                <span className="settingHint">用于跨文献语义召回，默认 1024 维适配 pgvector。</span>
+              </div>
+              {saved?.embedding.configured ? (
+                <Badge tone="success" size="sm" dot>
+                  已配置
+                </Badge>
+              ) : (
+                <Badge tone="warning" size="sm">
+                  未完成
+                </Badge>
+              )}
+            </div>
 
-        <Input
-          label="Base URL"
-          placeholder="https://api.siliconflow.cn/v1"
-          value={embUrl}
-          onChange={(event) => setEmbUrl(event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-        />
-
-        <Input
-          label="模型名"
-          placeholder="Qwen/Qwen3-Embedding-8B"
-          value={embModel}
-          onChange={(event) => setEmbModel(event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-        />
-
-        <Input
-          label="向量维度"
-          type="number"
-          min={MIN_DIMENSIONS}
-          max={MAX_DIMENSIONS}
-          value={embDims}
-          onChange={(event) => setEmbDims(event.target.value)}
-          description="默认 1024（MRL 截断，范围 1–4096）"
-        />
-
-        <PasswordField
-          label="API Key"
-          placeholder="sk-…"
-          value={embKey}
-          onChange={(event) => setEmbKey(event.target.value)}
-          description={embKeyHint}
-          autoComplete="new-password"
-          spellCheck={false}
-        />
-      </div>
-
-      <div className="settingsGroup">
-        <div className="settingRow">
-          <div className="settingRowText">
-            <span className="settingLabel">重排模型（Reranker，可选）</span>
-            <span className="settingHint">
-              开启后对召回候选做二次精排，留空 Key 可复用同源密钥。
-            </span>
-          </div>
-          <SegmentedControl
-            label="重排模型"
-            value={rrEnabled ? "on" : "off"}
-            onValueChange={(value) => setRrEnabled(value === "on")}
-            options={[
-              { value: "off", label: "关" },
-              { value: "on", label: "开" },
-            ]}
-          />
-        </div>
-
-        {rrEnabled ? (
-          <>
             <Input
-              label="Reranker Base URL"
+              label="Base URL"
               placeholder="https://api.siliconflow.cn/v1"
-              value={rrUrl}
-              onChange={(event) => setRrUrl(event.target.value)}
+              value={embUrl}
+              onChange={(event) => setEmbUrl(event.target.value)}
               autoComplete="off"
               spellCheck={false}
             />
 
-            <Input
-              label="Reranker 模型名"
-              placeholder="Qwen/Qwen3-Reranker-8B"
-              value={rrModel}
-              onChange={(event) => setRrModel(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <div className="settingsFieldRow">
+              <Input
+                label="模型名"
+                placeholder="Qwen/Qwen3-Embedding-8B"
+                value={embModel}
+                onChange={(event) => setEmbModel(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+
+              <Input
+                label="向量维度"
+                type="number"
+                min={MIN_DIMENSIONS}
+                max={MAX_DIMENSIONS}
+                value={embDims}
+                onChange={(event) => setEmbDims(event.target.value)}
+                description="默认 1024（MRL 截断，范围 1–4096）"
+              />
+            </div>
 
             <PasswordField
-              label="Reranker API Key"
-              placeholder="同源可留空"
-              value={rrKey}
-              onChange={(event) => setRrKey(event.target.value)}
-              description={rrKeyHint}
+              label="API Key"
+              placeholder="sk-…"
+              value={embKey}
+              onChange={(event) => setEmbKey(event.target.value)}
+              description={embKeyHint}
               autoComplete="new-password"
               spellCheck={false}
             />
-          </>
-        ) : null}
+          </div>
+
+          <div className="settingsGroup">
+            <div className="settingRow">
+              <div className="settingRowText">
+                <span className="settingLabel">重排模型（Reranker，可选）</span>
+                <span className="settingHint">
+                  开启后对召回候选做二次精排，留空 Key 可复用同源密钥。
+                </span>
+              </div>
+              <SegmentedControl
+                label="重排模型"
+                value={rrEnabled ? "on" : "off"}
+                onValueChange={(value) => setRrEnabled(value === "on")}
+                options={[
+                  { value: "off", label: "关" },
+                  { value: "on", label: "开" },
+                ]}
+              />
+            </div>
+
+            {rrEnabled ? (
+              <>
+                <Input
+                  label="Reranker Base URL"
+                  placeholder="https://api.siliconflow.cn/v1"
+                  value={rrUrl}
+                  onChange={(event) => setRrUrl(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+
+                <Input
+                  label="Reranker 模型名"
+                  placeholder="Qwen/Qwen3-Reranker-8B"
+                  value={rrModel}
+                  onChange={(event) => setRrModel(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+
+                <PasswordField
+                  label="Reranker API Key"
+                  placeholder="同源可留空"
+                  value={rrKey}
+                  onChange={(event) => setRrKey(event.target.value)}
+                  description={rrKeyHint}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                />
+              </>
+            ) : null}
+          </div>
+
+          <section className="probePanel" aria-label="检索连通性测试">
+            <div className="probeRequest">
+              <div className="probeHead">
+                <span className="probeTitle">检索连通性测试</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={testing}
+                  disabled={saving}
+                  onClick={() => void test()}
+                >
+                  测试连接
+                </Button>
+              </div>
+              <div className="probeFields">
+                <div className="probeField">
+                  <span className="probeKey">向量</span>
+                  <span className="probeValue" title={embModel.trim() || undefined}>
+                    {embModel.trim()
+                      ? `${embModel.trim()} · ${embDims || DEFAULT_DIMENSIONS}d`
+                      : "未填写"}
+                  </span>
+                </div>
+                {rrEnabled ? (
+                  <div className="probeField">
+                    <span className="probeKey">重排</span>
+                    <span className="probeValue" title={rrModel.trim() || undefined}>
+                      {rrModel.trim() || "未填写"}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="probeResponse">
+              {probe === null ? (
+                <p className="settingsNote">还没有测试记录</p>
+              ) : (
+                <ul className="probeList">
+                  <li className="probeRow" data-tone={probe.ok ? "success" : "danger"}>
+                    <Badge tone={probe.ok ? "success" : "danger"} size="sm" dot>
+                      {probe.ok ? "已连通" : "失败"}
+                    </Badge>
+                    <span className="probeModel">{probe.summary}</span>
+                    <span className="probeMeta">{probe.at}</span>
+                    <p className="probeMessage">{probe.detail}</p>
+                  </li>
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
 
-      <section className="probePanel" aria-label="检索连通性测试">
-        <div className="probeRequest">
-          <div className="probeField">
-            <span className="probeKey">向量</span>
-            <span className="probeValue" title={embModel.trim() || undefined}>
-              {embModel.trim()
-                ? `${embModel.trim()} · ${embDims || DEFAULT_DIMENSIONS}d`
-                : "未填写"}
-            </span>
-          </div>
-          {rrEnabled ? (
-            <div className="probeField">
-              <span className="probeKey">重排</span>
-              <span className="probeValue" title={rrModel.trim() || undefined}>
-                {rrModel.trim() || "未填写"}
-              </span>
-            </div>
+      <div className="settingsFooter">
+        <div className="settingsActions">
+          {notice ? (
+            <p className="settingsResult" data-tone={notice.tone} role="status">
+              {notice.text}
+            </p>
           ) : null}
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={testing}
-            disabled={saving}
-            onClick={() => void test()}
-          >
-            测试连接
+          <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
+            保存设置
           </Button>
         </div>
-
-        <div className="probeResponse">
-          {probe === null ? (
-            <p className="settingsNote">还没有测试记录</p>
-          ) : (
-            <ul className="probeList">
-              <li className="probeRow" data-tone={probe.ok ? "success" : "danger"}>
-                <Badge tone={probe.ok ? "success" : "danger"} size="sm" dot>
-                  {probe.ok ? "已连通" : "失败"}
-                </Badge>
-                <span className="probeModel">{probe.summary}</span>
-                <span className="probeMeta">{probe.at}</span>
-                <p className="probeMessage">{probe.detail}</p>
-              </li>
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <div className="settingsActions">
-        <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
-          保存设置
-        </Button>
-        {notice ? (
-          <p className="settingsResult" data-tone={notice.tone} role="status">
-            {notice.text}
-          </p>
-        ) : null}
       </div>
     </div>
   );
@@ -533,32 +548,35 @@ export function SettingsDialog({
       <DialogContent title="设置" className="settingsDialog" aria-describedby={undefined}>
         <div className="settingsShell">
           <nav className="settingsNav" aria-label="设置分区">
-            <motion.span
-              className="settingsNavIndicator"
-              aria-hidden="true"
-              style={{ y: navTop, height: navHeight }}
-            />
-            {SECTIONS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="settingsNavItem"
-                  aria-current={section === item.id ? "page" : undefined}
-                  onClick={() => selectSection(item.id)}
-                >
-                  <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+            <div className="settingsNavList">
+              <motion.span
+                className="settingsNavIndicator"
+                aria-hidden="true"
+                style={{ y: navTop, height: navHeight }}
+              />
+              {SECTIONS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="settingsNavItem"
+                    aria-current={section === item.id ? "page" : undefined}
+                    onClick={() => selectSection(item.id)}
+                  >
+                    <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </nav>
 
           <div className="settingsPane">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={section}
+                className="settingsPaneStage"
                 initial={reduced ? false : { opacity: 0, y: direction * 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: direction * -4 }}
@@ -571,60 +589,72 @@ export function SettingsDialog({
                 ) : section === "retrieval" ? (
                   <RetrievalSection />
                 ) : section === "chat" ? (
-                  <div className="settingsSurface">
-                    <div className="settingsGroup">
-                      <div className="settingRow settingRowWide">
-                        <Slider
-                          label="思考强度"
-                          value={Math.max(
-                            0,
-                            EFFORTS.findIndex((item) => item.value === effort),
-                          )}
-                          onValueChange={(next) =>
-                            onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
-                          }
-                          min={0}
-                          max={EFFORTS.length - 1}
-                          step={1}
-                          marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
-                          format={(next) => EFFORTS[next]?.label ?? ""}
-                        />
+                  <div className="settingsBody">
+                    <div className="settingsSurface">
+                      <div className="settingsGroup">
+                        <div className="settingRow settingRowWide">
+                          <Slider
+                            label="思考强度"
+                            value={Math.max(
+                              0,
+                              EFFORTS.findIndex((item) => item.value === effort),
+                            )}
+                            onValueChange={(next) =>
+                              onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
+                            }
+                            min={0}
+                            max={EFFORTS.length - 1}
+                            step={1}
+                            marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
+                            format={(next) => EFFORTS[next]?.label ?? ""}
+                          />
+                        </div>
+
+                        <div className="settingRow">
+                          <div className="settingRowText">
+                            <span className="settingLabel">深度思考</span>
+                            <span className="settingHint">先推理再作答，耗时更长。</span>
+                          </div>
+                          <SegmentedControl
+                            label="深度思考"
+                            value={thinking ? "on" : "off"}
+                            onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
+                            options={[
+                              { value: "off", label: "关" },
+                              { value: "on", label: "开" },
+                            ]}
+                          />
+                        </div>
                       </div>
 
-                      <div className="settingRow">
-                        <div className="settingRowText">
-                          <span className="settingLabel">深度思考</span>
-                          <span className="settingHint">先推理再作答，耗时更长。</span>
-                        </div>
-                        <SegmentedControl
-                          label="深度思考"
-                          value={thinking ? "on" : "off"}
-                          onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
-                          options={[
-                            { value: "off", label: "关" },
-                            { value: "on", label: "开" },
-                          ]}
-                        />
-                      </div>
+                      <p className="settingsFootnote">偏好改动立即生效，无需额外保存。</p>
                     </div>
                   </div>
                 ) : section === "appearance" ? (
-                  <AppearanceSection />
+                  <div className="settingsBody">
+                    <AppearanceSection />
+                  </div>
                 ) : (
-                  <div className="settingsSurface">
-                    <div className="settingsGroup">
-                      <div className="settingRow">
-                        <div className="settingRowText">
-                          <span className="settingLabel">应用</span>
-                          <span className="settingHint">面向长文献阅读与引文核查的研究工作台</span>
+                  <div className="settingsBody">
+                    <div className="settingsSurface">
+                      <div className="settingsGroup">
+                        <div className="settingRow">
+                          <div className="settingRowText">
+                            <span className="settingLabel">应用</span>
+                            <span className="settingHint">
+                              面向长文献阅读与引文核查的研究工作台
+                            </span>
+                          </div>
+                          <span className="settingValue">QuillAgent</span>
                         </div>
-                        <span className="settingValue">QuillAgent</span>
-                      </div>
-                      <div className="settingRow">
-                        <div className="settingRowText">
-                          <span className="settingLabel">数据目录</span>
+                        <div className="settingRow">
+                          <div className="settingRowText">
+                            <span className="settingLabel">数据目录</span>
+                          </div>
+                          <span className="settingValue settingsMono settingsCodeChip">
+                            data/quill.db
+                          </span>
                         </div>
-                        <span className="settingValue settingsMono">data/quill.db</span>
                       </div>
                     </div>
                   </div>
