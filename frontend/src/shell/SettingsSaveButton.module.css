@@ -1,0 +1,168 @@
+/* 设置页「保存设置」专属主操作：
+   定宽透明 button 负责稳定占位、热区与焦点；内部视觉面随状态在矩形与正圆进度环间连续形变，
+   静止仅呈现清透 seed 底面与可读彩色字，无实心大色块、无独立图标槽、无装饰堆砌。 */
+.button {
+  --save-ink: color-mix(in oklab, var(--accent-strong) 88%, var(--foreground));
+  --save-bg: color-mix(
+    in oklab,
+    var(--accent) 12.5%,
+    var(--settings-canvas, var(--surface-raised))
+  );
+  --save-bg-hover: color-mix(
+    in oklab,
+    var(--accent) 18%,
+    var(--settings-canvas, var(--surface-raised))
+  );
+  --save-bg-press: color-mix(
+    in oklab,
+    var(--accent) 23%,
+    var(--settings-canvas, var(--surface-raised))
+  );
+  --save-saving-bg: color-mix(
+    in oklab,
+    var(--accent) 8%,
+    var(--settings-canvas, var(--surface-raised))
+  );
+  --save-saved-bg: color-mix(
+    in oklab,
+    var(--success) 13.5%,
+    var(--settings-canvas, var(--surface-raised))
+  );
+  --save-saved-ink: color-mix(in oklab, var(--success) 84%, var(--foreground));
+  --save-disabled-bg: color-mix(
+    in oklab,
+    var(--foreground) 5.5%,
+    var(--settings-canvas, var(--surface-raised))
+  );
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: 104px;
+  height: 38px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  --focus-outline-offset: 2px;
+}
+
+:global(:root[data-theme="dark"]) .button {
+  --save-ink: color-mix(in oklab, var(--accent-strong) 90%, #ffffff);
+  --save-bg: color-mix(in oklab, var(--accent) 19%, var(--surface));
+  --save-bg-hover: color-mix(in oklab, var(--accent) 26%, var(--surface));
+  --save-bg-press: color-mix(in oklab, var(--accent) 31%, var(--surface));
+  --save-saving-bg: color-mix(in oklab, var(--accent) 13%, var(--surface));
+  --save-saved-bg: color-mix(in oklab, var(--success) 20%, var(--surface));
+  --save-saved-ink: color-mix(in oklab, var(--success) 90%, #ffffff);
+  --save-disabled-bg: color-mix(in oklab, var(--foreground) 7.5%, var(--surface));
+}
+
+.button[data-state="saving"] {
+  cursor: progress;
+}
+
+.button:disabled:not([data-state="saving"]) {
+  cursor: not-allowed;
+}
+
+/* 独立形变的视觉面：静止 104×38 轻透面，提交时向中心收拢成 38×38 正圆，成功后重新舒展 */
+.shell {
+  position: relative;
+  display: grid;
+  height: 38px;
+  place-items: center;
+  overflow: hidden;
+  background: var(--save-bg);
+  color: var(--save-ink);
+  transition:
+    background-color var(--duration-standard) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button[data-state="idle"]:hover:not(:disabled) .shell {
+    background: var(--save-bg-hover);
+  }
+}
+
+.button[data-state="idle"][data-pressed="true"]:not(:disabled) .shell {
+  background: var(--save-bg-press);
+}
+
+.button[data-state="saving"] .shell {
+  background: var(--save-saving-bg);
+  color: var(--accent);
+}
+
+.button[data-state="saved"] .shell {
+  background: var(--save-saved-bg);
+  color: var(--save-saved-ink);
+}
+
+.button:disabled:not([data-state="saving"]) .shell {
+  background: var(--save-disabled-bg);
+  color: var(--text-muted);
+}
+
+/* 文字层独立居中，避免随外轮廓收缩产生横向挤压或折行 */
+.label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* 收拢后的正圆自身轮廓即进度环，避免矩形底面残留在圆环背后 */
+.ringLayer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.ring {
+  display: block;
+  width: 38px;
+  height: 38px;
+  animation: save-ring-spin 760ms linear infinite;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes save-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    transition: none;
+  }
+
+  .ring {
+    animation: none;
+  }
+}

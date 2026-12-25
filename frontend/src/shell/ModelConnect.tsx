@@ -9,6 +9,7 @@ import { PasswordField } from "@/components/arc/password-field/password-field";
 import { IconAction } from "./IconAction";
 import { ModelLogo } from "./ModelLogo";
 import { providerLabel } from "./modelMarks";
+import { SettingsSaveButton } from "./SettingsSaveButton";
 
 interface FormResult {
   tone: "success" | "danger";
@@ -55,6 +56,7 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
   const [models, setModels] = useState<string[] | null | undefined>(undefined);
   const [listing, setListing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedSeq, setSavedSeq] = useState(0);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<FormResult | null>(null);
   const [probes, setProbes] = useState<Probe[]>([]);
@@ -182,7 +184,7 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
       setSaved(next);
       setBaseUrl(next.base_url);
       setApiKey("");
-      setResult({ tone: "success", text: "已保存" });
+      setSavedSeq((count) => count + 1);
     } catch (error) {
       setResult({ tone: "danger", text: messageOf(error) });
     } finally {
@@ -352,9 +354,12 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
               {result.text}
             </p>
           )}
-          <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
-            保存设置
-          </Button>
+          <SettingsSaveButton
+            loading={saving}
+            disabled={testing}
+            savedSeq={savedSeq}
+            onClick={() => void save()}
+          />
         </div>
       </div>
     </div>

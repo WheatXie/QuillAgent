@@ -27,6 +27,7 @@ import { Slider } from "@/components/arc/slider/slider";
 import type { ChatEffort } from "@/components/arc/ai-chat/ai-chat";
 import { AppearanceSection } from "./AppearanceSection";
 import { ModelConnect } from "./ModelConnect";
+import { SettingsSaveButton } from "./SettingsSaveButton";
 
 const SECTIONS = [
   { id: "model", label: "模型连接", icon: Plug },
@@ -125,6 +126,7 @@ function RetrievalSection() {
   const [rrKey, setRrKey] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [savedSeq, setSavedSeq] = useState(0);
   const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState<FormNotice | null>(null);
   const [probe, setProbe] = useState<ProbeRecord | null>(null);
@@ -221,7 +223,7 @@ function RetrievalSection() {
       setRrUrl(next.reranker.base_url);
       setRrModel(next.reranker.model);
       setRrKey("");
-      setNotice({ tone: "success", text: "已保存" });
+      setSavedSeq((count) => count + 1);
     } catch (error) {
       setNotice({ tone: "danger", text: errorMessageOf(error) });
     } finally {
@@ -457,9 +459,12 @@ function RetrievalSection() {
               {notice.text}
             </p>
           ) : null}
-          <Button variant="primary" loading={saving} disabled={testing} onClick={() => void save()}>
-            保存设置
-          </Button>
+          <SettingsSaveButton
+            loading={saving}
+            disabled={testing}
+            savedSeq={savedSeq}
+            onClick={() => void save()}
+          />
         </div>
       </div>
     </div>
