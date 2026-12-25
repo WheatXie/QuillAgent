@@ -731,7 +731,7 @@ function Shell() {
           maxSize={420}
         >
           {/* 唯一导航轨常驻左栏卡片外壳，切栏不丢键盘焦点；文件与会话内容持续挂载保持流与草稿 */}
-          <aside className="card shelfCard" aria-label="文件与会话">
+          <aside className="card shelfCard" data-shelf={shelf} aria-label="文件与会话">
             <ShelfRail
               shelf={shelf}
               onChange={changeShelf}

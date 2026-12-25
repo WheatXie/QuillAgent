@@ -53,7 +53,7 @@ function clamp(value: number, min: number, max: number): number {
 
 /**
  * 成组互斥的范围切换（单篇 / 全项目）：
- * - 外端贴合容器圆角（9px），相邻内角在未选中时收紧（3.5px），选中项独自舒展到 9px
+ * - 外端同心贴合轨道圆角（7px），相邻内角在未选中时收紧（3.5px），选中项独自舒展到 7px
  * - 各自拥有轮廓与按压弹性，无廉价滑块色块跨格；按住移出取消不改真实选中值
  */
 function ScopeSegment({
@@ -102,22 +102,22 @@ function ScopeSegment({
   const innerRadius = useTransform(() => {
     const s = clamp(selectP.get(), 0, 1);
     const p = clamp(pressP.get(), 0, 1);
-    return 3.5 + s * 5.5 + p * 1.1;
+    return 3.5 + s * 3.5 + p * 0.8;
   });
 
-  const scale = useTransform(() => 1 - pressP.get() * 0.04);
+  const scale = useTransform(() => 1 - pressP.get() * 0.036);
 
   const cornerStyle =
     side === "left"
       ? {
-          borderTopLeftRadius: 9,
-          borderBottomLeftRadius: 9,
+          borderTopLeftRadius: 7,
+          borderBottomLeftRadius: 7,
           borderTopRightRadius: innerRadius,
           borderBottomRightRadius: innerRadius,
         }
       : {
-          borderTopRightRadius: 9,
-          borderBottomRightRadius: 9,
+          borderTopRightRadius: 7,
+          borderBottomRightRadius: 7,
           borderTopLeftRadius: innerRadius,
           borderBottomLeftRadius: innerRadius,
         };
@@ -396,18 +396,6 @@ export function ChatContextBar({
       data-busy={agentRunning || undefined}
       data-approval={waitingApproval || undefined}
     >
-      {/* 顶部细线随研究模式与审批态整体联动，不画霓虹光晕 */}
-      <motion.span
-        className={styles.topRail}
-        aria-hidden="true"
-        initial={false}
-        animate={{
-          scaleX: agentActive || agentRunning || waitingApproval ? 1 : 0,
-          opacity: agentActive || agentRunning || waitingApproval ? 1 : 0,
-        }}
-        transition={reduced ? { duration: 0 } : { duration: 0.28, ease: EASE_STANDARD }}
-      />
-
       <div className={styles.controlRow}>
         <div className={styles.scopeGroup} role="radiogroup" aria-label="检索范围">
           <ScopeSegment

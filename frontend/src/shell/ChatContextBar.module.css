@@ -6,34 +6,25 @@
   min-width: 0;
   max-width: 100%;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   padding: 9px 10px 8px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface);
+  background: transparent;
   transition: background-color var(--duration-standard) var(--ease-standard);
 }
 
-.bar[data-agent] {
-  background: color-mix(in oklab, var(--accent) 4.5%, var(--surface));
-}
-
-.bar[data-approval] {
-  background: color-mix(in oklab, var(--warning) 7%, var(--surface));
-}
-
-.topRail {
+.bar::after {
+  content: "";
   position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 2px;
-  background: var(--accent);
-  transform-origin: left center;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 1px;
+  background: var(--border-subtle);
   pointer-events: none;
 }
 
-.bar[data-approval] .topRail {
-  background: var(--warning);
+.bar[data-approval] {
+  background: color-mix(in oklab, var(--warning) 6%, transparent);
 }
 
 .controlRow {
@@ -45,15 +36,20 @@
   gap: 6px;
 }
 
-/* 成组范围切换外壳：浅色淡灰凹槽，深色自动抬高一层 */
+/* 成组范围切换外壳：浅色清透凹槽承托近白选中块，暗色逐层提亮不挖坑 */
 .scopeGroup {
   display: inline-flex;
   flex: 0 1 auto;
   min-width: 0;
+  height: 32px;
   align-items: center;
-  gap: 3px;
-  padding: 2px;
-  border-radius: 11px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--surface-inset) 52%, var(--surface-muted));
+}
+
+:global(:root[data-theme="dark"]) .scopeGroup {
   background: var(--surface-muted);
 }
 
@@ -80,7 +76,8 @@
   --focus-outline-offset: 1px;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .scopeBtn[data-pressed] {
@@ -89,20 +86,29 @@
 
 @media (hover: hover) and (pointer: fine) {
   .scopeBtn:not([data-selected]):hover {
-    background: var(--surface-muted-hover);
+    background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
     color: var(--foreground);
   }
 }
 
 .scopeBtn:not([data-selected])[data-pressed] {
-  background: var(--surface-muted-active);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
 
 .scopeBtn[data-selected] {
   z-index: 2;
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow:
+    0 1px 2px oklch(0% 0 0 / 0.06),
+    0 0 0 0.5px oklch(0% 0 0 / 0.04);
+}
+
+:global(:root[data-theme="dark"]) .scopeBtn[data-selected] {
+  background: var(--surface-muted-active);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.24);
 }
 
 .scopeLabel {
@@ -110,12 +116,12 @@
   pointer-events: none;
 }
 
-/* 研究 Agent 标志开关：平涂块面，关闭中性克制，开启图文与浅强调底统一，无厚描边 */
+/* 研究 Agent 标志开关：与导航轨、底部思考开关共享同一套强调语言，关闭退为中性 */
 .agentBtn {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
-  height: 30px;
+  height: 32px;
   align-items: center;
   gap: 6px;
   padding: 0 10px 0 8px;
@@ -197,11 +203,15 @@
 }
 
 .agentBtn[data-active] .agentGlyphCutout {
-  fill: color-mix(in oklab, var(--accent) 10%, var(--surface));
+  fill: color-mix(in oklab, var(--accent) 10%, var(--shelf-folio-bg, var(--surface)));
+}
+
+:global(:root[data-theme="dark"]) .agentBtn[data-active] .agentGlyphCutout {
+  fill: color-mix(in oklab, var(--accent) 17%, var(--shelf-folio-bg, var(--surface)));
 }
 
 .agentBtn[data-approval] .agentGlyphCutout {
-  fill: color-mix(in oklab, var(--warning) 14%, var(--surface));
+  fill: color-mix(in oklab, var(--warning) 14%, var(--shelf-folio-bg, var(--surface)));
 }
 
 .glyphOrbit {
@@ -224,7 +234,7 @@
   height: 5px;
   border-radius: 9999px;
   background: var(--warning);
-  box-shadow: 0 0 0 1.5px var(--surface);
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--warning) 14%, var(--surface));
 }
 
 .agentLabel {
@@ -317,20 +327,20 @@
 }
 
 .metaStatus[data-tone="accent"] {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent-subtle);
   color: var(--accent-strong);
 }
 
 .metaStatus[data-tone="warning"] {
-  color: var(--warning);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
 }
 
-/* 300px 整栏（含 48px rail -> 252px 内宽）下自动收紧，保持完整可读且不裁切 */
-@container shelf (max-width: 272px) {
-  .bar {
-    padding: 8px 8px 7px;
-  }
-}
-
+/* 300px 整栏（含 48px rail -> 250px 内宽）下收紧按钮内边距，右缘继续与会话头、消息及输入对齐 */
 @container (max-width: 272px) {
   .scopeBtn {
     padding: 0 8px;

@@ -16,19 +16,32 @@
   line-height: var(--leading-body, 1.4);
 }
 
-/* 唯一导航轨长在左栏公共卡片内部，切栏不卸载、不丢键盘焦点 */
+/* 左侧整合卡：外托浅灰导航轨，内嵌同心近白内页卡，激活图标通过连续书签曲颈融入当前页 */
 .card.shelfCard {
+  --shelf-inset: 5px;
+  --shelf-folio-radius: 9px;
+  --shelf-folio-bg: var(--surface);
+  --shelf-folio-border: var(--border-subtle);
   flex-direction: row;
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--surface-muted) 76%, var(--surface));
+}
+
+:root[data-theme="dark"] .card.shelfCard {
+  --shelf-folio-bg: color-mix(in oklab, var(--surface-raised) 70%, var(--surface));
+  --shelf-folio-border: color-mix(in oklab, var(--border) 88%, transparent);
+  background: var(--surface);
 }
 
 .shelfRail {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex: 0 0 48px;
   flex-direction: column;
-  align-items: center;
-  padding: 12px 0 10px;
-  border-right: 1px solid var(--border-subtle);
-  background: var(--surface);
+  align-items: stretch;
+  padding: var(--shelf-inset) 0 8px;
+  background: transparent;
 }
 
 .shelfRailGroup {
@@ -36,16 +49,46 @@
   display: flex;
   width: 100%;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
 }
 
-/* 双端弹性指示条：锚在轨左缘，与按钮行高(34px) + 间距(4px) 对齐 */
+/* 连续书签衔接层：右缘越过内页 1px 左边线，与内页纸面融为一块无断缝轮廓 */
+.shelfRailActiveTab {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  left: var(--shelf-inset);
+  z-index: 0;
+  height: 36px;
+  border: 1px solid var(--shelf-folio-border);
+  border-right: 0;
+  border-radius: var(--shelf-folio-radius) 0 0 var(--shelf-folio-radius);
+  background: var(--shelf-folio-bg);
+  pointer-events: none;
+}
+
+.shelfRailFillet {
+  position: absolute;
+  right: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.shelfRailFilletTop {
+  top: -10px;
+}
+
+.shelfRailFilletBottom {
+  bottom: -10px;
+}
+
+/* 双端弹性指示条：落在书签左缘内侧，与按钮行高(36px) + 间距(4px) 严格对齐 */
 .shelfRailIndicator {
   position: absolute;
   top: 0;
-  left: 3px;
-  z-index: 2;
+  left: 9px;
+  z-index: 3;
   width: 3px;
   border-radius: var(--radius-pill);
   background: var(--accent);
@@ -54,22 +97,25 @@
 }
 
 .shelfRailIndicator[data-dim="true"] {
-  opacity: 0.34;
+  opacity: 0.3;
 }
 
 .shelfRailItem {
   position: relative;
+  z-index: 2;
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 36px;
+  margin-left: var(--shelf-inset);
+  padding-left: 3px;
   place-items: center;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--shelf-folio-radius);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  --focus-outline-offset: 1px;
+  --focus-outline-offset: -1px;
   transition: color var(--duration-fast) var(--ease-standard);
 }
 
@@ -82,33 +128,37 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .shelfRailItem:not([aria-pressed="true"]):hover {
+  .shelfRailItem:not([data-current="true"]):not([aria-pressed="true"]):hover {
     color: var(--foreground);
   }
 
-  .shelfRailItem:not([aria-pressed="true"]):hover .shelfRailSurface {
-    background: var(--surface-hover);
+  .shelfRailItem:not([data-current="true"]):not([aria-pressed="true"]):hover .shelfRailSurface {
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
   }
 
-  .shelfRailItem[aria-pressed="true"]:hover .shelfRailSurface {
+  .shelfRailSettings[aria-pressed="true"]:hover .shelfRailSurface {
     background: var(--accent-subtle-hover);
   }
 }
 
-.shelfRailItem[data-current="true"],
+.shelfRailItem[data-current="true"]:not([aria-pressed="true"]) {
+  color: color-mix(in oklab, var(--accent-strong) 68%, var(--text-muted));
+}
+
 .shelfRailItem[aria-pressed="true"] {
   color: var(--accent-strong);
 }
 
-.shelfRailItem[aria-pressed="true"] .shelfRailSurface {
+.shelfRailSettings[aria-pressed="true"] .shelfRailSurface {
   background: var(--accent-subtle);
 }
 
-.shelfRailItem[data-pressed="true"]:not([aria-pressed="true"]) .shelfRailSurface {
-  background: var(--surface-active);
+.shelfRailItem[data-pressed="true"]:not([data-current="true"]):not([aria-pressed="true"])
+  .shelfRailSurface {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
-.shelfRailItem[data-pressed="true"][aria-pressed="true"] .shelfRailSurface {
+.shelfRailSettings[data-pressed="true"][aria-pressed="true"] .shelfRailSurface {
   background: var(--accent-subtle-hover);
 }
 
@@ -120,59 +170,96 @@
 }
 
 .shelfNavGlyph {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   display: block;
 }
 
 .shelfRailBottom {
   display: flex;
   width: 100%;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: auto;
   padding-top: 8px;
 }
 
+.shelfRailDivider {
+  width: 16px;
+  height: 1px;
+  margin-left: 17px;
+  background: var(--border);
+  opacity: 0.85;
+}
+
 .shelfRailSettings {
   position: relative;
+  height: 34px;
 }
 
 .shelfRailSettingsTick {
   position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: -4px;
+  top: 9px;
+  bottom: 9px;
+  left: 4px;
   width: 3px;
   border-radius: var(--radius-pill);
   background: var(--accent);
   pointer-events: none;
 }
 
-/* 极窄视口下适度收紧导航轨，仍保证底部设置入口始终可点 */
+/* 极窄视口下适度收紧导航轨，仍保持书签衔接与底部设置入口可点 */
 @media (max-width: 760px) {
+  .card.shelfCard {
+    --shelf-inset: 4px;
+  }
+
   .shelfRail {
     flex-basis: 42px;
   }
 
   .shelfRailItem {
-    width: 32px;
+    width: 34px;
+    padding-left: 2px;
   }
 
   .shelfRailIndicator {
-    left: 2px;
+    left: 7px;
   }
 
   .shelfRailSettingsTick {
-    left: -3px;
+    left: 3px;
+  }
+
+  .shelfRailDivider {
+    margin-left: 14px;
   }
 }
 
-/* 文件与会话两块都常驻挂载，只切显示：在文件页挑另一篇不会打断流式对话与草稿 */
+/* 文件与会话两块都常驻挂载，装进同心亮白内页卡：切到文件时左上角展平与顶书签平齐 */
 .shelfPanes {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  margin: var(--shelf-inset) var(--shelf-inset) var(--shelf-inset) 0;
+  overflow: hidden;
+  border: 1px solid var(--shelf-folio-border);
+  border-radius: var(--shelf-folio-radius);
+  background: var(--shelf-folio-bg);
+  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.035);
+  transition: border-top-left-radius var(--duration-standard) var(--ease-standard);
+}
+
+:root[data-theme="dark"] .shelfPanes {
+  box-shadow: 0 1px 3px oklch(0% 0 0 / 0.2);
+}
+
+.card.shelfCard[data-shelf="files"] .shelfPanes {
+  border-top-left-radius: 0;
 }
 
 .shelfPane {
@@ -194,6 +281,38 @@
   min-width: 0;
   min-height: 0;
   container: shelf / inline-size;
+}
+
+/* 内页卡中的文件视图与顶部书签对齐节奏，保留克制内缩分隔，不影响其它面板 */
+.shelfMain > .cardHead {
+  position: relative;
+  min-height: 44px;
+  padding: 6px 8px 6px 6px;
+}
+
+.shelfMain > .cardHead::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+.shelfMain > .cardBody:not(.cardBodyCentered) {
+  padding: 6px 8px 8px 8px;
+}
+
+.shelfMain > .uploadBannerWrap {
+  padding: 6px 8px 2px 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelfPanes {
+    transition: none;
+  }
 }
 
 /* 指定上传目标文件夹的独立窄条：位于标题栏下方，不挤占项目名 */

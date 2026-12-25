@@ -17,16 +17,21 @@ const ITEMS: { value: Shelf; label: string }[] = [
   { value: "sessions", label: "会话" },
 ];
 
-// 与 index.css .shelfRailGroup 中的按钮高度(34px) + 间距(4px) 严格对齐
-const ROW_STEP = 38;
-const IND_HEIGHT = 18;
-const IND_OFFSET = 8; // (34 - 18) / 2
+// 与 index.css .shelfRailGroup 中的按钮高度(36px) + 间距(4px) 严格对齐
+const ROW_STEP = 40;
+const IND_HEIGHT = 16;
+const IND_OFFSET = 10; // (36 - 16) / 2
+const TAB_EASE = [0.22, 1, 0.36, 1] as const;
 
-function barBoundsOf(shelf: Shelf) {
-  const index = Math.max(
+function indexOfShelf(shelf: Shelf) {
+  return Math.max(
     0,
     ITEMS.findIndex((item) => item.value === shelf),
   );
+}
+
+function barBoundsOf(shelf: Shelf) {
+  const index = indexOfShelf(shelf);
   const top = index * ROW_STEP + IND_OFFSET;
   return { top, bottom: top + IND_HEIGHT };
 }
@@ -129,10 +134,61 @@ export function ShelfRail({
     }
   };
 
+  const activeIndex = indexOfShelf(shelf);
+
   return (
     <nav className="shelfRail" aria-label="侧栏内容">
       <div className="shelfRailGroup">
-        {/* 左侧细长选中指示条：设置弹窗打开时温和退让，仍标识背后所在视图 */}
+        {/* 连续书签衔接层：与右侧亮白内页同面同描边，切换文件/会话时带上下凹弧平滑滑动 */}
+        <motion.div
+          className="shelfRailActiveTab"
+          aria-hidden="true"
+          initial={false}
+          animate={{ y: activeIndex * ROW_STEP }}
+          transition={reduced ? { duration: 0 } : { duration: 0.24, ease: TAB_EASE }}
+        >
+          <motion.svg
+            className="shelfRailFillet shelfRailFilletTop"
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            fill="none"
+            aria-hidden="true"
+            initial={false}
+            animate={{ opacity: activeIndex > 0 ? 1 : 0 }}
+            transition={reduced ? { duration: 0 } : { duration: 0.16, ease: TAB_EASE }}
+          >
+            <path
+              d="M10 0 L10 10 L0 10 L0 9.5 A9.5 9.5 0 0 0 9.5 0 Z"
+              fill="var(--shelf-folio-bg)"
+            />
+            <path
+              d="M9.5 0 A9.5 9.5 0 0 1 0 9.5"
+              stroke="var(--shelf-folio-border)"
+              strokeWidth="1"
+            />
+          </motion.svg>
+          <svg
+            className="shelfRailFillet shelfRailFilletBottom"
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M10 10 L10 0 L0 0 L0 0.5 A9.5 9.5 0 0 1 9.5 10 Z"
+              fill="var(--shelf-folio-bg)"
+            />
+            <path
+              d="M0 0.5 A9.5 9.5 0 0 1 9.5 10"
+              stroke="var(--shelf-folio-border)"
+              strokeWidth="1"
+            />
+          </svg>
+        </motion.div>
+
+        {/* 左侧细长选中指示条：落在书签左缘内侧，设置弹窗打开时温和退让 */}
         <motion.span
           className="shelfRailIndicator"
           data-dim={settingsOpen || undefined}
@@ -194,6 +250,7 @@ export function ShelfRail({
       </div>
 
       <div className="shelfRailBottom">
+        <span className="shelfRailDivider" aria-hidden="true" />
         <Tooltip content="设置" side="right">
           <button
             type="button"
