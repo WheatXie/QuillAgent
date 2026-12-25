@@ -134,7 +134,7 @@
   min-width: min(12rem, var(--radix-dropdown-menu-content-available-width));
   max-width: var(--radix-dropdown-menu-content-available-width);
   padding: 5px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-panel);
   background: var(--surface-raised);
   box-shadow: var(--shadow-floating);
@@ -180,13 +180,13 @@
   right: 5px;
   left: 5px;
   border-radius: calc(var(--radius-panel) - 6px);
-  background: var(--surface-hover);
+  background: color-mix(in oklab, var(--foreground) 6.5%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 .highlight[data-tone="danger"] {
-  background: color-mix(in oklab, var(--danger) 8%, var(--surface));
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
 }
 .item {
   position: relative;

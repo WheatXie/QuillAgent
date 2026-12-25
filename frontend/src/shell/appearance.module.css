@@ -4,13 +4,13 @@
   gap: 22px;
 }
 
-/* 缩略工作区预览：轻透微灰画框嵌在近白主面板中，内部如实呈现真实工作台桌面 */
+/* 缩略工作区预览：block 面嵌在设置主体中，靠明度步进分离，不画外框描边 */
 .previewCard {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 12px;
   background: var(--settings-well, var(--surface-muted));
 }
@@ -21,7 +21,7 @@
   gap: 6px;
   height: 112px;
   padding: 6px;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 10px;
   background: var(--background);
 }
@@ -29,7 +29,7 @@
 .previewShelf {
   display: flex;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 7px;
   background: var(--surface);
 }
@@ -87,7 +87,7 @@
   height: 16px;
   padding: 0 5px;
   border-radius: 4px;
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
 }
 
 .previewRowBar {
@@ -192,7 +192,7 @@
   flex-direction: column;
   gap: 7px;
   padding: 9px 8px;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 7px;
   background: var(--surface);
 }
@@ -201,8 +201,9 @@
   display: block;
   width: 84%;
   height: 9px;
+  border-left: 2px solid var(--accent);
   border-radius: 3px;
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
 }
 
 .previewActionBtn {
@@ -293,7 +294,6 @@
   padding: 0 12px;
   border: 0;
   background: var(--settings-well, var(--surface-muted));
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-sm);
@@ -302,8 +302,7 @@
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--duration-standard) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .modeButton[data-pressed="true"] {
@@ -322,8 +321,8 @@
 .modeButton[data-selected="true"] {
   z-index: 2;
   background: var(--accent);
-  box-shadow: none;
   color: var(--accent-foreground);
+  --focus-outline: var(--foreground);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -339,7 +338,7 @@
   flex: none;
 }
 
-/* 四档强调色连排选择器 */
+/* 四档强调色连排选择器：磁贴保持中性 block 面色，由圆盘内勾选标明当前选中，不叠彩色大块与外框 */
 .accentRow {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -358,7 +357,6 @@
   padding: 10px 6px;
   border: 0;
   background: var(--settings-well, var(--surface-muted));
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
@@ -367,8 +365,7 @@
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--duration-standard) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .accentButton[data-pressed="true"] {
@@ -386,27 +383,15 @@
 
 .accentButton[data-selected="true"] {
   z-index: 2;
-  background: color-mix(in oklab, var(--accent) 8.5%, var(--surface));
-  color: var(--accent-strong);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
-:global(:root[data-theme="dark"]) .accentButton[data-selected="true"] {
-  background: color-mix(in oklab, var(--accent) 17%, var(--surface));
+  background: var(--settings-well, var(--surface-muted));
+  color: var(--foreground);
+  font-weight: 600;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .accentButton:not([data-selected="true"]):hover {
+  .accentButton:hover {
     background: var(--settings-well-hover, var(--surface-hover));
     color: var(--foreground);
-  }
-
-  .accentButton[data-selected="true"]:hover {
-    background: color-mix(in oklab, var(--accent) 13.5%, var(--surface));
-  }
-
-  :global(:root[data-theme="dark"]) .accentButton[data-selected="true"]:hover {
-    background: color-mix(in oklab, var(--accent) 23%, var(--surface));
   }
 }
 

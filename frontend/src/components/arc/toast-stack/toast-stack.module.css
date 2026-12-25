@@ -71,7 +71,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-panel);
   background: var(--surface-raised);
   color: var(--foreground);
@@ -213,10 +213,10 @@
 @media (hover: hover) and (pointer: fine) {
   .action:hover {
     border-color: var(--border-strong);
-    background: var(--surface-hover);
+    background: color-mix(in oklab, var(--foreground) 6.5%, transparent);
   }
   .close:hover {
-    background: var(--surface-hover);
+    background: color-mix(in oklab, var(--foreground) 6.5%, transparent);
     color: var(--foreground);
   }
 }

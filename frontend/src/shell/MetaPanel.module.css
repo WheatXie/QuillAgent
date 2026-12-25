@@ -213,25 +213,28 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .outlineRow:not([data-active="true"]):hover {
+  .outlineRow:hover {
     background: var(--surface-hover);
     color: var(--foreground);
   }
-
-  .outlineRow[data-active="true"]:hover {
-    background: var(--accent-subtle-hover);
-  }
 }
 
-.outlineRow:not([data-active="true"]):active {
+.outlineRow:active {
   background: var(--surface-active);
   color: var(--foreground);
 }
 
+/* 当前目录行保持中性面，由左侧弹性强调竖条与页码色标明位置，不铺彩色大底 */
 .outlineRow[data-active="true"] {
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
   color: var(--foreground);
   font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .outlineRow[data-active="true"]:hover {
+    background: var(--surface-muted-hover);
+  }
 }
 
 .outlineTitle {

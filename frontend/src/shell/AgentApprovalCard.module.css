@@ -1,3 +1,4 @@
+/* 审批卡坐落于会话 card 内部，统一取 block(T94/T21) 层级，以面色步进 + 左侧状态竖条分层，不画外描边 */
 .card {
   position: relative;
   container-type: inline-size;
@@ -8,36 +9,20 @@
   gap: 9px;
   padding: 11px 11px 11px 14px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--surface-muted);
   color: var(--foreground);
   font-family: var(--font-body);
   font-size: var(--text-sm);
   letter-spacing: var(--tracking-body);
   line-height: var(--leading-body);
-  transition:
-    border-color var(--duration-standard) var(--ease-standard),
-    background-color var(--duration-standard) var(--ease-standard);
+  transition: background-color var(--duration-standard) var(--ease-standard);
 }
 
-:global(:root[data-theme="dark"]) .card[data-status="pending"] {
-  background: var(--surface-raised);
-}
-
-.card[data-status="pending"] {
-  border-color: color-mix(in oklab, var(--warning) 44%, var(--border));
-}
-
-/* 确认后退居次要表面，让出注意力给继续生成的正文 */
+/* 确认后保持 block 面不挖暗坑，仅略降视觉强调把注意力交还正文 */
 .card:not([data-status="pending"]) {
-  border-color: var(--border-subtle);
   background: var(--surface-muted);
-}
-
-:global(:root[data-theme="dark"]) .card:not([data-status="pending"]) {
-  background: var(--surface);
-  border-color: var(--border);
 }
 
 .statusRail {
@@ -72,11 +57,15 @@
   flex: none;
   place-items: center;
   border-radius: 7px;
-  background: var(--surface-muted);
+  background: var(--surface);
   color: var(--text-secondary);
   transition:
     background-color var(--duration-standard) var(--ease-standard),
     color var(--duration-standard) var(--ease-standard);
+}
+
+:global(:root[data-theme="dark"]) .toolWell {
+  background: var(--surface-inset);
 }
 
 .card[data-status="pending"] .toolWell {
@@ -140,7 +129,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 确认后收束为紧凑一行，点击可展开原始代码/笔记 */
+/* 确认后收束为紧凑一行，浅色反回 card、暗色抬升至 inset，不画描边 */
 .settledDisclosure {
   display: flex;
   width: 100%;
@@ -150,7 +139,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 0 8px;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 8px;
   background: var(--surface);
   color: var(--text-secondary);
@@ -159,21 +148,22 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard);
 }
 
 :global(:root[data-theme="dark"]) .settledDisclosure {
-  background: var(--surface-raised);
-  border-color: var(--border);
+  background: var(--surface-inset);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .settledDisclosure:hover {
-    border-color: var(--border-strong);
     background: var(--surface-hover);
     color: var(--foreground);
+  }
+
+  :global(:root[data-theme="dark"]) .settledDisclosure:hover {
+    background: color-mix(in oklab, var(--foreground) 7%, var(--surface-inset));
   }
 }
 
@@ -221,9 +211,13 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 9px;
-  background: var(--surface-muted);
+  background: var(--surface);
+}
+
+:global(:root[data-theme="dark"]) .dataSection {
+  background: var(--surface-inset);
 }
 
 .dataToggle {
@@ -271,9 +265,13 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 9px;
-  background: var(--surface-muted);
+  background: var(--surface);
+}
+
+:global(:root[data-theme="dark"]) .genericBox {
+  background: var(--surface-inset);
 }
 
 .jsonPreview {
@@ -296,9 +294,13 @@
   max-width: 100%;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 9px;
-  background: var(--surface-raised);
+  background: var(--surface);
+}
+
+:global(:root[data-theme="dark"]) .noteBox {
+  background: var(--surface-inset);
 }
 
 .noteHeader {
@@ -307,7 +309,7 @@
   align-items: center;
   padding: 6px 10px;
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-muted);
+  background: transparent;
 }
 
 .notePath {
@@ -470,20 +472,23 @@
 }
 
 .denyBtn {
-  border: 1px solid var(--border);
+  border: 0;
   background: var(--surface);
   color: var(--text-secondary);
 }
 
 :global(:root[data-theme="dark"]) .denyBtn {
-  background: var(--surface-muted);
+  background: var(--surface-inset);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .denyBtn:not(:disabled):hover {
-    border-color: var(--border-strong);
     background: var(--surface-hover);
     color: var(--foreground);
+  }
+
+  :global(:root[data-theme="dark"]) .denyBtn:not(:disabled):hover {
+    background: color-mix(in oklab, var(--foreground) 7%, var(--surface-inset));
   }
 }
 
@@ -492,10 +497,15 @@
   color: var(--foreground);
 }
 
+:global(:root[data-theme="dark"]) .denyBtn:not(:disabled):active {
+  background: color-mix(in oklab, var(--foreground) 11%, var(--surface-inset));
+}
+
 .approveBtn {
   border: 1px solid transparent;
   background: var(--accent);
   color: var(--accent-foreground);
+  --focus-outline: var(--foreground);
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -54,9 +54,9 @@
   background: var(--surface-hover);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
-/* 本地：选中行对应当前正在阅读的文献，左侧细条与强调浅底共同标识 */
+/* 本地：选中行保持中性面，由左侧强调竖条与正文墨色标明当前阅读文献，不叠彩色底块 */
 .item[aria-selected="true"] .selection {
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
 }
 .item[aria-selected="true"] .selection::before {
   position: absolute;
@@ -180,7 +180,7 @@
     color: var(--foreground);
   }
   .item[aria-selected="true"]:hover .selection {
-    background: var(--accent-subtle-hover);
+    background: var(--surface-muted-hover);
   }
 }
 .item:not([aria-selected="true"]):active {

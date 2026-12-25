@@ -43,7 +43,7 @@
   }
 
   .chip[data-recent]:hover {
-    background: var(--accent-subtle-hover);
+    background: var(--accent-strong);
   }
 }
 
@@ -52,13 +52,15 @@
   color: var(--foreground);
 }
 
+/* 已定位的当前引用：与多块序号按钮保持同一套实色 primary + onPrimary 标记 */
 .chip[data-recent] {
-  background: var(--accent-subtle);
-  color: var(--accent-strong);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  --focus-outline: var(--foreground);
 }
 
 .chip[data-recent] .tick {
-  background: var(--accent);
+  background: var(--accent-foreground);
 }
 
 .tick {
@@ -116,7 +118,7 @@
 }
 
 .group[data-active] {
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
 }
 
 .group[data-active] .tick {
@@ -142,7 +144,8 @@
 }
 
 .group[data-active] .groupLabel {
-  color: var(--accent-strong);
+  color: var(--foreground);
+  font-weight: 500;
 }
 
 .groupIndices {
@@ -182,13 +185,17 @@
 }
 
 :global(:root[data-theme="dark"]) .indexBtn {
-  background: var(--surface-muted);
+  background: var(--surface-inset);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .indexBtn:not(:disabled):not([data-recent]):hover {
     background: var(--surface-hover);
     color: var(--foreground);
+  }
+
+  :global(:root[data-theme="dark"]) .indexBtn:not(:disabled):not([data-recent]):hover {
+    background: color-mix(in oklab, var(--foreground) 7%, var(--surface-inset));
   }
 
   .indexBtn[data-recent]:not(:disabled):hover {
@@ -204,6 +211,7 @@
 .indexBtn[data-recent] {
   background: var(--accent);
   color: var(--accent-foreground);
+  --focus-outline: var(--foreground);
 }
 
 .indexBtn:disabled {

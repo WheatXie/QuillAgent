@@ -6,25 +6,26 @@
 :root {
   color-scheme: light;
 
-  /* 浅色四层表面 + 统一中性交互反馈：
-     画布淡灰(94.6%) → 纸面近白(98.8%) → 控件块浅灰(95.4%) → 凹槽/轨道(92.2%) */
-  --background: oklch(94.6% 0.0035 255);
-  --surface: oklch(98.8% 0.0012 255);
-  --surface-raised: oklch(99.5% 0.0008 255);
-  --surface-hover: oklch(96% 0.003 255);
-  --surface-active: oklch(93.6% 0.004 255);
-  --surface-muted: oklch(95.4% 0.003 255);
-  --surface-muted-hover: oklch(93% 0.004 255);
-  --surface-muted-active: oklch(90.8% 0.0045 255);
-  --surface-inset: oklch(92.2% 0.0042 255);
+  /* 浅色四层表面（对齐 Tone 94 / 98 / 94 / 90，卡片近白不刺眼，表面靠明度步进分离）：
+     画布(T94) → 卡片与浮层(T98) → 控件块(T94) → 凹槽/轨道(T90)；侧栏轨(chrome)取 T92 */
+  --background: oklch(94.8% 0.0025 255);
+  --surface-chrome: oklch(92.4% 0.0028 255);
+  --surface: oklch(98.3% 0.0012 255);
+  --surface-raised: oklch(98.6% 0.001 255);
+  --surface-hover: color-mix(in oklab, var(--foreground) 4.5%, var(--surface));
+  --surface-active: color-mix(in oklab, var(--foreground) 8%, var(--surface));
+  --surface-muted: oklch(94.8% 0.0025 255);
+  --surface-muted-hover: color-mix(in oklab, var(--foreground) 5%, var(--surface-muted));
+  --surface-muted-active: color-mix(in oklab, var(--foreground) 9%, var(--surface-muted));
+  --surface-inset: oklch(91.4% 0.0032 255);
 
-  /* 文字与分隔：标题清晰、标签安静、--text-muted 在纸面/浅灰块/画布均 >= 4.5:1 */
-  --foreground: oklch(19.5% 0.006 255);
-  --text-secondary: oklch(43.5% 0.008 255);
-  --text-muted: oklch(52.5% 0.007 255);
-  --border: oklch(90.4% 0.004 255);
-  --border-subtle: oklch(93.6% 0.003 255);
-  --border-strong: oklch(81.5% 0.006 255);
+  /* 文字与半透明分隔（onSurface 14%，在任意层级表面明暗对比一致且无色偏） */
+  --foreground: oklch(19.5% 0.005 255);
+  --text-secondary: oklch(43.5% 0.006 255);
+  --text-muted: oklch(52.5% 0.006 255);
+  --border: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --border-subtle: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --border-strong: color-mix(in oklab, var(--foreground) 22%, transparent);
 
   /* 默认主题强调色（清亮蓝）：实底白字 >= 4.6:1，浅强调底配小字 >= 5.2:1 */
   --accent: #1370eb;
@@ -35,8 +36,8 @@
 
   --control-on: #1370eb;
   --control-glyph: #ffffff;
-  --control-track: oklch(88.5% 0.005 255);
-  --control-track-hover: oklch(84.5% 0.006 255);
+  --control-track: oklch(88.5% 0.004 255);
+  --control-track-hover: oklch(84.5% 0.005 255);
   --control-thumb: #ffffff;
   --control-thumb-on: #ffffff;
   --control-fill: var(--control-on);
@@ -61,23 +62,26 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* 暗色四层表面：桌面深底 → 卡片抬一层 → 浮层/控件块逐层提亮，绝不挖暗坑 */
-  --background: oklch(12.4% 0.004 255);
-  --surface: oklch(16.8% 0.004 255);
-  --surface-raised: oklch(20.6% 0.0045 255);
-  --surface-hover: oklch(21.4% 0.005 255);
-  --surface-active: oklch(24.6% 0.005 255);
-  --surface-muted: oklch(22.6% 0.005 255);
-  --surface-muted-hover: oklch(26.2% 0.0055 255);
-  --surface-muted-active: oklch(29.2% 0.006 255);
-  --surface-inset: oklch(26.6% 0.0055 255);
+  /* 暗色四层表面（严格对齐 Tone 6 / 15 / 21 / 27 + 侧栏轨 chrome T10）：
+     桌面(T6) → 侧栏轨(T10) → 卡片(T15) → 控件块与浮层(T21) → 凹槽/轨道(T27)，逐层提亮不挖暗坑 */
+  --background: oklch(18.8% 0.003 255);
+  --surface-chrome: oklch(22.4% 0.003 255);
+  --surface: oklch(26.7% 0.0032 255);
+  --surface-raised: oklch(31.9% 0.0035 255);
+  --surface-hover: color-mix(in oklab, var(--foreground) 6%, var(--surface));
+  --surface-active: color-mix(in oklab, var(--foreground) 10%, var(--surface));
+  --surface-muted: oklch(31.9% 0.0035 255);
+  --surface-muted-hover: color-mix(in oklab, var(--foreground) 6%, var(--surface-muted));
+  --surface-muted-active: color-mix(in oklab, var(--foreground) 10%, var(--surface-muted));
+  --surface-inset: oklch(37.1% 0.004 255);
 
-  --foreground: oklch(94.8% 0.003 255);
-  --text-secondary: oklch(77% 0.005 255);
-  --text-muted: oklch(64% 0.005 255);
-  --border: oklch(26.8% 0.005 255);
-  --border-subtle: oklch(22.8% 0.004 255);
-  --border-strong: oklch(37.5% 0.006 255);
+  /* 暗色提亮标题（>T90）与次级字，保证在 T15 卡片与 T21 浮层上的 APCA / AA 可读性 */
+  --foreground: oklch(96.5% 0.002 255);
+  --text-secondary: oklch(80% 0.004 255);
+  --text-muted: oklch(69% 0.004 255);
+  --border: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --border-subtle: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --border-strong: color-mix(in oklab, var(--foreground) 24%, transparent);
 
   /* 暗色默认强调色（明澈蓝） */
   --accent: #5299ff;
@@ -88,9 +92,9 @@
 
   --control-on: #3f89fa;
   --control-glyph: #091526;
-  --control-track: oklch(30% 0.005 255);
-  --control-track-hover: oklch(35% 0.006 255);
-  --control-thumb: oklch(96% 0.002 255);
+  --control-track: oklch(39% 0.004 255);
+  --control-track-hover: oklch(44% 0.0045 255);
+  --control-thumb: oklch(96.5% 0.002 255);
   --control-thumb-on: #091526;
   --control-fill: #3f89fa;
 

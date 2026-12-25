@@ -36,7 +36,7 @@
   gap: 6px;
 }
 
-/* 成组范围切换外壳：浅色清透凹槽承托近白选中块，暗色逐层提亮不挖坑 */
+/* 成组范围切换外壳：浅色 T94 块面承托 T98 选中块，暗色 T21 块面承托 T27 选中块，绝不挖坑 */
 .scopeGroup {
   display: inline-flex;
   flex: 0 1 auto;
@@ -46,10 +46,6 @@
   gap: 2px;
   padding: 3px;
   border-radius: 10px;
-  background: color-mix(in oklab, var(--surface-inset) 52%, var(--surface-muted));
-}
-
-:global(:root[data-theme="dark"]) .scopeGroup {
   background: var(--surface-muted);
 }
 
@@ -98,15 +94,13 @@
 
 .scopeBtn[data-selected] {
   z-index: 2;
-  background: var(--surface-raised);
+  background: var(--surface);
   color: var(--foreground);
-  box-shadow:
-    0 1px 2px oklch(0% 0 0 / 0.06),
-    0 0 0 0.5px oklch(0% 0 0 / 0.04);
+  box-shadow: var(--shadow-resting);
 }
 
 :global(:root[data-theme="dark"]) .scopeBtn[data-selected] {
-  background: var(--surface-muted-active);
+  background: var(--surface-inset);
   color: var(--foreground);
   box-shadow: 0 1px 2px oklch(0% 0 0 / 0.24);
 }
@@ -149,11 +143,11 @@
   }
 
   .agentBtn[data-active]:not([data-approval]):hover {
-    background: var(--accent-subtle-hover);
+    background: var(--accent-strong);
   }
 
   .agentBtn[data-approval]:hover {
-    background: color-mix(in oklab, var(--warning) 19%, var(--surface));
+    background: color-mix(in oklab, var(--warning) 20%, var(--surface));
   }
 }
 
@@ -162,14 +156,16 @@
   color: var(--foreground);
 }
 
+/* 开启研究模式：作为模式开关采用实色 primary + onPrimary，实色焦点取 onSurface */
 .agentBtn[data-active] {
-  background: var(--accent-subtle);
-  color: var(--accent-strong);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  --focus-outline: var(--foreground);
 }
 
 .agentBtn[data-approval] {
-  background: color-mix(in oklab, var(--warning) 14%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 82%, var(--foreground));
+  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
 }
 
 .agentGlyphWrap {
@@ -184,7 +180,7 @@
 }
 
 .agentBtn[data-active] .agentGlyphWrap {
-  color: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .agentBtn[data-approval] .agentGlyphWrap {
@@ -203,15 +199,17 @@
 }
 
 .agentBtn[data-active] .agentGlyphCutout {
-  fill: color-mix(in oklab, var(--accent) 10%, var(--shelf-folio-bg, var(--surface)));
+  fill: var(--accent);
 }
 
-:global(:root[data-theme="dark"]) .agentBtn[data-active] .agentGlyphCutout {
-  fill: color-mix(in oklab, var(--accent) 17%, var(--shelf-folio-bg, var(--surface)));
+@media (hover: hover) and (pointer: fine) {
+  .agentBtn[data-active]:not([data-approval]):hover .agentGlyphCutout {
+    fill: var(--accent-strong);
+  }
 }
 
 .agentBtn[data-approval] .agentGlyphCutout {
-  fill: color-mix(in oklab, var(--warning) 14%, var(--shelf-folio-bg, var(--surface)));
+  fill: color-mix(in oklab, var(--warning) 15%, var(--shelf-folio-bg, var(--surface)));
 }
 
 .glyphOrbit {
@@ -234,7 +232,7 @@
   height: 5px;
   border-radius: 9999px;
   background: var(--warning);
-  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--warning) 14%, var(--surface));
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--warning) 15%, var(--surface));
 }
 
 .agentLabel {
@@ -329,8 +327,12 @@
 .metaStatus[data-tone="accent"] {
   padding: 2px 6px;
   border-radius: 6px;
-  background: var(--accent-subtle);
+  background: var(--surface-muted);
   color: var(--accent-strong);
+}
+
+:global(:root[data-theme="dark"]) .metaStatus[data-tone="accent"] {
+  color: var(--accent);
 }
 
 .metaStatus[data-tone="warning"] {
