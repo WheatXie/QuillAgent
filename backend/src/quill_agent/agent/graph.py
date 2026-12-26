@@ -23,6 +23,7 @@ from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
 from quill_agent.agent import retrieval
+from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import (
     TOOL_CONTEXT_COMPRESS_CHARS,
     compress_early_tool_messages,
@@ -559,6 +560,10 @@ async def _think_node(
         call_messages = messages
         tools_arg = TOOL_DEFINITIONS
 
+    if step_count:
+        call_messages = mark_anchors(
+            call_messages, EvidenceRegistry.from_dict(state.get("evidence_registry"))
+        )
     completion = await caller(settings, call_messages, tools=tools_arg)
     usage = _merge_usage(state.get("usage"), completion.usage)
 

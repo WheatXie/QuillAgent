@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+
+from quill_agent.agent.anchors import ANCHOR_NOTE, mark_anchors
 from quill_agent.agent.compression import (
     COMPRESSED_MARKER,
     compress_early_tool_messages,
     split_evidence_sections,
 )
+from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.model_providers.client import ToolChatMessage
+from quill_agent.reading_doc import SourceLocator
 
 
 def _tool(content: str, name: str = "search_project", call_id: str = "c1") -> ToolChatMessage:
@@ -110,3 +115,86 @@ def test_threshold_off_and_never_bloats() -> None:
     assert not changed and _text(updated[0]) == early
     assert COMPRESSED_MARKER not in _text(updated[0])
     assert _text(updated[-1]) == latest
+
+
+def _loc(quote: str, *, file_id: str = "f1", parse_revision: int = 1) -> SourceLocator:
+    """构造一条最小行级定位。"""
+    return {
+        "file_id": file_id,
+        "parse_revision": parse_revision,
+        "file_hash": "h",
+        "page": 1,
+        "block_id": "b1",
+        "line_start": 0,
+        "line_end": 1,
+        "quote": quote,
+    }
+
+
+def _case(
+    specs: list[tuple[str, str]],
+    *,
+    files: list[str] | None = None,
+    revisions: list[int] | None = None,
+) -> tuple[list[ToolChatMessage], EvidenceRegistry]:
+    """按（引文，正文）登记对应检索结果，返回原消息与注册表。"""
+    registry = EvidenceRegistry()
+    messages: list[ToolChatMessage] = []
+    for i, (quote, body) in enumerate(specs):
+        file_id = files[i] if files else "f1"
+        revision = revisions[i] if revisions else 1
+        entry = registry.register(
+            file_id=file_id,
+            file_name="paper.pdf",
+            parse_revision=revision,
+            source_locators=[_loc(quote, file_id=file_id, parse_revision=revision)],
+        )
+        header = f"[{entry.evidence_id}] paper.pdf｜第 1 页"
+        messages.append(_tool(f"{header}\n{body}", "search_project", f"c{i}"))
+    return messages, registry
+
+
+def test_mark_anchors_labels_same_body_and_keeps_originals() -> None:
+    """同版本同正文但定位不同：各自原句被标出，原消息、注册表和压缩标记保留。"""
+    body = "第一句原话。第二句原话。"
+    registry = EvidenceRegistry()
+    messages: list[ToolChatMessage] = [{"role": "system", "content": "系统提示"}]
+    for i, quote in enumerate(("第一句原话", "第二句原话")):
+        entry = registry.register(
+            file_id="f1",
+            file_name="paper.pdf",
+            parse_revision=2,
+            source_locators=[_loc(quote, parse_revision=2)],
+        )
+        suffix = f"\n{COMPRESSED_MARKER}" if i == 0 else ""
+        header = f"[{entry.evidence_id}] paper.pdf｜第 1 页"
+        messages.append(_tool(f"{header}\n{body}{suffix}", "search_project", f"c{i}"))
+    original = deepcopy(messages)
+    original_registry = registry.to_dict()
+    updated = mark_anchors(messages, registry)
+
+    assert "⟦第一句原话⟧" in _text(updated[1])
+    assert "⟦第二句原话⟧" not in _text(updated[1])
+    assert "⟦第二句原话⟧" in _text(updated[2])
+    assert "⟦第一句原话⟧" not in _text(updated[2])
+    assert _text(updated[1]).endswith(COMPRESSED_MARKER)
+    assert ANCHOR_NOTE in _text(updated[0])
+    assert messages == original and registry.to_dict() == original_registry
+    assert updated[1] is not messages[1] and updated[2] is not messages[2]
+
+
+def test_mark_anchors_skips_duplicate_truncated_cross_and_same_locator() -> None:
+    """定位重复、截断、跨文件、跨版本及相同定位都不标注。"""
+    body = "第一句。第二句。"
+    repeated = "第一句。第二句。第一句。"
+    cases = [
+        _case([("第一句", repeated), ("第二句", repeated)]),
+        _case([("第一句", body), ("被截断的原句", body)]),
+        _case([("第一句", body), ("第二句", body)], files=["f1", "f2"]),
+        _case([("第一句", body), ("第二句", body)], revisions=[1, 2]),
+        _case([("第一句", body), ("第一句", body)]),
+    ]
+    for messages, registry in cases:
+        updated = mark_anchors(messages, registry)
+        assert all("⟦" not in _text(m) for m in updated)
+        assert updated == messages
