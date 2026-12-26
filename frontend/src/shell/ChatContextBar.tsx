@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   AnimatePresence,
@@ -36,6 +37,7 @@ export interface ChatContextBarProps {
   activeTurnMode?: ChatMode | null;
   /** 本轮进行中时，如果用户修改了范围或模式，提示「下轮生效」 */
   snapshotDiffers?: boolean;
+  memory?: ReactNode;
 }
 
 const EASE_STANDARD = [0.22, 1, 0.36, 1] as const;
@@ -318,6 +320,7 @@ export function ChatContextBar({
   activity,
   activeTurnMode = null,
   snapshotDiffers = false,
+  memory,
 }: ChatContextBarProps) {
   const reduced = useReducedMotion() ?? false;
   const agentActive = mode === "agent";
@@ -515,24 +518,28 @@ export function ChatContextBar({
           </AnimatePresence>
         </div>
 
-        <span
-          className={styles.metaStatusGroup}
-          data-critical={isCriticalStatus || undefined}
-          title={statusCues.map((cue) => cue.text).join(" · ")}
-        >
-          {statusCues.map((cue, index) => (
-            <span key={cue.text} className={styles.metaStatusItem}>
-              {index > 0 ? (
-                <span className={styles.metaStatusSep} aria-hidden="true">
-                  ·
+        {agentActive && !activity.busy && memory ? (
+          memory
+        ) : (
+          <span
+            className={styles.metaStatusGroup}
+            data-critical={isCriticalStatus || undefined}
+            title={statusCues.map((cue) => cue.text).join(" · ")}
+          >
+            {statusCues.map((cue, index) => (
+              <span key={cue.text} className={styles.metaStatusItem}>
+                {index > 0 ? (
+                  <span className={styles.metaStatusSep} aria-hidden="true">
+                    ·
+                  </span>
+                ) : null}
+                <span className={styles.metaStatus} data-tone={cue.tone}>
+                  {cue.text}
                 </span>
-              ) : null}
-              <span className={styles.metaStatus} data-tone={cue.tone}>
-                {cue.text}
               </span>
-            </span>
-          ))}
-        </span>
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );

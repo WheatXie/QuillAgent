@@ -156,11 +156,28 @@ export function pageMeta(doc: BlocksPayload, page: number): PageMeta | null {
   return doc.pages.find((meta) => meta.page === page) ?? null;
 }
 
+export interface MemorySettings {
+  enabled: boolean;
+  brief: string;
+}
+
+export interface ResearchContext {
+  enabled: boolean;
+  used_brief: boolean;
+  recent_ids: string[];
+  recalled_ids: string[];
+  history_chars: number;
+  compressed_count: number;
+  steps: number;
+  total_tokens: number | null;
+}
+
 /** 一次与 AI 的对话，属于某个项目，消息单独按会话拉 */
 export interface Session {
   id: string;
   project_id: string;
   title: string;
+  memory?: MemorySettings;
   created_at: string;
   updated_at: string;
 }
@@ -189,6 +206,7 @@ export interface Message {
   role: MessageRole;
   content: string;
   refs: MessageRef[];
+  research_context?: ResearchContext | null;
   created_at: string;
 }
 
@@ -559,9 +577,12 @@ export const api = {
   listSessions: (projectId: string, signal?: AbortSignal) =>
     send<Session[]>("GET", `/api/projects/${projectId}/sessions`, undefined, signal),
 
-  /** 新建空会话，不带请求体 */
-  createSession: (projectId: string) =>
-    send<Session>("POST", `/api/projects/${projectId}/sessions`),
+  /** 首问前也可以先写研究约定，与空会话一起创建。 */
+  createSession: (projectId: string, memory?: MemorySettings) =>
+    send<Session>("POST", `/api/projects/${projectId}/sessions`, memory),
+
+  saveMemory: (sessionId: string, memory: MemorySettings) =>
+    send<Session>("PUT", `/api/sessions/${sessionId}/memory`, memory),
 
   /** 会话的完整消息历史，按写入顺序 */
   listMessages: (sessionId: string, signal?: AbortSignal) =>

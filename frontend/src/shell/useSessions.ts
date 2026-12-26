@@ -1,6 +1,6 @@
 /** 会话数据：项目内的会话列表、当前会话的消息、发一轮与失败重试；切会话时旧请求作废 */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Message, type Session } from "@/api";
+import { api, type MemorySettings, type Message, type Session } from "@/api";
 
 /** 一轮还没落库的提问，用来在失败后保留原文并给重试 */
 export interface TurnAttempt {
@@ -157,6 +157,20 @@ export function useSessions(
     send(attempt.content);
   }
 
+  async function saveMemory(memory: MemorySettings) {
+    if (!projectId || listFor !== projectId) throw new Error("请等待会话加载完成");
+    const saved = selectedId
+      ? await api.saveMemory(selectedId, memory)
+      : await api.createSession(projectId, memory);
+    if (projectRef.current !== projectId) return;
+    setSessions((rows) =>
+      selectedId
+        ? rows.map((row) => (row.id === saved.id ? saved : row))
+        : [saved, ...rows.filter((row) => row.id !== saved.id)],
+    );
+    if (!selectedId && !selectedRef.current) setSelectedId(saved.id);
+  }
+
   /**
    * 一轮流式写完，把会话与消息一起对齐。
    * 首轮没有选中会话，落库后到这一刻才把会话挂上去；换文件与切面板都不改这一轮。
@@ -204,6 +218,7 @@ export function useSessions(
     retry,
     reset,
     finishTurn,
+    saveMemory,
   };
 }
 

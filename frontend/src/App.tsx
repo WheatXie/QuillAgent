@@ -222,6 +222,10 @@ function Shell() {
         : snapshotScope === "project"
           ? "project"
           : undefined;
+      if (!turnScope && snapshotMode === "agent") {
+        yield { type: "error", message: "请先打开一篇文献，或切换到全项目再提问。" };
+        return;
+      }
       const scope = sessionsRef.current;
       let sessionId = scope.selected?.id ?? null;
       try {
@@ -780,6 +784,7 @@ function Shell() {
                   onChatScopeChange={setChatScope}
                   chatMode={chatMode}
                   onChatModeChange={setChatMode}
+                  onSaveMemory={sessions.saveMemory}
                   models={chatModels}
                   modelId={modelId}
                   respond={respond}

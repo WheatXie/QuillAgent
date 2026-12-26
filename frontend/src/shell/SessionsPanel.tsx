@@ -1,7 +1,7 @@
 /** 会话栏：左卡里的对话。顶部整合检索范围与研究 Agent 模式栏，历史进 ai-chat 的菜单，回答走后端流式 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessagesSquare } from "lucide-react";
-import type { ChatMode, ChatScope, FileNode, Message, Session } from "@/api";
+import type { ChatMode, ChatScope, FileNode, MemorySettings, Message, Session } from "@/api";
 import {
   AiChat,
   type AiChatActivity,
@@ -14,6 +14,7 @@ import {
 } from "@/components/arc/ai-chat/ai-chat";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ChatContextBar } from "./ChatContextBar";
+import { ResearchMemory } from "./ResearchMemory";
 import { refChips, type RefTarget } from "./refs";
 import { RefList } from "./RefList";
 import styles from "./SessionsPanel.module.css";
@@ -34,6 +35,7 @@ export interface SessionsPanelProps {
   /** 对话模式：研究 Agent（agent）或快速单轮检索（rag） */
   chatMode: ChatMode;
   onChatModeChange: (mode: ChatMode) => void;
+  onSaveMemory: (settings: MemorySettings) => Promise<void>;
   models: ChatModel[];
   modelId: string;
   respond: ChatRespond;
@@ -118,6 +120,7 @@ export function SessionsPanel({
   onChatScopeChange,
   chatMode,
   onChatModeChange,
+  onSaveMemory,
   models,
   modelId,
   respond,
@@ -205,6 +208,14 @@ export function SessionsPanel({
         activity={activity}
         activeTurnMode={activeTurnMode}
         snapshotDiffers={snapshotDiffers}
+        memory={
+          <ResearchMemory
+            key={session?.id ?? projectId}
+            session={session}
+            messages={messages}
+            onSave={onSaveMemory}
+          />
+        }
       />
 
       <AiChat
