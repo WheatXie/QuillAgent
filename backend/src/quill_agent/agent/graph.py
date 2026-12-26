@@ -12,7 +12,7 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -571,6 +571,8 @@ def _verify_final_answer(
 def _prepare_context_node(state: AgentState) -> AgentState:
     """节点 1：拼装系统提示词、裁剪近期历史与当前问题，初始化状态字段。"""
     scope: AgentScope = state.get("scope", "project")
+    if scope == "file" and not state.get("file_id"):
+        raise ValueError("单篇研究需要指定文献")
     system_prompt = _build_system_prompt(scope, state.get("file_id"), state.get("file_name"))
     history_messages = _trim_history(state.get("history", []))
     messages: list[ToolChatMessage] = [
@@ -813,6 +815,8 @@ async def _execute_single_decision(
 
 async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentState:
     """节点 4：执行已放行的工具调用、记录轨迹并同步更新 EvidenceRegistry。"""
+    if state.get("scope") == "file":
+        tool_ctx = replace(tool_ctx, only_file_id=state.get("file_id"))
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     messages = list(state.get("messages", []))
     tool_trace = list(state.get("tool_trace", []))

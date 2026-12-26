@@ -172,6 +172,8 @@ def _resolve_qa_scope(
         return "project"
     if file_id:
         return "file"
+    if scope == "file":
+        raise ApiError(ErrorCode.FILE_MISSING, "单篇模式需要先打开文献")
     return None
 
 

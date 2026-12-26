@@ -13,7 +13,7 @@ import asyncio
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -73,6 +73,7 @@ class ToolContext:
     projects_dir: Path | None = None
     retriever_factory: Callable[[], Retriever] | None = None
     sandbox_mode: SandboxMode = "auto"
+    only_file_id: str | None = None
 
     def resolve_derived_dir(self) -> Path:
         """返回解析产物目录，未注入时回退全局 DERIVED_DIR。"""
@@ -506,7 +507,9 @@ def _format_evidence_block(
 
 
 async def _load_active_files(ctx: ToolContext) -> list[_FileMeta]:
-    """查询当前项目下全部未删除文件，返回轻量化快照列表。"""
+    """目录和检索共用本轮可见的文献范围。"""
+    if ctx.only_file_id is not None:
+        return [await _load_project_file_meta(ctx, ctx.only_file_id)]
     async with ctx.session_factory() as db:
         rows = (
             await db.scalars(
@@ -648,18 +651,16 @@ async def _search_via_hybrid(
         result = await retriever.search(db, request)
         await db.rollback()
 
-    hits = result.hits[: spec.top_k]
+    hits = [hit for hit in result.hits if hit.file_id in file_map][: spec.top_k]
     if not hits:
         return ToolOutput(ok=True, content="未在当前项目文献中检索到相关证据。")
 
     sections: list[str] = []
     evidence_ids: list[str] = []
     for hit in hits:
-        meta = file_map.get(hit.file_id)
-        file_name = meta.name if meta is not None else hit.file_id
         entry = registry.register(
             file_id=hit.file_id,
-            file_name=file_name,
+            file_name=file_map[hit.file_id].name,
             parse_revision=hit.parse_revision,
             source_locators=hit.source_locators,
             section_path=hit.section_path,
@@ -773,6 +774,8 @@ async def _tool_search_project(
 ) -> ToolOutput:
     """在当前项目内执行混合检索（无索引时平滑回退 blocks.json）并登记 [E*] 证据。"""
     spec = _parse_search_args(args)
+    if ctx.only_file_id is not None and spec.file_ids is None:
+        spec = replace(spec, file_ids=(ctx.only_file_id,))
     active_files = await _load_active_files(ctx)
     file_map = {meta.file_id: meta for meta in active_files}
 
@@ -780,7 +783,7 @@ async def _tool_search_project(
         forbidden = [fid for fid in spec.file_ids if fid not in file_map]
         if forbidden:
             raise _ToolValidationError(
-                f"以下文献不属于当前项目或已删除：{', '.join(forbidden)}",
+                f"以下文献不在本轮研究范围内或已删除：{', '.join(forbidden)}",
                 code="forbidden_file",
             )
         target_files = [file_map[fid] for fid in spec.file_ids]
@@ -790,7 +793,9 @@ async def _tool_search_project(
     if not target_files:
         return ToolOutput(ok=True, content="当前项目暂无可检索文献。")
 
-    hybrid_out = await _search_via_hybrid(ctx, spec, file_map, registry)
+    hybrid_out = await _search_via_hybrid(
+        ctx, spec, {meta.file_id: meta for meta in target_files}, registry
+    )
     if hybrid_out is not None:
         return hybrid_out
     return await _search_via_blocks_fallback(ctx, spec, target_files, registry)
@@ -887,6 +892,8 @@ def _parse_read_file_args(args: Mapping[str, Any]) -> _ReadSpec:
 
 async def _load_project_file_meta(ctx: ToolContext, file_id: str) -> _FileMeta:
     """严格校验文件属于当前项目且未软删，否则抛 _ToolValidationError。"""
+    if ctx.only_file_id is not None and file_id != ctx.only_file_id:
+        raise _ToolValidationError("该文献不在本轮单篇研究范围内。", code="forbidden_file")
     async with ctx.session_factory() as db:
         row = await db.scalar(
             select(FileRow).where(

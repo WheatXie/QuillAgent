@@ -1102,3 +1102,119 @@ def test_partial_json_recovery_escapes_newlines_and_forged_guard() -> None:
     assert ans == UNVERIFIED_REPLY
     assert forged == ["E99"]
     assert refs == [{"kind": "evidence", "block_id": "E99", "locatable": False}]
+
+
+def test_file_scope_confines_read_tools_and_blocks_other_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """补充护栏：scope=file 时目录与默认检索仅限本篇，显式越界检索与精读均 forbidden_file。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="列出可见文献，再做默认检索与显式越界尝试",
+                tool_calls=(
+                    ToolCallRequest(id="scope_list", name="list_files", arguments="{}"),
+                    ToolCallRequest(
+                        id="scope_search",
+                        name="search_project",
+                        arguments=json.dumps({"query": "attention GPU memory blocks", "top_k": 3}),
+                    ),
+                    ToolCallRequest(
+                        id="scope_search_b",
+                        name="search_project",
+                        arguments=json.dumps(
+                            {
+                                "query": "PagedAttention KV cache",
+                                "file_ids": [env.file_b_id],
+                                "top_k": 1,
+                            }
+                        ),
+                    ),
+                    ToolCallRequest(
+                        id="scope_read_b",
+                        name="read_file",
+                        arguments=json.dumps({"file_id": env.file_b_id}),
+                    ),
+                ),
+                usage=_usage(100, 20),
+            ),
+            ToolCompletion(
+                text=json.dumps(
+                    {
+                        "answer": "FlashAttention 在 GPU SRAM 内分块计算实现 3.2x 加速 [E1]。",
+                        "citations": ["E1"],
+                        "evidence_insufficient": False,
+                    },
+                    ensure_ascii=False,
+                ),
+                reasoning="",
+                tool_calls=(),
+                usage=_usage(120, 30),
+            ),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(
+                project_id=env.project_id,
+                session_id="s10",
+                scope="file",
+                file_id=env.file_a_id,
+                file_name="flash_attention.pdf",
+            )
+            events = await _collect_events(
+                graph,
+                thread_id="thread-file-scope",
+                initial_input=dict(cfg.build_initial_state("总结这篇论文的加速机制")),
+            )
+
+            results = [event for event in events if event["type"] == "tool_result"]
+            assert [(item["name"], item["error"], item["evidence_ids"]) for item in results] == [
+                ("list_files", None, []),
+                ("search_project", None, ["E1"]),
+                ("search_project", "forbidden_file", []),
+                ("read_file", "forbidden_file", []),
+            ]
+
+            listing = results[0]
+            assert listing["summary"] == "共 1 篇文献"
+            assert (
+                env.file_a_id in listing["output"]
+                and "flash_attention.pdf" in listing["output"]
+                and env.file_b_id not in listing["output"]
+                and "paged_attention.pdf" not in listing["output"]
+            )
+
+            search = results[1]
+            assert (
+                "flash_attention.pdf" in search["output"]
+                and "FlashAttention" in search["output"]
+                and "paged_attention.pdf" not in search["output"]
+                and "PagedAttention" not in search["output"]
+            )
+
+            final = events[-1]
+            assert final["type"] == "final"
+            assert final["forged_citations"] == []
+            assert len(final["refs"]) == 1
+            _assert_locator_ref(
+                final["refs"][0],
+                file_id=env.file_a_id,
+                block_id="fa_sram",
+                parse_revision=2,
+                page=1,
+            )
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
