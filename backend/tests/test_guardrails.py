@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
 import os
 import subprocess
 import sys
+from collections.abc import Coroutine
 from pathlib import Path
 
 import pytest
@@ -271,3 +273,209 @@ def test_alembic_upgrade_downgrade_upgrade_smoke(tmp_path: Path) -> None:
             check=False,
         )
         assert result.returncode == 0, f"alembic {' '.join(args)} 失败：\n{result.stderr}"
+
+
+class _ManualPurgeTimers:
+    """截获后台清理任务并把 sleep 换成手动闸门，由测试推进时间。"""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.tasks: list[asyncio.Task[None]] = []
+        self._gates: dict[asyncio.Task[None], asyncio.Event] = {}
+        self._real_sleep = asyncio.sleep
+
+        def capture_spawn(work: Coroutine[object, object, None]) -> None:
+            self.tasks.append(asyncio.create_task(work))
+
+        async def gated_sleep(_delay: float) -> None:
+            current = asyncio.current_task()
+            assert current is not None
+            gate = asyncio.Event()
+            self._gates[current] = gate
+            await gate.wait()
+
+        monkeypatch.setattr(main, "spawn", capture_spawn)
+        monkeypatch.setattr(main.asyncio, "sleep", gated_sleep)
+
+    async def wait_for_timer(self, index: int) -> asyncio.Task[None]:
+        for _ in range(100):
+            if len(self.tasks) > index:
+                task = self.tasks[index]
+                if task.done() or task in self._gates:
+                    return task
+            await self._real_sleep(0)
+        raise AssertionError(f"未等到第 {index + 1} 个清理计时任务")
+
+    async def fire(self, task: asyncio.Task[None]) -> None:
+        for _ in range(100):
+            if task.done() or task in self._gates:
+                break
+            await self._real_sleep(0)
+        if not task.done():
+            self._gates[task].set()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    async def cleanup(self) -> None:
+        for gate in self._gates.values():
+            gate.set()
+        for task in self.tasks:
+            if not task.done():
+                task.cancel()
+        for task in self.tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+
+async def _seed_project_with_file(
+    session_factory: async_sessionmaker[AsyncSession],
+    project_id: str,
+    project_dir: Path,
+    file_id: str,
+    filename: str,
+) -> None:
+    async with session_factory() as session:
+        session.add(Project(id=project_id, name="demo", path=str(project_dir)))
+        session.add(FileRow(id=file_id, project_id=project_id, name=filename))
+        await session.commit()
+
+
+async def _add_file_row(
+    session_factory: async_sessionmaker[AsyncSession],
+    file_id: str,
+    project_id: str,
+    filename: str,
+    size_bytes: int = 0,
+) -> None:
+    async with session_factory() as session:
+        session.add(
+            FileRow(id=file_id, project_id=project_id, name=filename, size_bytes=size_bytes)
+        )
+        await session.commit()
+
+
+async def _load_file_row(
+    session_factory: async_sessionmaker[AsyncSession], file_id: str
+) -> FileRow | None:
+    async with session_factory() as verify:
+        return await verify.get(FileRow, file_id)
+
+
+async def _raw_file_payload(session: AsyncSession, file_id: str) -> tuple[str | None, bytes]:
+    response = await main.file_raw(file_id, session)
+    return response.filename, await asyncio.to_thread(Path(response.path).read_bytes)
+
+
+async def _verify_same_name_restore(
+    session_factory: async_sessionmaker[AsyncSession],
+    original_id: str,
+    replacement_id: str,
+    original_bytes: bytes,
+    new_bytes: bytes,
+) -> None:
+    async with session_factory() as session:
+        restored = await main.restore_file(original_id, session)
+        assert restored["id"] == original_id
+        assert restored["name"] == "foo (2).pdf"
+        new_row = await session.get(FileRow, replacement_id)
+        old_row = await session.get(FileRow, original_id)
+    assert new_row is not None and new_row.name == "foo.pdf"
+    assert old_row is not None and old_row.name == "foo (2).pdf"
+    assert old_row.deleted_at is None
+
+    async with session_factory() as session:
+        for file_id, expected_name, expected_bytes in (
+            (replacement_id, "foo.pdf", new_bytes),
+            (original_id, "foo (2).pdf", original_bytes),
+        ):
+            filename, payload = await _raw_file_payload(session, file_id)
+            assert filename == expected_name
+            assert payload == expected_bytes
+
+
+def test_redelete_stale_timer_cannot_purge_new_window(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """删→撤回→再删：旧计时器醒来不得清理，第二个计时器到期才真删。"""
+    test_engine, session_factory, projects_dir, derived_dir, trash_dir = _setup_isolated_sqlite(
+        tmp_path, monkeypatch
+    )
+    timers = _ManualPurgeTimers(monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            project_id, file_id = new_id(), new_id()
+            project_dir, pdf_file = _prepare_file_artifacts(
+                projects_dir, derived_dir, project_id, file_id, "paper.pdf"
+            )
+            await _seed_project_with_file(
+                session_factory, project_id, project_dir, file_id, "paper.pdf"
+            )
+
+            async with session_factory() as session:
+                await main.delete_file(file_id, session)
+                first_timer = await timers.wait_for_timer(0)
+                await main.restore_file(file_id, session)
+                assert pdf_file.is_file()
+                await main.delete_file(file_id, session)
+                second_timer = await timers.wait_for_timer(1)
+
+            await timers.fire(first_timer)
+            row = await _load_file_row(session_factory, file_id)
+            assert row is not None and row.deleted_at is not None
+            assert not pdf_file.exists()
+            assert (trash_dir / file_id / "paper.pdf").is_file()
+            assert (derived_dir / file_id / "blocks.json").is_file()
+
+            await timers.fire(second_timer)
+            assert await _load_file_row(session_factory, file_id) is None
+            assert not (trash_dir / file_id).exists()
+            assert not (derived_dir / file_id).exists()
+        finally:
+            await timers.cleanup()
+            await test_engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_restore_with_same_name_new_file_keeps_both_readable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """撤回时同目录已有同名新文件：新文件字节不变，原文件改名为 foo (2).pdf 且两份可读。"""
+    test_engine, session_factory, projects_dir, derived_dir, _ = _setup_isolated_sqlite(
+        tmp_path, monkeypatch
+    )
+    timers = _ManualPurgeTimers(monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            project_id, original_id, replacement_id = new_id(), new_id(), new_id()
+            project_dir, original_pdf = _prepare_file_artifacts(
+                projects_dir, derived_dir, project_id, original_id, "foo.pdf"
+            )
+            original_bytes = b"%PDF-1.4\noriginal-old-version\n"
+            new_bytes = b"%PDF-1.4\nreplacement-new-version\n"
+            original_pdf.write_bytes(original_bytes)
+            await _seed_project_with_file(
+                session_factory, project_id, project_dir, original_id, "foo.pdf"
+            )
+
+            async with session_factory() as session:
+                await main.delete_file(original_id, session)
+                await timers.wait_for_timer(0)
+
+            original_pdf.write_bytes(new_bytes)
+            await _add_file_row(
+                session_factory, replacement_id, project_id, "foo.pdf", len(new_bytes)
+            )
+            await _verify_same_name_restore(
+                session_factory, original_id, replacement_id, original_bytes, new_bytes
+            )
+            assert original_pdf.read_bytes() == new_bytes
+            assert (project_dir / "foo (2).pdf").read_bytes() == original_bytes
+        finally:
+            await timers.cleanup()
+            await test_engine.dispose()
+
+    asyncio.run(scenario())

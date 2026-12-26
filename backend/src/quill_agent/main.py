@@ -17,7 +17,7 @@ from weakref import WeakValueDictionary
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import mineru, schemas
@@ -66,10 +66,17 @@ def spawn(work: Coroutine[Any, Any, None]) -> None:
 
 
 async def purge_file(session: AsyncSession, row: FileRow) -> None:
-    """删掉一份文件的记录、回收站残渣和解析产物。"""
-    file_id = row.id
-    await session.delete(row)
+    """只清理仍属于本次删除的记录。撤回或再次删除会使旧计时器失效。"""
+    if row.deleted_at is None:
+        return
+    file_id = await session.scalar(
+        delete(FileRow)
+        .where(FileRow.id == row.id, FileRow.deleted_at == row.deleted_at)
+        .returning(FileRow.id)
+    )
     await session.commit()
+    if file_id is None:
+        return
     shutil.rmtree(TRASH_DIR / file_id, ignore_errors=True)
     shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)
 
@@ -451,14 +458,15 @@ async def run_enrich(file_id: str) -> None:
         )
 
 
-def schedule_purge(file_id: str) -> None:
-    """撤回窗口结束后真删。窗口内调 restore 会把 deleted_at 清掉，任务自己退出。"""
+def schedule_purge(deleted: FileRow) -> None:
+    """每次删除独享一个撤回窗口，在排队时就固定本次删除时间。"""
+    file_id, deleted_at = deleted.id, deleted.deleted_at
 
     async def worker() -> None:
         await asyncio.sleep(PURGE_DELAY_SECONDS)
         async with SessionFactory() as session:
             row = await session.get(FileRow, file_id)
-            if row is None or row.deleted_at is None:
+            if row is None or row.deleted_at != deleted_at:
                 return
             await purge_file(session, row)
 
@@ -705,21 +713,31 @@ async def delete_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     row.deleted_at = utcnow()
     row.updated_at = utcnow()
     await session.commit()
-    schedule_purge(row.id)
+    schedule_purge(row)
     return schemas.file_out(row)
 
 
 @app.post("/api/files/{file_id}/restore")
 async def restore_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     """撤回删除，文件放回原处。超时之后再点会 404。"""
-    row = await session.get(FileRow, file_id)
-    if row is None or row.deleted_at is None:
+    # 先认领撤回操作再移动原件，只有仍在回收站的行能被认领。
+    row = await session.scalar(
+        update(FileRow)
+        .where(FileRow.id == file_id, FileRow.deleted_at.is_not(None))
+        .values(updated_at=utcnow())
+        .returning(FileRow)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
         raise ApiError(ErrorCode.NOTHING_TO_RESTORE)
     project = await get_project(session, row.project_id)
     folder = dir_folder(project, await dir_of(session, row.dir_id))
     folder.mkdir(parents=True, exist_ok=True)
     stashed = TRASH_DIR / row.id / row.name
     if stashed.exists():
+        row.name = await unique_name(session, row.project_id, row.dir_id, row.name)
+        if (folder / row.name).exists():
+            raise ApiError(ErrorCode.FILE_NAME_TAKEN)
         stashed.rename(folder / row.name)
     if row.status in _PARSING or row.index_status == "indexing":
         await _recover_file(row)
