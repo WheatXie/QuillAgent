@@ -49,13 +49,6 @@ function withPrefs(text: string, effort: ChatEffort, thinking: boolean): string 
   return parts.join("\n\n");
 }
 
-/** 事件回调的签名是 void：异步处理器在这里显式丢掉返回的 Promise，出错由处理器自己 catch */
-function fire<A extends unknown[]>(handler: (...args: A) => Promise<void>) {
-  return (...args: A) => {
-    void handler(...args);
-  };
-}
-
 /** 引用拉产物失败时给一句话：删掉、没解析完，与其它失效分开 */
 function refFailureTitle(error: unknown): string {
   if (error instanceof ApiFailure) {
@@ -81,6 +74,9 @@ function Shell() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
   const [tree, setTree] = useState<Tree>({ dirs: [], files: [] });
+  const activeProject = useRef<string | null>(null);
+  const treeRequest = useRef(0);
+  const [repair, setRepair] = useState<{ id: string; kind: "parse" | "index" } | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [reading, setReading] = useState<FileNode | null>(null);
   // 引用定位到的原文范围；换文件或换项目就清掉，旧高亮不留在新文档上
@@ -295,10 +291,19 @@ function Shell() {
     setPrompt({ ...request, id: seq.current });
   }
 
+  const activateProject = useCallback((next: Project) => {
+    activeProject.current = next.id;
+    treeRequest.current += 1;
+    setProject(next);
+    setTree({ dirs: [], files: [] });
+    setRepair(null);
+  }, []);
+
   const loadTree = useCallback(async (projectId: string) => {
+    if (activeProject.current !== projectId) return;
+    const request = ++treeRequest.current;
     const next = await api.tree(projectId);
-    setTree(next);
-    return next;
+    if (request === treeRequest.current) setTree(next);
   }, []);
 
   // 首次进来恢复最近一个项目
@@ -306,28 +311,40 @@ function Shell() {
     api
       .listProjects()
       .then(async (list) => {
+        if (activeProject.current) return;
         setProjects(list);
         const last = list[0];
         if (!last) return;
-        setProject(last);
+        activateProject(last);
         await loadTree(last.id);
       })
       .catch((error: unknown) => fail(error, "读取项目失败"));
-  }, [loadTree]);
+  }, [activateProject, loadTree]);
 
-  // 解析中的文件每 1.5 秒刷新一次，状态变了就停
+  // 阅读就绪后检索索引仍可能在构建。上次请求结束后才安排下一次，避免慢响应倒灌。
   useEffect(() => {
     if (!project) return;
     // 补公式表格期间产物会换一版，状态也要继续轮询才能等到 ready/hybrid
     const waiting = tree.files.some(
       (item) =>
-        item.status === "pending" || item.status === "parsing" || item.status === "enriching",
+        item.status === "pending" ||
+        item.status === "parsing" ||
+        item.status === "enriching" ||
+        item.index_status === "indexing",
     );
     if (!waiting) return;
-    const timer = window.setInterval(() => {
-      loadTree(project.id).catch(() => undefined);
-    }, 1500);
-    return () => window.clearInterval(timer);
+    let live = true;
+    const id = project.id;
+    let timer = window.setTimeout(refresh, 1500);
+    function refresh() {
+      loadTree(id).catch(() => {
+        if (live) timer = window.setTimeout(refresh, 3000);
+      });
+    }
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
   }, [project, tree, loadTree]);
 
   // 打开的文件跟着树刷新：状态和进度都是最新的那一份
@@ -358,11 +375,16 @@ function Shell() {
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 树每轮询都换新对象，只认「哪一篇」和「解析到哪一步」
-  }, [current?.id, current?.status]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 轮询会更换对象，只需跟踪文件、解析状态与版本
+  }, [current?.id, current?.status, current?.parse_revision]);
 
   const blocks =
-    current && hasPayload(current.status) && loaded?.id === current.id ? loaded.payload : null;
+    current &&
+    hasPayload(current.status) &&
+    loaded?.id === current.id &&
+    (!current.parse_revision || loaded.payload.parse_revision === current.parse_revision)
+      ? loaded.payload
+      : null;
 
   const rows = useMemo(() => (blocks ? outlineRows(buildOutline(blocks)) : []), [blocks]);
 
@@ -548,8 +570,7 @@ function Shell() {
         try {
           const created = await api.createProject(name);
           setProjects(await api.listProjects());
-          setProject(created);
-          setTree({ dirs: [], files: [] });
+          activateProject(created);
           approvalSessionsRef.current.clear();
           sessions.reset();
           setSettingsOpen(false);
@@ -565,7 +586,7 @@ function Shell() {
   }
 
   async function switchProject(next: Project) {
-    setProject(next);
+    activateProject(next);
     approvalSessionsRef.current.clear();
     sessions.reset();
     setSettingsOpen(false);
@@ -603,10 +624,11 @@ function Shell() {
     setBusy(true);
     try {
       const row = await api.upload(project.id, dirId, file);
+      if (activeProject.current !== project.id) return;
       if (dirId)
         setExpanded((prev) => (prev.includes(`dir:${dirId}`) ? prev : [...prev, `dir:${dirId}`]));
       await loadTree(project.id);
-      openFile(row);
+      if (activeProject.current === project.id) openFile(row);
     } catch (error) {
       fail(error, "上传失败");
     } finally {
@@ -676,7 +698,26 @@ function Shell() {
     }
   }
 
-  // 删除先落软删，五秒内点撤回能救回来
+  async function repairFile(file: FileNode, kind: "parse" | "index") {
+    if (!project || repair) return;
+    const action = { id: file.id, kind };
+    setRepair(action);
+    try {
+      if (kind === "parse") await api.reparseFile(file.id);
+      else await api.reindexFile(file.id);
+      if (activeProject.current === project.id && kind === "index") {
+        toast({ type: "success", title: "检索索引已更新", description: file.name });
+      }
+    } catch (error) {
+      if (activeProject.current === project.id)
+        fail(error, kind === "parse" ? "重新解析失败" : "重建索引失败");
+    } finally {
+      await loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+      setRepair((pending) => (pending === action ? null : pending));
+    }
+  }
+
+  // 删除先落软删，在通知消失前可以撤回。
   function remove(item: FileNode) {
     if (!project) return;
     const projectId = project.id;
@@ -685,7 +726,7 @@ function Shell() {
     api
       .deleteFile(item.id)
       .then(async () => {
-        if (reading?.id === item.id) openFile(null);
+        if (readingRef.current?.id === item.id) openFile(null);
         await loadTree(projectId);
         const id = toast({
           type: "info",
@@ -762,7 +803,7 @@ function Shell() {
                   onRenameDir={renameDir}
                   onRemoveDir={removeDir}
                   onUpload={(file, dirId) => void upload(file, dirId)}
-                  onMove={fire(move)}
+                  onMove={(file, dirId) => void move(file, dirId)}
                   onRefresh={() => {
                     if (project)
                       loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
@@ -827,6 +868,8 @@ function Shell() {
           <MetaPanel
             reading={current}
             blocks={blocks}
+            repair={repair}
+            onRepair={(file, kind) => void repairFile(file, kind)}
             rows={rows}
             activeKey={activeKey}
             onRename={rename}

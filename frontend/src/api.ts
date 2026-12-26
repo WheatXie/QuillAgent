@@ -560,6 +560,9 @@ export const api = {
   /** 撤回删除 */
   restoreFile: (id: string) => send<FileNode>("POST", `/api/files/${id}/restore`),
 
+  /** 重新解析缺失的阅读产物。有正文时，后台只补公式和表格。 */
+  reparseFile: (id: string) => send<FileNode>("POST", `/api/files/${id}/parse`),
+
   /** 触发文件重新索引 */
   reindexFile: (fileId: string, signal?: AbortSignal) =>
     send<ReindexResult>("POST", `/api/files/${fileId}/reindex`, undefined, signal),

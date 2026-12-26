@@ -9,7 +9,17 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { BookOpen, Ellipsis, HardDrive, Layers, ListTree, Pencil, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  Ellipsis,
+  FileScan,
+  HardDrive,
+  Layers,
+  ListTree,
+  Pencil,
+  Search,
+  Trash2,
+} from "lucide-react";
 import type { BlocksPayload, FileNode } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
@@ -29,6 +39,8 @@ export interface MetaPanelProps {
   activeKey: string | null;
   onRename: (file: FileNode) => void;
   onRemove: (file: FileNode) => void;
+  repair: { id: string; kind: "parse" | "index" } | null;
+  onRepair: (file: FileNode, kind: "parse" | "index") => void;
   /** 点目录条目跳到该章节所在位置，书签条目没有坐标时退到页顶 */
   onJumpOutline: (entry: OutlineEntry) => void;
 }
@@ -73,7 +85,30 @@ function OutlineItem({
   );
 }
 
-/** 信息栏本体，改名和删除都收在标题栏的菜单里，不再占正面的位置 */
+/** 正常阅读时收起。索引暂停不妨碍翻页，给出能单独修复的入口。 */
+function recovery(file: FileNode, pending?: "parse" | "index") {
+  if (pending === "parse") return { text: "正在提交解析任务" };
+  if (file.status === "failed" || file.status === "stale") {
+    if (file.error === "无文字层") return { text: "这份 PDF 没有文字层，请换用带文本的版本。" };
+    return {
+      text: file.error.includes("中断") ? "上次解析中断" : "正文尚未解析",
+      action: "parse" as const,
+      label: "重新解析",
+    };
+  }
+  if (file.status !== "ready") return null;
+  if (pending || file.index_status === "indexing") return { text: "原文可读，正在建立检索索引" };
+  if (file.index_status === "failed" || file.index_status === "pending")
+    return {
+      text: "原文可读，检索索引未就绪",
+      action: "index" as const,
+      label: file.index_status === "failed" ? "重建索引" : "建立索引",
+    };
+  if (file.error.startsWith("结构补充失败"))
+    return { text: "正文可读，公式和表格未补齐", action: "parse" as const, label: "重新补充" };
+  return null;
+}
+
 export function MetaPanel({
   reading,
   blocks,
@@ -81,9 +116,13 @@ export function MetaPanel({
   activeKey,
   onRename,
   onRemove,
+  repair,
+  onRepair,
   onJumpOutline,
 }: MetaPanelProps) {
   const reduced = useReducedMotion();
+  const issue = reading && recovery(reading, repair?.id === reading.id ? repair.kind : undefined);
+  const canParse = reading && ["ready", "failed", "stale"].includes(reading.status);
   const cardRef = useRef<HTMLElement>(null);
   useSyncCardToHostWidth(cardRef, 136);
   const nameRef = useRef<HTMLDivElement>(null);
@@ -272,6 +311,19 @@ export function MetaPanel({
               items={[
                 { label: "改名", icon: <Pencil size={14} />, onSelect: () => onRename(reading) },
                 {
+                  label: reading.status === "ready" && blocks ? "补充公式与表格" : "重新解析",
+                  icon: <FileScan size={14} />,
+                  disabled: !canParse || !!repair,
+                  onSelect: () => onRepair(reading, "parse"),
+                },
+                {
+                  label: "重建检索索引",
+                  icon: <Search size={14} />,
+                  disabled:
+                    reading.status !== "ready" || reading.index_status === "indexing" || !!repair,
+                  onSelect: () => onRepair(reading, "index"),
+                },
+                {
                   label: "删除",
                   icon: <Trash2 size={14} />,
                   destructive: true,
@@ -328,6 +380,28 @@ export function MetaPanel({
                 </span>
               )}
             </div>
+            {issue && (
+              <motion.div
+                className={styles.recovery}
+                role="status"
+                key={issue.text}
+                initial={reduced ? false : { opacity: 0, y: -3 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+              >
+                <span>{issue.text}</span>
+                {issue.action && (
+                  <motion.button
+                    type="button"
+                    disabled={!!repair}
+                    onClick={() => issue.action && onRepair(reading, issue.action)}
+                    whileTap={reduced ? undefined : { scale: 0.95 }}
+                  >
+                    {issue.label}
+                  </motion.button>
+                )}
+              </motion.div>
+            )}
           </div>
 
           <section className={styles.outlineSection} aria-label="文献目录">
@@ -362,9 +436,9 @@ export function MetaPanel({
                 </ol>
               ) : blocks ? (
                 <p className={styles.outlineEmpty}>本文档无大纲</p>
-              ) : reading.status === "failed" ? (
+              ) : reading.status === "failed" || reading.status === "stale" ? (
                 <p className={styles.outlineEmpty} data-tone="danger">
-                  解析失败，暂无法生成目录
+                  暂无可用目录
                 </p>
               ) : (
                 <p className={styles.outlineEmpty}>

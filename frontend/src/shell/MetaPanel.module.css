@@ -92,6 +92,39 @@
   flex: none;
 }
 
+.recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 0 3px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  font-size: var(--text-xs);
+}
+
+.recovery button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.recovery button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 17%, var(--surface));
+}
+
+.recovery button:disabled {
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  cursor: default;
+}
+
 /* 元信息事实槽：用 Card -> Block 明度阶梯自然托起，不加装饰描边 */
 .factsWell {
   display: grid;
