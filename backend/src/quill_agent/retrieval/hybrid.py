@@ -8,6 +8,7 @@
 - 学术公式/表格意图仅做轻微软加权，禁止硬过滤；最终按固定 Token 预算截断并对方案 D 父块去重展开。
 """
 
+import asyncio
 import json
 import math
 import re
@@ -17,7 +18,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import Select, delete, select, text
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -111,7 +112,7 @@ def build_pg_vector_search_sql(*, filter_file_ids: bool) -> str:
         "JOIN files f ON f.id = c.file_id "
         "WHERE ce.project_id = :pid "
         "AND c.is_parent = FALSE "
-        "AND f.deleted_at IS NULL "
+        "AND f.deleted_at IS NULL AND c.parse_revision = f.parse_revision "
         f"AND ce.embedding IS NOT NULL{file_filter} "
         "ORDER BY ce.embedding <=> CAST(:qvec AS vector), ce.chunk_id ASC "
         "LIMIT :lim"
@@ -228,22 +229,28 @@ class PgHybridRetriever:
         if not request.query.strip() or request.expanded_top_k <= 0 or file_ids == ():
             return _empty_result(request.mode, started)
 
-        chunks = await _load_active_children(db, request.project_id, file_ids)
-        if not chunks:
-            return _empty_result(request.mode, started)
-        chunk_by_id = {row.id: row for row in chunks}
-
-        bm25_hits = (
-            bm25_rank(
-                [(row.id, row.search_text) for row in chunks],
-                request.query,
-                top_k=request.expanded_top_k,
+        # 先取关键词必需的两列。未入围的块无需解码整段原文、定位 JSON 和章节路径。
+        active = _active_children(request.project_id, file_ids)
+        bm25_hits: list[tuple[str, float]] = []
+        if request.mode != "vector":
+            texts = await db.execute(active.with_only_columns(ChunkRow.id, ChunkRow.search_text))
+            documents = [(cid, text) for cid, text in texts]
+            if not documents:
+                return _empty_result(request.mode, started)
+            bm25_hits = await asyncio.to_thread(
+                bm25_rank, documents, request.query, top_k=request.expanded_top_k
             )
-            if request.mode != "vector"
-            else []
-        )
-        vec_hits, vector_ran = await self._run_vector_branch(db, request, file_ids, chunk_by_id)
+        elif not await has_searchable_chunks(db, request.project_id, file_ids):
+            return _empty_result(request.mode, started)
+
+        vec_hits, vector_ran = await self._run_vector_branch(db, request, file_ids)
         fused, mode_used = _fuse_branches(request, bm25_hits, vec_hits, vector_ran=vector_ran)
+        if not fused:
+            return _empty_result(mode_used, started)
+        rows = await db.scalars(active.where(ChunkRow.id.in_([c.chunk_id for c in fused])))
+        chunk_by_id = {row.id: row for row in rows}
+        # 调用向量服务期间可能发生删除或换版，旧结果不能越过第二次范围过滤。
+        fused = [c for c in fused if c.chunk_id in chunk_by_id]
         ranked, rerank_scores, mode_used = await self._maybe_rerank(
             request, fused, chunk_by_id, mode_used
         )
@@ -298,7 +305,6 @@ class PgHybridRetriever:
         db: AsyncSession,
         request: SearchRequest,
         file_ids: tuple[str, ...] | None,
-        chunk_by_id: dict[str, ChunkRow],
     ) -> tuple[list[tuple[str, float]], bool]:
         """按需执行向量检索路，自动区分 PostgreSQL pgvector 与 SQLite 余弦。"""
         if request.mode == "bm25":
@@ -308,9 +314,9 @@ class PgHybridRetriever:
             return [], False
         query_vector = vectors[0]
         if _is_postgresql(db):
-            hits = await _search_vector_pg(db, request, file_ids, query_vector, chunk_by_id)
+            hits = await _search_vector_pg(db, request, file_ids, query_vector)
         else:
-            hits = await _search_vector_sqlite(db, request, file_ids, query_vector, chunk_by_id)
+            hits = await _search_vector_sqlite(db, request, file_ids, query_vector)
         return hits, True
 
     async def _maybe_rerank(
@@ -482,11 +488,7 @@ async def _replace_file_chunks(db: AsyncSession, spec: _IndexWriteSpec) -> None:
         )
 
 
-async def _load_active_children(
-    db: AsyncSession,
-    project_id: str,
-    file_ids: tuple[str, ...] | None,
-) -> list[ChunkRow]:
+def _active_children(project_id: str, file_ids: Sequence[str] | None) -> Select[ChunkRow]:
     """查询指定项目下未软删文件的全部可检索子块（is_parent=False）。"""
     stmt = (
         select(ChunkRow)
@@ -495,11 +497,20 @@ async def _load_active_children(
             ChunkRow.project_id == project_id,
             ChunkRow.is_parent.is_(False),
             FileRow.deleted_at.is_(None),
+            ChunkRow.parse_revision == FileRow.parse_revision,
         )
     )
     if file_ids is not None:
         stmt = stmt.where(ChunkRow.file_id.in_(file_ids))
-    return list((await db.scalars(stmt)).all())
+    return stmt
+
+
+async def has_searchable_chunks(
+    db: AsyncSession, project_id: str, file_ids: Sequence[str] | None = None
+) -> bool:
+    """单篇、项目与 Agent 共用相同的范围、软删及版本过滤。"""
+    stmt = _active_children(project_id, file_ids).with_only_columns(ChunkRow.id).limit(1)
+    return await db.scalar(stmt) is not None
 
 
 async def _search_vector_pg(
@@ -507,7 +518,6 @@ async def _search_vector_pg(
     request: SearchRequest,
     file_ids: tuple[str, ...] | None,
     query_vector: Sequence[float],
-    chunk_by_id: dict[str, ChunkRow],
 ) -> list[tuple[str, float]]:
     """PostgreSQL 原生 pgvector 余弦检索，同事务开启 hnsw.iterative_scan=relaxed_order。"""
     await db.execute(text(PG_ITERATIVE_SCAN_SQL))
@@ -520,7 +530,7 @@ async def _search_vector_pg(
     if file_ids is not None:
         params["fids"] = list(file_ids)
     rows = (await db.execute(stmt, params)).all()
-    return [(str(row[0]), float(row[1])) for row in rows if str(row[0]) in chunk_by_id]
+    return [(str(row[0]), float(row[1])) for row in rows]
 
 
 async def _search_vector_sqlite(
@@ -528,7 +538,6 @@ async def _search_vector_sqlite(
     request: SearchRequest,
     file_ids: tuple[str, ...] | None,
     query_vector: Sequence[float],
-    chunk_by_id: dict[str, ChunkRow],
 ) -> list[tuple[str, float]]:
     """SQLite / 降级路径：读 embedding_json 做纯 Python 余弦排序并确定性破平。"""
     stmt = (
@@ -539,6 +548,7 @@ async def _search_vector_sqlite(
             ChunkEmbeddingRow.project_id == request.project_id,
             ChunkRow.is_parent.is_(False),
             FileRow.deleted_at.is_(None),
+            ChunkRow.parse_revision == FileRow.parse_revision,
         )
     )
     if file_ids is not None:
@@ -548,8 +558,6 @@ async def _search_vector_sqlite(
     scored: list[tuple[str, float]] = []
     for raw_cid, raw_json in rows:
         cid = str(raw_cid)
-        if cid not in chunk_by_id:
-            continue
         vec = _parse_embedding_json(raw_json)
         if vec:
             scored.append((cid, cosine_similarity(query_vector, vec)))

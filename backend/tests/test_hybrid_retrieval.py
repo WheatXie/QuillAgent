@@ -702,3 +702,54 @@ def test_real_postgresql_pgvector_end_to_end() -> None:
     )
     assert up.returncode == 0, up.stderr
     asyncio.run(_run_pgvector_e2e(pg_url))
+
+
+def test_stale_revision_hidden_and_new_version_searchable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """文件升版未重建索引不返回旧块，同文件新版本重建后即可检索。"""
+    test_engine, factory = _setup_sqlite(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            retriever = PgHybridRetriever(
+                embed_fn=_semantic_embed_modes, settings_loader=_unconfigured_settings
+            )
+            async with factory() as session:
+                pid, (fid,) = await _seed_project(
+                    session, tmp_path, "revision", [("paper.pdf", False)]
+                )
+                await retriever.index_document(
+                    session,
+                    project_id=pid,
+                    file_id=fid,
+                    blocks_doc=_text_doc(fid, "legacytoken alpha", rev=1),
+                    file_hash="h1",
+                )
+                file_row = await session.get(FileRow, fid)
+                assert file_row is not None
+                file_row.parse_revision = 2
+                await session.commit()
+                for mode in ("bm25", "vector", "rrf"):
+                    stale = await retriever.search(
+                        session, SearchRequest(pid, "legacytoken", mode=mode)
+                    )
+                    assert stale.hits == []
+
+                await retriever.index_document(
+                    session,
+                    project_id=pid,
+                    file_id=fid,
+                    blocks_doc=_text_doc(fid, "freshtoken beta", rev=2),
+                    file_hash="h2",
+                )
+                for mode in ("bm25", "vector", "rrf"):
+                    fresh = await retriever.search(
+                        session, SearchRequest(pid, "freshtoken", mode=mode)
+                    )
+                    assert [(hit.file_id, hit.parse_revision) for hit in fresh.hits] == [(fid, 2)]
+        finally:
+            await test_engine.dispose()
+
+    asyncio.run(scenario())

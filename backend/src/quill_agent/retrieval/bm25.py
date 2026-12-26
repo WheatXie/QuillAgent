@@ -9,9 +9,13 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence
+from functools import lru_cache
 
 DEFAULT_BM25_K1 = 1.5
 DEFAULT_BM25_B = 0.75
+
+# 桌面常在“当前论文 / 整个项目”两种范围间切换。大语料仍能检索，只是不常驻。
+MAX_CACHED_CHARS = 2_000_000
 
 CJK_TOKEN_WEIGHT = 1.0
 WORD_TOKEN_WEIGHT = 1.3
@@ -82,7 +86,10 @@ def bm25_rank(
     if not query_terms:
         return []
 
-    postings, doc_lengths, avgdl = _build_postings(documents)
+    if sum(len(text) for _, text in documents) <= MAX_CACHED_CHARS:
+        postings, doc_lengths, avgdl = _cached_postings(tuple(documents))
+    else:
+        postings, doc_lengths, avgdl = _build_postings(documents)
     if avgdl <= 0.0:
         return []
 
@@ -148,3 +155,16 @@ def _build_postings(
             postings.setdefault(term, []).append((doc_idx, tf))
     avgdl = total_len / len(documents) if documents else 0.0
     return postings, doc_lengths, avgdl
+
+
+@lru_cache(maxsize=2)
+def _cached_postings(
+    documents: tuple[tuple[str, str], ...],
+) -> tuple[dict[str, list[tuple[int, int]]], list[int], float]:
+    """以本次查询可见的有序 (块 ID, 检索文本) 为键，内容、范围或顺序变化均重新分词。"""
+    return _build_postings(documents)
+
+
+def clear_search_cache() -> None:
+    """永久删除文献时释放进程内的文本与倒排表。"""
+    _cached_postings.cache_clear()

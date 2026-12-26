@@ -31,6 +31,7 @@ from .errors import ApiError, ErrorCode
 from .merge import fuse
 from .model_providers.client import ProviderConfigError, ProviderError, ProviderTimeoutError
 from .parse import fast_parse, is_scanned, load_blocks
+from .retrieval.bm25 import clear_search_cache
 from .retrieval.hybrid import PgHybridRetriever
 
 # 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
@@ -77,6 +78,7 @@ async def purge_file(session: AsyncSession, row: FileRow) -> None:
     await session.commit()
     if file_id is None:
         return
+    clear_search_cache()
     shutil.rmtree(TRASH_DIR / file_id, ignore_errors=True)
     shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)
 
@@ -544,6 +546,7 @@ async def delete_project(project_id: str, session: SessionDep) -> schemas.OkOut:
     await session.delete(row)
     await session.commit()
     # 数据库删干净后再动磁盘，顺序反了会留下无主目录
+    clear_search_cache()
     shutil.rmtree(folder, ignore_errors=True)
     for file_id in file_ids:
         shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)

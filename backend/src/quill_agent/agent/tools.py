@@ -26,12 +26,11 @@ from quill_agent.agent.sandbox import SandboxMode, run_python_sandbox
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR, PROJECTS_DIR
 from quill_agent.db.engine import SessionFactory
-from quill_agent.db.models import ChunkRow
 from quill_agent.db.models import File as FileRow
 from quill_agent.model_providers.client import ToolDefinition
 from quill_agent.parse import load_blocks
 from quill_agent.reading_doc import ReadingDoc, SourceLocator, SpanEntry, build_reading_doc
-from quill_agent.retrieval.hybrid import PgHybridRetriever
+from quill_agent.retrieval.hybrid import PgHybridRetriever, has_searchable_chunks
 from quill_agent.retrieval.protocol import Retriever, SearchRequest
 
 READ_ONLY_TOOLS: frozenset[str] = frozenset({"list_files", "search_project", "read_file"})
@@ -607,27 +606,6 @@ def _block_locator(block: Block, *, doc: BlocksDoc, file_hash: str) -> SourceLoc
     }
 
 
-async def _has_chunks_in_scope(
-    db: AsyncSession,
-    project_id: str,
-    file_ids: Sequence[str] | None,
-) -> bool:
-    """探测指定范围在数据库内是否已有可检索子块。"""
-    stmt = (
-        select(ChunkRow.id)
-        .join(FileRow, FileRow.id == ChunkRow.file_id)
-        .where(
-            ChunkRow.project_id == project_id,
-            ChunkRow.is_parent.is_(False),
-            FileRow.deleted_at.is_(None),
-        )
-        .limit(1)
-    )
-    if file_ids is not None:
-        stmt = stmt.where(ChunkRow.file_id.in_(file_ids))
-    return (await db.scalar(stmt)) is not None
-
-
 async def _search_via_hybrid(
     ctx: ToolContext,
     spec: _SearchQuery,
@@ -637,7 +615,7 @@ async def _search_via_hybrid(
     """优先走 PgHybridRetriever；若项目尚无 chunks 索引则返回 None 以触发平滑回退。"""
     retriever = ctx.build_retriever()
     async with ctx.session_factory() as db:
-        has_chunks = await _has_chunks_in_scope(db, ctx.project_id, spec.file_ids)
+        has_chunks = await has_searchable_chunks(db, ctx.project_id, spec.file_ids)
         if not has_chunks:
             await db.rollback()
             return None

@@ -29,8 +29,8 @@ from quill_agent.agent.tools import ToolContext
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
-from quill_agent.db.models import ChunkRow, Message, Project, Session, new_id, utcnow
 from quill_agent.db.models import File as FileRow
+from quill_agent.db.models import Message, Project, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
     CHAT_TIMEOUT,
@@ -47,7 +47,7 @@ from quill_agent.model_providers.client import (
 from quill_agent.model_providers.settings import ModelSettings, SettingsError, load_settings
 from quill_agent.parse import load_blocks
 from quill_agent.reading_doc import SourceLocator
-from quill_agent.retrieval.hybrid import PgHybridRetriever
+from quill_agent.retrieval.hybrid import PgHybridRetriever, has_searchable_chunks
 from quill_agent.retrieval.protocol import RetrievedChunk, SearchRequest, SearchResult
 
 from . import retrieval
@@ -696,19 +696,7 @@ async def _has_chunks_in_scope(
     file_id: str | None = None,
 ) -> bool:
     """检查指定项目（或单篇文件）在数据库里是否已有可检索的子块索引。"""
-    stmt = (
-        select(ChunkRow.id)
-        .join(FileRow, FileRow.id == ChunkRow.file_id)
-        .where(
-            ChunkRow.project_id == project_id,
-            ChunkRow.is_parent.is_(False),
-            FileRow.deleted_at.is_(None),
-        )
-        .limit(1)
-    )
-    if file_id is not None:
-        stmt = stmt.where(ChunkRow.file_id == file_id)
-    return (await db.scalar(stmt)) is not None
+    return await has_searchable_chunks(db, project_id, (file_id,) if file_id else None)
 
 
 async def _hybrid_target_for_file(session_id: str, file_id: str) -> _HybridTarget | None:
