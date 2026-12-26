@@ -18,13 +18,13 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
-from sqlalchemy import Select, delete, select, text
+from sqlalchemy import Select, delete, select, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent.blocks import BlocksDoc
 from quill_agent.chunking import PARENT_TARGET_CHARS, ChunkSet, Strategy, chunk_reading_doc
-from quill_agent.db.models import ChunkEmbeddingRow, ChunkRow
+from quill_agent.db.models import ChunkEmbeddingRow, ChunkRow, utcnow
 from quill_agent.db.models import File as FileRow
 from quill_agent.model_providers.embeddings import embed_texts
 from quill_agent.model_providers.reranker import RerankItem, rerank_documents
@@ -151,6 +151,10 @@ def infer_block_type(reading_doc: ReadingDoc, start: int, end: int, content: str
     return "prose"
 
 
+class IndexSupersededError(Exception):
+    """构建新向量期间文献已换版或被移除，当前结果应丢弃。"""
+
+
 class PgHybridRetriever:
     """跨文献双模混合检索器，实现极薄 Retriever 协议。"""
 
@@ -179,6 +183,7 @@ class PgHybridRetriever:
         doc_title: str = "",
         strategy: Strategy = "D",
         parent_target_chars: int = PARENT_TARGET_CHARS,
+        publish_current: bool = False,
     ) -> IndexSummary:
         """切块并落库父子分块与子块向量，自动覆盖同 file_id 旧数据。"""
         reading_doc = build_reading_doc(blocks_doc, file_hash=file_hash)
@@ -200,6 +205,22 @@ class PgHybridRetriever:
             vectors=vectors,
             model_id=model_id,
         )
+        if publish_current:
+            # 等待模型时不锁表。拿到结果后将版本核验、状态发布和替换分块放在同一事务。
+            accepted = await db.scalar(
+                update(FileRow)
+                .where(
+                    FileRow.id == file_id,
+                    FileRow.project_id == project_id,
+                    FileRow.parse_revision == parse_revision,
+                    FileRow.deleted_at.is_(None),
+                    FileRow.index_status == "indexing",
+                )
+                .values(index_status="ready", updated_at=utcnow())
+                .returning(FileRow.id)
+            )
+            if accepted is None:
+                raise IndexSupersededError(file_id)
         await _replace_file_chunks(db, spec)
         await db.commit()
 

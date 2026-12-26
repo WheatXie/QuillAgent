@@ -2,7 +2,7 @@
 
 import asyncio
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -10,15 +10,17 @@ import pymupdf
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from quill_agent import config as app_config
 from quill_agent import main
 from quill_agent.blocks import ParseSummary
 from quill_agent.db.engine import build_engine
+from quill_agent.db.models import ChunkRow, Project
 from quill_agent.db.models import File as FileRow
-from quill_agent.db.models import Project
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.retrieval.hybrid import PgHybridRetriever
 from quill_agent.retrieval.protocol import IndexSummary
 
 BACKEND_DIR = Path(__file__).resolve().parents[2] / "backend"
@@ -178,3 +180,111 @@ def test_delete_during_parse_does_not_recreate_derived(_env: Env) -> None:
         asyncio.run(_delete_case(f, d, t, (entered, release)))
     finally:
         release.set()
+
+
+async def _offline_embed(texts: Sequence[str]) -> list[list[float]]:
+    """固定离线向量，避免索引回归路径读取本机模型设置。"""
+    return [[1.0, 0.0, 0.0] for _ in texts]
+
+
+async def _chunk_revisions(factory: Factory, file_id: str) -> list[int]:
+    async with factory() as session:
+        rows = await session.scalars(
+            select(ChunkRow.parse_revision).where(ChunkRow.file_id == file_id)
+        )
+        return list(rows.all())
+
+
+async def _seed_ready_pdf(
+    factory: Factory, derived: Path, tmp_path: Path, file_id: str, revision: int
+) -> None:
+    await _seed(
+        factory,
+        tmp_path,
+        file_id,
+        status="ready",
+        parse_revision=revision,
+        index_status="failed",
+    )
+    pdf = _pdf(tmp_path / f"{file_id}.pdf")
+    main.fast_parse(pdf, derived / file_id, file_id=file_id, parse_revision=revision)
+
+
+async def _file_state(factory: Factory, file_id: str) -> tuple[str, int, str]:
+    async with factory() as check:
+        row = await check.get(FileRow, file_id)
+        assert row is not None
+        return row.status, row.parse_revision, row.index_status
+
+
+async def _stale_disk_reindex_case(
+    factory: Factory, derived: Path, tmp_path: Path, mp: pytest.MonkeyPatch
+) -> None:
+    """库内 ready 为 v3，磁盘 blocks.json 却是 v2，重建索引必须拒绝且不发布旧产物。"""
+    await _seed_ready_pdf(factory, derived, tmp_path, "stale_disk", 3)
+    main.fast_parse(
+        tmp_path / "stale_disk.pdf", derived / "stale_disk", file_id="stale_disk", parse_revision=2
+    )
+    mp.setattr(
+        main,
+        "retriever",
+        PgHybridRetriever(embed_fn=_offline_embed, embedding_model_id="offline-embed"),
+    )
+    async with factory() as session:
+        with pytest.raises(ApiError) as exc:
+            await main.reindex_file("stale_disk", session)
+    assert exc.value.code is ErrorCode.PARSE_INCOMPLETE
+    assert await _file_state(factory, "stale_disk") == ("ready", 3, "failed")
+    assert await _chunk_revisions(factory, "stale_disk") == []
+
+
+def test_reindex_rejects_old_disk_snapshot(_env: Env) -> None:
+    """场景 A：磁盘旧版 blocks.json 不得借手动重建索引回写数据库或旧分块。"""
+    _engine, f, d, t, mp = _env
+    asyncio.run(_stale_disk_reindex_case(f, d, t, mp))
+
+
+async def _version_race_reindex_case(
+    factory: Factory, derived: Path, tmp_path: Path, mp: pytest.MonkeyPatch
+) -> None:
+    """v2 重建索引阻塞在向量调用时另一会话换到 v3，旧请求应 409 且不改库不落块。"""
+    await _seed_ready_pdf(factory, derived, tmp_path, "version_race", 2)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def gated_embed(texts: Sequence[str]) -> list[list[float]]:
+        entered.set()
+        await asyncio.wait_for(release.wait(), timeout=10)
+        return [[1.0, 0.0, 0.0] for _ in texts]
+
+    mp.setattr(
+        main,
+        "retriever",
+        PgHybridRetriever(embed_fn=gated_embed, embedding_model_id="gated-embed"),
+    )
+    async with factory() as session:
+        task = asyncio.create_task(main.reindex_file("version_race", session))
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            async with factory() as other:
+                row = await other.get(FileRow, "version_race")
+                assert row is not None
+                row.parse_revision = 3
+                row.index_status = "indexing"
+                await other.commit()
+            release.set()
+            with pytest.raises(ApiError) as exc:
+                await asyncio.wait_for(task, timeout=10)
+            assert exc.value.status == 409
+        finally:
+            release.set()
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    assert await _file_state(factory, "version_race") == ("ready", 3, "indexing")
+    assert await _chunk_revisions(factory, "version_race") == []
+
+
+def test_reindex_race_with_newer_revision_keeps_new_state(_env: Env) -> None:
+    """场景 B：旧版手动重建索引晚到不得把 v3 改回 v2、覆盖状态或写入旧分块。"""
+    _engine, f, d, t, mp = _env
+    asyncio.run(_version_race_reindex_case(f, d, t, mp))

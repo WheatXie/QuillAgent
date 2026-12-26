@@ -29,6 +29,8 @@ class ErrorCode(IntEnum):
     PARSE_INCOMPLETE = 40906
     SESSION_BUSY = 40907
     APPROVAL_RESOLVED = 40908
+    INDEX_BUSY = 40909
+    INDEX_SUPERSEDED = 40910
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -64,6 +66,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.PARSE_INCOMPLETE: "解析还没完成",
     ErrorCode.SESSION_BUSY: "上一轮还在生成",
     ErrorCode.APPROVAL_RESOLVED: "该审批请求已处理",
+    ErrorCode.INDEX_BUSY: "这份文件正在建立检索索引",
+    ErrorCode.INDEX_SUPERSEDED: "文献已更新或移除，已放弃旧版索引",
     ErrorCode.MODEL_NOT_CONFIGURED: "还没配置模型",
     ErrorCode.SETTINGS_UNREADABLE: "模型设置读不出来",
     ErrorCode.PROVIDER_REJECTED: "模型服务拒绝了这次请求",

@@ -32,7 +32,8 @@ from .merge import fuse
 from .model_providers.client import ProviderConfigError, ProviderError, ProviderTimeoutError
 from .parse import fast_parse, is_scanned, load_blocks
 from .retrieval.bm25 import clear_search_cache
-from .retrieval.hybrid import PgHybridRetriever
+from .retrieval.hybrid import IndexSupersededError, PgHybridRetriever
+from .retrieval.protocol import IndexSummary
 
 # 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
 PURGE_DELAY_SECONDS = 10
@@ -231,9 +232,28 @@ async def recover_interrupted() -> None:
         await session.commit()
 
 
-async def _finish_index(file_id: str, revision: int, status: str) -> None:
-    """索引完成不能把后来的阅读版本写回旧版。"""
-    async with SessionFactory() as session:
+async def _index_snapshot(
+    session: AsyncSession, row: FileRow, doc: BlocksDoc | None
+) -> IndexSummary:
+    """后台和手动任务共用发布逻辑。失败只影响本版索引，保留已有阅读产物。"""
+    file_id, revision = row.id, row.parse_revision
+    try:
+        if doc is None or doc["parse_revision"] != revision:
+            raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+        return await retriever.index_document(
+            session,
+            project_id=row.project_id,
+            file_id=file_id,
+            blocks_doc=doc,
+            file_hash=row.content_hash,
+            doc_title=Path(row.name).stem,
+            publish_current=True,
+        )
+    except IndexSupersededError as exc:
+        await session.rollback()
+        raise ApiError(ErrorCode.INDEX_SUPERSEDED) from exc
+    except (Exception, asyncio.CancelledError):
+        await session.rollback()
         await session.execute(
             update(FileRow)
             .where(
@@ -241,9 +261,10 @@ async def _finish_index(file_id: str, revision: int, status: str) -> None:
                 FileRow.parse_revision == revision,
                 FileRow.deleted_at.is_(None),
             )
-            .values(index_status=status, updated_at=utcnow())
+            .values(index_status="failed", updated_at=utcnow())
         )
         await session.commit()
+        raise
 
 
 def _index_lock(file_id: str) -> asyncio.Lock:
@@ -251,34 +272,24 @@ def _index_lock(file_id: str) -> asyncio.Lock:
     return _INDEX_LOCKS.setdefault(file_id, asyncio.Lock())
 
 
-async def run_index(file_id: str) -> None:
+async def run_index(file_id: str, expected_revision: int | None = None) -> None:
     """解析后的后台建索引。失败只影响检索，已发布的页面仍可读。"""
-    async with _index_lock(file_id):
-        async with SessionFactory() as session:
-            row = await session.get(FileRow, file_id)
-            if row is None or row.deleted_at is not None:
-                return
-            revision = row.parse_revision
-            # 抽取所需元数据后结束读事务，避免在等待向量模型时占着连接。
-            await session.commit()
-            try:
-                doc = await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
-                if doc["parse_revision"] != revision:
-                    await _finish_index(file_id, revision, "failed")
-                    return
-                await retriever.index_document(
-                    session,
-                    project_id=row.project_id,
-                    file_id=file_id,
-                    blocks_doc=doc,
-                    file_hash=row.content_hash,
-                    doc_title=Path(row.name).stem,
-                )
-            except Exception:  # noqa: BLE001  供应商或写入异常不应影响已就绪的阅读版本
-                await session.rollback()
-                await _finish_index(file_id, revision, "failed")
-                return
-        await _finish_index(file_id, revision, "ready")
+    async with _index_lock(file_id), SessionFactory() as session:
+        row = await session.get(FileRow, file_id)
+        if row is None or row.deleted_at is not None:
+            return
+        revision = row.parse_revision
+        if expected_revision is not None and (
+            revision != expected_revision or row.index_status != "indexing"
+        ):
+            return
+        # 抽取所需元数据后结束读事务，避免在等待向量模型时占着连接。
+        await session.commit()
+        try:
+            doc = await asyncio.to_thread(_read_snapshot, file_id, revision)
+            await _index_snapshot(session, row, doc)
+        except Exception:  # noqa: BLE001  供应商或写入异常不应影响已就绪的阅读版本
+            return
 
 
 async def _parse_source(file_id: str, *, enrich: bool) -> tuple[Path, int] | None:
@@ -355,7 +366,7 @@ async def _finish_parse(
             _install_snapshot(staged, DERIVED_DIR / file_id)
         await session.commit()
     if staged is not None:
-        spawn(run_index(file_id))
+        spawn(run_index(file_id, revision + int(enrich)))
         if not enrich:
             spawn(run_enrich(file_id))
 
@@ -809,53 +820,43 @@ def _reindex_provider_error(exc: ProviderError) -> ApiError:
     return ApiError(ErrorCode.PROVIDER_UNREACHABLE, str(exc))
 
 
-async def _mark_reindex_failed(session: AsyncSession, file_id: str) -> None:
-    """回滚失败的建索引事务，仅把 index_status 置为 failed，不改动阅读 status。"""
-    await session.rollback()
-    row = await session.get(FileRow, file_id)
-    if row is not None:
-        row.index_status = "failed"
-        row.updated_at = utcnow()
-        await session.commit()
-
-
 @app.post("/api/files/{file_id}/reindex")
 async def reindex_file(file_id: str, session: SessionDep) -> schemas.IndexFileOut:
-    """显式重建单篇文献的切块与向量索引，用于手动触发或切换模型后重建。"""
-    row = await get_file(session, file_id)
-    if row.status in ("parsing", "enriching"):
-        raise ApiError(ErrorCode.PARSE_BUSY)
-    out_dir = DERIVED_DIR / file_id
-    if not (out_dir / "blocks.json").is_file():
-        raise ApiError(ErrorCode.PARSE_INCOMPLETE)
-
-    blocks_doc = await asyncio.to_thread(load_blocks, out_dir)
-    revision = int(blocks_doc.get("parse_revision", row.parse_revision or 1))
-    async with _index_lock(file_id):
-        row.index_status = "indexing"
-        row.parse_revision = revision
-        row.updated_at = utcnow()
+    """仅重建检索索引，已发布的阅读产物仍可使用。"""
+    lock = _index_lock(file_id)
+    if lock.locked():
+        raise ApiError(ErrorCode.INDEX_BUSY)
+    async with lock:
+        current = await get_file(session, file_id)
+        if current.status in _PARSING:
+            raise ApiError(ErrorCode.PARSE_BUSY)
+        if current.index_status == "indexing":
+            raise ApiError(ErrorCode.INDEX_BUSY)
+        doc = await asyncio.to_thread(_read_snapshot, file_id, current.parse_revision)
+        if doc is None:
+            raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+        row = await session.scalar(
+            update(FileRow)
+            .where(
+                FileRow.id == file_id,
+                FileRow.deleted_at.is_(None),
+                FileRow.status.not_in(_PARSING),
+                FileRow.parse_revision == current.parse_revision,
+                FileRow.index_status != "indexing",
+            )
+            .values(
+                index_status="indexing", parse_revision=doc["parse_revision"], updated_at=utcnow()
+            )
+            .returning(FileRow)
+            .execution_options(populate_existing=True)
+        )
+        if row is None:
+            raise ApiError(ErrorCode.INDEX_SUPERSEDED)
         await session.commit()
         try:
-            summary = await retriever.index_document(
-                session,
-                project_id=row.project_id,
-                file_id=row.id,
-                blocks_doc=blocks_doc,
-                file_hash=row.content_hash,
-                doc_title=Path(row.name).stem,
-            )
+            summary = await _index_snapshot(session, row, doc)
         except ProviderError as exc:
-            await _mark_reindex_failed(session, file_id)
             raise _reindex_provider_error(exc) from exc
-        except Exception:
-            await _mark_reindex_failed(session, file_id)
-            raise
-
-        row.index_status = "ready"
-        row.parse_revision = summary.parse_revision
-        row.updated_at = utcnow()
-        await session.commit()
         return schemas.index_file_out(summary, index_status="ready")
 
 
