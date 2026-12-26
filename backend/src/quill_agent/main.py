@@ -10,12 +10,14 @@ import shutil
 from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Any
+from weakref import WeakValueDictionary
 
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import mineru, schemas
@@ -44,7 +46,8 @@ _BACKGROUND: set[asyncio.Task[None]] = set()
 _MINERU_SLOTS = asyncio.Semaphore(2)
 
 # 单文献建索引串行锁，避免快通道与 MinerU 补结构并发覆盖同一份分块
-_INDEX_LOCKS: dict[str, asyncio.Lock] = {}
+_INDEX_LOCKS: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+_PARSING = ("pending", "parsing", "enriching")
 
 # 默认跨文献混合检索器实例，供解析后自动建索引与显式重建接口共用
 retriever = PgHybridRetriever()
@@ -88,8 +91,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     for path in (PROJECTS_DIR, DERIVED_DIR, TRASH_DIR):
         path.mkdir(parents=True, exist_ok=True)
     await sweep_trash()
+    await recover_interrupted()
     yield
-    if _BACKGROUND:
+    while _BACKGROUND:
         await asyncio.gather(*_BACKGROUND, return_exceptions=True)
     await engine.dispose()
 
@@ -171,47 +175,65 @@ async def dir_of(session: AsyncSession, dir_id: str | None) -> Dir | None:
     return None if dir_id is None else await session.get(Dir, dir_id)
 
 
-async def save_progress(
-    file_id: str,
-    *,
-    status: str,
-    progress: int,
-    error: str | None,
-    engine_name: str,
-) -> None:
-    """改解析状态相关的四列。行被删掉就跳过。
+def _read_snapshot(file_id: str, revision: int) -> BlocksDoc | None:
+    """重启或手动重试时，只有完整且版本未倒退的快照才可复用。"""
+    try:
+        doc = load_blocks(DERIVED_DIR / file_id)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if doc["file_id"] != file_id or doc["page_count"] < 1 or doc["parse_revision"] < revision:
+        return None
+    return doc
 
-    error 传 None 表示这一列不动：二次解析开始时不能把「多少页多少块」这句
-    已经写好的结果擦掉，那是用户此刻唯一能看到的进展。
-    """
+
+async def _recover_file(row: FileRow) -> None:
+    """本地服务重启后原任务已经不存在。恢复已有阅读产物，昂贵的工作交给用户重试。"""
+    if row.status in _PARSING:
+        doc = await asyncio.to_thread(_read_snapshot, row.id, row.parse_revision)
+        if doc:
+            if row.parse_revision != doc["parse_revision"] or row.index_status == "pending":
+                row.index_status = "failed"
+            row.parse_revision = doc["parse_revision"]
+            row.parse_engine = doc["engine"]
+            row.status, row.progress = "ready", 100
+            row.error = f"{doc['page_count']} 页 {len(doc['blocks'])} 块 · 已恢复可读版本"
+        else:
+            row.status, row.progress = "failed", 0
+            row.error = "上次解析中断，请重新解析"
+            row.index_status = "failed"
+    if row.index_status == "indexing":
+        row.index_status = "failed"
+    row.updated_at = utcnow()
+
+
+async def recover_interrupted() -> None:
+    """仅在单进程服务启动、接收请求之前运行。"""
+    for temp in DERIVED_DIR.glob(".quill-parse-*"):
+        shutil.rmtree(temp, ignore_errors=True)
     async with SessionFactory() as session:
-        row = await session.get(FileRow, file_id)
-        if row is None:
-            return
-        row.status = status
-        row.progress = progress
-        if error is not None:
-            row.error = error
-        row.parse_engine = engine_name
-        row.updated_at = utcnow()
+        rows = await session.scalars(
+            select(FileRow).where(
+                FileRow.deleted_at.is_(None),
+                FileRow.status.in_(_PARSING) | (FileRow.index_status == "indexing"),
+            )
+        )
+        for row in rows.all():
+            await _recover_file(row)
         await session.commit()
 
 
-async def save_index_status(
-    file_id: str,
-    *,
-    index_status: str,
-    parse_revision: int | None = None,
-) -> None:
-    """更新文献的检索索引状态与可选解析版本号，绝不改动阅读 status。"""
+async def _finish_index(file_id: str, revision: int, status: str) -> None:
+    """索引完成不能把后来的阅读版本写回旧版。"""
     async with SessionFactory() as session:
-        row = await session.get(FileRow, file_id)
-        if row is None:
-            return
-        row.index_status = index_status
-        if parse_revision is not None:
-            row.parse_revision = parse_revision
-        row.updated_at = utcnow()
+        await session.execute(
+            update(FileRow)
+            .where(
+                FileRow.id == file_id,
+                FileRow.parse_revision == revision,
+                FileRow.deleted_at.is_(None),
+            )
+            .values(index_status=status, updated_at=utcnow())
+        )
         await session.commit()
 
 
@@ -221,89 +243,134 @@ def _index_lock(file_id: str) -> asyncio.Lock:
 
 
 async def run_index(file_id: str) -> None:
-    """解析就绪后的后台建索引钩子；失败仅标记 index_status=failed，不影响文献可读。"""
+    """解析后的后台建索引。失败只影响检索，已发布的页面仍可读。"""
     async with _index_lock(file_id):
-        out_dir = DERIVED_DIR / file_id
-        if not (out_dir / "blocks.json").is_file():
-            await save_index_status(file_id, index_status="failed")
-            return
-        try:
-            blocks_doc = await asyncio.to_thread(load_blocks, out_dir)
-            async with SessionFactory() as session:
-                row = await session.get(FileRow, file_id)
-                if row is None or row.deleted_at is not None:
+        async with SessionFactory() as session:
+            row = await session.get(FileRow, file_id)
+            if row is None or row.deleted_at is not None:
+                return
+            revision = row.parse_revision
+            # 抽取所需元数据后结束读事务，避免在等待向量模型时占着连接。
+            await session.commit()
+            try:
+                doc = await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
+                if doc["parse_revision"] != revision:
+                    await _finish_index(file_id, revision, "failed")
                     return
-                summary = await retriever.index_document(
+                await retriever.index_document(
                     session,
                     project_id=row.project_id,
-                    file_id=row.id,
-                    blocks_doc=blocks_doc,
+                    file_id=file_id,
+                    blocks_doc=doc,
                     file_hash=row.content_hash,
                     doc_title=Path(row.name).stem,
                 )
-        except Exception:  # noqa: BLE001 兜住建索引异常，仅标记索引失败不影响文献可读
-            await save_index_status(file_id, index_status="failed")
-            return
-        await save_index_status(
-            file_id,
-            index_status="ready",
-            parse_revision=summary.parse_revision,
+            except Exception:  # noqa: BLE001  供应商或写入异常不应影响已就绪的阅读版本
+                await session.rollback()
+                await _finish_index(file_id, revision, "failed")
+                return
+        await _finish_index(file_id, revision, "ready")
+
+
+async def _parse_source(file_id: str, *, enrich: bool) -> tuple[Path, int] | None:
+    """只在任务开始时获取源路径。耗时解析期间不持有数据库连接。"""
+    async with SessionFactory() as session:
+        row = await session.get(FileRow, file_id)
+        if row is None or row.deleted_at is not None:
+            return None
+        project = await session.get(Project, row.project_id)
+        if project is None:
+            return None
+        source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
+        expected = ("ready", "enriching") if enrich else ("pending",)
+        started = await session.scalar(
+            update(FileRow)
+            .where(
+                FileRow.id == file_id, FileRow.status.in_(expected), FileRow.deleted_at.is_(None)
+            )
+            .values(
+                status="enriching" if enrich else "parsing",
+                progress=100 if enrich else 10,
+                updated_at=utcnow(),
+            )
+            .returning(FileRow.parse_revision)
         )
+        if started is None:
+            return None
+        await session.commit()
+        return source, started
+
+
+def _install_snapshot(staged: Path, target: Path) -> None:
+    """同一文件系统内，先准备附件，最后一次 replace 发布完整阅读产物。"""
+    target.mkdir(exist_ok=True)
+    if (staged / "mineru").is_dir():
+        if (target / "mineru").exists():
+            (target / "mineru").replace(staged / "previous-mineru")
+        (staged / "mineru").replace(target / "mineru")
+    (staged / "blocks.json").replace(target / "blocks.json")
+
+
+async def _finish_parse(
+    file_id: str, revision: int, *, enrich: bool, detail: str, staged: Path | None = None
+) -> None:
+    """抢到该版本的发布权后才改磁盘。软删、真删、重试后的旧任务直接丢弃结果。"""
+    values: dict[str, Any] = {"error": detail, "updated_at": utcnow()}
+    if staged is not None:
+        values.update(
+            status="ready" if enrich else "enriching",
+            parse_revision=revision + int(enrich),
+            parse_engine="hybrid" if enrich else "pymupdf",
+            progress=100,
+            index_status="indexing",
+        )
+    elif enrich:
+        values["status"] = "ready"
+    else:
+        values.update(status="failed", progress=0, index_status="failed")
+    async with SessionFactory() as session:
+        accepted = await session.scalar(
+            update(FileRow)
+            .where(
+                FileRow.id == file_id,
+                FileRow.deleted_at.is_(None),
+                FileRow.parse_revision == revision,
+                FileRow.status == ("enriching" if enrich else "parsing"),
+            )
+            .values(**values)
+            .returning(FileRow.id)
+        )
+        if accepted is None:
+            return
+        if staged is not None:
+            _install_snapshot(staged, DERIVED_DIR / file_id)
+        await session.commit()
+    if staged is not None:
+        spawn(run_index(file_id))
+        if not enrich:
+            spawn(run_enrich(file_id))
 
 
 async def run_parse(file_id: str) -> None:
-    """后台解析一个文件：PyMuPDF 抽块，产物写 data/derived/<id>/blocks.json。
-
-    注意：这是快速通道，公式与表格的精细结构化留给 MinerU 二次补。
-    """
-    async with SessionFactory() as session:
-        row = await session.get(FileRow, file_id)
-        if row is None:
-            return
-        project = await session.get(Project, row.project_id)
-        if project is None:
-            return
-        revision = max(1, int(row.parse_revision or 1))
-        source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
-    await save_progress(file_id, status="parsing", progress=10, error="", engine_name="")
-
-    # 扫描件没有文字层，抽出来一堆空块只会让人以为程序坏了，直接说清楚
-    if await asyncio.to_thread(is_scanned, source):
-        await save_progress(
-            file_id,
-            status="failed",
-            progress=0,
-            error="无文字层",
-            engine_name="",
-        )
+    """先在工作目录抽块，成功才发布。扫描件和破损 PDF 也要能退出“解析中”。"""
+    job = await _parse_source(file_id, enrich=False)
+    if job is None:
         return
-
+    source, revision = job
     try:
-        summary = await asyncio.to_thread(
-            fast_parse, source, DERIVED_DIR / file_id, file_id=file_id, parse_revision=revision
-        )
-    except Exception as exc:  # noqa: BLE001  兜住解析异常并落库失败状态
-        await save_progress(
-            file_id,
-            status="failed",
-            progress=0,
-            error=str(exc)[:400],
-            engine_name="pymupdf",
-        )
-        return
-
-    detail = f"{summary['page_count']} 页 {summary['block_count']} 块 {summary['elapsed_ms']}ms"
-    await save_progress(
-        file_id,
-        status="ready",
-        progress=100,
-        error=detail,
-        engine_name="pymupdf",
-    )
-    await save_index_status(file_id, index_status="indexing", parse_revision=revision)
-    spawn(run_index(file_id))
-    # 快通道已经能读了，接着去补公式与表格的结构，用户在读的时候它自己在跑
-    spawn(run_enrich(file_id))
+        if await asyncio.to_thread(is_scanned, source):
+            await _finish_parse(file_id, revision, enrich=False, detail="无文字层")
+            return
+        with TemporaryDirectory(prefix=".quill-parse-", dir=DERIVED_DIR) as temp:
+            summary = await asyncio.to_thread(
+                fast_parse, source, Path(temp), file_id=file_id, parse_revision=revision
+            )
+            detail = (
+                f"{summary['page_count']} 页 {summary['block_count']} 块 {summary['elapsed_ms']}ms"
+            )
+            await _finish_parse(file_id, revision, enrich=False, detail=detail, staged=Path(temp))
+    except Exception as exc:  # noqa: BLE001  解析器和文件系统异常都要让用户重新尝试
+        await _finish_parse(file_id, revision, enrich=False, detail=str(exc)[:400])
 
 
 def enrich_once(source: Path, out: Path, primary: BlocksDoc, revision: int) -> BlocksDoc:
@@ -335,74 +402,53 @@ def enrich_once(source: Path, out: Path, primary: BlocksDoc, revision: int) -> B
 
 
 async def run_enrich(file_id: str) -> None:
-    """MinerU 二次解析：把公式与表格补进已有产物。
-
-    这条路是加料不是重来：慢通道上任何一步不通都只放弃补结构，PyMuPDF 那一版
-    继续可用。产物换成功之后才算解析完成，块数会变，页数不会。
-    """
-    async with SessionFactory() as session:
-        row = await session.get(FileRow, file_id)
-        if row is None:
-            return
-        project = await session.get(Project, row.project_id)
-        if project is None:
-            return
-        source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
-
-    out = DERIVED_DIR / file_id
-    try:
-        primary = await asyncio.to_thread(load_blocks, out)
-    except (OSError, ValueError):
+    """MinerU 在独立目录补结构。超时或失败时保留可读版本与已建索引。"""
+    job = await _parse_source(file_id, enrich=True)
+    if job is None:
         return
-    pages = int(primary["page_count"])
-    revision = int(primary["parse_revision"]) + 1
-
+    source, revision = job
+    primary = await asyncio.to_thread(_read_snapshot, file_id, revision)
+    if primary is None:
+        async with SessionFactory() as session:
+            await session.execute(
+                update(FileRow)
+                .where(
+                    FileRow.id == file_id,
+                    FileRow.status == "enriching",
+                    FileRow.deleted_at.is_(None),
+                    FileRow.parse_revision == revision,
+                )
+                .values(
+                    status="failed",
+                    progress=0,
+                    error="阅读产物缺失，请重新解析",
+                    index_status="failed",
+                )
+            )
+            await session.commit()
+        return
+    pages = primary["page_count"]
     try:
         await asyncio.to_thread(mineru.health, 2.0)
     except (OSError, mineru.MinerUError):
-        await save_progress(
-            file_id,
-            status="ready",
-            progress=100,
-            error=f"{pages} 页 {len(primary['blocks'])} 块",
-            engine_name="pymupdf",
+        await _finish_parse(
+            file_id, revision, enrich=True, detail=f"{pages} 页 {len(primary['blocks'])} 块"
         )
         return
-
-    await save_progress(
-        file_id,
-        status="enriching",
-        progress=100,
-        error=None,
-        engine_name="pymupdf",
-    )
-
     try:
         async with _MINERU_SLOTS:
-            fused = await asyncio.to_thread(enrich_once, source, out, primary, revision)
-    except Exception as exc:  # noqa: BLE001  兜住补结构异常，保留已有产物
-        await save_progress(
-            file_id,
-            status="ready",
-            progress=100,
-            error=f"结构补充失败：{str(exc)[:160]}",
-            engine_name="pymupdf",
+            with TemporaryDirectory(prefix=".quill-parse-", dir=DERIVED_DIR) as temp:
+                fused = await asyncio.to_thread(
+                    enrich_once, source, Path(temp), primary, revision + 1
+                )
+                detail = f"{pages} 页 {len(fused['blocks'])} 块"
+                await _finish_parse(
+                    file_id, revision, enrich=True, detail=detail, staged=Path(temp)
+                )
+    except Exception as exc:  # noqa: BLE001  二次解析失败时仍保留快通道的阅读结果
+        await _finish_parse(
+            file_id, revision, enrich=True, detail=f"结构补充失败：{str(exc)[:160]}"
         )
-        return
-
-    await save_progress(
-        file_id,
-        status="ready",
-        progress=100,
-        error=f"{pages} 页 {len(fused['blocks'])} 块",
-        engine_name="hybrid",
-    )
-    await save_index_status(
-        file_id,
-        index_status="indexing",
-        parse_revision=int(fused["parse_revision"]),
-    )
-    spawn(run_index(file_id))
 
 
 def schedule_purge(file_id: str) -> None:
@@ -675,6 +721,8 @@ async def restore_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     stashed = TRASH_DIR / row.id / row.name
     if stashed.exists():
         stashed.rename(folder / row.name)
+    if row.status in _PARSING or row.index_status == "indexing":
+        await _recover_file(row)
     row.deleted_at = None
     row.updated_at = utcnow()
     await session.commit()
@@ -699,18 +747,35 @@ async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     有产物就只补公式表格那一层，没有就从头跑。MinerU 之前没开着、或者换过模型
     想再试一次的，走这里，不用把文件删了重传。
     """
-    row = await get_file(session, file_id)
-    if row.status in ("parsing", "enriching"):
+    current = await get_file(session, file_id)
+    if current.status in _PARSING:
         raise ApiError(ErrorCode.PARSE_BUSY)
-    ready = (DERIVED_DIR / file_id / "blocks.json").is_file()
-    row.status = "enriching" if ready else "pending"
-    row.parse_engine = "pymupdf" if ready else ""
-    row.error = ""
-    row.progress = 100 if ready else 0
-    if not ready:
-        row.parse_revision = max(1, int(row.parse_revision or 0)) + 1
+    doc = await asyncio.to_thread(_read_snapshot, file_id, current.parse_revision)
+    # 同时到达的请求即使都读到 ready，只有一个能完成这个条件更新。
+    row = await session.scalar(
+        update(FileRow)
+        .where(
+            FileRow.id == file_id,
+            FileRow.deleted_at.is_(None),
+            FileRow.status.not_in(_PARSING),
+            FileRow.parse_revision == current.parse_revision,
+        )
+        .values(
+            status="enriching" if doc else "pending",
+            parse_engine=doc["engine"] if doc else "",
+            progress=100 if doc else 0,
+            error="",
+            updated_at=utcnow(),
+            parse_revision=doc["parse_revision"] if doc else current.parse_revision + 1,
+            index_status=FileRow.index_status if doc else "pending",
+        )
+        .returning(FileRow)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise ApiError(ErrorCode.PARSE_BUSY)
     await session.commit()
-    spawn(run_enrich(file_id) if ready else run_parse(file_id))
+    spawn(run_enrich(file_id) if doc else run_parse(file_id))
     return schemas.file_out(row)
 
 
