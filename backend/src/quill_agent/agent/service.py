@@ -23,6 +23,7 @@ from quill_agent.agent.graph import (
     build_research_graph,
     stream_agent_run,
 )
+from quill_agent.agent.memory import MemoryPlan, read_memory
 from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
 from quill_agent.agent.tools import ToolContext
 from quill_agent.blocks import Block, BlocksDoc
@@ -221,14 +222,28 @@ def _log_usage(session_id: str, usage: TokenUsage | None) -> None:
     )
 
 
-async def create_session(db: AsyncSession, project_id: str) -> Session:
+async def create_session(
+    db: AsyncSession, project_id: str, form: schemas.MemorySettings | None = None
+) -> Session:
     """在项目里新建一个空会话，首轮对话后再用用户文字命名。"""
     if await db.get(Project, project_id) is None:
         raise ApiError(ErrorCode.PROJECT_MISSING)
     row = Session(id=new_id(), project_id=project_id, title="新会话")
+    if form is not None:
+        row.memory = {"enabled": form.enabled, "brief": form.brief.strip()}
     db.add(row)
     await db.commit()
     return row
+
+
+async def update_memory(db: AsyncSession, session_id: str, form: schemas.MemorySettings) -> Session:
+    """替换用户亲自设置的会话记忆，已开始的回合沿用发问时的快照。"""
+    session = await db.get(Session, session_id)
+    if session is None:
+        raise ApiError(ErrorCode.SESSION_MISSING)
+    session.memory = {"enabled": form.enabled, "brief": form.brief.strip()}
+    await db.commit()
+    return session
 
 
 async def list_sessions(db: AsyncSession, project_id: str) -> list[Session]:
@@ -385,6 +400,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     first_turn: bool,
     user_refs: Sequence[schemas.MessageRef] | None = None,
     assistant_refs: Sequence[schemas.MessageRef] | None = None,
+    research_context: schemas.ResearchContext | None = None,
 ) -> TurnResult:
     """把一轮的两条消息和会话状态放在一个事务里提交。"""
     now = utcnow()
@@ -406,6 +422,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             role="assistant",
             content=reply,
             refs=list(assistant_refs or []),
+            research_context=dict(research_context) if research_context else None,
             created_at=now + timedelta(microseconds=1),
         )
         if first_turn:
@@ -1167,14 +1184,16 @@ class _AgentRunContext:
     initial_input: dict[str, Any]
     first_turn: bool
     user_refs: list[schemas.MessageRef]
+    memory: MemoryPlan
 
 
 async def _resolve_agent_scope(
     session_id: str,
     file_id: str | None,
     qa_scope: schemas.ChatScope,
-) -> tuple[str, str | None]:
-    """校验研究 Agent 会话与单篇归属，返回 (project_id, file_name)。"""
+    question: str,
+) -> tuple[str, str | None, MemoryPlan, bool]:
+    """检查文献归属，在同一个短事务内挑选该范围的历史。"""
     async with SessionFactory() as db:
         session_row = await db.get(Session, session_id)
         if session_row is None:
@@ -1192,8 +1211,9 @@ async def _resolve_agent_scope(
             ):
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
             file_name = file_row.name
+        memory, first_turn = await read_memory(db, session_row, file_id, question)
         await db.rollback()
-        return project_id, file_name
+        return project_id, file_name, memory, first_turn
 
 
 async def _prepare_agent_run(
@@ -1205,12 +1225,13 @@ async def _prepare_agent_run(
     qa_scope: schemas.ChatScope,
 ) -> _AgentRunContext:
     """校验范围、读取近期历史与设置，构造研究 Agent 状态图与初始输入。"""
-    project_id, file_name = await _resolve_agent_scope(session_id, file_id, qa_scope)
-    history, first_turn = await _read_history(session_id)
+    scoped_file_id = file_id if qa_scope == "file" else None
+    project_id, file_name, memory, first_turn = await _resolve_agent_scope(
+        session_id, scoped_file_id, qa_scope, content
+    )
     settings = _load_settings()
     if model:
         settings = replace(settings, model=model)
-    scoped_file_id = file_id if qa_scope == "file" else None
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
@@ -1228,13 +1249,16 @@ async def _prepare_agent_run(
         file_id=scoped_file_id,
         file_name=file_name,
     )
-    clean_history = [{"role": msg["role"], "content": msg["content"]} for msg in history]
+    initial = cfg.build_initial_state(content, memory.messages())
+    initial["brief"] = memory.brief
+    initial["recalled_questions"] = [turn.question for turn in memory.recalled]
     return _AgentRunContext(
         graph=graph,
         thread_id=f"{session_id}:{new_id()}",
-        initial_input=dict(cfg.build_initial_state(content, clean_history)),
+        initial_input=dict(initial),
         first_turn=first_turn,
         user_refs=user_refs,
+        memory=memory,
     )
 
 
@@ -1274,6 +1298,10 @@ async def _emit_agent_final(
     _log_agent_usage(session_id, final_event.get("usage"))
     reply = str(final_event.get("answer", ""))
     refs = cast(list[schemas.MessageRef], list(final_event.get("refs") or []))
+    receipt = ctx.memory.receipt()
+    receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
+    receipt["steps"] = int(final_event.get("steps", 0))
+    receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
     yield {"type": "text", "delta": reply}
     result = await _write_turn(
         session_id,
@@ -1282,6 +1310,7 @@ async def _emit_agent_final(
         first_turn=ctx.first_turn,
         user_refs=ctx.user_refs,
         assistant_refs=refs,
+        research_context=receipt,
     )
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 

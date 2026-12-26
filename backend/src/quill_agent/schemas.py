@@ -5,7 +5,7 @@
 """
 
 from datetime import UTC, datetime
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, cast
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -220,12 +220,45 @@ class HealthOut(TypedDict):
     projects_dir: str
 
 
+class MemorySettings(BaseModel):
+    """研究 Agent 会话偏好，停用时保留用户写的约定但不带入下一轮。"""
+
+    enabled: bool
+    brief: str = Field(max_length=400)
+
+
+class MemoryOut(TypedDict):
+    """会话记忆设置，SSE 和普通接口使用相同的 JSON 结构。"""
+
+    enabled: bool
+    brief: str
+
+
+def memory_out(row: Session) -> MemoryOut:
+    """迁移前的会话默认开启历史，研究约定留空。"""
+    return cast(MemoryOut, row.memory or {"enabled": True, "brief": ""})
+
+
+class ResearchContext(TypedDict):
+    """研究回合的使用记录。仅保存消息 ID 和用量，原文仍只在历史中存一份。"""
+
+    enabled: bool
+    used_brief: bool
+    recent_ids: list[str]
+    recalled_ids: list[str]
+    history_chars: int
+    compressed_count: int
+    steps: int
+    total_tokens: int | None
+
+
 class SessionOut(TypedDict):
     """会话的对外字段。消息不在这里，单独按会话拉。"""
 
     id: str
     project_id: str
     title: str
+    memory: MemoryOut
     created_at: str
     updated_at: str
 
@@ -257,6 +290,7 @@ class MessageOut(TypedDict):
     role: str
     content: str
     refs: list[MessageRef]
+    research_context: ResearchContext | None
     created_at: str
 
 
@@ -420,6 +454,7 @@ def session_out(row: Session) -> SessionOut:
         "id": row.id,
         "project_id": row.project_id,
         "title": row.title,
+        "memory": memory_out(row),
         "created_at": iso(row.created_at),
         "updated_at": iso(row.updated_at),
     }
@@ -433,6 +468,7 @@ def message_out(row: Message) -> MessageOut:
         "role": row.role,
         "content": row.content,
         "refs": list(row.refs or []),
+        "research_context": cast(ResearchContext | None, row.research_context),
         "created_at": iso(row.created_at),
     }
 

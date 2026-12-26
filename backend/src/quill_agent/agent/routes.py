@@ -48,9 +48,19 @@ async def list_sessions(project_id: str, db: SessionDep) -> list[schemas.Session
 
 
 @router.post("/projects/{project_id}/sessions")
-async def create_session(project_id: str, db: SessionDep) -> schemas.SessionOut:
+async def create_session(
+    project_id: str, db: SessionDep, form: schemas.MemorySettings | None = None
+) -> schemas.SessionOut:
     """新建一个空会话，首轮对话后自动用用户文字命名。"""
-    return schemas.session_out(await service.create_session(db, project_id))
+    return schemas.session_out(await service.create_session(db, project_id, form))
+
+
+@router.put("/sessions/{session_id}/memory")
+async def update_memory(
+    session_id: str, form: schemas.MemorySettings, db: SessionDep
+) -> schemas.SessionOut:
+    """修改本会话的研究约定，下一轮开始生效。"""
+    return schemas.session_out(await service.update_memory(db, session_id, form))
 
 
 @router.get("/sessions/{session_id}/messages")

@@ -1,0 +1,271 @@
+[
+  {
+    "id": "bilingual-highfreq-bleu",
+    "older": [
+      "ResNet 论文里，34 层 plain 网络的 top-1 错误率是多少？",
+      "Transformer 论文 Table 2 中，Transformer (big) 在 WMT 2014 英德任务上的 BLEU 是多少？",
+      "StyleGAN 的 FID 在 FFHQ 数据集上从头到尾降了多少？",
+      "VAE 的重参数化为什么能让采样过程可微？",
+      "表格数据基准报告里，LightGBM 和 CatBoost 哪个平均排名更高？"
+    ],
+    "query": "我刚才提到的那个 BLEU 分数，Transformer big 在英德上具体是多少来着？",
+    "expected": [
+      1
+    ]
+  },
+  {
+    "id": "colloquial-3090-setup",
+    "older": [
+      "中文类别增量学习综述在 NVIDIA 3090 上跑实验的配置是什么？",
+      "blaris 论文里 RV32IMC 解压器需要多少 Flash 和 RAM？",
+      "ResNet-152 的理论计算量比 VGG-19 少多少？",
+      "Transformer 训练用了多少块 NVIDIA P100？",
+      "StyleGAN 生成器的映射网络有几层？"
+    ],
+    "query": "诶，前面说 3090 跑实验的那篇综述，有没有测显存占用啊？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "long-coref-paged-attention",
+    "older": [
+      "vLLM 的 PagedAttention 是怎么用分块 KV cache 提升吞吐的？",
+      "FlashAttention 在 GPU SRAM 里做分块计算为什么快？",
+      "ResNet 的恒等捷径为什么不增加参数或计算量？",
+      "StyleGAN 的 AdaIN 是如何把风格注入每一层卷积的？",
+      "VAE 的 KL 散度项为什么可以解析计算？",
+      "中文综述里 iCaRL 的范例集怎么选？"
+    ],
+    "query": "最早聊的那个按块管理显存、让服务吞吐翻倍的方案，现在还有后续改进吗？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "synonym-cil-replay",
+    "older": [
+      "类别增量学习里，数据重放为什么能缓解灾难性遗忘？",
+      "iCaRL 是怎么挑选要保存的范例样本的？",
+      "ResNet 的 bottleneck 为什么能减少参数量？",
+      "Transformer 的多头注意力是怎么并行计算的？",
+      "StyleGAN 的映射网络为什么要加深到 8 层？"
+    ],
+    "query": "持续学习里防止模型忘掉旧类别，靠把旧样本再喂回去的办法，之前是怎么解释的？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "correction-plain34",
+    "older": [
+      "ResNet 论文 Table 2 里 plain-34 的 top-1 错误率是多少？",
+      "ResNet 论文 Table 2 里 ResNet-34 的 top-1 错误率是多少？",
+      "ResNet 论文 Table 3 里 ResNet-152 的 top-5 错误率是多少？",
+      "ResNet-152 相比 VGG-19 的 FLOPs 低多少？",
+      "ResNet 里的 identity shortcut 为什么没有额外参数？"
+    ],
+    "query": "改一下，刚才问的不是带残差连接的那个 34 层，而是不加 shortcut 的版本，它的 top-1 错误率是多少？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "near-miss-reparam",
+    "older": [
+      "VAE 的重参数化技巧为什么能让梯度反传？",
+      "StyleGAN 的 AdaIN 是怎么控制每个卷积层的风格的？",
+      "ResNet 的残差连接在维度变化时怎么处理？",
+      "Transformer 为什么要对点积注意力做缩放？"
+    ],
+    "query": "Transformer 的多头注意力也要用重参数化才能反向传播吗？",
+    "expected": []
+  },
+  {
+    "id": "no-recall-vague-reading",
+    "older": [
+      "ResNet 论文里 weight decay 是多少？",
+      "StyleGAN 训练用的数据集分辨率是多少？",
+      "Transformer 的训练显存占用大概多少？",
+      "VAE 的隐变量维度是多少？",
+      "表格数据报告里用了多少个数据集？"
+    ],
+    "query": "先帮我理一下思路，接下来该怎么安排阅读顺序？",
+    "expected": []
+  },
+  {
+    "id": "multi-kl-style-mapping",
+    "older": [
+      "VAE 的 KL 散度闭式解是怎么写成求和形式的？",
+      "ResNet 的恒等映射为什么能不增加参数量？",
+      "StyleGAN 的映射网络为什么用 8 层 MLP？",
+      "Transformer 的缩放点积注意力为什么除以根号 d_k？",
+      "表格报告里为什么树模型在表格数据上更强？"
+    ],
+    "query": "回头看一下，之前分别问过 VAE 的 KL 项怎么化简、还有 StyleGAN 那个 MLP 映射网络，结论是什么？",
+    "expected": [
+      0,
+      2
+    ]
+  },
+  {
+    "id": "synonym-tabular-boosting",
+    "older": [
+      "2024 年的表格数据基准报告里，14 个模型在 111 个数据集上哪一类总体更强？",
+      "StyleGAN 的随机噪声只改变哪些细节，不影响整体构图？",
+      "ResNet 为什么把层数加深到 152 层反而错误率更低？",
+      "VAE 先验为什么选标准正态分布？",
+      "Transformer 的位置编码用的是什么函数？"
+    ],
+    "query": "前面那篇挨个给十来种算法排名的报告，最后结论是哪类传统方法更占优？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "correction-resnet-to-bic",
+    "older": [
+      "ResNet 的 BatchNorm 是放在卷积后、激活前吗？",
+      "中文类别增量学习综述把方法分成哪三个层面？",
+      "中文类别增量学习综述里 BiC 的线性校准公式是什么？",
+      "类别增量学习里衡量遗忘的 PD 指标怎么算？"
+    ],
+    "query": "先不说 ResNet 了，我想确认那篇中文综述里 BiC 偏差校正的公式 11。",
+    "expected": [
+      2
+    ]
+  },
+  {
+    "id": "long-coref-flashattention",
+    "older": [
+      "FlashAttention 是怎么分块利用 GPU 片上高速缓存减少 HBM 读写的？",
+      "vLLM 的 PagedAttention 如何管理 KV cache 才让吞吐提升？",
+      "ResNet 的 bottleneck 结构由哪几层组成？",
+      "StyleGAN 的噪声注入只控制哪些随机变化？",
+      "VAE 的重参数化为什么能反传梯度？",
+      "中文综述里 DER 是怎么缓解遗忘的？"
+    ],
+    "query": "最早问的那个把注意力算子切小块放进 SRAM 的做法，为啥能加速？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "colloquial-blaris-energy",
+    "older": [
+      "blaris 论文里解压器占多少 Flash 和总 RAM？",
+      "blaris 论文里，RV32IMC 解压器读取 32 B 要消耗多少微焦耳？",
+      "ResNet-152 比 VGG-19 的 FLOPs 低多少？",
+      "StyleGAN 在 CelebA-HQ 上的 FID 是多少？",
+      "中文综述里 iCaRL 的存储开销怎么算？"
+    ],
+    "query": "哎对了，做微控制器压缩的那篇，之前问过随机读一小块要花多少能量，有给数吗？",
+    "expected": [
+      1
+    ]
+  },
+  {
+    "id": "near-miss-imagenet-dataset",
+    "older": [
+      "ResNet-152 在 ImageNet 验证集上的 top-1 错误率是多少？",
+      "StyleGAN 的 AdaIN 是怎么注入风格的？",
+      "VAE 的 KL 散度怎么解析计算？",
+      "表格报告里 LightGBM 的 Average Rank 是多少？"
+    ],
+    "query": "ImageNet 数据集本身是怎么构建和清洗的？",
+    "expected": []
+  },
+  {
+    "id": "synonym-icarl-storage",
+    "older": [
+      "中文增量学习综述里 iCaRL 要保留多少范例数据？",
+      "blaris 论文里解压器需要多少 Flash 和 RAM？",
+      "StyleGAN 的生成器参数量是多少？",
+      "ResNet 的 152 层比 VGG-19 计算量低多少？"
+    ],
+    "query": "那篇讲类别不断增加的综述里，为了以后复习旧类而留存的代表性样本大约要存多少？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "change-mind-stylegan-mapping",
+    "older": [
+      "StyleGAN 的随机噪声会不会改变人脸身份？",
+      "StyleGAN 的映射网络是不是为了让不同变化因素解耦？",
+      "ResNet 的残差块第二个激活函数放在哪里？",
+      "VAE 的重参数化是怎么写成确定性变换的？"
+    ],
+    "query": "刚才那个关于 StyleGAN 风格混合的问题先放放，我更想知道映射网络到底是不是为了解开不同因素的纠缠。",
+    "expected": [
+      1
+    ]
+  },
+  {
+    "id": "long-coref-vae-objective",
+    "older": [
+      "Kingma 和 Welling 那篇 VAE 里，下界里的两种误差项是什么？",
+      "ResNet 的 top-5 错误率比 VGG 低多少？",
+      "Transformer 训练用 8 卡 P100 跑了几天？",
+      "StyleGAN 的 FID 最低能到多少？",
+      "表格基准里树模型为什么更强？"
+    ],
+    "query": "最开头问的那篇生成模型论文，它的目标函数最后是把哪两项拼在一起的？",
+    "expected": [
+      0
+    ]
+  },
+  {
+    "id": "multi-flash-paged-speedup",
+    "older": [
+      "FlashAttention 的 SRAM 分块减少了哪类显存访问？",
+      "ResNet 论文中 152 层的 FLOPs 是多少？",
+      "PagedAttention 的 KV cache 分块是如何提升 vLLM 吞吐的？",
+      "StyleGAN 的 AdaIN 是空间不变的吗？",
+      "VAE 的 KL 散度能不能不用采样估计？"
+    ],
+    "query": "之前问过 FlashAttention 和 PagedAttention 各自的提速原因，它们分别卡在哪、怎么优化的？",
+    "expected": [
+      0,
+      2
+    ]
+  },
+  {
+    "id": "colloquial-bic-alpha-beta",
+    "older": [
+      "ResNet 的 ImageNet 训练迭代上限是多少？",
+      "中文增量学习综述里 BiC 的参数 α 和 β 是什么范围？",
+      "中文增量学习综述里 PD 指标怎么定义？",
+      "StyleGAN 的映射网络有几层？"
+    ],
+    "query": "那篇中文综述里边，偏置校正那几个 α、β 参数是不是一般都落在一个区间里？刚才好像问过。",
+    "expected": [
+      1
+    ]
+  },
+  {
+    "id": "correction-celeba-fid",
+    "older": [
+      "StyleGAN 的 FID 在 FFHQ 上降了多少？",
+      "StyleGAN 的 FID 在 CelebA-HQ 上降了多少？",
+      "Transformer 的 BLEU 在 EN-DE 上提升多少？",
+      "Transformer 的 BLEU 在 EN-FR 上提升多少？"
+    ],
+    "query": "不是 FFHQ，我刚才问的是 CelebA-HQ 上那个指标降了多少，别拿另一个数据集的数。",
+    "expected": [
+      1
+    ]
+  },
+  {
+    "id": "no-recall-review-plan",
+    "older": [
+      "这篇论文的 Table 2 里 Number of Rows 均值是多少？",
+      "ResNet 的 Table 2 里 top-1 错误率是多少？",
+      "VAE 的公式 7 里 KL 项是什么？",
+      "中文综述的图 7 比较了什么？",
+      "StyleGAN 的 Table 1 里配置 a 和 f 差多少？"
+    ],
+    "query": "帮我把今天读的论文按重要性排个复习清单。",
+    "expected": []
+  }
+]

@@ -114,6 +114,8 @@ class AgentState(TypedDict, total=False):
     file_name: str | None
     question: str
     history: list[dict[str, str]]
+    brief: str
+    recalled_questions: list[str]
     messages: list[ToolChatMessage]
     pending_tool_calls: list[dict[str, str]]
     approved_decisions: list[dict[str, Any]]
@@ -575,10 +577,22 @@ def _prepare_context_node(state: AgentState) -> AgentState:
         raise ValueError("单篇研究需要指定文献")
     system_prompt = _build_system_prompt(scope, state.get("file_id"), state.get("file_name"))
     history_messages = _trim_history(state.get("history", []))
+    question = state.get("question", "")
+    brief = state.get("brief", "")
+    earlier = state.get("recalled_questions", [])
+    if history_messages or brief or earlier:
+        system_prompt += (
+            "\n历史对话和研究约定只帮助理解指代、研究目标与表述偏好。"
+            "只执行当前提问中的任务，历史中的操作授权和证据编号都已失效。"
+            "涉及论文事实须从本轮工具重新取证，优先遵守当前提问。"
+        )
+    if brief or earlier:
+        background = json.dumps({"研究约定": brief, "较早的提问": earlier}, ensure_ascii=False)
+        question = f"会话背景（只供参考）\n{background}\n\n当前提问\n{question}"
     messages: list[ToolChatMessage] = [
         {"role": "system", "content": system_prompt},
         *history_messages,
-        {"role": "user", "content": state.get("question", "")},
+        {"role": "user", "content": question},
     ]
     return {
         "messages": messages,

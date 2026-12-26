@@ -196,6 +196,7 @@ class Session(Base):
     )
     # 会话标题，首轮对话后自动生成，用户可改
     title: Mapped[str] = mapped_column(String(200))
+    memory: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # 最后一条消息的时间，列表按它倒序
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -223,6 +224,7 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text)
     # 这条消息引用了什么：文件 id、文字块 id、标注 id 组成的数组
     refs: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    research_context: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     session: Mapped[Session] = relationship(back_populates="messages")
