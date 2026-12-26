@@ -14,9 +14,11 @@ import pytest
 import test_agent_approval_stream as fixtures
 from sqlalchemy import update
 
+from quill_agent.agent.memory import PastTurn, plan_memory
 from quill_agent.db import engine as db_engine
 from quill_agent.db.models import File as FileRow
 from quill_agent.db.models import Message, new_id, utcnow
+from quill_agent.errors import ErrorCode
 from quill_agent.main import app
 from quill_agent.model_providers.client import ToolCallRequest, ToolCompletion
 
@@ -161,7 +163,9 @@ def test_memory_api_contract_sse_history_and_title(  # noqa: PLR0915  在同一�
 ) -> None:
     """默认开启、更新/清空/关闭约定真实改变模型输入，首轮命名且 SSE done 与历史一致。"""
     env, model = _setup(
-        tmp_path, monkeypatch, ["第一轮回答", "第二轮回答", "第三轮回答", "第四轮回答"]
+        tmp_path,
+        monkeypatch,
+        ["第一轮回答", "第二轮回答", "第三轮回答", "第四轮回答", "第五轮回答"],
     )
 
     async def scenario() -> None:  # noqa: PLR0915  在同一会话按序验证修改、清空与暂停
@@ -225,6 +229,39 @@ def test_memory_api_contract_sse_history_and_title(  # noqa: PLR0915  在同一�
             assert rc4["recent_ids"] == rc4["recalled_ids"] == [] and rc4["history_chars"] == 0
             assert _pairs(model.sent[3]) == [] and model.sent[3][-1]["content"] == q4
             assert "停用后仍保留约定" not in json.dumps(model.sent[3], ensure_ascii=False)
+
+            enabled = await client.put(
+                f"/api/sessions/{env.session_id}/memory",
+                json={"enabled": True, "brief": ""},
+            )
+            assert enabled.json()["memory"] == {"enabled": True, "brief": ""}
+            q5 = "第五个问题 epsilon"
+            dones.append(await _turn(client, env.session_id, q5))
+            rc5 = dones[4]["assistant"]["research_context"]
+            assert rc5["recent_ids"] == [dones[1]["user"]["id"], dones[2]["user"]["id"]]
+            assert _pairs(model.sent[4]) == [q2, "第二轮回答", q3, "第三轮回答"]
+            assert all(
+                text not in json.dumps(model.sent[4], ensure_ascii=False)
+                for text in ("第四轮回答", "停用后仍保留约定")
+            )
+
+            brief400 = "字" * 400
+            ok = await client.put(
+                f"/api/sessions/{env.session_id}/memory",
+                json={"enabled": True, "brief": brief400},
+            )
+            assert ok.status_code == 200 and ok.json()["memory"]["brief"] == brief400
+            too_long = await client.put(
+                f"/api/sessions/{env.session_id}/memory",
+                json={"enabled": True, "brief": "字" * 401},
+            )
+            assert too_long.status_code == 422
+            missing = await client.put(
+                "/api/sessions/missing-session/memory",
+                json={"enabled": True, "brief": ""},
+            )
+            assert missing.status_code == 404
+            assert missing.json()["code"] == int(ErrorCode.SESSION_MISSING)
 
             history = await _history(client, env.session_id)
             expected = [item for done in dones for item in (done["user"], done["assistant"])]
@@ -364,5 +401,50 @@ def test_reparse_and_soft_delete_drop_stale_citations(
             dumped = json.dumps(model.sent[2][1:], ensure_ascii=False)
             assert all(x not in dumped for x in ("A 的旧回答", "B 的旧回答"))
             assert "检查一" in dumped and "检查二" in dumped
+
+    _run(env, scenario)
+
+
+def test_memory_excerpt_boundaries_and_round_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """精确 400 字不截断；超长保留尾部并清理旧 E；历史只读取最近 40 轮。"""
+    settings = {"enabled": True, "brief": ""}
+    exact = plan_memory("问题", [PastTurn("x", "[E1] " + "甲" * 400, "答")], settings)
+    assert exact.recent[0].question == "甲" * 400
+    long_question = "[E12] " + "甲" * 300 + " 中间 E34 " + "乙" * 300 + " 尾部锚点END"
+    shortened = (
+        plan_memory("问题", [PastTurn("x", long_question, "答")], settings).recent[0].question
+    )
+    assert len(shortened) <= 400 and "…" in shortened and shortened.endswith("尾部锚点END")
+    assert "E12" not in shortened and "E34" not in shortened
+    old_question = "ALPHA_TERM [E7] " + "丙" * 300 + " 老问题尾部"
+    recalled = plan_memory(
+        "ALPHA_TERM",
+        [
+            PastTurn("n1", "最近一问", "答"),
+            PastTurn("n2", "上一轮", "答"),
+            PastTurn("old", old_question, "答"),
+        ],
+        settings,
+    ).recalled
+    assert len(recalled) == 1 and len(recalled[0].question) <= 240
+    assert recalled[0].question.endswith("老问题尾部") and "E7" not in recalled[0].question
+
+    env, _model = _setup(tmp_path, monkeypatch, ["边界回答"])
+
+    async def scenario() -> None:
+        turns = [_turn_data("ALPHA_EDGE_OLD", "答")] + [
+            _turn_data("BETA_EDGE_KEEP" if index == 1 else f"普通问题{index}", "答")
+            for index in range(1, 41)
+        ]
+        ids = await _seed(env, turns)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            done = await _turn(client, env.session_id, "ALPHA_EDGE_OLD BETA_EDGE_KEEP")
+            receipt = done["assistant"]["research_context"]
+            assert receipt["recent_ids"] == [ids[-2][0], ids[-1][0]]
+            assert ids[0][0] not in receipt["recalled_ids"] + receipt["recent_ids"]
+            assert ids[1][0] in receipt["recalled_ids"]
 
     _run(env, scenario)

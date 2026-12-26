@@ -24,6 +24,9 @@ RECALL_CHARS = 240
 
 # E 编号每轮从 1 重新分配，历史中的 E1 不能被误读成今天这条 E1。
 _OLD_REF = re.compile(r"\[[eE]\d+\]|(?<!\w)E\d+(?!\w)")
+# 只丢弃明确被更正的前半句。「是不是」与「不仅是」仍参与正常检索。
+_CORRECTION = re.compile(r"(?:^|[，,。；;])\s*(?:先不[谈说]|不是)[^。；;，,？?]+[，,；;]")
+_MODEL_NUMBER = re.compile(r"\b\d{2,}\b")
 _GENERIC = frozenset(
     [
         "这篇",
@@ -43,6 +46,18 @@ _GENERIC = frozenset(
         "一下",
         "结果",
         "问题",
+        "多少",
+        "为什",
+        "怎么",
+        "具体",
+        "刚才",
+        "那种",
+        "那个",
+        "的是",
+        "这个",
+        "是否",
+        "是不",
+        "不是",
     ]
 )
 
@@ -99,12 +114,17 @@ def _excerpt(text: str, limit: int) -> str:
 
 
 def _terms(text: str) -> set[str]:
-    return set(extract_terms(text)) - _GENERIC
+    return (set(extract_terms(text)) - _GENERIC) | set(_MODEL_NUMBER.findall(text))
+
+
+def _is_signal(terms: set[str]) -> bool:
+    """孤立的中文双字词容易偶合。独立术语或型号可以单独定位一个问题。"""
+    return len(terms) >= MIN_BIGRAM_MATCHES or any(t.isascii() for t in terms)
 
 
 def _recall(older: Sequence[PastTurn], question: str) -> tuple[PastTurn, ...]:
     """稀有共词优先。同分先取新的，重复提问只保留一次。"""
-    query = _terms(question)
+    query = _terms(_CORRECTION.sub(" ", question))
     if not query or not older:
         return ()
     documents = [_terms(item.question) for item in older]
@@ -112,17 +132,23 @@ def _recall(older: Sequence[PastTurn], question: str) -> tuple[PastTurn, ...]:
     ranked: list[tuple[float, int]] = []
     for pos, terms in enumerate(documents):
         common = terms & query
-        # 一个泛用的中文双字词就可能偶合，英文术语允许单词命中。
-        if len(common) < MIN_BIGRAM_MATCHES and not any(term.isascii() for term in common):
+        if not _is_signal(common):
             continue
         score = sum(math.log1p(len(older) / frequency[t]) for t in sorted(common))
         ranked.append((score / math.sqrt(len(terms)), pos))
-    picked: dict[str, int] = {}
-    for _, pos in sorted(ranked, key=lambda pair: (-pair[0], pair[1])):
-        picked.setdefault(older[pos].question, pos)
+    # 第二条也要贡献足够的新线索。只重复前一条的论文名，无法帮助恢复话题。
+    ranked.sort(key=lambda pair: (-pair[0], pair[1]))
+    covered: set[str] = set()
+    picked: list[int] = []
+    for _, pos in ranked:
+        common = documents[pos] & query
+        if picked and not _is_signal(common - covered):
+            continue
+        picked.append(pos)
+        covered.update(common)
         if len(picked) == RECALL_LIMIT:
             break
-    return tuple(older[i] for i in sorted(picked.values(), reverse=True))
+    return tuple(older[i] for i in sorted(picked, reverse=True))
 
 
 def plan_memory(
@@ -185,7 +211,7 @@ async def read_memory(
         versions = versions.where(File.id == file_id)
     if not rows:
         return plan_memory(question, [], settings), True
-    revisions = {fid: rev for fid, rev in await db.execute(versions)}
+    revisions = dict((await db.execute(versions)).all())
     turns = [
         PastTurn(user.id, user.content, answer.content)
         for answer, user in pairwise(rows)
