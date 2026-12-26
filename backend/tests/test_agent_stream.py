@@ -77,14 +77,11 @@ def _fake_stream(
 def _patch_prepare(monkeypatch: pytest.MonkeyPatch) -> None:
     """跳过读历史与读设置，直接给一套配置。"""
 
-    async def prepare(
-        _session_id: str,
-        content: str,
-        _model: str | None,
-    ) -> tuple[list[ChatMessage], bool, ModelSettings]:
-        return [{"role": "user", "content": content}], True, SETTINGS
+    async def history(_session_id: str) -> tuple[list[ChatMessage], bool]:
+        return [], True
 
-    monkeypatch.setattr(service, "_prepare", prepare)
+    monkeypatch.setattr(service, "_read_history", history)
+    monkeypatch.setattr(service, "_load_settings", lambda: SETTINGS)
 
 
 def _patch_write(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:

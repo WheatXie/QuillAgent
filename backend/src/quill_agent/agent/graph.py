@@ -114,6 +114,7 @@ class AgentState(TypedDict, total=False):
     question: str
     history: list[dict[str, str]]
     brief: str
+    answer_instruction: str
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
     pending_tool_calls: list[dict[str, str]]
@@ -503,6 +504,7 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     if scope == "file" and not state.get("file_id"):
         raise ValueError("单篇研究需要指定文献")
     system_prompt = _build_system_prompt(scope, state.get("file_id"), state.get("file_name"))
+    system_prompt += state.get("answer_instruction", "")
     history_messages = _trim_history(state.get("history", []))
     question = state.get("question", "")
     brief = state.get("brief", "")

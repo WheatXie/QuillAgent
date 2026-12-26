@@ -57,6 +57,7 @@ class PatchFile(BaseModel):
 
 ChatScope = Literal["file", "project"]
 ChatMode = Literal["rag", "agent"]
+AnswerEffort = Literal["fast", "balanced", "deep"]
 
 
 class CreateTurn(BaseModel):
@@ -310,6 +311,8 @@ class StreamTurn(CreateTurn):
     """
 
     model: str | None = None
+    effort: AnswerEffort = "balanced"
+    show_reasoning: bool = True
 
 
 class ApprovalDecision(BaseModel):

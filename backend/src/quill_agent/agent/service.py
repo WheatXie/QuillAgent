@@ -316,7 +316,7 @@ async def _qa_turn_locked(
         if target is None:
             paper = await _load_paper(session_id, file_id)
 
-    _messages, first_turn = await _read_history(session_id)
+    first_turn = await _is_first_turn(session_id)
     settings = _load_settings()
     user_refs: list[schemas.MessageRef]
     try:
@@ -348,6 +348,15 @@ def _load_settings() -> ModelSettings:
     if not settings.configured:
         raise ApiError(ErrorCode.MODEL_NOT_CONFIGURED)
     return settings
+
+
+async def _is_first_turn(session_id: str) -> bool:
+    """快速问答只需判断是否命名，不加载历史回答和引用。会话归属已由范围校验确认。"""
+    async with SessionFactory() as db:
+        existing = await db.scalar(
+            select(Message.id).where(Message.session_id == session_id).limit(1)
+        )
+        return existing is None
 
 
 async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
@@ -561,7 +570,7 @@ async def _ask_structured_prompt(
 ) -> AnswerPayload | None:
     """用拼好的用户提示发起非流式结构化问答，上游错误交给调用方处理。"""
     messages: list[ChatMessage] = [
-        {"role": "system", "content": ANSWER_SYSTEM},
+        {"role": "system", "content": ANSWER_SYSTEM + settings.answer_instruction},
         {"role": "user", "content": prompt},
     ]
     completion: Completion = await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
@@ -1022,16 +1031,15 @@ async def prepare_stream(
     _load_settings()
 
 
-async def _prepare(
-    session_id: str, content: str, model: str | None
-) -> tuple[list[ChatMessage], bool, ModelSettings]:
-    """取历史、定模型、把这一句用户输入接到最后。"""
-    messages, first_turn = await _read_history(session_id)
+def _turn_settings(model: str | None, effort: schemas.AnswerEffort) -> ModelSettings:
+    """回答偏好只用在生成阶段，原始问题保留给搜索、记忆和会话标题。"""
     settings = _load_settings()
-    if model:
-        settings = replace(settings, model=model)
-    messages.append({"role": "user", "content": content})
-    return messages, first_turn, settings
+    instruction = {
+        "fast": "\n回答时先给结论，尽量简短，保留必要依据。",
+        "balanced": "",
+        "deep": "\n回答时说明结论、关键依据与适用条件，必要时举例。",
+    }[effort]
+    return replace(settings, model=model or settings.model, answer_instruction=instruction)
 
 
 async def _hybrid_events(
@@ -1126,7 +1134,7 @@ async def _stream_qa_events(
     session_id: str,
     content: str,
     *,
-    model: str | None,
+    settings: ModelSettings,
     file_id: str | None,
     qa_scope: schemas.ChatScope,
 ) -> AsyncGenerator[dict[str, object]]:
@@ -1141,7 +1149,7 @@ async def _stream_qa_events(
         if target is None:
             paper = await _load_paper(session_id, file_id)
 
-    _messages, first_turn, settings = await _prepare(session_id, content, model)
+    first_turn = await _is_first_turn(session_id)
     if target is not None:
         async for event in _hybrid_events(
             session_id,
@@ -1208,7 +1216,7 @@ async def _prepare_agent_run(
     session_id: str,
     content: str,
     *,
-    model: str | None,
+    settings: ModelSettings,
     file_id: str | None,
     qa_scope: schemas.ChatScope,
 ) -> _AgentRunContext:
@@ -1217,9 +1225,6 @@ async def _prepare_agent_run(
     project_id, file_name, memory, first_turn = await _resolve_agent_scope(
         session_id, scoped_file_id, qa_scope, content
     )
-    settings = _load_settings()
-    if model:
-        settings = replace(settings, model=model)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
@@ -1239,6 +1244,7 @@ async def _prepare_agent_run(
     )
     initial = cfg.build_initial_state(content, memory.messages())
     initial["brief"] = memory.brief
+    initial["answer_instruction"] = settings.answer_instruction
     initial["recalled_questions"] = [turn.question for turn in memory.recalled]
     return _AgentRunContext(
         graph=graph,
@@ -1391,7 +1397,7 @@ async def _agent_stream_events(
     session_id: str,
     content: str,
     *,
-    model: str | None,
+    settings: ModelSettings,
     file_id: str | None,
     qa_scope: schemas.ChatScope,
 ) -> AsyncGenerator[dict[str, object]]:
@@ -1399,7 +1405,7 @@ async def _agent_stream_events(
     ctx = await _prepare_agent_run(
         session_id,
         content,
-        model=model,
+        settings=settings,
         file_id=file_id,
         qa_scope=qa_scope,
     )
@@ -1413,6 +1419,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     content: str,
     *,
     model: str | None = None,
+    effort: schemas.AnswerEffort = "balanced",
     file_id: str | None = None,
     scope: schemas.ChatScope | None = None,
     mode: schemas.ChatMode | None = None,
@@ -1429,12 +1436,13 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
         raise ApiError(ErrorCode.SESSION_BUSY)
     qa_scope = _resolve_qa_scope(file_id, scope)
     async with lock:
+        settings = _turn_settings(model, effort)
         if qa_scope is not None:
             events = (
                 _agent_stream_events(
                     session_id,
                     content,
-                    model=model,
+                    settings=settings,
                     file_id=file_id,
                     qa_scope=qa_scope,
                 )
@@ -1442,7 +1450,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                 else _stream_qa_events(
                     session_id,
                     content,
-                    model=model,
+                    settings=settings,
                     file_id=file_id,
                     qa_scope=qa_scope,
                 )
@@ -1451,7 +1459,10 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                 async for event in stream:
                     yield event
             return
-        messages, first_turn, settings = await _prepare(session_id, content, model)
+        messages, first_turn = await _read_history(session_id)
+        if settings.answer_instruction:
+            messages.insert(0, {"role": "system", "content": settings.answer_instruction.strip()})
+        messages.append({"role": "user", "content": content})
         async with aclosing(
             _plain_events(
                 session_id,

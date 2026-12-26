@@ -46,6 +46,8 @@ class ModelSettings:
     base_url: str
     model: str
     api_key: str
+    # 仅本轮生成使用。设置文件不读写此字段，检索和历史消息也不拼接它。
+    answer_instruction: str = ""
 
     @property
     def configured(self) -> bool:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import timedelta
+from typing import Any, cast
 
 import pytest
 from helpers import block
@@ -165,17 +166,21 @@ def test_parse_answer_returns_none_on_broken_json() -> None:
 def _patch_retrieve(
     monkeypatch: pytest.MonkeyPatch,
     results: list[retrieval.RetrievalResult],
+    *,
+    questions: list[str] | None = None,
 ) -> list[tuple[str, ...]]:
-    """按调用次序返回预设结果，并记下每次额外词。"""
+    """按调用次序返回预设结果，并记下问题与额外词。"""
     calls: list[tuple[str, ...]] = []
 
     def fake(
         _blocks: list[Block],
-        _question: str,
+        question: str,
         *,
         extra_terms: tuple[str, ...] = (),
     ) -> retrieval.RetrievalResult:
         calls.append(extra_terms)
+        if questions is not None:
+            questions.append(question)
         return results[min(len(calls) - 1, len(results) - 1)]
 
     monkeypatch.setattr(service.retrieval, "retrieve", fake)
@@ -333,12 +338,11 @@ def test_file_stream_sends_text_then_done_after_write(monkeypatch: pytest.Monkey
     async def load(_session_id: str, _file_id: str) -> BlocksDoc:
         return doc
 
-    async def prepare(
-        _session_id: str,
-        content: str,
-        _model: str | None,
-    ) -> tuple[list[dict[str, str]], bool, ModelSettings]:
-        return [{"role": "user", "content": content}], True, SETTINGS
+    async def first_turn(_session_id: str) -> bool:
+        return True
+
+    async def no_target(_session_id: str, _file_id: str) -> None:
+        return None
 
     async def reply(
         _session_id: str,
@@ -358,7 +362,9 @@ def test_file_stream_sends_text_then_done_after_write(monkeypatch: pytest.Monkey
         return _turn_result(content, answer)
 
     monkeypatch.setattr(service, "_load_paper", load)
-    monkeypatch.setattr(service, "_prepare", prepare)
+    monkeypatch.setattr(service, "_hybrid_target_for_file", no_target)
+    monkeypatch.setattr(service, "_is_first_turn", first_turn)
+    monkeypatch.setattr(service, "_load_settings", lambda: SETTINGS)
     monkeypatch.setattr(service, "_paper_reply", reply)
     monkeypatch.setattr(service, "_write_turn", write)
 
@@ -377,12 +383,11 @@ def test_file_stream_cancel_releases_lock_without_write(monkeypatch: pytest.Monk
     async def load(_session_id: str, _file_id: str) -> BlocksDoc:
         return _doc([])
 
-    async def prepare(
-        _session_id: str,
-        content: str,
-        _model: str | None,
-    ) -> tuple[list[dict[str, str]], bool, ModelSettings]:
-        return [{"role": "user", "content": content}], True, SETTINGS
+    async def first_turn(_session_id: str) -> bool:
+        return True
+
+    async def no_target(_session_id: str, _file_id: str) -> None:
+        return None
 
     async def reply(
         _session_id: str,
@@ -402,7 +407,9 @@ def test_file_stream_cancel_releases_lock_without_write(monkeypatch: pytest.Monk
         return _turn_result("", "")
 
     monkeypatch.setattr(service, "_load_paper", load)
-    monkeypatch.setattr(service, "_prepare", prepare)
+    monkeypatch.setattr(service, "_hybrid_target_for_file", no_target)
+    monkeypatch.setattr(service, "_is_first_turn", first_turn)
+    monkeypatch.setattr(service, "_load_settings", lambda: SETTINGS)
     monkeypatch.setattr(service, "_paper_reply", reply)
     monkeypatch.setattr(service, "_write_turn", write)
 
@@ -419,6 +426,74 @@ def test_file_stream_cancel_releases_lock_without_write(monkeypatch: pytest.Monk
     assert not service._lock_for("s-paper-cancel").locked()
 
 
+def test_fast_effort_keeps_retrieval_and_user_question_original(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """fast 只进最终生成 system；检索问题与用户原文不被拼接。"""
+    question = "用了多少个头"
+    retrieval_questions: list[str] = []
+    _patch_retrieve(
+        monkeypatch,
+        [
+            retrieval.RetrievalResult(
+                terms=("attention",),
+                valid_terms=("attention",),
+                candidates=(_candidate(),),
+            )
+        ],
+        questions=retrieval_questions,
+    )
+    prompts = _patch_complete(
+        monkeypatch,
+        json.dumps(
+            {"answer": "8 个。", "citations": ["blk_real"], "evidence_insufficient": False},
+            ensure_ascii=False,
+        ),
+    )
+    writes: list[tuple[str, str]] = []
+
+    async def load(_session_id: str, _file_id: str) -> BlocksDoc:
+        return _doc([])
+
+    async def first_turn(_session_id: str) -> bool:
+        return True
+
+    async def no_target(_session_id: str, _file_id: str) -> None:
+        return None
+
+    async def write(
+        _session_id: str,
+        content: str,
+        answer: str,
+        **_kwargs: object,
+    ) -> TurnResult:
+        writes.append((content, answer))
+        return _turn_result(content, answer)
+
+    monkeypatch.setattr(service, "_load_paper", load)
+    monkeypatch.setattr(service, "_hybrid_target_for_file", no_target)
+    monkeypatch.setattr(service, "_is_first_turn", first_turn)
+    monkeypatch.setattr(service, "_load_settings", lambda: SETTINGS)
+    monkeypatch.setattr(service, "_write_turn", write)
+
+    async def run() -> list[dict[str, object]]:
+        return [
+            event
+            async for event in service.stream_turn("s-fast", question, effort="fast", file_id="f1")
+        ]
+
+    events = asyncio.run(run())
+
+    assert retrieval_questions == [question]
+    assert prompts[0][0]["role"] == "system"
+    assert "先给结论" in prompts[0][0]["content"]
+    assert question in prompts[0][1]["content"]
+    assert "先给结论" not in prompts[0][1]["content"]
+    assert writes == [(question, "8 个。")]
+    assert events[-1]["type"] == "done"
+    assert cast(dict[str, Any], events[-1]["user"])["content"] == question
+
+
 def test_file_stream_provider_error_keeps_half_turn_out(monkeypatch: pytest.MonkeyPatch) -> None:
     """生成失败只发 error，不落库也不发 done。"""
     writes: list[dict[str, object]] = []
@@ -426,12 +501,11 @@ def test_file_stream_provider_error_keeps_half_turn_out(monkeypatch: pytest.Monk
     async def load(_session_id: str, _file_id: str) -> BlocksDoc:
         return _doc([])
 
-    async def prepare(
-        _session_id: str,
-        content: str,
-        _model: str | None,
-    ) -> tuple[list[dict[str, str]], bool, ModelSettings]:
-        return [{"role": "user", "content": content}], True, SETTINGS
+    async def first_turn(_session_id: str) -> bool:
+        return True
+
+    async def no_target(_session_id: str, _file_id: str) -> None:
+        return None
 
     async def reply(
         _session_id: str,
@@ -451,7 +525,9 @@ def test_file_stream_provider_error_keeps_half_turn_out(monkeypatch: pytest.Monk
         return _turn_result("", "")
 
     monkeypatch.setattr(service, "_load_paper", load)
-    monkeypatch.setattr(service, "_prepare", prepare)
+    monkeypatch.setattr(service, "_hybrid_target_for_file", no_target)
+    monkeypatch.setattr(service, "_is_first_turn", first_turn)
+    monkeypatch.setattr(service, "_load_settings", lambda: SETTINGS)
     monkeypatch.setattr(service, "_paper_reply", reply)
     monkeypatch.setattr(service, "_write_turn", write)
 

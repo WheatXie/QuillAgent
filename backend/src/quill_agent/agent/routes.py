@@ -99,12 +99,15 @@ async def create_stream_turn(
                 session_id,
                 form.content,
                 model=form.model,
+                effort=form.effort,
                 file_id=form.file_id,
                 scope=form.scope,
                 mode=form.mode,
             )
         ) as stream:
             async for event in stream:
+                if event["type"] == "reasoning" and not form.show_reasoning:
+                    continue
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
 
     return StreamingResponse(

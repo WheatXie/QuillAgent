@@ -448,3 +448,80 @@ def test_memory_excerpt_boundaries_and_round_limit(
             assert ids[1][0] in receipt["recalled_ids"]
 
     _run(env, scenario)
+
+
+def test_deep_effort_and_hidden_reasoning_stay_local_to_one_turn(  # noqa: PLR0915
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """deep 指令只进本轮 system，原文与历史不污染，reasoning 按请求开关过滤且下轮恢复默认。"""
+    env = fixtures._setup_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(db_engine, "SessionFactory", env.session_factory)
+    sent: list[list[dict[str, Any]]] = []
+    calls = 0
+
+    def scripted(messages: Sequence[Any], _tools: object) -> ToolCompletion:
+        nonlocal calls
+        calls += 1
+        if calls % 2:
+            sent.append([dict(msg) for msg in messages])
+            call = ToolCallRequest(id=f"list_{calls}", name="list_files", arguments="{}")
+            return ToolCompletion(
+                text="", reasoning="SECRET_REASONING", tool_calls=(call,), usage=USAGE
+            )
+        payload = json.dumps(
+            {"answer": f"回答{calls // 2}", "citations": [], "evidence_insufficient": False},
+            ensure_ascii=False,
+        )
+        return ToolCompletion(
+            text=payload, reasoning="SECRET_REASONING", tool_calls=(), usage=USAGE
+        )
+
+    fixtures._patch_agent_model(monkeypatch, fixtures._ScriptedModel([scripted]))
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            q1, q2 = "第一轮问题原文 alpha", "第二轮问题原文 beta"
+            r1 = await client.post(
+                f"/api/sessions/{env.session_id}/turns/stream",
+                json={
+                    "content": q1,
+                    "scope": "project",
+                    "mode": "agent",
+                    "effort": "deep",
+                    "show_reasoning": False,
+                },
+            )
+            assert r1.status_code == 200, r1.text
+            e1 = fixtures._parse_sse_text(r1.text)
+            assert all(event["type"] != "reasoning" for event in e1)
+            d1 = e1[-1]
+            assert (d1["type"], d1["assistant"]["content"]) == ("done", "回答1")
+            assert (d1["user"]["content"], d1["session"]["title"]) == (q1, q1)
+            assert "关键依据与适用条件" in sent[0][0]["content"]
+            assert sent[0][-1]["content"] == q1
+            assert all("关键依据与适用条件" not in m["content"] for m in sent[0][1:])
+
+            r2 = await client.post(
+                f"/api/sessions/{env.session_id}/turns/stream",
+                json={"content": q2, "scope": "project", "mode": "agent"},
+            )
+            assert r2.status_code == 200, r2.text
+            e2 = fixtures._parse_sse_text(r2.text)
+            assert [e["delta"] for e in e2 if e["type"] == "reasoning"] == [
+                "SECRET_REASONING",
+                "SECRET_REASONING",
+            ]
+            d2 = e2[-1]
+            assert (d2["type"], d2["user"]["content"], d2["assistant"]["content"]) == (
+                "done",
+                q2,
+                "回答2",
+            )
+            assert _pairs(sent[1]) == [q1, "回答1"]
+            assert "关键依据与适用条件" not in json.dumps(sent[1], ensure_ascii=False)
+            history = await _history(client, env.session_id)
+            assert [m["content"] for m in history] == [q1, "回答1", q2, "回答2"]
+            assert "关键依据与适用条件" not in json.dumps(history, ensure_ascii=False)
+
+    _run(env, scenario)
