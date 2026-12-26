@@ -18,8 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from quill_agent import config as app_config
 from quill_agent.agent import graph as agent_graph
+from quill_agent.agent.compression import COMPRESSED_MARKER
 from quill_agent.agent.graph import (
-    COMPRESSED_MARKER,
     NO_EVIDENCE_REPLY,
     UNVERIFIED_REPLY,
     USER_REJECTED_TOOL_MESSAGE,

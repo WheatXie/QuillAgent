@@ -23,6 +23,10 @@ from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
 from quill_agent.agent import retrieval
+from quill_agent.agent.compression import (
+    TOOL_CONTEXT_COMPRESS_CHARS,
+    compress_early_tool_messages,
+)
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
@@ -46,15 +50,10 @@ NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
 UNVERIFIED_REPLY = "无法核实答案来源。"
 
 DEFAULT_MAX_STEPS = 6
-TOOL_CONTEXT_COMPRESS_CHARS = 12000
 MAX_HISTORY_MESSAGES = 10
-COMPRESS_TOOL_MIN_CHARS = 400
-COMPRESS_EXCERPT_CHARS = 200
-MIN_SECTION_EXCERPT_CHARS = 40
 TOOL_OUTPUT_PREVIEW_LIMIT = 1200
 _STREAM_CHUNK_TUPLE_LEN = 2
 
-COMPRESSED_MARKER = "[早期工具输出已摘要压缩，证据编号与定位仍完整保留]"
 USER_REJECTED_TOOL_MESSAGE = (
     "用户拒绝执行该操作，请勿重复请求该工具，直接基于已有证据继续回答或改用文字说明。"
 )
@@ -62,7 +61,6 @@ USER_REJECTED_TOOL_MESSAGE = (
 EVIDENCE_TOOLS: frozenset[str] = frozenset({"search_project", "read_file"})
 NON_EVIDENCE_TOOLS: frozenset[str] = frozenset({"list_files", "run_python", "write_note"})
 
-_EVIDENCE_HEADER_RE = re.compile(r"^\[E\d+\]")
 _BRACKET_CITATION_RE = re.compile(r"\[([Ee]\d+)\]")
 _ANY_CITATION_RE = re.compile(r"\[([Ee]\d+)\]|\b(E\d+)\b")
 _CANONICAL_EID_RE = re.compile(r"^[Ee](\d+)$")
@@ -123,6 +121,7 @@ class AgentState(TypedDict, total=False):
     tool_trace: list[dict[str, Any]]
     step_count: int
     max_steps: int
+    tool_context_compress_chars: int
     force_final: bool
     raw_answer: str
     final_answer: str
@@ -163,6 +162,7 @@ class AgentRunConfig:
             "question": question,
             "history": clean_history,
             "max_steps": self.max_steps,
+            "tool_context_compress_chars": self.tool_context_compress_chars,
         }
 
 
@@ -281,80 +281,6 @@ def _summarize_tool_result(name: str, out: ToolOutput) -> str:
         count = sum(1 for line in out.content.splitlines() if line.startswith("- file_id="))
         return f"共 {count} 篇文献"
     return summary_map.get(name, "执行完成")
-
-
-def _split_evidence_sections(content: str) -> list[tuple[str, str]]:
-    """把工具输出拆分为 (证据行抬头, 正文) 列表；若无 [E*] 抬头则返回空列表。"""
-    sections: list[tuple[str, list[str]]] = []
-    for line in content.splitlines():
-        if _EVIDENCE_HEADER_RE.match(line):
-            sections.append((line.strip(), []))
-        elif sections:
-            sections[-1][1].append(line)
-    return [(header, " ".join(" ".join(body).split())) for header, body in sections]
-
-
-def _render_compressed_sections(sections: Sequence[tuple[str, str]], excerpt_limit: int) -> str:
-    """按给定摘录上限把证据段渲染为压缩文本，完整保留所有 [E*] 抬头。"""
-    blocks: list[str] = []
-    for header, body in sections:
-        excerpt = body[:excerpt_limit].rstrip() + "…" if len(body) > excerpt_limit else body
-        blocks.append(f"{header}\n{excerpt}" if excerpt else header)
-    return "\n\n".join(blocks) + f"\n{COMPRESSED_MARKER}"
-
-
-def _compress_tool_content(content: str) -> str:
-    """对早期超长工具输出做确定性无损编号压缩，完整保留 [E*] 抬头与前 200 字摘录。"""
-    sections = _split_evidence_sections(content)
-    if not sections:
-        excerpt = " ".join(content.split())[:COMPRESS_EXCERPT_CHARS].rstrip()
-        return f"{excerpt}…\n{COMPRESSED_MARKER}"
-
-    rendered = _render_compressed_sections(sections, COMPRESS_EXCERPT_CHARS)
-    if len(rendered) >= len(content):
-        tighter = max(MIN_SECTION_EXCERPT_CHARS, COMPRESS_EXCERPT_CHARS // max(len(sections), 2))
-        rendered = _render_compressed_sections(sections, tighter)
-    return rendered
-
-
-def _latest_tool_batch_start(messages: Sequence[ToolChatMessage]) -> int:
-    """返回尾部最新一批连续 tool 消息的起始下标；若尾部非 tool 消息则返回总长度。"""
-    idx = len(messages)
-    while idx > 0 and messages[idx - 1].get("role") == "tool":
-        idx -= 1
-    return idx
-
-
-def _compress_early_tool_messages(
-    messages: Sequence[ToolChatMessage],
-    compress_chars: int,
-) -> tuple[list[ToolChatMessage], bool]:
-    """当所有 tool 消息总字符数超阈值时，压缩非最新一批的超长早期 tool 消息。"""
-    total_tool_chars = sum(
-        len(msg.get("content") or "") for msg in messages if msg.get("role") == "tool"
-    )
-    if total_tool_chars <= compress_chars:
-        return list(messages), False
-
-    latest_start = _latest_tool_batch_start(messages)
-    updated: list[ToolChatMessage] = []
-    compressed_any = False
-
-    for idx, msg in enumerate(messages):
-        content = msg.get("content") or ""
-        is_early_tool = idx < latest_start and msg.get("role") == "tool"
-        should_compress = (
-            is_early_tool
-            and len(content) > COMPRESS_TOOL_MIN_CHARS
-            and COMPRESSED_MARKER not in content
-        )
-        if should_compress:
-            new_msg = cast(ToolChatMessage, {**msg, "content": _compress_tool_content(content)})
-            updated.append(new_msg)
-            compressed_any = True
-        else:
-            updated.append(msg)
-    return updated, compressed_any
 
 
 def _normalize_citation_id(raw: str) -> str:
@@ -858,9 +784,15 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
 
 def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     """节点 5：按阈值压缩早期超长工具输出并检查 max_steps 护栏，严禁改动 evidence_registry。"""
-    messages, did_compress = _compress_early_tool_messages(
+    messages, did_compress = compress_early_tool_messages(
         state.get("messages", []),
         compress_chars,
+        question=state.get("question", ""),
+        queries={
+            call["call_id"]: str(call["arguments"].get("query", ""))
+            for call in state.get("tool_trace", [])
+            if call["name"] == "search_project"
+        },
     )
     compressed_count = int(state.get("compressed_count", 0)) + (1 if did_compress else 0)
     step_count = int(state.get("step_count", 0))
@@ -900,7 +832,7 @@ def build_research_graph(
     settings: ModelSettings,
     checkpointer: Checkpointer = None,
     model_caller: ModelCaller | None = None,
-    compress_chars: int = TOOL_CONTEXT_COMPRESS_CHARS,
+    compress_chars: int | None = None,
 ) -> ResearchGraph:
     """组装并编译 6 节点研究 Agent LangGraph 状态图。"""
     caller: ModelCaller = model_caller or complete_with_tools
@@ -913,7 +845,12 @@ def build_research_graph(
         return await _run_tools_node(state, tool_ctx=tool_ctx)
 
     def observe(state: AgentState) -> AgentState:
-        return _observe_node(state, compress_chars=compress_chars)
+        limit = (
+            compress_chars
+            if compress_chars is not None
+            else state.get("tool_context_compress_chars", TOOL_CONTEXT_COMPRESS_CHARS)
+        )
+        return _observe_node(state, compress_chars=limit)
 
     builder = StateGraph(AgentState)
     builder.add_node("prepare_context", _prepare_context_node)
