@@ -9,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Never
 
 import pytest
 from alembic import command
@@ -162,6 +163,7 @@ def test_pg_vector_sql_generation_and_protocol_conformance() -> None:
     sql_all = build_pg_vector_search_sql(filter_file_ids=False)
     assert "1 - (ce.embedding <=> CAST(:qvec AS vector)) AS score" in sql_all
     assert "ce.project_id = :pid" in sql_all
+    assert "ce.model_id = :model" in sql_all and "ce.dimensions = :dims" in sql_all
     assert "c.is_parent = FALSE" in sql_all
     assert "f.deleted_at IS NULL" in sql_all
     assert "ce.embedding IS NOT NULL" in sql_all
@@ -751,5 +753,93 @@ def test_stale_revision_hidden_and_new_version_searchable(
                     assert [(hit.file_id, hit.parse_revision) for hit in fresh.hits] == [(fid, 2)]
         finally:
             await test_engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_model_change_outage_and_partial_rerank(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同维不同模型不可互查，故障可降级，部分重排不能吞掉其余候选。"""
+    engine, factory = _setup_sqlite(tmp_path, monkeypatch)
+
+    async def offline(*_args: object) -> Never:
+        raise ProviderError("temporary outage")
+
+    async def partial(_q: str, docs: Sequence[str], _n: int) -> list[RerankItem]:
+        return [RerankItem(index=len(docs) - 1, score=1.0)]
+
+    async def scenario() -> None:
+        try:
+            async with factory() as db:
+                pid, files = await _seed_project(
+                    db, tmp_path, "models", [("a.pdf", False), ("b.pdf", False)]
+                )
+                client = PgHybridRetriever(embed_fn=_semantic_embed_modes, rerank_fn=partial)
+                for fid in files:
+                    await client.index_document(
+                        db,
+                        project_id=pid,
+                        file_id=fid,
+                        blocks_doc=_text_doc(fid, "residual research"),
+                        file_hash=fid,
+                    )
+                result = await client.search(db, SearchRequest(pid, "residual"))
+                assert len(result.hits) == 2 and result.mode_used == "rrf_rerank"
+                other = PgHybridRetriever(
+                    embed_fn=_semantic_embed_modes,
+                    embedding_model_id="other",
+                    settings_loader=_unconfigured_settings,
+                )
+                assert not (
+                    await other.search(db, SearchRequest(pid, "residual", mode="vector"))
+                ).hits
+                assert (
+                    await other.search(db, SearchRequest(pid, "residual", mode="rrf"))
+                ).mode_used == "bm25"
+                degraded = PgHybridRetriever(embed_fn=offline, rerank_fn=offline)
+                result = await degraded.search(db, SearchRequest(pid, "residual"))
+                assert len(result.hits) == 2 and result.mode_used == "bm25"
+                with pytest.raises(ProviderError):
+                    await degraded.search(db, SearchRequest(pid, "residual", mode="vector"))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_revision_changes_during_reranking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """重排返回前已换版，候选和上下文中都不应残留旧稿。"""
+    engine, factory = _setup_sqlite(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            async with factory() as db:
+                pid, (fid,) = await _seed_project(db, tmp_path, "rerank", [("delay.pdf", False)])
+
+                async def change_revision(
+                    _query: str, _docs: Sequence[str], _n: int
+                ) -> list[RerankItem]:
+                    async with factory() as writer:
+                        row = await writer.get(FileRow, fid)
+                        assert row is not None
+                        row.parse_revision += 1
+                        await writer.commit()
+                    return [RerankItem(index=0, score=1)]
+
+                client = PgHybridRetriever(
+                    embed_fn=_semantic_embed_modes, rerank_fn=change_revision
+                )
+                await client.index_document(
+                    db,
+                    project_id=pid,
+                    file_id=fid,
+                    blocks_doc=_text_doc(fid, "time delay"),
+                    file_hash=fid,
+                )
+                result = await client.search(db, SearchRequest(pid, "delay"))
+                assert not result.hits and not result.candidates
+        finally:
+            await engine.dispose()
 
     asyncio.run(scenario())

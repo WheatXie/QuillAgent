@@ -10,6 +10,7 @@
 
 import asyncio
 import json
+import logging
 import math
 import re
 import time
@@ -26,6 +27,7 @@ from quill_agent.blocks import BlocksDoc
 from quill_agent.chunking import PARENT_TARGET_CHARS, ChunkSet, Strategy, chunk_reading_doc
 from quill_agent.db.models import ChunkEmbeddingRow, ChunkRow, utcnow
 from quill_agent.db.models import File as FileRow
+from quill_agent.model_providers.client import ProviderError
 from quill_agent.model_providers.embeddings import embed_texts
 from quill_agent.model_providers.reranker import RerankItem, rerank_documents
 from quill_agent.model_providers.settings import RetrievalSettings, load_retrieval_settings
@@ -38,6 +40,8 @@ from quill_agent.retrieval.protocol import (
     SearchRequest,
     SearchResult,
 )
+
+logger = logging.getLogger(__name__)
 
 EmbedFn = Callable[[Sequence[str]], Awaitable[list[list[float]]]]
 RerankFn = Callable[[str, Sequence[str], int], Awaitable[Sequence[RerankItem]]]
@@ -110,7 +114,8 @@ def build_pg_vector_search_sql(*, filter_file_ids: bool) -> str:
         "FROM chunk_embeddings ce "
         "JOIN chunks c ON c.id = ce.chunk_id "
         "JOIN files f ON f.id = c.file_id "
-        "WHERE ce.project_id = :pid "
+        "WHERE ce.project_id = :pid AND c.project_id = :pid AND f.project_id = :pid "
+        "AND ce.model_id = :model AND ce.dimensions = :dims "
         "AND c.is_parent = FALSE "
         "AND f.deleted_at IS NULL AND c.parse_revision = f.parse_revision "
         f"AND ce.embedding IS NOT NULL{file_filter} "
@@ -277,6 +282,14 @@ class PgHybridRetriever:
         )
         ranked = _apply_academic_soft_boost(request.query, ranked, chunk_by_id)
 
+        if request.mode == "rrf_rerank":
+            # 重排期间可能换版或删除。只读仍可见的候选编号，不再搬运正文。
+            live_ids = set(
+                await db.scalars(
+                    active.with_only_columns(ChunkRow.id).where(ChunkRow.id.in_(chunk_by_id.keys()))
+                )
+            )
+            ranked = [entry for entry in ranked if entry.chunk_id in live_ids]
         parent_by_id = await _load_parents(db, ranked, chunk_by_id)
         ctx = _RankingContext(
             chunk_by_id=chunk_by_id,
@@ -330,14 +343,20 @@ class PgHybridRetriever:
         """按需执行向量检索路，自动区分 PostgreSQL pgvector 与 SQLite 余弦。"""
         if request.mode == "bm25":
             return [], False
-        vectors, _model_id = await self._embed_if_available([request.query])
+        try:
+            vectors, model_id = await self._embed_if_available([request.query])
+        except ProviderError as error:
+            if request.mode == "vector":
+                raise
+            logger.warning("向量服务不可用，保留关键词检索 (%s)", type(error).__name__)
+            return [], False
         if not vectors:
             return [], False
         query_vector = vectors[0]
         if _is_postgresql(db):
-            hits = await _search_vector_pg(db, request, file_ids, query_vector)
+            hits = await _search_vector_pg(db, request, file_ids, query_vector, model_id)
         else:
-            hits = await _search_vector_sqlite(db, request, file_ids, query_vector)
+            hits = await _search_vector_sqlite(db, request, file_ids, query_vector, model_id)
         return hits, True
 
     async def _maybe_rerank(
@@ -354,22 +373,34 @@ class PgHybridRetriever:
         head = fused[: request.rerank_top_n]
         tail = fused[request.rerank_top_n :]
         docs = [chunk_by_id[item.chunk_id].search_text for item in head]
-        reranked_items = await self._rerank_if_available(request.query, docs, len(head))
-        if reranked_items is None:
+        try:
+            reranked_items = await self._rerank_if_available(request.query, docs, len(head))
+        except ProviderError as error:
+            logger.warning("重排服务不可用，保留召回顺序 (%s)", type(error).__name__)
+            return fused, {}, mode_used
+        if not reranked_items:
             return fused, {}, mode_used
 
         scores_by_id: dict[str, float] = {}
         ordered_head: list[_ScoredCandidate] = []
         seen: set[int] = set()
         for entry in reranked_items:
-            if entry.index in seen or not (0 <= entry.index < len(head)):
+            if (
+                entry.index in seen
+                or not (0 <= entry.index < len(head))
+                or not math.isfinite(entry.score)
+            ):
                 continue
             seen.add(entry.index)
             cid = head[entry.index].chunk_id
             scores_by_id[cid] = entry.score
             ordered_head.append(_ScoredCandidate(chunk_id=cid, score=entry.score, reranked=True))
         ordered_head.sort(key=lambda item: (-item.score, item.chunk_id))
-        return [*ordered_head, *tail], scores_by_id, "rrf_rerank"
+        if not ordered_head:
+            return fused, {}, mode_used
+        # 部分服务只回前几条。未评分的候选仍可按原有顺序补入预算。
+        remainder = [item for i, item in enumerate(head) if i not in seen]
+        return [*ordered_head, *remainder, *tail], scores_by_id, "rrf_rerank"
 
     async def _rerank_if_available(
         self,
@@ -516,6 +547,7 @@ def _active_children(project_id: str, file_ids: Sequence[str] | None) -> Select[
         .join(FileRow, FileRow.id == ChunkRow.file_id)
         .where(
             ChunkRow.project_id == project_id,
+            FileRow.project_id == project_id,
             ChunkRow.is_parent.is_(False),
             FileRow.deleted_at.is_(None),
             ChunkRow.parse_revision == FileRow.parse_revision,
@@ -539,12 +571,15 @@ async def _search_vector_pg(
     request: SearchRequest,
     file_ids: tuple[str, ...] | None,
     query_vector: Sequence[float],
+    model_id: str,
 ) -> list[tuple[str, float]]:
     """PostgreSQL 原生 pgvector 余弦检索，同事务开启 hnsw.iterative_scan=relaxed_order。"""
     await db.execute(text(PG_ITERATIVE_SCAN_SQL))
     stmt = text(build_pg_vector_search_sql(filter_file_ids=file_ids is not None))
     params: dict[str, object] = {
         "qvec": format_pg_vector(query_vector),
+        "model": model_id,
+        "dims": len(query_vector),
         "pid": request.project_id,
         "lim": request.expanded_top_k,
     }
@@ -559,6 +594,7 @@ async def _search_vector_sqlite(
     request: SearchRequest,
     file_ids: tuple[str, ...] | None,
     query_vector: Sequence[float],
+    model_id: str,
 ) -> list[tuple[str, float]]:
     """SQLite / 降级路径：读 embedding_json 做纯 Python 余弦排序并确定性破平。"""
     stmt = (
@@ -567,6 +603,10 @@ async def _search_vector_sqlite(
         .join(FileRow, FileRow.id == ChunkRow.file_id)
         .where(
             ChunkEmbeddingRow.project_id == request.project_id,
+            ChunkRow.project_id == request.project_id,
+            FileRow.project_id == request.project_id,
+            ChunkEmbeddingRow.model_id == model_id,
+            ChunkEmbeddingRow.dimensions == len(query_vector),
             ChunkRow.is_parent.is_(False),
             FileRow.deleted_at.is_(None),
             ChunkRow.parse_revision == FileRow.parse_revision,
@@ -580,7 +620,7 @@ async def _search_vector_sqlite(
     for raw_cid, raw_json in rows:
         cid = str(raw_cid)
         vec = _parse_embedding_json(raw_json)
-        if vec:
+        if len(vec) == len(query_vector) and all(math.isfinite(v) for v in vec):
             scored.append((cid, cosine_similarity(query_vector, vec)))
     scored.sort(key=lambda item: (-item[1], item[0]))
     return scored[: request.expanded_top_k]
@@ -752,7 +792,8 @@ def _truncate_to_budget(
 
         item_tokens = estimate_tokens(cand.context_text)
         if hits and used_tokens + item_tokens > token_budget:
-            break
+            # 当前段落放不下时，后续短段和已入选同父块的定位仍可能有用。
+            continue
 
         if parent_key is not None:
             parent_slots[parent_key] = len(hits)
