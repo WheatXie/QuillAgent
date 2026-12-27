@@ -162,8 +162,10 @@ export function useAssistant() {
       setStage({ ...initial, phase: "message", title: "这次没有写入", message: friendly(e) });
     }
   }
-  function land(index: number) {
-    setStage((s) => (s?.phase === "playing" ? { ...s, current: index, count: index + 1 } : s));
+  function land(index: number, arriving = false) {
+    setStage((s) =>
+      s?.phase === "playing" ? { ...s, current: index, count: arriving ? index : index + 1 } : s,
+    );
   }
   function inspect(index: number) {
     setStage((s) =>

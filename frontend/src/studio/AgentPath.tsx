@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { type Proposal, stepElement } from "./assistant";
+import { inkPlayback } from "./inkPlayback";
 import s from "./AgentStage.module.css";
 
 function frame() {
@@ -10,7 +11,7 @@ function frame() {
 interface Props {
   root: RefObject<HTMLElement | null>;
   plan: Proposal;
-  land: (index: number) => void;
+  land: (index: number, arriving?: boolean) => void;
   inspect: (index: number) => void;
 }
 
@@ -28,16 +29,56 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
     const abort = new AbortController();
     const { signal } = abort;
     let animation: ReturnType<typeof animate<number>> | undefined;
-    const glide = async (ms: number, update: (v: number) => void) => {
+    const glide = async (ms: number, update: (v: number) => void, linear = false) => {
       if (signal.aborted) return;
       const handle = animate(0, 1, {
         duration: ms / 1000,
-        ease: [0.26, 0.78, 0.22, 1],
+        ease: linear ? "linear" : [0.26, 0.78, 0.22, 1],
         onUpdate: update,
       });
       animation = handle;
       await handle;
     };
+    async function approach(tx: number, ty: number, nearby = false) {
+      const sx = x.get(),
+        sy = y.get();
+      const d = Math.hypot(tx - sx, ty - sy);
+      const bend = Math.min(d * 0.16, nearby ? 20 : 60);
+      await glide(nearby ? Math.min(220, 56 + d * 0.48) : Math.min(690, 335 + d * 0.45), (v) => {
+        const arc = Math.sin(v * Math.PI);
+        x.set(sx + (tx - sx) * v + Math.sign(ty - sy) * arc * bend * 0.46);
+        y.set(sy + (ty - sy) * v - arc * bend);
+        opacity.set(Math.min(1, v * 4) + opacity.get() * (1 - Math.min(1, v * 4)));
+        turn.set(Math.sign(tx - sx) * 11 * arc);
+      });
+    }
+    async function trace(index: number, drawing: NonNullable<ReturnType<typeof inkPlayback>>) {
+      signal.addEventListener("abort", drawing.clear, { once: true });
+      try {
+        const tempo = Math.min(1, 6 / drawing.strokes.length);
+        for (const [part, stroke] of drawing.strokes.entries()) {
+          if (signal.aborted) return;
+          await approach(stroke.entry.x, stroke.entry.y, part > 0);
+          if (!part) await glide(100, (v) => scale.set(1 - 0.16 * v));
+          await glide(
+            Math.max(60, Math.min(720, 95 + stroke.length * 1.48) * tempo),
+            (p) => {
+              const pos = stroke.advance(p);
+              x.set(pos.x);
+              y.set(pos.y);
+              scale.set(0.84 + 0.15 * p);
+            },
+            true,
+          );
+        }
+        if (signal.aborted) return;
+        show(index);
+        await frame();
+      } finally {
+        drawing.clear();
+        signal.removeEventListener("abort", drawing.clear);
+      }
+    }
     async function play() {
       await frame();
       if (signal.aborted) return;
@@ -50,6 +91,7 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
       y.set(host ? host.top + 72 : innerHeight * 0.22);
       for (const [i, step] of plan.steps.entries()) {
         if (signal.aborted) return;
+        show(i, true);
         const target = stepElement(root.current, step);
         if (!target) {
           opacity.set(0);
@@ -57,23 +99,29 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
           await frame();
           continue;
         }
-        target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        const mark = target.getBoundingClientRect();
+        const bounds = root.current?.getBoundingClientRect();
+        if (
+          !bounds ||
+          mark.top < bounds.top + 112 ||
+          mark.bottom > bounds.bottom - 110 ||
+          mark.left < bounds.left ||
+          mark.right > bounds.right
+        ) {
+          target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        }
         await frame();
         if (signal.aborted) return;
         const rect = target.getBoundingClientRect();
-        const sx = x.get(),
-          sy = y.get();
+        const drawing = inkPlayback(root.current, step);
+        if (drawing) {
+          await trace(i, drawing);
+          await glide(155, (v) => opacity.set(i === plan.steps.length - 1 ? 1 - v : 1));
+          continue;
+        }
         const tx = rect.left + Math.min(24, rect.width * 0.25);
         const ty = rect.top + Math.min(24, rect.height * 0.68);
-        const d = Math.hypot(tx - sx, ty - sy);
-        const bend = Math.min(d * 0.16, 60);
-        await glide(Math.min(740, 385 + d * 0.45), (v) => {
-          const arc = Math.sin(v * Math.PI);
-          x.set(sx + (tx - sx) * v + Math.sign(ty - sy) * arc * bend * 0.46);
-          y.set(sy + (ty - sy) * v - arc * bend);
-          opacity.set(Math.min(1, v * 4) + opacity.get() * (1 - Math.min(1, v * 4)));
-          turn.set(Math.sign(tx - sx) * 11 * arc);
-        });
+        await approach(tx, ty);
         if (signal.aborted) return;
         await glide(114, (v) => scale.set(1 - 0.2 * v));
         if (signal.aborted) return;
@@ -93,7 +141,9 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
       }
       if (!signal.aborted) finish(0);
     }
-    void play();
+    void play().catch(() => {
+      if (!signal.aborted) finish(0);
+    });
     return () => {
       abort.abort();
       animation?.stop();

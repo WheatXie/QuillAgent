@@ -275,16 +275,16 @@ class Canvas:
             for i, text in enumerate(action.steps):
                 x = spot[0] + dx * i
                 y = spot[1] + dy * i
-                result.append(
-                    self.mark("box", [(x, y), (x + size, y + height)], action.ink, width=1.4)
-                )
-                result.append(self._caption((x + size / 2, y + height / 2), text, action.ink))
                 if i:
                     end = (x + size / 2, y - 4) if vertical else (x - 4, y + height / 2)
                     start = (end[0], y - gap + 4) if vertical else (x - gap + 4, end[1])
                     result.append(
                         self.mark("arrow", [start, end], action.ink, width=1.35, bend=0.038)
                     )
+                result.append(
+                    self.mark("box", [(x, y), (x + size, y + height)], action.ink, width=1.4)
+                )
+                result.append(self._caption((x + size / 2, y + height / 2), text, action.ink))
             return result
         free = next(self._positions(23, 23, focus), None)
         if not free:
