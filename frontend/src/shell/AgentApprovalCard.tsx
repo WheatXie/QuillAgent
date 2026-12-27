@@ -261,6 +261,9 @@ function PythonPayload({ args, reduced }: { args: Record<string, unknown>; reduc
 
   return (
     <div className={styles.payloadStack}>
+      <p className={styles.reason}>
+        仅本次执行 · 离线容器 · 最长 10 秒。请先核对代码和附带数据，输出会发给模型。
+      </p>
       <CodeBlock
         code={code || "# 无代码内容"}
         filename="sandbox.py"

@@ -282,10 +282,23 @@ def _parse_approved_decision(resume_val: object) -> bool:
     return False
 
 
+_COMPUTE_FAILURES = {
+    "timeout": "执行超时",
+    "sandbox_busy": "两项计算均在运行",
+    "sandbox_unavailable": "离线容器未就绪",
+    "invalid_input": "代码或输入数据不合要求",
+    "execution_failed": "计算未成功",
+}
+
+
 def _summarize_tool_result(name: str, out: ToolOutput) -> str:
     """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
     if not out.ok:
-        return "执行超时" if name == "run_python" and out.error == "timeout" else "执行失败"
+        return (
+            _COMPUTE_FAILURES.get(out.error or "", "执行失败")
+            if name == "run_python"
+            else "执行失败"
+        )
     summary_map: dict[str, str] = {
         "search_project": f"命中 {len(out.evidence_ids)} 条证据",
         "read_file": "已精读片段" if out.evidence_ids else "未找到匹配段落",
@@ -844,7 +857,13 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
             elif trace.get("approved") is False:
                 step.status, step.reason = "rejected", "user_rejected"
             elif not trace["ok"]:
-                step.status, step.reason = "failed", "tool_error"
+                reason = trace.get("error")
+                step.status = "failed"
+                step.reason = (
+                    reason
+                    if trace["name"] == "run_python" and reason in _COMPUTE_FAILURES
+                    else "tool_error"
+                )
         tool_trace.append(trace)
         messages.append(tool_msg)
 

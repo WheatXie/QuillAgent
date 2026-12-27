@@ -79,7 +79,7 @@ class ToolContext:
     derived_dir: Path | None = None
     projects_dir: Path | None = None
     retriever_factory: Callable[[], Retriever] | None = None
-    sandbox_mode: SandboxMode = "auto"
+    sandbox_mode: SandboxMode = "docker"
     only_file_id: str | None = None
 
     def resolve_derived_dir(self) -> Path:
@@ -1019,7 +1019,7 @@ async def _tool_run_python(args: Mapping[str, Any], ctx: ToolContext) -> ToolOut
         parts.append(f"stderr:\n{result.stderr}")
     error_code = None
     if not result.ok:
-        error_code = "timeout" if result.timed_out else "execution_failed"
+        error_code = result.error or ("timeout" if result.timed_out else "execution_failed")
     return ToolOutput(ok=result.ok, content="\n".join(parts), error=error_code)
 
 
