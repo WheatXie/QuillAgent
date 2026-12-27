@@ -684,10 +684,12 @@ def test_evidence_registry_roundtrip_and_forged_citation_detection() -> None:
     )
     assert e3.evidence_id == "E3"
 
-    refs, invalid = restored.resolve_citations(["E1", "E99", "E2", "E1", "E99"])
+    refs, invalid = restored.resolve_citations(["E1", "E99", "E2", "E1", "E3", "E99"])
     assert invalid == ["E99"]
     assert len(refs) == 2
     assert refs[0]["file_id"] == "f1"
+    assert refs[0]["evidence_ids"] == ["E1", "E3"]
+    assert refs[1]["evidence_ids"] == ["E2"]
     assert refs[0]["file_hash"] == "sha-f1"
     assert refs[0]["line_start"] == 2
     assert refs[0]["line_end"] == 5

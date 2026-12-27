@@ -1299,6 +1299,13 @@ async def _emit_agent_final(
     receipt = ctx.memory.receipt()
     receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
     receipt["steps"] = int(final_event.get("steps", 0))
+    trace = cast(list[dict[str, Any]], final_event.get("tool_trace") or [])
+    receipt["searches"] = sum(t.get("name") == "search_project" for t in trace)
+    receipt["reads"] = sum(t.get("name") == "read_file" for t in trace)
+    receipt["registered"] = len({eid for t in trace for eid in t.get("evidence_ids", [])})
+    receipt["tool_errors"] = sum(
+        t.get("ok") is False and t.get("approved") is not False for t in trace
+    )
     receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
     yield {"type": "text", "delta": reply}
     result = await _write_turn(

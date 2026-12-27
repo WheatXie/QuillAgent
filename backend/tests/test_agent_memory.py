@@ -178,6 +178,7 @@ def test_memory_api_contract_sse_history_and_title(  # noqa: PLR0915  在同一�
             assert first["session"]["memory"] == {"enabled": True, "brief": ""}
             rc1 = first["assistant"]["research_context"]
             assert rc1 is not None and rc1["enabled"] is True
+            assert rc1["searches"] == rc1["reads"] == rc1["registered"] == rc1["tool_errors"] == 0
             assert (rc1["used_brief"], rc1["history_chars"]) == (False, 0)
             assert rc1["recent_ids"] == rc1["recalled_ids"] == []
             assert _pairs(model.sent[0]) == [] and model.sent[0][-1]["content"] == q1

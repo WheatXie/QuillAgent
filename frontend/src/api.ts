@@ -162,6 +162,10 @@ export interface MemorySettings {
 }
 
 export interface ResearchContext {
+  searches?: number;
+  reads?: number;
+  registered?: number;
+  tool_errors?: number;
   enabled: boolean;
   used_brief: boolean;
   recent_ids: string[];
@@ -187,6 +191,7 @@ export type MessageRole = "user" | "assistant";
 
 /** 消息指向的一条来源。file 只记文件 id；evidence 记到块与可选精确行范围，locatable 为假表示编号不在本轮候选里 */
 export interface MessageRef {
+  evidence_ids?: string[];
   kind: "file" | "evidence";
   file_id?: string;
   parse_revision?: number;

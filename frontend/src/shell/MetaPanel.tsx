@@ -33,6 +33,8 @@ import styles from "./MetaPanel.module.css";
 export interface MetaPanelProps {
   reading: FileNode | null;
   blocks: BlocksPayload | null;
+  outlineFailed: boolean;
+  onReloadOutline: () => void;
   /** 目录树拍平后的行，带缩进层级 */
   rows: readonly OutlineRow[];
   /** 目录里当前所在章节的 key */
@@ -112,6 +114,8 @@ function recovery(file: FileNode, pending?: "parse" | "index") {
 export function MetaPanel({
   reading,
   blocks,
+  outlineFailed,
+  onReloadOutline,
   rows,
   activeKey,
   onRename,
@@ -436,6 +440,13 @@ export function MetaPanel({
                 </ol>
               ) : blocks ? (
                 <p className={styles.outlineEmpty}>本文档无大纲</p>
+              ) : outlineFailed ? (
+                <div className={styles.recovery} role="status">
+                  <span>目录暂时没加载出来</span>
+                  <button type="button" onClick={onReloadOutline}>
+                    重新加载
+                  </button>
+                </div>
               ) : reading.status === "failed" || reading.status === "stale" ? (
                 <p className={styles.outlineEmpty} data-tone="danger">
                   暂无可用目录

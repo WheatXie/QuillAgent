@@ -142,6 +142,38 @@
   text-wrap: balance;
 }
 
+.runHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.runHead select {
+  max-width: 65%;
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  border-radius: 8px;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+}
+
+.runStats {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.runStats span {
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .receipt li {
   display: flex;
   align-items: baseline;

@@ -14,9 +14,20 @@ interface Props {
 const EMPTY: MemorySettings = { enabled: true, brief: "" };
 const LIMIT = 400;
 
-function LastRun({ messages }: { messages: Message[] }) {
-  const receipt = messages.findLast((row) => row.research_context)?.research_context;
-  if (!receipt) return null;
+function ResearchHistory({ messages }: { messages: Message[] }) {
+  const [selected, setSelected] = useState("");
+  const runs = messages.flatMap((row, index) => {
+    if (!row.research_context) return [];
+    const previous = messages[index - 1];
+    const title = previous?.role === "user" ? previous.content.trim() : "研究问答";
+    return [{ row, title }];
+  });
+  const current = runs.find(({ row }) => row.id === selected) ?? runs.at(-1);
+  const receipt = current?.row.research_context;
+  if (!current || !receipt) return null;
+  const refs = current.row.refs.filter((ref) => ref.kind === "evidence");
+  const missing = refs.filter((ref) => ref.locatable === false).length;
+  const used = new Set(refs.flatMap((ref) => ref.evidence_ids ?? [])).size;
   const questions = [...receipt.recalled_ids, ...receipt.recent_ids];
   const stats = [
     receipt.used_brief && "已用研究约定",
@@ -26,8 +37,36 @@ function LastRun({ messages }: { messages: Message[] }) {
   ].filter(Boolean);
 
   return (
-    <section className={styles.receipt} aria-label="上次研究">
-      <strong>上次研究</strong>
+    <section className={styles.receipt} aria-label="研究记录">
+      <div className={styles.runHead}>
+        <strong>{current === runs.at(-1) ? "上次研究" : "研究记录"}</strong>
+        {runs.length > 1 && (
+          <select
+            value={current.row.id}
+            aria-label="查看其他研究回合"
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            {runs
+              .map(({ row, title }, i) => (
+                <option key={row.id} value={row.id}>
+                  第 {i + 1} 次 · {title.slice(0, 26)}
+                </option>
+              ))
+              .reverse()}
+          </select>
+        )}
+      </div>
+      <div aria-live="polite" className={styles.runStats}>
+        <span title={current.title}>{current.title}</span>
+        {receipt.registered != null && (
+          <small>
+            搜索 {receipt.searches} 次 · 精读 {receipt.reads} 次 · 登记 {receipt.registered} 条证据
+            · 引用 {used} 条
+          </small>
+        )}
+        {!!receipt.tool_errors && <small>有 {receipt.tool_errors} 次工具调用失败</small>}
+        {!!missing && <small>有 {missing} 个编号无法定位，请核对原文。</small>}
+      </div>
       {questions.length ? (
         <ul>
           {questions.map((id) => {
@@ -164,7 +203,7 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
               ? "这条约定在本会话的单篇和全项目研究中共用。清空后保存即可移除。"
               : "暂停会保留约定。暂停期间的研究对话不会被后续研究引用。"}
           </small>
-          <LastRun messages={messages} />
+          <ResearchHistory messages={messages} />
           {error && <div role="alert">{error}</div>}
           <div className={styles.actions}>
             <Button

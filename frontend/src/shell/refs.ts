@@ -103,7 +103,8 @@ export function refChips(
       const key = `missing|${ref.block_id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      groups.set(key, [{ id: key, label: "无法定位", disabled: true }]);
+      const id = /^E\d+$/.test(ref.block_id) ? ref.block_id + " " : "";
+      groups.set(key, [{ id: key, label: id + "无法定位", disabled: true }]);
       continue;
     }
     const key = chipId(target);
@@ -111,6 +112,11 @@ export function refChips(
     seen.add(key);
 
     const file = files.find((item) => item.id === target.fileId) ?? null;
+    const stale =
+      !!file?.parse_revision &&
+      target.parseRevision !== null &&
+      file.parse_revision !== target.parseRevision;
+    const evidence = ref.evidence_ids?.join(" / ");
     const prefix = file && target.fileId !== currentFileId ? `${shortName(file)} · ` : "";
     const range = lineRangeLabel(target.lineStart, target.lineEnd);
     const hint = range
@@ -120,12 +126,12 @@ export function refChips(
       : target.snippet || undefined;
     const chip: RefChip = {
       id: key,
-      label: `${prefix}第 ${target.page} 页`,
-      hint,
-      disabled: ref.locatable === false || file === null,
+      label: `${evidence ? evidence + " · " : ""}${prefix}第 ${target.page} 页${stale ? " · 旧版" : ""}`,
+      hint: [evidence, stale && "文献已重新解析，请重新核对", hint].filter(Boolean).join(" · "),
+      disabled: stale || ref.locatable === false || file === null,
       target,
     };
-    const groupKey = `${target.fileId}:${target.page}:${prefix}`;
+    const groupKey = `${target.fileId}:${target.parseRevision}:${target.page}:${evidence ?? ""}`;
     const group = groups.get(groupKey);
     if (group) group.push(chip);
     else groups.set(groupKey, [chip]);

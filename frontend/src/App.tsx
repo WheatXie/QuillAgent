@@ -81,6 +81,8 @@ function Shell() {
   } | null>(null);
   // 解析产物跟着文件走：切走再切回来不用重拉
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
+  const [outlineFailure, setOutlineFailure] = useState<string | null>(null);
+  const [outlineAttempt, setOutlineAttempt] = useState(0);
   const [shelf, setShelf] = useState<Shelf>("files");
   /** 切到会话时把左卡放宽到 ai-chat 能正常排版的位置，文件视图不动 */
   const changeShelf = (next: Shelf) => {
@@ -365,17 +367,27 @@ function Shell() {
   );
 
   // 打开文件时拉解析产物；快通道那版落盘就得能用，不必等补结构跑完
+  const outlineRequest = current
+    ? JSON.stringify([current.id, current.parse_revision, current.status, outlineAttempt])
+    : null;
   useEffect(() => {
     if (!current || !hasPayload(current.status)) return;
     const { id } = current;
-    let live = true;
+    const controller = new AbortController();
     api
-      .blocks(id)
+      .blocks(id, controller.signal)
       .then((payload) => {
-        if (live) setLoaded({ id, payload });
+        if (controller.signal.aborted) return;
+        if (current.parse_revision && payload.parse_revision !== current.parse_revision) {
+          if (activeProject.current) void loadTree(activeProject.current).catch(() => {});
+          throw new Error("文献版本已更新");
+        }
+        setOutlineFailure(null);
+        setLoaded({ id, payload });
       })
       .catch(() => {
-        if (!live) return;
+        if (controller.signal.aborted) return;
+        setOutlineFailure(outlineRequest);
         setLoaded(null);
         // 正在等的引用跳转落不了地，给一句提示，别让它一直挂着
         if (pendingJump.current?.target.fileId === id) {
@@ -384,10 +396,10 @@ function Shell() {
         }
       });
     return () => {
-      live = false;
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 轮询会更换对象，只需跟踪文件、解析状态与版本
-  }, [current?.id, current?.status, current?.parse_revision]);
+  }, [outlineRequest, loadTree]);
 
   const blocks =
     current &&
@@ -880,6 +892,8 @@ function Shell() {
           <MetaPanel
             reading={current}
             blocks={blocks}
+            outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
+            onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
             repair={repair}
             onRepair={(file, kind) => void repairFile(file, kind)}
             rows={rows}

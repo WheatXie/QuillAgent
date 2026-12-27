@@ -5,7 +5,7 @@
 """
 
 from datetime import UTC, datetime
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -251,6 +251,10 @@ class ResearchContext(TypedDict):
     compressed_count: int
     steps: int
     total_tokens: int | None
+    searches: NotRequired[int]
+    reads: NotRequired[int]
+    registered: NotRequired[int]
+    tool_errors: NotRequired[int]
 
 
 class SessionOut(TypedDict):
@@ -281,6 +285,7 @@ class MessageRef(TypedDict, total=False):
     line_end: int | None
     snippet: str
     locatable: bool
+    evidence_ids: list[str]
 
 
 class MessageOut(TypedDict):

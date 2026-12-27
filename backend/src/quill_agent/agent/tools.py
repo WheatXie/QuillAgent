@@ -340,7 +340,7 @@ class EvidenceRegistry:
     ) -> tuple[list[schemas.MessageRef], list[str]]:
         """把合法 E* 展开为去重保序的行级 MessageRef，同时返回所有未登记/伪造编号。"""
         refs: list[schemas.MessageRef] = []
-        seen_keys: set[tuple[str, int, str, int, int | None, int | None]] = set()
+        by_key: dict[tuple[str, int, str, int, int | None, int | None], schemas.MessageRef] = {}
         invalid: list[str] = []
         seen_invalid: set[str] = set()
 
@@ -356,10 +356,13 @@ class EvidenceRegistry:
                 continue
             for loc in entry.source_locators:
                 key = _locator_key(loc)
-                if key in seen_keys:
-                    continue
-                seen_keys.add(key)
-                refs.append(_locator_to_ref(loc))
+                if key not in by_key:
+                    by_key[key] = _locator_to_ref(loc)
+                    refs.append(by_key[key])
+                # 同一原文可能在搜索和精读中各登记一次，合并落点时保留所有编号。
+                ids = by_key[key].setdefault("evidence_ids", [])
+                if cid not in ids:
+                    ids.append(cid)
         return refs, invalid
 
 
