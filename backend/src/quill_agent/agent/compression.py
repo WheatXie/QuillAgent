@@ -11,6 +11,7 @@ COMPRESS_TOOL_MIN_CHARS = 400
 EXCERPT_CHARS = 200
 LEAD_CHARS = 1000
 NEIGHBOR_CHARS = 100
+EXPANDED_NEIGHBOR_CHARS = 180
 COMPRESSED_MARKER = "[早期工具输出已摘要压缩，证据编号与定位仍完整保留]"
 _HEADER = re.compile(r"^\[E\d+\]")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*(?:%|×)?")
@@ -36,7 +37,7 @@ def _excerpt(body: str, terms: set[str], limit: int) -> str:
     """选连续的原文窗口，优先覆盖提问和工具查询词，同分优先保留实验数值。"""
     if len(body) <= limit:
         return body
-    stride = limit // 4
+    stride = max(1, limit // 4)
     last = len(body) - limit
 
     def score(start: int) -> tuple[int, int]:
@@ -48,7 +49,7 @@ def _excerpt(body: str, terms: set[str], limit: int) -> str:
     return ("…" if start else "") + body[start:end] + ("…" if end < len(body) else "")
 
 
-def _summary(name: str, text: str, terms: set[str], lead_chars: int) -> str:
+def _summary(name: str, text: str, terms: set[str], lead_chars: int, neighbor_chars: int) -> str:
     if name == "list_files":
         # 下一步需要用原始 ID 精读，优先省去目录树和解析状态。
         rows = [
@@ -69,7 +70,7 @@ def _summary(name: str, text: str, terms: set[str], lead_chars: int) -> str:
         if sections:
             return (
                 "\n\n".join(
-                    f"{header}\n{_excerpt(body, terms, NEIGHBOR_CHARS if i else lead_chars)}"
+                    f"{header}\n{_excerpt(body, terms, neighbor_chars if i else lead_chars)}"
                     if body
                     else header
                     for i, (header, body) in enumerate(sections)
@@ -87,6 +88,7 @@ def compress_early_tool_messages(
     *,
     question: str,
     queries: Mapping[str, str],
+    neighbor_chars: int = NEIGHBOR_CHARS,
 ) -> tuple[list[ToolChatMessage], bool]:
     """超过触发线时压缩旧批次。最新一批仍完整，较短的结果不反向膨胀。"""
     updated = list(messages)
@@ -108,7 +110,9 @@ def compress_early_tool_messages(
             continue
         query = queries.get(msg.get("tool_call_id", ""), "")
         lead_chars = min(LEAD_CHARS, max(EXCERPT_CHARS, compress_chars // 2))
-        excerpt = _summary(msg.get("name", ""), body, terms | _terms(query), lead_chars)
+        excerpt = _summary(
+            msg.get("name", ""), body, terms | _terms(query), lead_chars, neighbor_chars
+        )
         rendered = f"{excerpt}\n{COMPRESSED_MARKER}"
         if len(rendered) < len(body):
             updated[i] = {**msg, "content": rendered}

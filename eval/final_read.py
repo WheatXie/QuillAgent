@@ -37,13 +37,17 @@ CASES = ("q11", "q13", "q14", "q20", "q23")
 ANCHOR_CASES = ("q11", "q12", "q14", "q23", "q24")
 
 
-async def compare_final(*, live: bool, anchors: bool = False) -> None:
+async def compare_final(*, live: bool, anchors: bool = False, compact: bool = False) -> None:
     """交替先后次序，同一份报告支持断点续跑。"""
     dataset = parse_dataset(json.loads(DATASET.read_text(encoding="utf-8")))
     snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     questions = {q.id: q for q in dataset.questions}
     results: list[dict[str, Any]] = []
-    report = OUTPUT / ("final_read_anchors.json" if anchors else "final_read.json")
+    report = OUTPUT / (
+        "compact_pair.v1.json"
+        if compact
+        else ("anchors.v2.json" if anchors else "final_read.v2.json")
+    )
     if report.is_file():
         results = json.loads(report.read_text(encoding="utf-8"))
     settings = load_settings() if live else None
@@ -51,17 +55,22 @@ async def compare_final(*, live: bool, anchors: bool = False) -> None:
         raise ValueError("此实验仅支持配置好的本机模型代理")
     blocks = _load_corpus_blocks(dataset, runs_dir=DEFAULT_RUNS_DIR, blocks_by_doc=None)
     lookup = {key: {b["id"]: b for b in doc[0]["blocks"]} for key, doc in blocks.items()}
-    for idx, qid in enumerate(ANCHOR_CASES if anchors else CASES):
+    chosen = ("q11", "q12", "q23") if compact else (ANCHOR_CASES if anchors else CASES)
+    for idx, qid in enumerate(chosen):
         key = next(k for k in snapshot["questions"] if k.startswith(qid + "-"))
         case = snapshot["questions"][key]
         q = questions[key]
         if not all(item["name"] in READ_TOOLS for item in case["calls"]):
             raise ValueError("只允许只读工具记录")
         registry = EvidenceRegistry.from_dict(case["registry"])
-        policies = ("current", "marked") if anchors else ("prefix", "current")
+        policies = (
+            ("previous", "current")
+            if compact
+            else (("current", "marked") if anchors else ("prefix", "current"))
+        )
         for policy in policies if idx % 2 == 0 else reversed(policies):
             history, counters = simulate(
-                "current" if anchors else policy, case["calls"], q.question
+                "current" if anchors else policy, case["calls"], q.question, registry
             )
             messages: list[ToolChatMessage] = [
                 {"role": "system", "content": _build_system_prompt("project", None, None)},
@@ -76,10 +85,14 @@ async def compare_final(*, live: bool, anchors: bool = False) -> None:
                     break
                 if policy == "marked":
                     messages = marked
+            if compact:
+                messages = mark_anchors(messages, registry)
             marks = sum((m.get("content") or "").count("⟦") for m in messages[1:])
             if settings is None:
                 print(qid, policy, "最后一轮工具正文", counters["final_chars"], "原句标注", marks)
                 continue
+            if any(r["model"] != settings.model for r in results):
+                raise ValueError("切换模型请另存实验报告")
             if any(r["question"] == key and r["policy"] == policy for r in results):
                 continue
             start = time.perf_counter()
@@ -124,5 +137,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="真实请求本机模型代理，消耗模型用量")
     parser.add_argument("--anchors", action="store_true", help="配对比较同一上下文中的定位原句标记")
+    parser.add_argument("--compact", action="store_true", help="比较本轮模型可见副本和之前的压缩")
     args = parser.parse_args()
-    asyncio.run(compare_final(live=args.live, anchors=args.anchors))
+    if args.anchors and args.compact:
+        parser.error("请分别运行原句标注和紧凑视图对照")
+    asyncio.run(compare_final(live=args.live, anchors=args.anchors, compact=args.compact))

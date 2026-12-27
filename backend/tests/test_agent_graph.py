@@ -1218,3 +1218,45 @@ def test_file_scope_confines_read_tools_and_blocks_other_file(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_stalled_batches_and_oversized_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """超宽请求不执行副作用。重复批次先提醒再收尾，同号调用保持一一对应。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    bad = ToolCallRequest(id="same", name="write_note", arguments="{}")
+    read = ToolCallRequest(id="same", name="list_files", arguments="{}")
+    model = _ScriptedModel(
+        [
+            ToolCompletion("", "", (bad,) * (agent_graph.MAX_BATCH + 1), None),
+            *[ToolCompletion("", "", (read,), None) for _ in range(3)],
+            ToolCompletion("已列出文件。", "", (), None),
+        ]
+    )
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="stall")
+            events = await _collect_events(
+                graph,
+                thread_id="stall",
+                initial_input=dict(cfg.build_initial_state("有哪些文件？")),
+            )
+            assert events[-1]["steps"] == 4
+            assert model.calls[-1].tools is None
+            assert "连续两轮" in str(model.calls[-2].messages[-1]["content"])
+            replies = [m for m in model.calls[-1].messages if m["role"] == "tool"]
+            ids = [m.get("tool_call_id") for m in replies]
+            assert len(set(ids)) == len(ids) == agent_graph.MAX_BATCH + 4
+            assert all("本批未执行" in str(m["content"]) for m in replies[:-3])
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())

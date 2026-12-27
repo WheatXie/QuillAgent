@@ -25,9 +25,12 @@ from quill_agent import schemas
 from quill_agent.agent import retrieval
 from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import (
+    EXPANDED_NEIGHBOR_CHARS,
+    NEIGHBOR_CHARS,
     TOOL_CONTEXT_COMPRESS_CHARS,
     compress_early_tool_messages,
 )
+from quill_agent.agent.context_view import compact_duplicates, limit_tools, read_signature
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
@@ -51,6 +54,8 @@ NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
 UNVERIFIED_REPLY = "无法核实答案来源。"
 
 DEFAULT_MAX_STEPS = 6
+MAX_BATCH = 6
+MAX_IDENTICAL_BATCHES = 3
 MAX_HISTORY_MESSAGES = 10
 TOOL_OUTPUT_PREVIEW_LIMIT = 1200
 _STREAM_CHUNK_TUPLE_LEN = 2
@@ -115,6 +120,7 @@ class AgentState(TypedDict, total=False):
     history: list[dict[str, str]]
     brief: str
     answer_instruction: str
+    expanded_context: bool
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
     pending_tool_calls: list[dict[str, str]]
@@ -131,6 +137,8 @@ class AgentState(TypedDict, total=False):
     forged_citations: list[str]
     usage: dict[str, int]
     compressed_count: int
+    read_signature: str
+    identical_batches: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -541,6 +549,29 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     }
 
 
+def _model_view(state: AgentState) -> list[ToolChatMessage]:
+    """对模型可见副本做去重和预算裁剪，保持持久状态有完整的调用对。"""
+    messages = state.get("messages", [])
+    call_messages = list(messages)
+    if state.get("step_count"):
+        registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+        visible = compact_duplicates(messages, registry)
+        marked = mark_anchors(visible, registry)
+        limited = limit_tools(marked)
+        # 极端预算下不保留可能指向已截断段落的链接。
+        call_messages = limited if limited == marked else limit_tools(messages)
+    if state.get("force_final"):
+        call_messages.append({"role": "user", "content": AGENT_FORCE_FINAL_INSTRUCTION})
+    elif state.get("identical_batches", 0) > 1:
+        call_messages.append(
+            {
+                "role": "user",
+                "content": "连续两轮没有新证据，请换检索条件或精读其他位置，证据足够时直接收尾。",
+            }
+        )
+    return call_messages
+
+
 async def _think_node(
     state: AgentState,
     *,
@@ -552,21 +583,10 @@ async def _think_node(
     force_final = bool(state.get("force_final", False))
     step_count = int(state.get("step_count", 0))
 
-    if force_final:
-        call_messages: list[ToolChatMessage] = [
-            *messages,
-            {"role": "user", "content": AGENT_FORCE_FINAL_INSTRUCTION},
-        ]
-        tools_arg: Sequence[ToolDefinition] | None = None
-    else:
-        call_messages = messages
-        tools_arg = TOOL_DEFINITIONS
-
-    if step_count:
-        call_messages = mark_anchors(
-            call_messages, EvidenceRegistry.from_dict(state.get("evidence_registry"))
-        )
-    completion = await caller(settings, call_messages, tools=tools_arg)
+    call_messages = _model_view(state)
+    completion = await caller(
+        settings, call_messages, tools=None if force_final else TOOL_DEFINITIONS
+    )
     usage = _merge_usage(state.get("usage"), completion.usage)
 
     if completion.reasoning:
@@ -575,8 +595,14 @@ async def _think_node(
     if completion.tool_calls and not force_final:
         pending: list[dict[str, str]] = []
         payloads: list[ToolCallPayload] = []
+        used_ids = {t["call_id"] for t in state.get("tool_trace", [])}
         for idx, call in enumerate(completion.tool_calls):
             call_id = call.id or f"call_{step_count}_{idx}"
+            if call_id in used_ids:
+                call_id = f"call_{step_count}_{idx}"
+                while call_id in used_ids:
+                    call_id += "_"
+            used_ids.add(call_id)
             pending.append({"id": call_id, "name": call.name, "arguments": call.arguments})
             payloads.append(
                 {
@@ -608,7 +634,10 @@ async def _think_node(
 def _policy_gate_node(state: AgentState) -> AgentState:
     """节点 3：对需审批工具通过 LangGraph interrupt 暂停等待人工确认，只读工具直接放行。"""
     decisions: list[dict[str, Any]] = []
-    for call in state.get("pending_tool_calls", []):
+    pending = state.get("pending_tool_calls", [])
+    if len(pending) > MAX_BATCH:
+        return {"approved_decisions": [{**call, "over_limit": True} for call in pending]}
+    for call in pending:
         call_id = call["id"]
         name = call["name"]
         raw_args = call["arguments"]
@@ -675,6 +704,22 @@ async def _execute_single_decision(
     raw_args = str(decision["arguments"])
     parsed_args = dict(decision.get("parsed_args") or {})
     approval_id = decision.get("approval_id")
+    if decision.get("over_limit"):
+        notice = f"本批未执行。请每次只发起至多 {MAX_BATCH} 个工具调用。"
+        return (
+            {
+                "step": step_num,
+                "call_id": call_id,
+                "name": name,
+                "arguments": {},
+                "ok": False,
+                "summary": notice,
+                "error": "batch_too_wide",
+                "duration_ms": 0,
+                "evidence_ids": [],
+            },
+            {"role": "tool", "name": name, "tool_call_id": call_id, "content": notice},
+        )
 
     if not bool(decision.get("approved", False)):
         _emit_custom(
@@ -795,6 +840,7 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
         state.get("messages", []),
         compress_chars,
         question=state.get("question", ""),
+        neighbor_chars=EXPANDED_NEIGHBOR_CHARS if state.get("expanded_context") else NEIGHBOR_CHARS,
         queries={
             call["call_id"]: str(call["arguments"].get("query", ""))
             for call in state.get("tool_trace", [])
@@ -804,12 +850,24 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     compressed_count = int(state.get("compressed_count", 0)) + (1 if did_compress else 0)
     step_count = int(state.get("step_count", 0))
     max_steps = int(state.get("max_steps") or DEFAULT_MAX_STEPS)
-    force_final = bool(state.get("force_final", False)) or (step_count >= max_steps)
+    stamp = read_signature(state.get("messages", []))
+    repeats = (
+        state.get("identical_batches", 0) + 1
+        if stamp and stamp == state.get("read_signature")
+        else int(bool(stamp))
+    )
+    force_final = (
+        bool(state.get("force_final", False))
+        or (step_count >= max_steps)
+        or repeats >= MAX_IDENTICAL_BATCHES
+    )
 
     return {
         "messages": messages,
         "compressed_count": compressed_count,
         "force_final": force_final,
+        "read_signature": stamp,
+        "identical_batches": repeats,
     }
 
 

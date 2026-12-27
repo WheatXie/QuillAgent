@@ -10,6 +10,7 @@ from quill_agent.agent.compression import (
     compress_early_tool_messages,
     split_evidence_sections,
 )
+from quill_agent.agent.context_view import compact_duplicates, limit_tools
 from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.model_providers.client import ToolChatMessage
 from quill_agent.reading_doc import SourceLocator
@@ -198,3 +199,45 @@ def test_mark_anchors_skips_duplicate_truncated_cross_and_same_locator() -> None
         updated = mark_anchors(messages, registry)
         assert all("⟦" not in _text(m) for m in updated)
         assert updated == messages
+
+
+def test_compact_only_same_visible_source_and_preserve_cursor() -> None:
+    """仅可见原文和定位都一致时允许省略，旧编号仍能定位。"""
+    body = "数据点 12.5% 位于第 4 行。" * 15
+    messages, registry = _case([(body, body)] * 3)
+    first = {
+        **messages[0],
+        "name": "read_file",
+        "content": _text(messages[0]) + "\n\n[本文献共 5 页] next_cursor=abc",
+    }
+    source: list[ToolChatMessage] = [first, _assistant(), messages[1], _assistant(), messages[2]]
+    original = deepcopy(source)
+    view = compact_duplicates(source, registry)
+    assert source == original and view[-1] == source[-1]
+    assert "同 E3" in _text(view[0]) and "同 E3" in _text(view[2])
+    assert "[E1]" in _text(view[0]) and "next_cursor=abc" in _text(view[0])
+    assert body in _text(view[-1]) and body not in _text(view[0])
+    for different, entries in (
+        _case([(body, body), (body, "新段落")]),
+        _case([(body, body), ("另一个位置", body)]),
+        _case([(body, body)] * 2, files=["f1", "f2"]),
+        _case([(body, body)] * 2, revisions=[2, 3]),
+    ):
+        different.insert(1, _assistant())
+        assert compact_duplicates(different, entries) == different
+
+
+def test_long_batch_has_a_finite_tool_budget_and_matching_ids() -> None:
+    """极端结果仍保留每个工具的回执和小结果。"""
+    messages = [
+        _assistant(),
+        _tool("短结果", "list_files", "f"),
+        _tool("a" * 100000, "read_file", "r"),
+        _tool("b" * 90000, "search_project", "s"),
+    ]
+    limited = limit_tools(messages, 1000)
+    assert limited[:2] == messages[:2]
+    assert sum(len(_text(m)) for m in limited[1:]) <= 1000
+    assert "原文省略" in _text(limited[2])
+    assert [m.get("tool_call_id") for m in limited[1:]] == ["f", "r", "s"]
+    assert len(_text(messages[2])) == 100000

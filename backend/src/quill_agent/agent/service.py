@@ -1044,7 +1044,12 @@ def _turn_settings(model: str | None, effort: schemas.AnswerEffort) -> ModelSett
         "balanced": "",
         "deep": "\n回答时说明结论、关键依据与适用条件，必要时举例。",
     }[effort]
-    return replace(settings, model=model or settings.model, answer_instruction=instruction)
+    return replace(
+        settings,
+        model=model or settings.model,
+        answer_instruction=instruction,
+        expanded_context=effort == "deep",
+    )
 
 
 async def _hybrid_events(
@@ -1252,6 +1257,7 @@ async def _prepare_agent_run(
     initial = cfg.build_initial_state(content, memory.messages())
     initial["brief"] = memory.brief
     initial["answer_instruction"] = settings.answer_instruction
+    initial["expanded_context"] = settings.expanded_context
     initial["recalled_questions"] = [turn.question for turn in memory.recalled]
     return _AgentRunContext(
         graph=graph,

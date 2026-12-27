@@ -18,15 +18,20 @@ from chunking_eval import (
 )
 from quill_agent.agent.compression import (
     COMPRESSED_MARKER,
+    EXPANDED_NEIGHBOR_CHARS,
+    NEIGHBOR_CHARS,
     TOOL_CONTEXT_COMPRESS_CHARS,
     compress_early_tool_messages,
     split_evidence_sections,
 )
+from quill_agent.agent.context_view import compact_duplicates, limit_tools
+from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.model_providers.client import ToolCallPayload, ToolChatMessage
 from quill_agent.retrieval.bm25 import estimate_tokens
 from replay_tools import DATASET, OUTPUT, SNAPSHOT
 
-POLICIES = ("raw", "prefix", "ends", "current")
+# 保留实验原始标识。previous 为上轮，duplicates 用于默认模式，current 用于深入模式。
+POLICIES = ("raw", "prefix", "ends", "previous", "duplicates", "current")
 _HEADER = re.compile(r"^\[(E\d+)\]")
 
 
@@ -56,13 +61,17 @@ def _old_summary(text: str, *, ends: bool) -> str:
 
 
 def simulate(
-    policy: str, calls: list[dict[str, Any]], question: str
+    policy: str,
+    calls: list[dict[str, Any]],
+    question: str,
+    registry: EvidenceRegistry | None = None,
 ) -> tuple[list[ToolChatMessage], dict[str, int]]:
     """每个工具批次后都要调用一次模型，因此每个观察点计一次历史输入。"""
     messages: list[ToolChatMessage] = []
     queries: dict[str, str] = {}
     catalogs: dict[str, list[str]] = {}
-    volume = tokens = changes = visible_ids = total_ids = 0
+    volume = tokens = changes = visible_ids = total_ids = aliases = peak = 0
+    view: list[ToolChatMessage] = []
     for _, batch in groupby(calls, key=lambda c: c["step"]):
         actions: list[ToolCallPayload] = []
         messages.append({"role": "assistant", "content": None, "tool_calls": actions})
@@ -90,9 +99,13 @@ def simulate(
                     "tool_call_id": cid,
                 }
             )
-        if policy == "current":
+        if policy in ("current", "duplicates", "previous"):
             messages, changed = compress_early_tool_messages(
-                messages, TOOL_CONTEXT_COMPRESS_CHARS, question=question, queries=queries
+                messages,
+                TOOL_CONTEXT_COMPRESS_CHARS,
+                question=question,
+                queries=queries,
+                neighbor_chars=EXPANDED_NEIGHBOR_CHARS if policy == "current" else NEIGHBOR_CHARS,
             )
             changes += int(changed)
         elif policy in ("prefix", "ends"):
@@ -105,25 +118,32 @@ def simulate(
                         m["content"] = _old_summary(text, ends=policy == "ends")
                         changed = True
                 changes += int(changed)
-        for m in messages:
+        view = messages
+        if policy in ("current", "duplicates") and registry is not None:
+            view = limit_tools(compact_duplicates(messages, registry))
+        peak = max(peak, sum(len(m.get("content") or "") for m in view if m["role"] == "tool"))
+        for m in view:
             if m["role"] == "tool":
                 body = m.get("content") or ""
+                aliases += body.count("原文与定位同 ")
                 volume += len(body)
                 tokens += estimate_tokens(body)
         # 统计此时能看到的文件目录，不把检索参数里的编号当成目录。
-        for msg in messages[:recent_start]:
+        for msg in view[:recent_start]:
             if msg.get("name") != "list_files":
                 continue
             ids = catalogs[msg.get("tool_call_id", "")]
             total_ids += len(ids)
             visible_ids += sum(fid in (msg.get("content") or "") for fid in ids)
-    return messages, {
+    return view, {
+        "peak_tool_chars": peak,
+        "aliases": aliases,
         "tool_chars": volume,
         "approx_tokens": tokens,
         "steps_compressed": changes,
         "catalog_ids": visible_ids,
         "catalog_total": total_ids,
-        "final_chars": sum(len(m.get("content") or "") for m in messages if m["role"] == "tool"),
+        "final_chars": sum(len(m.get("content") or "") for m in view if m["role"] == "tool"),
     }
 
 
@@ -171,12 +191,18 @@ def compare() -> dict[str, Any]:
                 e["evidence_id"]: snapshot["files"][e["file_id"]]
                 for e in case["registry"]["entries"]
             }
-            messages, counters = simulate(policy, case["calls"], question.question)
+            messages, counters = simulate(
+                policy,
+                case["calls"],
+                question.question,
+                EvidenceRegistry.from_dict(case["registry"]),
+            )
             rows[key] = {**_grade(dataset, question, docs, messages), **counters}
         target = [row for row in rows.values() if row["answerable"]]
         result[policy] = {
             "aggregate": {
                 "questions": len(rows),
+                "peak_tool_chars": max(row["peak_tool_chars"] for row in rows.values()),
                 "answerable": len(target),
                 "complete": sum(row["all"] for row in target),
                 "visible": sum(len(row["visible"]) for row in target),
@@ -185,6 +211,7 @@ def compare() -> dict[str, Any]:
                     k: sum(row[k] for row in rows.values())
                     for k in (
                         "tool_chars",
+                        "aliases",
                         "approx_tokens",
                         "steps_compressed",
                         "catalog_ids",
