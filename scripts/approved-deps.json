@@ -29,6 +29,7 @@
     "@embedpdf/plugin-viewport",
     "@embedpdf/plugin-zoom",
     "@lobehub/icons",
+    "@openuidev/react-lang",
     "@radix-ui/react-dialog",
     "@radix-ui/react-dropdown-menu",
     "@radix-ui/react-popover",
@@ -49,6 +50,7 @@
     "rehype-highlight",
     "remark-gfm",
     "tailwind-merge",
-    "tailwindcss"
+    "tailwindcss",
+    "zod"
   ]
 }

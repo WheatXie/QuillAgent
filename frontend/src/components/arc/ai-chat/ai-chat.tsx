@@ -2,6 +2,10 @@
 
 import {
   Children,
+  createContext,
+  useContext,
+  lazy,
+  Suspense,
   cloneElement,
   isValidElement,
   memo,
@@ -1681,6 +1685,7 @@ function ReplyView({
         <AnswerSources.Provider value={reply.refs}>
           <Markdown
             source={reply.text}
+            partial={!reply.streamDone || reply.shown < reply.text.length}
             shown={reply.shown}
             marks={reply.marks}
             sources={reply.sources}
@@ -1828,8 +1833,12 @@ const MermaidDiagram = memo(function MermaidDiagram({ chart }: { chart: string }
   return <DiagramCanvas svg={markup} label="流程图" />;
 });
 
+const AnswerFigure = lazy(() => import("@/studio/AnswerFigure"));
+const StreamingAnswer = createContext(false);
+
 /** 代码块：mermaid 走图，其余带语言栏与一键复制，窄栏下可读不撑出 */
 function PreBlock({ children }: { children?: ReactNode }) {
+  const partial = useContext(StreamingAnswer);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(0);
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
@@ -1844,6 +1853,20 @@ function PreBlock({ children }: { children?: ReactNode }) {
     language = langMatch?.[1] ?? "";
     rawCode = textOf(child.props.children).replace(/\n$/, "");
 
+    if (language.toLowerCase() === "openui") {
+      const placeholder = (
+        <div role="status" aria-busy="true" className={styles.diagram}>
+          正在整理图解…
+        </div>
+      );
+      return partial ? (
+        placeholder
+      ) : (
+        <Suspense fallback={placeholder}>
+          <AnswerFigure source={rawCode} />
+        </Suspense>
+      );
+    }
     if (language === "mermaid" && rawCode) {
       return <MermaidDiagram chart={rawCode} />;
     }
@@ -1985,8 +2008,10 @@ const MARKDOWN_COMPONENTS = {
 const Markdown = memo(function Markdown({
   source,
   shown,
+  partial = false,
 }: {
   source: string;
+  partial?: boolean;
   shown?: number;
   marks?: number[];
   sources?: ChatSource[];
@@ -1994,13 +2019,15 @@ const Markdown = memo(function Markdown({
   const text = shown === undefined ? source : source.slice(0, shown);
   return (
     <div className={styles.markdown}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[citationText, rehypeHighlight]}
-        components={MARKDOWN_COMPONENTS}
-      >
-        {text}
-      </ReactMarkdown>
+      <StreamingAnswer.Provider value={partial}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[citationText, rehypeHighlight]}
+          components={MARKDOWN_COMPONENTS}
+        >
+          {text}
+        </ReactMarkdown>
+      </StreamingAnswer.Provider>
     </div>
   );
 });

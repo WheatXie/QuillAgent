@@ -1,0 +1,143 @@
+.figure {
+  margin: 12px 0;
+  padding: 12px 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px 18px 18px 18px;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.figure figcaption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.figure figcaption > span {
+  flex: 1;
+  min-width: 0;
+}
+.figure figcaption > svg {
+  flex: none;
+  color: var(--accent-strong);
+}
+.figure button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 0;
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+}
+.figure button:hover {
+  background: var(--surface-hover);
+}
+.figure .rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 11px;
+}
+.figure .rows li {
+  padding: 0;
+  margin: 0;
+  display: grid;
+  align-items: center;
+  gap: 3px 9px;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rows li::marker {
+  content: "";
+}
+.rows b {
+  color: var(--tone);
+  font-weight: 600;
+}
+.value {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.figure [data-kind="flow"] li {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+[data-kind="flow"] .value {
+  grid-column: 2;
+}
+.node {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+  color: var(--tone);
+  font-weight: 600;
+  font-size: 12px;
+}
+[data-kind="flow"] li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 26px;
+  bottom: -7px;
+  left: 10px;
+  width: 1px;
+  background: var(--border);
+}
+.figure [data-kind="compare"] li {
+  grid-template-columns: minmax(4em, 0.8fr) minmax(0, 1.6fr);
+  align-items: baseline;
+}
+.figure [data-kind="compare"] li + li {
+  padding-top: 9px;
+  border-top: 1px solid var(--border-subtle);
+}
+.track {
+  grid-column: 1/-1;
+  display: block;
+  border-radius: 5px;
+  overflow: hidden;
+  height: 6px;
+  background: var(--surface-inset);
+}
+.track span {
+  display: block;
+  transform-origin: left center;
+  height: 100%;
+  background: var(--tone);
+  border-radius: 4px;
+}
+.data {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  margin: 0;
+}
+.data div {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+}
+.data dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.problem {
+  font-size: 12px;
+  margin: 8px 0;
+  color: var(--text-muted);
+}
+.problem summary {
+  cursor: pointer;
+}
+.problem code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
