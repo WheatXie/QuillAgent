@@ -758,14 +758,18 @@ async def move_or_rename_file(
     new_name = clean_name(patch.name) if patch.name is not None else row.name
     if is_markdown(new_name) != is_markdown(row.name):
         raise ApiError(ErrorCode.FILE_EXTENSION_CHANGED)
-    if new_name != row.name:
+    if new_name != row.name or target_dir_id != row.dir_id:
         new_name = await unique_name(session, row.project_id, target_dir_id, new_name)
     source = old_folder / row.name
     target = new_folder / new_name
     if source != target:
+        if not source.is_file():
+            raise ApiError(ErrorCode.FILE_MISSING_ON_DISK)
         new_folder.mkdir(parents=True, exist_ok=True)
-        if source.exists():
-            source.rename(target)
+        # 磁盘上可能还有未登记的原件。仅改大小写时，两个路径可以指向同一个文件。
+        if target.is_symlink() or (target.exists() and not source.samefile(target)):
+            raise ApiError(ErrorCode.FILE_NAME_TAKEN)
+        source.rename(target)
     row.name = new_name
     row.dir_id = target_dir_id
     row.updated_at = utcnow()

@@ -83,11 +83,11 @@ async def detail(db: AsyncSession, file_id: str, run_id: str) -> Record:
     """资料失效仍能查看和导出历史，不允许旧版再次执行。"""
     row = await find(db, file_id, run_id)
     frozen = Snapshot.model_validate(row.snapshot)
-    if row.state != "running":
-        try:
-            await verify(db, frozen.source)
-        except ApiError:
-            return report(row, stale=True)
+    # 运行中也能打开和导出。轻量轮询走 progress，不会因为这次核对反复读原件。
+    try:
+        await verify(db, frozen.source)
+    except ApiError:
+        return report(row, stale=True)
     return report(row)
 
 

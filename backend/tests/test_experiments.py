@@ -15,16 +15,17 @@ import pymupdf
 import pytest
 from fastapi import UploadFile
 from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_agent_hybrid_qa import SETTINGS, _TestEnv
-from test_markdown_source import _drain, _isolated
+from test_markdown_source import _drain, _isolated, _visible
 
-from quill_agent import config, main
+from quill_agent import config, main, schemas
 from quill_agent.agent import sandbox
 from quill_agent.db import engine as db_engine
 from quill_agent.db.models import File, PaperExperiment
-from quill_agent.errors import ApiError
+from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.experiments import measure, planner, runner, store
-from quill_agent.experiments.types import MAX_DATA, Plan, Record, Source
+from quill_agent.experiments.types import MAX_DATA, Plan, Record, Snapshot, Source
 from quill_agent.model_providers.client import Completion
 from quill_agent.parse import load_blocks
 
@@ -266,16 +267,21 @@ def test_model_receives_only_excerpt_and_claim(lab: _Lab, monkeypatch: pytest.Mo
     asyncio.run(scenario())
 
 
-def test_cancel_soft_delete_and_cascade(lab: _Lab) -> None:
-    """停止后拒绝迟到的结果；软删回收运行，恢复保留记录，永久删除级联。"""
-    started = asyncio.Event()
+def _hold_run(lab: _Lab) -> tuple[asyncio.Event, asyncio.Event]:
+    started, release = asyncio.Event(), asyncio.Event()
 
     async def wait(*_args: object, **_kwargs: object) -> sandbox.SandboxResult:
         started.set()
-        await asyncio.Event().wait()
+        await release.wait()
         return _fake()
 
     lab.run.side_effect = wait
+    return started, release
+
+
+def test_cancel_soft_delete_and_cascade(lab: _Lab) -> None:
+    """停止后拒绝迟到的结果；软删回收运行，恢复保留记录，永久删除级联。"""
+    started, _ = _hold_run(lab)
 
     async def scenario() -> None:
         async with _client() as api:
@@ -355,5 +361,129 @@ def test_capacity_and_recovery(lab: _Lab, monkeypatch: pytest.MonkeyPatch) -> No
             after = _record(await api.get(f"{lab.path}/{draft.id}"))
             assert after.state == "interrupted" and after.snapshot == draft.snapshot
             lab.run.assert_not_awaited()
+
+    asyncio.run(scenario())
+
+
+def test_move_keeps_same_name_sources_separate(lab: _Lab) -> None:
+    """把同名材料移到同一目录，再删除其中一份，另一份原件、索引与历史实验仍可核对。"""
+    extra = b"# Auxiliary\n\nquartzneedle sample"
+
+    async def scenario() -> None:
+        async with _client() as api, lab.env.session_factory() as db:
+            draft = _record(await api.post(lab.path, json=lab.submit()))
+            passed = await _completed(lab, api, draft)
+            folder = await main.create_dir(lab.env.project_id, schemas.CreateDir(name="补充"), db)
+            other = await main.upload_file(
+                lab.env.project_id,
+                db,
+                UploadFile(BytesIO(extra), filename="attention.md"),
+                folder["id"],
+            )
+            await _drain()
+            moved = await main.move_or_rename_file(other["id"], schemas.PatchFile(dir_id=None), db)
+            original = Path((await main.file_raw(lab.file_id, db)).path)
+            moved_raw = Path((await main.file_raw(other["id"], db)).path)
+            assert await asyncio.to_thread(original.read_bytes) == _SAMPLE
+            assert await asyncio.to_thread(moved_raw.read_bytes) == extra
+            assert original != moved_raw and moved["name"] == "attention (2).md"
+            assert await _visible(lab.env, "quartzneedle") == {other["id"]}
+            untracked = original.with_name("local.md")
+            await asyncio.to_thread(untracked.write_bytes, b"external")
+            with pytest.raises(ApiError) as clash:
+                await main.move_or_rename_file(other["id"], schemas.PatchFile(name="local.md"), db)
+            assert clash.value.code is ErrorCode.FILE_NAME_TAKEN
+            assert await asyncio.to_thread(untracked.read_bytes) == b"external"
+            await main.delete_file(other["id"], db)
+            assert not await _visible(lab.env, "quartzneedle")
+            assert await asyncio.to_thread(original.read_bytes) == _SAMPLE
+            assert _record(await api.get(f"{lab.path}/{passed.id}")) == passed
+
+    asyncio.run(scenario())
+
+
+async def _replace_material(lab: _Lab) -> None:
+    assert await _visible(lab.env, "ScholarAgent") == {lab.file_id}
+    async with lab.env.session_factory() as db:
+        raw = await main.file_raw(lab.file_id, db)
+        await asyncio.to_thread(Path(raw.path).write_bytes, b"# Updated\n\nquartzneedle sample")
+        queued = await main.reparse_file(lab.file_id, db)
+        assert queued["parse_revision"] == 2
+    await _drain()
+    assert await _visible(lab.env, "quartzneedle") == {lab.file_id}
+    assert not await _visible(lab.env, "ScholarAgent")
+
+
+def test_running_export_tracks_reparsed_source(lab: _Lab) -> None:
+    """旧实验在冻结输入上继续。新索引发布后，无论执行中还是终态，都按旧版导出。"""
+    started, release = _hold_run(lab)
+
+    async def scenario() -> None:
+        async with _client() as api:
+            draft = _record(await api.post(lab.path, json=lab.submit()))
+            path = f"{lab.path}/{draft.id}"
+            await _approved(lab, api, draft)
+            job = runner._active[draft.id]
+            try:
+                await asyncio.wait_for(started.wait(), timeout=2)
+                await _replace_material(lab)
+                assert (await api.get(lab.path)).json()["items"][0]["stale"]
+                running = _record(await api.get(path))
+                assert running.snapshot == draft.snapshot and running.stale
+            finally:
+                release.set()
+                await job.task
+            passed = _record(await api.get(path))
+            assert passed.state == "passed" and passed.stale and passed.revision == 1
+            assert passed.snapshot == draft.snapshot and passed.fingerprint == draft.fingerprint
+            assert (await api.post(path + "/repeat")).status_code == 409
+            lab.run.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
+def _delay_registration(monkeypatch: pytest.MonkeyPatch) -> tuple[asyncio.Event, asyncio.Event]:
+    """在真实批准提交后暂缓返回，直至删除提交并要求回收任务。"""
+    committed, deleting = asyncio.Event(), asyncio.Event()
+    start, stop = store.start, runner.stop_all
+
+    async def delayed_start(db: AsyncSession, row: PaperExperiment, snapshot: Snapshot) -> None:
+        await start(db, row, snapshot)
+        committed.set()
+        await asyncio.wait_for(deleting.wait(), timeout=3)
+
+    async def deleting_file(file_id: str | None = None) -> None:
+        deleting.set()
+        await stop(file_id)
+
+    monkeypatch.setattr(runner, "_gate", asyncio.Lock())
+    monkeypatch.setattr(store, "start", delayed_start)
+    monkeypatch.setattr(runner, "stop_all", deleting_file)
+    return committed, deleting
+
+
+def test_delete_between_approval_and_registration(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """批准刚提交、任务还未登记时删除，返回前也必须收回任务，撤回后不能重新执行。"""
+    committed, deleting = _delay_registration(monkeypatch)
+    _hold_run(lab)
+
+    async def scenario() -> None:
+        async with _client() as api, lab.env.session_factory() as db:
+            draft = _record(await api.post(lab.path, json=lab.submit()))
+            approval = asyncio.create_task(_approved(lab, api, draft))
+            try:
+                await asyncio.wait_for(committed.wait(), timeout=3)
+                await asyncio.wait_for(main.delete_file(lab.file_id, db), timeout=3)
+                await approval
+                assert draft.id not in runner._active
+                await main.restore_file(lab.file_id, db)
+                record = _record(await api.get(f"{lab.path}/{draft.id}"))
+                assert record.state == "cancelled" and record.snapshot == draft.snapshot
+            finally:
+                deleting.set()
+                await asyncio.gather(approval, return_exceptions=True)
+                await runner.stop_all(lab.file_id)
 
     asyncio.run(scenario())

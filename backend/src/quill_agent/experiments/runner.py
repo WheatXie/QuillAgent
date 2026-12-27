@@ -80,10 +80,17 @@ async def approve(db: AsyncSession, file_id: str, run_id: str, body: Approval) -
     return store.report(row)
 
 
-async def _stop(jobs: list[_Job]) -> None:
-    for job in jobs:
-        job.task.cancel()
-    await asyncio.gather(*(job.task for job in jobs), return_exceptions=True)
+async def _stop(*, file_id: str | None = None, run_id: str | None = None) -> None:
+    # 批准提交与任务登记之间可能收到停止或删除。等待登记结束再取任务，锁外等容器退出。
+    async with _gate:
+        tasks = [
+            job.task
+            for key, job in _active.items()
+            if (file_id is None or job.file_id == file_id) and (run_id is None or key == run_id)
+        ]
+        for task in tasks:
+            task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def cancel(db: AsyncSession, file_id: str, run_id: str) -> Record:
@@ -93,11 +100,10 @@ async def cancel(db: AsyncSession, file_id: str, run_id: str) -> Record:
     result = Result(reason="已按请求停止，本次没有判定结果", duration_ms=max(elapsed, 0))
     if not await store.finish(db, run_id, "cancelled", result):
         raise ApiError(ErrorCode.EXPERIMENT_CONFLICT)
-    if job := _active.get(run_id):
-        await _stop([job])
+    await _stop(run_id=run_id)
     return await store.detail(db, file_id, run_id)
 
 
 async def stop_all(file_id: str | None = None) -> None:
     """软删原件和关服时收回容器，永久删除时数据库外键会清除记录。"""
-    await _stop([job for job in _active.values() if file_id is None or job.file_id == file_id])
+    await _stop(file_id=file_id)
