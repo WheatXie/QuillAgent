@@ -79,6 +79,51 @@ def test_derived_scope() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("我算出两次观测的和为 30 ms", "skip"),
+        ("手动推算的时延约为 45 ms", "skip"),
+        ("Dividing the total by the count yields 7 ms", "skip"),
+        ("Dividing 40 ms by two gives 20 ms", "match"),
+        ("Subtracting 5 ms from 40 ms gives 35 ms", "review"),
+        ("计算机记录的时延为 30 ms", "review"),
+        ("手动计算均值 35 ms；论文记录的总时长 30 ms", "review"),
+    ],
+)
+def test_operands_and_estimates(answer: str, expected: Verdict) -> None:
+    """明确推导的结果不核对，原始观测与同句的独立报告仍检查。"""
+    assert check(f"{answer} [E1]", {"E1": "40 ms"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("answer", "excerpt", "expected"),
+    [
+        ("纳入两百零六名被试", "The study enrolled 206 subjects.", "match"),
+        ("九十八位参与者", "实际参与者共 98 名。", "match"),
+        ("三千四名受访者", "3004 participants", "skip"),
+        ("第 9 名参与者", "30 participants", "skip"),
+        ("2.7 万条带标签的样本", "27000 examples", "match"),
+        ("2.7 万条带标签的样本", "27000 images", "review"),
+        ("十五万张照片", "150,000 images", "match"),
+        ("32×32 images", "network input", "skip"),
+        ("共 32 张图像", "32 x 32 images", "review"),
+        ("每秒处理 18 次请求", "1,080 requests per minute", "match"),
+        ("3 RPS", "10,800 requests per hour", "match"),
+        ("请求总量为 18 次请求", "18 requests/s", "review"),
+        ("25 frames per second", "25 requests per second", "review"),
+        ("30 requests per week", "30 requests", "skip"),
+        ("负载 75 mN，电压 4 V", "Force 0.075 N at 4000 mV", "match"),
+        ("负载 75 mN，电压 4 V", "Force 75 mN at 4000 mW", "review"),
+        ("转矩为 75 N·m", "An unrelated load was 75 N.", "skip"),
+        ("动量 2 kg·m/s", "The cart weighs 2 kg.", "skip"),
+    ],
+)
+def test_counts_and_rates(answer: str, excerpt: str, expected: Verdict) -> None:
+    """明确计数词、速率和物理量使用不同单位，序号及模糊数量跳过。"""
+    assert check(f"{answer} [E1]", {"E1": excerpt}) == expected
+
+
 def test_summary_budget() -> None:
     """截断、空摘录、来源不全或超预算都不生成未命中的假象。"""
     text = "1 s [E1]"

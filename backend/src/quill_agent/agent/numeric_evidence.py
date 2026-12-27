@@ -23,7 +23,17 @@ _TEXT_LIMIT = 32768
 _SCALES = {
     "percent": {1: "%|percent|per cent"},
     "points": {1: "个百分点|百分点|percentage point|percentage points|pp|PP"},
-    "samples": {1: "sample|samples|example|examples|样本|个样本|条样本|样例|个样例|条样例"},
+    "samples": {1: "sample|samples|example|examples|样本|样例"},
+    "people": {1: "participant|participants|subject|subjects|参与者|被试|受试者|志愿者|受访者|人"},
+    "images": {1: "image|images|photo|photos|图像|图片|照片"},
+    "requests": {1: "request|requests|请求"},
+    # 按每小时的请求量换算。请求总量、帧率和查询速率各自独立。
+    "request_rate": {
+        1: "requests/h|request/h|请求/小时",
+        60: "requests/min|request/min|请求/分钟",
+        3600: "req/s|requests/s|request/s|RPS|rps|请求/秒",
+    },
+    "query_rate": {1: "queries/s|query/s|QPS|qps|查询/秒"},
     # 温差和绝对温度的换算不同，仅合并同一温标的写法。
     "celsius": {1: "°C|° C|摄氏度|degree Celsius|degrees Celsius"},
     "fahrenheit": {1: "°F|° F|华氏度|degree Fahrenheit|degrees Fahrenheit"},
@@ -52,8 +62,8 @@ _SCALES = {
         10**9: "Gb",
     },
     "frequency": {1: "Hz|赫兹", 1000: "kHz|KHz|千赫兹", 10**6: "MHz", 10**9: "GHz"},
-    "frames": {1: "fps|FPS|frames/s|帧/秒"},
-    "tokens": {1: "token/s|tokens/s|tokens per second"},
+    "frames": {1: "fps|FPS|frames/s|frame/s|帧/秒"},
+    "tokens": {1: "token/s|tokens/s"},
     "length": {
         1: "nm|纳米",
         1000: "μm|微米",
@@ -63,6 +73,8 @@ _SCALES = {
         10**12: "km|千米|公里",
     },
     "power": {1: "mW|毫瓦", 1000: "W|瓦|瓦特", 10**6: "kW|千瓦"},
+    "voltage": {1: "mV|毫伏", 1000: "V|volt|volts|伏|伏特", 10**6: "kV|千伏"},
+    "force": {1: "mN|毫牛", 1000: "N|newton|newtons|牛顿", 10**6: "kN|千牛"},
     "mass": {1: "mg|毫克", 1000: "g|克", 10**6: "kg|千克|公斤"},
     "sound": {1: "dB|分贝"},
 }
@@ -77,9 +89,26 @@ _NUMBER = (
     r"[+-]?(?:(?:\d{1,3}(?:,\d{3}){1,6}|\d{1,24})(?:\.\d{1,24})?|\.\d{1,24})"
     r"(?:[Ee][+-]?\d{1,3})?"
 )
+_OBJECTS = {"samples", "images", "people", "requests"}
+_NOUNS = "|".join(
+    name for name, (kind, _) in _UNITS.items() if kind in _OBJECTS and not name.isascii()
+)
+_DIGITS = str.maketrans("零一二两三四五六七八九", "01223456789")
+_PLACES = re.compile(r"(?:([1-9])千)?(?:0?([1-9])百)?(?:0?([1-9])十)?(?:0?(\d))?")
+_SCALE = {"百": 100, "千": 1000, "万": 10000, "亿": 10**8}
+_PERIODS = {"second": "/s", "minute": "/min", "hour": "/h"}
+_COUNT = re.compile(
+    r"(?<![A-Za-z0-9_.零一二两三四五六七八九十百千])"
+    r"(?:每(?P<period>秒|分钟|小时)(?:处理|完成|发送)?\s*)?"
+    rf"(?:(?P<arabic>{_NUMBER})|(?P<chinese>[零一二两三四五六七八九十百千]{{1,9}}))"
+    r"(?:\s*(?P<scale>[百千万亿]))?\s*"
+    rf"(?:[个条张幅名位次](?!百分点)[\u4e00-\u9fff]{{0,5}}?)?(?P<noun>{_NOUNS}|名)"
+)
 _QUANTITY = re.compile(
     rf"(?<![A-Za-z0-9_.])(?<![A-Za-z]-)(?:(?P<first>{_NUMBER})\s*(?:[-–—~至到±]|to)\s*)?"
-    rf"(?P<last>{_NUMBER})\s*(?P<unit>{_NAMES})(?P<rate>/s|/token|/query)?(?![A-Za-z0-9_/])"
+    rf"(?P<last>{_NUMBER})\s*(?P<unit>{_NAMES})(?P<rate>/s|/token|/query)?"
+    # 不把未知复合单位拆成已知量纲，例如转矩 N·m 拆成力 N。
+    r"(?![A-Za-z0-9_/]|[·⋅×*][A-Za-z]|\s+per\b)"
 )
 _MARK = r"\[\s*[Ee]\d+(?:\s*[,、]\s*[Ee]\d+)*\s*\]"
 _REFERENCES = re.compile(rf"{_MARK}(?:[\s,、]*{_MARK})*")
@@ -89,11 +118,20 @@ _LINK_OR_FILE = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 _DERIVED = re.compile(
-    r"(?:自行|自己|据此|由此|另行|我(?:们)?)(?:推算|计算|估算|推得|算得|得出)"
-    r"|(?:按|据|由)[^，、。；\n]{1,32}(?:可算出|可计算|可推得|推算出)"
+    r"(?:自行|自己|手动|据此|由此|另行|我(?:们)?)(?:可以|可|粗略)?"
+    r"(?:推算|计算|估算|折算|推导|推得|算[得出]|得出)"
+    r"|(?:按|据|由)[^，、。；\n]{1,32}(?:可算出|可计算|可推得|可得|推算出)"
     r"|\b(?:(?:we|I)\s+(?:calculated?|computed?|derived?|estimated?)"
     r"|(?:our|my|own)\s+(?:calculation|estimate|derivation))\b",
     re.IGNORECASE,
+)
+_OPERATION = re.compile(
+    r"相[加减乘除]|除以|乘以|求和|取平均|[÷×]"
+    r"|\b(?:dividing|multiplying|adding|subtracting|averaging|plus|minus|divided by)\b",
+    re.IGNORECASE,
+)
+_RESULT = re.compile(
+    r"得到|得出|可得|算出|等于|=|\b(?:gives?|yields?|results? in)\b", re.IGNORECASE
 )
 
 
@@ -117,6 +155,37 @@ class QuantityCounts(TypedDict):
     sources: list[int]
 
 
+def _cardinal(number: str) -> int | None:
+    """只接受位值明确的四位以内中文数词。“一百二”等省略写法不猜所指。"""
+    digits = number.translate(_DIGITS)
+    if digits.startswith("十"):
+        digits = "1" + digits
+    match = _PLACES.fullmatch(digits)
+    if not match or re.search(r"[千百]\d$|千\d十", digits):
+        return None
+    return int("".join(match.groups(default="0")))
+
+
+def _count_text(m: re.Match[str]) -> str:
+    """把带有具体计数对象的中文表达转为已有单位。量词本身不代表测量值。"""
+    noun = m["noun"]
+    if noun == "名":
+        context = m.string[max(0, m.start() - 12) : m.start()]
+        if not any(alias in context for alias in _SCALES["people"][1].split("|")):
+            return m[0]
+        noun = "人"
+    suffix = "/" + m["period"] if m["period"] else ""
+    if m["arabic"] and not m["scale"]:
+        return f"{m['arabic']} {noun}{suffix}"
+    n = Fraction(m["arabic"].replace(",", "")) if m["arabic"] else _cardinal(m["chinese"])
+    if n is None:
+        return m[0]
+    value = n * _SCALE.get(m["scale"], 1)
+    if value.denominator != 1 or abs(value) > 10**16:
+        return m[0]
+    return f"{value} {noun}{suffix}"
+
+
 def _normalize(text: str) -> str:
     # 保留 Markdown 的可见文字。先去掉目标和文件名，避免其中的点号打断句子。
     text = _LINK_OR_FILE.sub(" ", text)
@@ -137,19 +206,37 @@ def _normalize(text: str) -> str:
     )
     text = re.sub(rf"(\d\s*(?:{_NAMES}))\s*-\s*(?=\d)", r"\1–", text)
     text = re.sub(r"(?<=\w)[ \t]*/[ \t]*(?=[A-Za-z秒])", "/", text)
+    text = re.sub(r"(?<=\w) per (second|minute|hour)\b", lambda m: _PERIODS[m[1]], text)
     # 分开的 B 可作字节，紧接数字的 7B 也可能是模型名。
     text = re.sub(r"(?<=\d)[ \t]+B(?![A-Za-z0-9])", " bytes", text)
+    if any(noun in text for noun in _NOUNS.split("|")) or "名" in text:
+        text = _COUNT.sub(_count_text, text)
     return re.sub(r"([kKMGT][bB])ps(?![A-Za-z0-9])", r"\1/s", text)
 
 
 def _values(text: str) -> Iterator[tuple[str, _Key]]:
     for m in _QUANTITY.finditer(text):
         kind, factor = _UNITS[m["unit"]]
+        # “第 3 名参与者”和“32×32 images”里的数字不能充当人数或图像总数。
+        before = text[max(0, m.start() - 16) : m.start()]
+        if kind in _OBJECTS and re.search(r"(?:第|\d\s*[×xX*])\s*$", before):
+            continue
         rate = m["rate"] or ""
         for raw in (m["first"], m["last"]):
             if raw:
                 scaled = Fraction(raw.replace(",", "")) * factor
                 yield raw + m["unit"] + rate, (kind + rate, scaled)
+
+
+def _observations(clause: str) -> str:
+    """保留直接观测。只有明确自算或算术操作后引出结果时才跳过派生部分。"""
+    if marker := _DERIVED.search(clause):
+        before = clause[: marker.start()].rstrip()
+        return "" if before.endswith("(") else before
+    operation = _OPERATION.search(clause)
+    if operation and (result := _RESULT.search(clause, operation.end())):
+        return clause[: result.start()]
+    return clause
 
 
 def _scopes(sentence: str) -> Iterator[tuple[str, tuple[str, ...]]]:
@@ -161,13 +248,8 @@ def _scopes(sentence: str) -> Iterator[tuple[str, tuple[str, ...]]]:
     cuts = [m.start() for m in refs[1:]] if prefix else [m.end() for m in refs[:-1]]
     for start, stop, ref in zip([0, *cuts], [*cuts, len(sentence)], refs, strict=True):
         ids = tuple(dict.fromkeys(re.findall(r"E\d+", ref[0].upper())))
-        part = sentence[start:stop]
-        # 原始观测仍可核对。明确自算的派生量不应要求摘录中逐字给出。
-        if marker := _DERIVED.search(part):
-            part = part[: marker.start()].rstrip()
-            if part.endswith("("):
-                continue
-        yield part, ids
+        for clause in sentence[start:stop].split(";"):
+            yield _observations(clause), ids
 
 
 def _sentences(text: str) -> Iterator[str]:

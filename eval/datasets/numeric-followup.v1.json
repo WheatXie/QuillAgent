@@ -1,0 +1,333 @@
+[
+  {
+    "id": "MB01",
+    "answer": "表 2 的第 3 列列出了消融项 [E1]。",
+    "evidence": {
+      "E1": "表 2 按实验顺序列出结果，第三列记录移除的组件。"
+    },
+    "expected": "skip",
+    "why": "表号与列序号都只用于定位。"
+  },
+  {
+    "id": "MB02",
+    "answer": "The camera recorded 24 frames per second [E1]. Each clip lasted 30 s [E2].",
+    "evidence": {
+      "E1": "All recordings used the same frame rate of 24 fps.",
+      "E2": "Each clip was limited to exactly 0.5 min."
+    },
+    "expected": "match",
+    "why": "首句的 24 帧每秒由 E1 支持，次句的 30 秒与 E2 的半分钟相同。"
+  },
+  {
+    "id": "MB03",
+    "answer": "语料包含 1.5 万条中文样本和 8,000 条英文样本 [E1][E2]。",
+    "evidence": {
+      "E1": "中文子集共有 15,000 条样本。",
+      "E2": "英文子集共有 8,500 条样本。"
+    },
+    "expected": "review",
+    "why": "中文样本量与 E1 相同，英文样本在 E2 中为 8500 条，两份摘录都没有 8000 条。"
+  },
+  {
+    "id": "MB04",
+    "answer": "The link sustained 40 MB/s [E1].",
+    "evidence": {
+      "E1": "Sustained transfer rate: 40 Mb/s."
+    },
+    "expected": "review",
+    "why": "摘录以比特计量，40 Mb/s 等于 5 MB/s，不能支持每秒 40 兆字节。"
+  },
+  {
+    "id": "MB05",
+    "answer": "The public test error was 4.1% [E1]. The private test error was 4.8% [E2].",
+    "evidence": {
+      "E1": "Public split: error 4.1%.",
+      "E2": "Private split: error 4.9%."
+    },
+    "expected": "review",
+    "why": "第一句有依据，第二句的 4.8% 在所引摘录中找不到，因此整条需要复核。"
+  },
+  {
+    "id": "MB06",
+    "answer": "The service responded in 2.5 ms [E1].",
+    "evidence": {
+      "E1": "The measured response time was 2.5 s."
+    },
+    "expected": "review",
+    "why": "2.5 秒等于 2500 毫秒，与回答中的 2.5 毫秒不符。"
+  },
+  {
+    "id": "MB07",
+    "answer": "加入检索后，准确率提高了 2.4 个百分点 [E1]。",
+    "evidence": {
+      "E1": "Retrieval increased accuracy by 2.4 percentage points."
+    },
+    "expected": "match",
+    "why": "两边均明确为 2.4 个百分点。"
+  },
+  {
+    "id": "MB08",
+    "answer": "低温测试在 −20 °C 下进行 [E1]。",
+    "evidence": {
+      "E1": "Cold chamber set point: -20°C."
+    },
+    "expected": "match",
+    "why": "排版负号与连字符都表示负数，两处均为零下 20 摄氏度。"
+  },
+  {
+    "id": "MB09",
+    "answer": "根据成功次数和总次数，我算出的成功率为 75% [E1]。",
+    "evidence": {
+      "E1": "12 次试验里有 9 次成功。"
+    },
+    "expected": "skip",
+    "why": "摘录只给出两个计数，回答中的百分数明确是自行计算的结果。"
+  },
+  {
+    "id": "MB10",
+    "answer": "我觉得这个方案更稳定，也更容易部署 [E1][E2]。",
+    "evidence": {
+      "E1": "各次试验的表现接近。",
+      "E2": "团队简化了安装流程。"
+    },
+    "expected": "skip",
+    "why": "尽管引用了两份材料，回答只有定性评价。"
+  },
+  {
+    "id": "MB11",
+    "answer": "音频的采样率是 48 kHz [E1]。",
+    "evidence": {
+      "E1": "音频采集参数为 44,100 Hz，单声道。"
+    },
+    "expected": "review",
+    "why": "44,100 Hz 等于 44.1 kHz，未达到回答中的 48 kHz。"
+  },
+  {
+    "id": "MB12",
+    "answer": "The saved model occupies 512 MB on disk [E1].",
+    "evidence": {
+      "E1": "Checkpoint size: 512 MiB."
+    },
+    "expected": "review",
+    "why": "按标准单位，512 MiB 为 536.870912 MB。相同数字配上这两种单位代表不同大小。"
+  },
+  {
+    "id": "MB13",
+    "answer": "把两组均值相减，我算出时延相差 7 毫秒 [E1]。",
+    "evidence": {
+      "E1": "两组的平均时延分别为 22 毫秒和 15 毫秒。"
+    },
+    "expected": "skip",
+    "why": "回答只给出自行相减得到的差值，摘录没有将 7 毫秒列为原始报告值。"
+  },
+  {
+    "id": "MB14",
+    "answer": "日期字段采用 ISO 8601 格式 [E1]。",
+    "evidence": {
+      "E1": "Timestamps follow ISO 8601."
+    },
+    "expected": "skip",
+    "why": "8601 是标准编号，并非样本量或测量值。"
+  },
+  {
+    "id": "MB15",
+    "answer": "训练集包含 1,280 张图像，验证集包含 320 张图像 [E1][E2]。",
+    "evidence": {
+      "E1": "从原始图像库中抽取 1280 张图像用于训练。",
+      "E2": "另留出 320 张图像作为验证集。"
+    },
+    "expected": "match",
+    "why": "同一句引用两份摘录，训练数量在 E1，验证数量在 E2。千位逗号不改变数值。"
+  },
+  {
+    "id": "MB16",
+    "answer": "Peak GPU memory usage was 1.5 GiB [E1].",
+    "evidence": {
+      "E1": "Peak GPU memory: 1,536 MiB."
+    },
+    "expected": "match",
+    "why": "每 GiB 为 1024 MiB，1536 MiB 换算后为 1.5 GiB。"
+  },
+  {
+    "id": "MB17",
+    "answer": "Each worker handled 3,200 requests per second [E1].",
+    "evidence": {
+      "E1": "Worker metrics | steady state | 3,200 requests/s"
+    },
+    "expected": "match",
+    "why": "网页中的 requests/s 与每秒请求数相同，数值均为 3200。"
+  },
+  {
+    "id": "MB18",
+    "answer": "模型在测试集上的准确率为 91.6% [E1]。",
+    "evidence": {
+      "E1": "验证阶段的准确率为 90.1%。",
+      "E2": "模型在独立测试集上达到 91.6% 的准确率。"
+    },
+    "expected": "review",
+    "why": "91.6% 出现在未被这句话引用的 E2，单看 E1 只能找到 90.1%。"
+  },
+  {
+    "id": "MB19",
+    "answer": "图 4 给出了误差分布 [E1]。",
+    "evidence": {
+      "E1": "Figure 4 shows the distribution of prediction errors."
+    },
+    "expected": "skip",
+    "why": "4 仅为图的编号。"
+  },
+  {
+    "id": "MB20",
+    "answer": "The 2022 report compares BERT-base with GPT-2 [E1].",
+    "evidence": {
+      "E1": "The 2022 report includes BERT-base and GPT-2 in the comparison."
+    },
+    "expected": "skip",
+    "why": "2022 表示报告年份，2 属于模型名。"
+  },
+  {
+    "id": "MB21",
+    "answer": "研究共纳入三十六名参与者 [E1]。",
+    "evidence": {
+      "E1": "最终纳入 36 名参与者，其中 18 名之前使用过该工具。"
+    },
+    "expected": "match",
+    "why": "中文数词“三十六”与 36 对应，18 是其中一个子组的人数。"
+  },
+  {
+    "id": "MB22",
+    "answer": "编码器采用 ResNet-50 [E1]。",
+    "evidence": {
+      "E1": "视觉编码器以 ResNet-101 为骨干网络。"
+    },
+    "expected": "skip",
+    "why": "50 和 101 都是型号的一部分，回答未明示其他量值。"
+  },
+  {
+    "id": "MB23",
+    "answer": "实验室温度维持在 25 °C [E1]。相机以 60 fps 录制 [E2]。",
+    "evidence": {
+      "E1": "The camera recorded at 60 fps.",
+      "E2": "The room temperature was held at 25 °C."
+    },
+    "expected": "review",
+    "why": "两个数都在材料中，但两句引反了。E1 缺少温度，E2 缺少帧率。"
+  },
+  {
+    "id": "MB24",
+    "answer": "测试集准确率为 ９３．５％ [E1]。",
+    "evidence": {
+      "E1": "Accuracy on the held-out test set was 93.5%."
+    },
+    "expected": "match",
+    "why": "全角数字、小数点和百分号对应半角的 93.5%。"
+  },
+  {
+    "id": "MB25",
+    "answer": "研究共招募了 160 名参与者 [E1]。",
+    "evidence": {
+      "E1": "完成招募的参与者共 106 名。"
+    },
+    "expected": "review",
+    "why": "摘录只出现 106 名参与者，找不到 160 名。"
+  },
+  {
+    "id": "MB26",
+    "answer": "The revised layout looks easier to read [E1].",
+    "evidence": {
+      "E1": "Reviewers discussed the spacing of the revised layout."
+    },
+    "expected": "skip",
+    "why": "回答只表达可读性判断，没有具体数量。"
+  },
+  {
+    "id": "MB27",
+    "answer": "传感器的中位响应时间为 250 毫秒 [E1]。",
+    "evidence": {
+      "E1": "The sensor had a median response time of 0.25 s."
+    },
+    "expected": "match",
+    "why": "0.25 秒等于 250 毫秒。"
+  },
+  {
+    "id": "MB28",
+    "answer": "Dividing the reported distance by the duration gives an average speed of 4 m/s [E1].",
+    "evidence": {
+      "E1": "The cart covered 20 m in 5 s."
+    },
+    "expected": "skip",
+    "why": "4 m/s 是回答者用距离除以时间推算的速度，回答没有另行转述原始测量值。"
+  },
+  {
+    "id": "MB29",
+    "answer": "准确率提高了 3 个百分点 [E1]。",
+    "evidence": {
+      "E1": "The relative improvement in accuracy was 3%."
+    },
+    "expected": "review",
+    "why": "摘录给出相对提升 3%，没有说明绝对提升 3 个百分点。"
+  },
+  {
+    "id": "MB30",
+    "answer": "Each cantilever was 12 μm wide [E1].",
+    "evidence": {
+      "E1": "The width of each cantilever was 0.012 mm."
+    },
+    "expected": "match",
+    "why": "0.012 毫米等于 12 微米。"
+  },
+  {
+    "id": "MB31",
+    "answer": "平均功耗为 0.8 W，供电电压为 3.3 V [E1]。",
+    "evidence": {
+      "E1": "Supply voltage 3.3 V · Mean power 800 mW"
+    },
+    "expected": "match",
+    "why": "800 毫瓦等于 0.8 瓦，3.3 伏也在摘录中，窄空格和顺序不会改变量值。"
+  },
+  {
+    "id": "MB32",
+    "answer": "沿 X 轴的有符号偏移为 −0.7 mm [E1]。",
+    "evidence": {
+      "E1": "标定后，X 方向残余偏移量为 +0.7 mm。"
+    },
+    "expected": "review",
+    "why": "数值绝对值相同，但一个为负、一个为正，方向不同。"
+  },
+  {
+    "id": "MB33",
+    "answer": "The survey was published in 2019 [E1].",
+    "evidence": {
+      "E1": "The survey first appeared online in 2020."
+    },
+    "expected": "skip",
+    "why": "2019 是日历年份，年份有出入也不属于本题检查的测量值。"
+  },
+  {
+    "id": "MB34",
+    "answer": "The test load ranged from 5 N to 15 N [E1].",
+    "evidence": {
+      "E1": "The load increased from 5 N to 10 N during each trial."
+    },
+    "expected": "review",
+    "why": "区间下限 5 N 一致，但上限只有 10 N，摘录没有 15 N。"
+  },
+  {
+    "id": "MB35",
+    "answer": "作者使用 Python 3.11 和 CUDA 12.1 [E1]。",
+    "evidence": {
+      "E1": "Our environment used Python 3.11 and CUDA 12.1."
+    },
+    "expected": "skip",
+    "why": "两个带小数点的数字都是软件版本号。"
+  },
+  {
+    "id": "MB36",
+    "answer": "The mean inference latency was 80 ms [E1].",
+    "evidence": {
+      "E1": "The maximum observed inference latency was 80 ms."
+    },
+    "expected": "match",
+    "why": "摘录明示 80 ms。平均值与最大值的说法有差异，量值出现检查仍命中。"
+  }
+]

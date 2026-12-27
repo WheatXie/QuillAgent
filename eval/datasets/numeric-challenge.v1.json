@@ -1,0 +1,330 @@
+[
+  {
+    "id": "N01",
+    "answer": "测试集上的准确率为 91.2% [E1]。",
+    "evidence": {
+      "E1": "Test accuracy reached 91.20%."
+    },
+    "expected": "match",
+    "why": "同一百分数，只有小数末尾零的差别。"
+  },
+  {
+    "id": "N02",
+    "answer": "Dropout was set to 12.5 percent [E1].",
+    "evidence": {
+      "E1": "正则化时将丢弃率固定为 12.5%。"
+    },
+    "expected": "match",
+    "why": "percent 与百分号表示同一单位。"
+  },
+  {
+    "id": "N03",
+    "answer": "相对原系统，召回率提高了 2.75 个百分点 [E1]。",
+    "evidence": {
+      "E1": "Recall increased by 2.75 percentage points over the original system."
+    },
+    "expected": "match",
+    "why": "中英文都明确表示百分点。"
+  },
+  {
+    "id": "N04",
+    "answer": "The p95 latency was 1.25 s [E1].",
+    "evidence": {
+      "E1": "第 95 百分位的延迟为 1,250 ms。"
+    },
+    "expected": "match",
+    "why": "1,250 ms 等于 1.25 s。p95 是指标名称。"
+  },
+  {
+    "id": "N05",
+    "answer": "单次查询的中位耗时为 8 毫秒 [E1]。",
+    "evidence": {
+      "E1": "The median response time per query was 0.008 s."
+    },
+    "expected": "match",
+    "why": "0.008 秒等于 8 毫秒。"
+  },
+  {
+    "id": "N06",
+    "answer": "The cache budget was 2,048 KiB [E1].",
+    "evidence": {
+      "E1": "We allocated 2 MiB to the cache."
+    },
+    "expected": "match",
+    "why": "1 MiB 等于 1,024 KiB。"
+  },
+  {
+    "id": "N07",
+    "answer": "每个分片的大小为 1.024 MB [E1]。",
+    "evidence": {
+      "E1": "Shard size was fixed at 1,000 KiB."
+    },
+    "expected": "match",
+    "why": "两者都是 1,024,000 字节，分别按十进制和二进制换算。"
+  },
+  {
+    "id": "N08",
+    "answer": "After filtering, 32,768 examples remained [E1].",
+    "evidence": {
+      "E1": "The retained training set contained 32768 examples."
+    },
+    "expected": "match",
+    "why": "千位分组逗号不改变样本数。"
+  },
+  {
+    "id": "N09",
+    "answer": "校准后的平均温差为 −1.5 °C [E1]。",
+    "evidence": {
+      "E1": "The mean temperature difference after calibration was -1.500 °C."
+    },
+    "expected": "match",
+    "why": "Unicode 负号和 ASCII 连字符在此都表示负数。"
+  },
+  {
+    "id": "N10",
+    "answer": "The change in latency was −0.004 s [E1].",
+    "evidence": {
+      "E1": "延迟的变化量为 -4 ms。"
+    },
+    "expected": "match",
+    "why": "负号保留，-4 毫秒恰为 -0.004 秒。"
+  },
+  {
+    "id": "N11",
+    "answer": "压缩前为 8 MB，压缩后为 2 MB [E1]。",
+    "evidence": {
+      "E1": "The encoded payload measured 2 MB. Raw size was 8 MB."
+    },
+    "expected": "match",
+    "why": "同句两个量都在末尾所引摘录中，顺序无关。"
+  },
+  {
+    "id": "N12",
+    "answer": "首轮耗时 9 ms [E1]。复测耗时 12 ms [E2]。",
+    "evidence": {
+      "E1": "首次运行耗时 0.009 s。",
+      "E2": "The repeat took 12 ms."
+    },
+    "expected": "match",
+    "why": "两句各自对应的摘录都能支持各自量值。"
+  },
+  {
+    "id": "N13",
+    "answer": "The two buffers were sized at 128 KiB and 3 MB [E1][E2].",
+    "evidence": {
+      "E1": "The first buffer occupied 128 KiB.",
+      "E2": "另一块缓冲区预留了 3 MB。"
+    },
+    "expected": "match",
+    "why": "同一分句末尾相邻的两个编号共同覆盖两个量。"
+  },
+  {
+    "id": "N14",
+    "answer": "根据[表 4](https://example.org/p/2022/v3?run=71)，错误率是 0.50% [E1]。",
+    "evidence": {
+      "E1": "The error rate was 0.5%."
+    },
+    "expected": "match",
+    "why": "只比较印在正文中的百分数，忽略表号和链接目标内的数字。"
+  },
+  {
+    "id": "N15",
+    "answer": "For model A, the reported latency was 75 ms [E1].",
+    "evidence": {
+      "E1": "Model A took 36 ms. Model B took 75 ms."
+    },
+    "expected": "match",
+    "why": "所引摘录中确实出现 75 ms。归属模型不对，超出本次出现性核对范围。"
+  },
+  {
+    "id": "N16",
+    "answer": "保存检查点时额外写入了 0 B [E1]。",
+    "evidence": {
+      "E1": "Additional data written at checkpoint time: 0 bytes."
+    },
+    "expected": "match",
+    "why": "明确标明字节的零值也计入核对。"
+  },
+  {
+    "id": "N17",
+    "answer": "验证集的准确率是 ９６．２％ [E1]。",
+    "evidence": {
+      "E1": "Validation accuracy: 96.2%."
+    },
+    "expected": "match",
+    "why": "全角数字、点号与百分号对应同一半角量值。"
+  },
+  {
+    "id": "N18",
+    "answer": "The preprocessing time was **12.50 ms** [E1].",
+    "evidence": {
+      "E1": "| Step | Time |\n| Preprocessing | 12.5 ms |"
+    },
+    "expected": "match",
+    "why": "加粗符号与表格分隔符不改变量值。"
+  },
+  {
+    "id": "N19",
+    "answer": "The observed error rate was 12.5% [E1].",
+    "evidence": {
+      "E1": "The observed error rate was 12.05%."
+    },
+    "expected": "review",
+    "why": "小数位不同，两个百分数不相等。"
+  },
+  {
+    "id": "N20",
+    "answer": "准确率上升了 4 个百分点 [E1]。",
+    "evidence": {
+      "E1": "Accuracy rose by 4% relative to baseline."
+    },
+    "expected": "review",
+    "why": "相对增幅 4% 不能直接作为 4 个百分点的明示证据。"
+  },
+  {
+    "id": "N21",
+    "answer": "The timeout was 7 ms [E1].",
+    "evidence": {
+      "E1": "The timeout was set to 7 s."
+    },
+    "expected": "review",
+    "why": "数码相同，实际时长相差一千倍。"
+  },
+  {
+    "id": "N22",
+    "answer": "索引占用了 1 MB [E1]。",
+    "evidence": {
+      "E1": "Index size: 1,024 KiB."
+    },
+    "expected": "review",
+    "why": "1,024 KiB 是 1,048,576 字节，和 1 MB 的 1,000,000 字节不等。"
+  },
+  {
+    "id": "N23",
+    "answer": "The test set contained 9,001 samples [E1].",
+    "evidence": {
+      "E1": "The complete test set contained 19,001 samples."
+    },
+    "expected": "review",
+    "why": "完整计数不同，不能截取较大数字的一部分。"
+  },
+  {
+    "id": "N24",
+    "answer": "吞吐量变化为 −3.5% [E1]。",
+    "evidence": {
+      "E1": "吞吐量的变化为 +3.5%。"
+    },
+    "expected": "review",
+    "why": "符号相反，不能只比较绝对值。"
+  },
+  {
+    "id": "N25",
+    "answer": "精确率为 92%，召回率为 85% [E1]。",
+    "evidence": {
+      "E1": "Precision was 92% and recall was 86.2%."
+    },
+    "expected": "review",
+    "why": "同句只有第一个量出现，第二个量缺失，整条需复核。"
+  },
+  {
+    "id": "N26",
+    "answer": "A took 12 ms [E1]. B took 9 ms [E2].",
+    "evidence": {
+      "E1": "B took 9 ms.",
+      "E2": "A took 12 ms."
+    },
+    "expected": "review",
+    "why": "两句的编号互换了，不能把全部摘录先拼起来再比。"
+  },
+  {
+    "id": "N27",
+    "answer": "缓存容量是 64 MB [E1]。",
+    "evidence": {
+      "E1": "Latency was 64 ms with a 32 MB cache.",
+      "E2": "Another run used a 64 MB cache."
+    },
+    "expected": "review",
+    "why": "E1 的 64 属于时间，容量只有 32 MB。未引的 E2 不能补证。"
+  },
+  {
+    "id": "N28",
+    "answer": "The reported latency was 2.4 ms [E1].",
+    "evidence": {
+      "E1": "The [trace](https://example.org/archive/2.4ms.csv) shows a latency of 2.1 ms."
+    },
+    "expected": "review",
+    "why": "2.4ms 仅存在于隐藏的链接地址中，印刷正文只写了 2.1 ms。"
+  },
+  {
+    "id": "N29",
+    "answer": "单轮处理耗时 0.7 s [E1]。",
+    "evidence": {
+      "E1": "Per-pass runtime was 70 ms (0.07 s)."
+    },
+    "expected": "review",
+    "why": "两种写法都只支持 0.07 秒。"
+  },
+  {
+    "id": "N30",
+    "answer": "这些结果值得进一步复核 [E1]。",
+    "evidence": {
+      "E1": "The reported accuracy was 44.5%."
+    },
+    "expected": "skip",
+    "why": "回答只有引用编号，没有可核对的数量。"
+  },
+  {
+    "id": "N31",
+    "answer": "See Fig. 12 and Table 7 on p. 18 [E1].",
+    "evidence": {
+      "E1": "Illustrations and comparison tables are in the appendix."
+    },
+    "expected": "skip",
+    "why": "图号、表号与页码都是文档定位符。"
+  },
+  {
+    "id": "N32",
+    "answer": "这项工作发表于 2023 年 [E1]。",
+    "evidence": {
+      "E1": "First published in 2022."
+    },
+    "expected": "skip",
+    "why": "年份属于日期，即便年份不一致也不在本轮量值核对范围。"
+  },
+  {
+    "id": "N33",
+    "answer": "Comparators included GPT-4o and Llama-3.1-8B [E1].",
+    "evidence": {
+      "E1": "Several publicly available language models were evaluated."
+    },
+    "expected": "skip",
+    "why": "所有数字都嵌在模型标识中，8B 在此也属于型号。"
+  },
+  {
+    "id": "N34",
+    "answer": "作者报告的综合得分为 0.835 [E1]。",
+    "evidence": {
+      "E1": "The authors also report an aggregate score."
+    },
+    "expected": "skip",
+    "why": "只有裸小数，没有明确量纲或计数单位。"
+  },
+  {
+    "id": "N35",
+    "answer": "直观上，[原报告](https://example.org/2024/50ms/3)中的曲线更平滑 [E1]。",
+    "evidence": {
+      "E1": "The appendix provides the raw curves."
+    },
+    "expected": "skip",
+    "why": "主观描述中没有明示量，链接地址不作为印刷正文。"
+  },
+  {
+    "id": "N36",
+    "answer": "按这两次观测自行计算，平均耗时为 15 ms [E1]。",
+    "evidence": {
+      "E1": "首次耗时 10 ms，第二次耗时 20 ms。"
+    },
+    "expected": "skip",
+    "why": "回答者明确说明平均值来自自行计算。摘录只给原始观测，本轮不核验派生量。"
+  }
+]
