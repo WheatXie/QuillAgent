@@ -208,6 +208,7 @@ function Shell() {
             scope?: ChatScope;
             mode?: ChatMode;
             savedEffort?: typeof effort;
+            team?: boolean;
           }
         | undefined;
       const snapshotScope = meta?.scope ?? chatScopeRef.current;
@@ -252,6 +253,8 @@ function Shell() {
             ...(paperId ? { file_id: paperId } : {}),
             ...(turnScope ? { scope: turnScope } : {}),
             mode: snapshotMode,
+            team: meta?.team,
+            trace: true,
           },
           options.signal,
         );
@@ -259,6 +262,7 @@ function Shell() {
           if (event.type === "approval_resolved")
             approvalSessionsRef.current.delete(event.approval_id);
           if (
+            event.type === "trace" ||
             event.type === "reasoning" ||
             event.type === "text" ||
             event.type === "tool_call" ||
@@ -277,6 +281,11 @@ function Shell() {
             const chips = refChips(event.assistant.refs, treeRef.current.files, paperId);
             if (chips.length) yield { type: "refs", refs: chips };
             scope.finishTurn(event);
+            yield {
+              type: "saved",
+              assistantId: event.assistant.id,
+              team: event.assistant.research_context?.team,
+            };
             return;
           }
         }

@@ -1,0 +1,238 @@
+import type { ResearchRun, RunDetail, RunNode, RunStatus, TraceEvent } from "@/api";
+import type { ToolCallData, ToolCallStatus } from "@/components/arc/tool-call/tool-call";
+
+export type TimedCall = ToolCallData & { observedAt?: number };
+
+export function mergeTrace(current: RunDetail | undefined, event: TraceEvent): RunDetail {
+  const { run, node } = event;
+  const nodes = current?.run_id === run.run_id ? [...current.nodes] : [];
+  const index = nodes.findIndex((item) => item.node_id === node.node_id);
+  if (index === -1) nodes.push(node);
+  else nodes[index] = node;
+  return { ...run, nodes };
+}
+
+const kinds: Record<RunNode["kind"], string> = {
+  run: "研究过程",
+  prepare: "准备上下文",
+  model: "模型生成",
+  tool: "工具调用",
+  approval: "审批",
+  compression: "压缩上下文",
+  verification: "核查依据",
+  retrieval: "检索文献",
+  save: "保存回答",
+  agent: "协作助手",
+};
+const names = new Map(
+  Object.entries({
+    list_files: "查看目录",
+    search_project: "检索文献",
+    read_file: "精读段落",
+    run_python: "运行 Python",
+    write_note: "写入笔记",
+    history: "筛选历史",
+    rewrite: "改写检索词",
+    evidence_scout: "找依据",
+    claim_reviewer: "查局限",
+  }),
+);
+const reasons = new Map(
+  Object.entries({
+    provider_timeout: "模型响应超时",
+    provider_rejected: "模型服务拒绝请求",
+    provider_unavailable: "模型服务不可用",
+    invalid_request: "请求无效",
+    stream_error: "回答流中断",
+    tool_error: "工具执行失败",
+    over_limit: "超出执行上限",
+    user_rejected: "未获批准",
+    no_change: "未产生改动",
+    unverified: "未能核实依据",
+    restart: "服务已重启",
+    cancelled: "用户停止",
+    disconnected: "连接中断",
+  }),
+);
+export const statusLabels: Record<RunStatus, string> = {
+  running: "进行中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已停止",
+  disconnected: "连接中断",
+  interrupted: "意外中断",
+  paused: "已暂停",
+  rejected: "已拒绝",
+  skipped: "已跳过",
+};
+
+export function explainStatus(status: RunStatus, reason: string | null) {
+  const extra = reason && reasons.get(reason);
+  const label = statusLabels[status];
+  return extra && extra !== label ? label + " · " + extra : label;
+}
+
+function labelOf(node: RunNode) {
+  const name = names.get(node.name);
+  if (node.kind === "approval" && name) return "审批 · " + name;
+  return name ?? kinds[node.kind] ?? "研究步骤";
+}
+
+export interface RunStep {
+  id: string;
+  parents: string[];
+  label: string;
+  kind: RunNode["kind"];
+  status: RunStatus;
+  reason: string | null;
+  start: number | null;
+  duration: number | null;
+  tokens: number | null;
+}
+
+export function elapsed(row: ResearchRun | RunNode, now: number | null) {
+  const start = Date.parse(row.started_at);
+  if (now !== null && row.status === "running" && Number.isFinite(start))
+    return Math.max(row.duration_ms, now - start, 0);
+  return row.duration_ms;
+}
+
+function offset(run: ResearchRun, node: RunNode) {
+  const delta = Date.parse(node.started_at) - Date.parse(run.started_at);
+  return Number.isFinite(delta) ? Math.max(0, delta) : null;
+}
+
+export function recordedSteps(detail: RunDetail, now: number | null): RunStep[] {
+  const nodes = detail.nodes.filter((node) => node.kind !== "run");
+  const byId = new Map(nodes.map((node) => [node.node_id, node]));
+  return nodes.map((node) => {
+    const parents: string[] = [];
+    let parent = node.parent_id;
+    while (parent && byId.has(parent) && parent !== node.node_id && !parents.includes(parent)) {
+      parents.unshift(parent);
+      parent = byId.get(parent)?.parent_id ?? null;
+    }
+    return {
+      id: node.node_id,
+      parents,
+      label: labelOf(node),
+      kind: node.kind,
+      status: node.status,
+      reason: node.reason,
+      start: offset(detail, node),
+      duration: elapsed(node, detail.status === "running" ? now : null),
+      tokens: node.tokens,
+    };
+  });
+}
+
+const legacyStatus: Record<ToolCallStatus, RunStatus> = {
+  running: "running",
+  approval: "running",
+  success: "completed",
+  denied: "rejected",
+  error: "failed",
+};
+
+// 旧事件只有工具结果可能携带耗时，不拼接或推断它们在整轮里的开始时间。
+export function observedSteps(calls: TimedCall[], now: number | null): RunStep[] {
+  return calls.map((call) => {
+    const status = legacyStatus[call.status];
+    const started = call.observedAt;
+    return {
+      id: call.id,
+      parents: [],
+      label: typeof call.tool === "string" ? call.title : call.tool.name,
+      kind: call.status === "approval" ? "approval" : "tool",
+      status,
+      reason: null,
+      start: null,
+      duration:
+        status === "running" && started !== undefined && now !== null
+          ? Math.max(0, now - started)
+          : (call.durationMs ?? null),
+      tokens: null,
+    };
+  });
+}
+
+export function durationLabel(ms: number) {
+  if (ms < 1000) return Math.round(ms) + " 毫秒";
+  if (ms < 60000) return (ms / 1000).toFixed(1) + " 秒";
+  return Math.floor(ms / 60000) + " 分 " + Math.floor((ms % 60000) / 1000) + " 秒";
+}
+
+export function attention(steps: RunStep[]) {
+  const running = steps.filter((step) => step.status === "running");
+  const active = running.find((step) => step.kind === "approval") ?? running.at(-1);
+  // 子节点终止可能引发父节点一起终止，优先定位实际停下的最深一步。
+  function latest(statuses: RunStatus[]) {
+    const matches = steps.filter((step) => statuses.includes(step.status));
+    const parents = new Set(matches.flatMap((step) => step.parents));
+    const end = (step: RunStep) => (step.start ?? 0) + (step.duration ?? 0);
+    return matches
+      .filter((step) => !parents.has(step.id))
+      .sort((a, b) => end(a) - end(b))
+      .at(-1);
+  }
+  const failed = latest(["failed"]);
+  const stopped = latest(["cancelled", "disconnected", "interrupted", "paused"]);
+  const longest = steps
+    .filter((step) => step.duration !== null && step.kind !== "agent")
+    .sort((a, b) => (b.duration ?? 0) - (a.duration ?? 0))[0];
+  return { active, failed, longest, stopped };
+}
+
+// 并行助手的事件可能交错返回。按所属分支排列行，横向仍然使用同一条真实时间轴。
+export function laneOrder(steps: RunStep[]) {
+  const children = new Map<string | undefined, RunStep[]>();
+  for (const step of steps) {
+    const parent = step.parents.at(-1);
+    const group = children.get(parent) ?? [];
+    group.push(step);
+    children.set(parent, group);
+  }
+  const result = new Set<RunStep>();
+  function append(step: RunStep) {
+    if (result.has(step)) return;
+    result.add(step);
+    children.get(step.id)?.forEach(append);
+  }
+  children.get(undefined)?.forEach(append);
+  steps.forEach(append);
+  return [...result];
+}
+
+export function teamTiming(steps: RunStep[]) {
+  const branches = steps.filter((step) => step.kind === "agent");
+  if (branches.length !== 2 || branches.some((step) => step.status === "running")) return;
+  const [a, b] = branches;
+  if (a.start === null || b.start === null || a.duration === null || b.duration === null) return;
+  return {
+    elapsed: Math.max(a.start + a.duration, b.start + b.duration) - Math.min(a.start, b.start),
+    combined: a.duration + b.duration,
+  };
+}
+
+// 导出仅保留相对时间、固定枚举、计数和本地编号。即使协议将来增加原文也不会被展开。
+export function diagnostic(detail: RunDetail) {
+  const numbers = new Map(detail.nodes.map((node, i) => [node.node_id, i + 1]));
+  const timing = (row: RunNode | ResearchRun) => ({
+    status: Object.hasOwn(statusLabels, row.status) ? row.status : "unknown",
+    duration_ms: Number.isFinite(row.duration_ms) ? row.duration_ms : null,
+    reason: row.reason && reasons.has(row.reason) ? row.reason : null,
+  });
+  return {
+    ...timing(detail),
+    truncated: detail.truncated === true,
+    steps: detail.nodes.map((node) => ({
+      step: numbers.get(node.node_id),
+      parent: node.parent_id ? (numbers.get(node.parent_id) ?? null) : null,
+      kind: Object.hasOwn(kinds, node.kind) ? node.kind : "unknown",
+      name: names.has(node.name) ? node.name : undefined,
+      start_ms: offset(detail, node),
+      ...timing(node),
+      tokens: Number.isFinite(node.tokens) ? node.tokens : null,
+    })),
+  };
+}

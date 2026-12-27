@@ -72,7 +72,9 @@ export function ContinueResearch({ sessionId, files }: Props) {
     >
       <header>
         <CornerDownRight size={14} aria-hidden />
-        <span title={file}>研究已暂停 · {file}</span>
+        <span title={file}>
+          {task.team ? "协作核对已暂停" : "研究已暂停"} · {file}
+        </span>
         {items.length > 1 && (
           <select
             aria-label="选择暂停的研究"

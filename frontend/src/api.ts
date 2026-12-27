@@ -171,10 +171,23 @@ export interface PausedResearch {
   evidence: number;
   resumable: boolean;
   limited?: boolean;
+  team?: boolean;
   updated_at: string;
 }
 
+type HelperResult = "completed" | "failed" | "timeout" | "unverified" | "empty";
+
 export interface ResearchContext {
+  team?: {
+    evidence_scout: HelperResult;
+    claim_reviewer: HelperResult;
+    registered: number;
+    calls: number;
+    tokens: number | null;
+    searches: number;
+    reads: number;
+    tool_errors: number;
+  };
   resumed_steps?: number;
   skills?: string[];
   skipped_skills?: string[];
@@ -346,7 +359,62 @@ export interface ApprovalDecisionResult {
   approved: boolean;
 }
 
-/** 流式回合推回来的一段：思考或正文 */
+/** 运行摘要和步骤共用状态。审批拒绝与执行失败分开记。 */
+export type RunStatus =
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "disconnected"
+  | "interrupted"
+  | "paused"
+  | "rejected"
+  | "skipped";
+
+interface RunTiming {
+  status: RunStatus;
+  started_at: string;
+  ended_at: string | null;
+  duration_ms: number;
+  reason: string | null;
+}
+
+export interface ResearchRun extends RunTiming {
+  run_id: string;
+  session_id: string;
+  assistant_id: string | null;
+  mode: "agent" | "rag" | "chat";
+  truncated: boolean;
+}
+
+export interface RunNode extends RunTiming {
+  node_id: string;
+  parent_id: string | null;
+  kind:
+    | "run"
+    | "prepare"
+    | "model"
+    | "tool"
+    | "approval"
+    | "compression"
+    | "verification"
+    | "retrieval"
+    | "save"
+    | "agent";
+  name: string;
+  tokens: number | null;
+}
+
+export interface RunDetail extends ResearchRun {
+  nodes: RunNode[];
+}
+
+export interface TraceEvent {
+  type: "trace";
+  run: ResearchRun;
+  node: RunNode;
+}
+
 export interface StreamDelta {
   type: "reasoning" | "text";
   delta: string;
@@ -354,6 +422,7 @@ export interface StreamDelta {
 
 /** 流式回合的所有事件：推理、正文、工具调用与结果、人工审批、出错或完成落库 */
 export type StreamEvent =
+  | TraceEvent
   | StreamDelta
   | {
       type: "tool_call";
@@ -454,6 +523,8 @@ export async function send<T>(
 /** 流式回合请求载荷 */
 export interface StreamTurnInput {
   resume_id?: string;
+  trace?: boolean;
+  team?: boolean;
   content: string;
   effort?: "fast" | "balanced" | "deep";
   show_reasoning?: boolean;
@@ -476,8 +547,10 @@ async function* streamTurnRequest(
   if (input.file_id) payloadBody.file_id = input.file_id;
   if (input.scope) payloadBody.scope = input.scope;
   if (input.mode) payloadBody.mode = input.mode;
+  if (input.team && input.mode === "agent" && !input.resume_id) payloadBody.team = true;
 
-  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`, {
+  const path = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
+  const response = await fetch(input.trace ? path + "?trace=true" : path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payloadBody),
@@ -625,6 +698,18 @@ export const api = {
   /** 会话的完整消息历史，按写入顺序 */
   listMessages: (sessionId: string, signal?: AbortSignal) =>
     send<Message[]>("GET", `/api/sessions/${sessionId}/messages`, undefined, signal),
+
+  listRuns: (sid: string, signal?: AbortSignal) =>
+    send<ResearchRun[]>("GET", `/api/sessions/${sid}/runs`, undefined, signal),
+
+  runDetail: (sid: string, id: string, signal?: AbortSignal) =>
+    send<RunDetail>("GET", `/api/sessions/${sid}/runs/${id}`, undefined, signal),
+
+  clearRun: (sid: string, id: string) =>
+    send<{ ok: boolean }>("DELETE", `/api/sessions/${sid}/runs/${id}`),
+
+  cancelRun: (sid: string, id: string, signal: AbortSignal) =>
+    send<{ ok: boolean }>("POST", `/api/sessions/${sid}/runs/${id}/cancel`, undefined, signal),
 
   /** 发一轮对话，等模型完整回复后一次拿回两条消息 */
   sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>

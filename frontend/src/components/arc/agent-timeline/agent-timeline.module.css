@@ -1,0 +1,230 @@
+.root {
+  --label: clamp(108px, 45cqi, 156px);
+  --c: var(--text-secondary);
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.root [data-status="running"] {
+  --c: var(--accent);
+}
+.root [data-kind="waiting"][data-status="running"] {
+  --c: var(--warning);
+}
+.root [data-status="failed"],
+.root [data-status="interrupted"],
+.root [data-status="disconnected"] {
+  --c: var(--danger);
+}
+.root [data-status="rejected"],
+.root [data-status="paused"] {
+  --c: var(--warning);
+}
+.hint,
+.lane {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: none;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 8px;
+  --focus-outline-offset: -2px;
+}
+.hint {
+  min-height: 28px;
+  width: fit-content;
+  padding: 4px 6px;
+  color: var(--c);
+  overflow-wrap: anywhere;
+}
+.scroller {
+  max-height: min(34vh, 276px);
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  overscroll-behavior: contain;
+}
+.lanes {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+.lane {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 6px;
+  align-items: stretch;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.root[data-timed] .lane {
+  grid-template-columns: var(--label) minmax(0, 1fr);
+}
+.lane[data-linked] {
+  background-color: var(--surface-muted-hover);
+}
+.lane[data-selected],
+.lane[aria-pressed="true"] {
+  background-color: var(--accent-subtle);
+}
+.label {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  padding: 4px 4px 4px 0;
+}
+.name,
+.meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.name {
+  font-weight: 500;
+}
+.name span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.name svg,
+.meta svg {
+  flex: none;
+}
+.branch {
+  color: var(--text-muted);
+}
+[data-child="2"] .name {
+  padding-inline-start: 8px;
+}
+.meta {
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.meta svg {
+  color: var(--c);
+}
+.meta span {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.track {
+  position: relative;
+  background: repeating-linear-gradient(to right, var(--border-subtle) 0 1px, transparent 1px 25%);
+  border-inline-end: 1px solid var(--border-subtle);
+}
+.span {
+  --fill: color-mix(in oklab, var(--c) 38%, var(--surface-muted));
+  position: absolute;
+  top: calc(50% - 6px);
+  left: clamp(0px, calc(var(--s) / var(--axis) * 100%), 100% - 3px);
+  width: max(3px, calc(var(--d) / var(--axis) * 100%));
+  height: 12px;
+  background: var(--fill);
+  border-radius: 4px;
+  overflow: hidden;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+[data-kind="tool"] .span {
+  --fill: var(--c);
+}
+[data-kind="waiting"] .span {
+  background: repeating-linear-gradient(-45deg, var(--c) 0 1px, transparent 1px 4px);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 50%, transparent);
+}
+.span[data-state="active"] {
+  border-start-end-radius: 1px;
+  border-end-end-radius: 1px;
+  box-shadow: inset -2px 0 0 var(--c);
+}
+.lane[data-selected] .span,
+.lane[data-linked] .span {
+  box-shadow: inset 0 0 0 1px var(--c);
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin: -4px 6px 0 calc(var(--label) + 6px);
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.detail {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  padding: 6px;
+}
+.detail strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.detail[data-status="failed"] strong {
+  color: var(--danger);
+}
+@container (max-width: 298px) {
+  .axis span:nth-child(2) {
+    display: none;
+  }
+}
+@container (max-width: 186px) {
+  .root {
+    --label: 100px;
+  }
+  .axis span:first-child {
+    display: none;
+  }
+  .axis {
+    justify-content: flex-end;
+  }
+}
+@media (hover: hover) {
+  .hint:hover {
+    background: var(--surface-muted-hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .span[data-state="active"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      transparent,
+      color-mix(in oklab, var(--surface) 48%, transparent),
+      transparent
+    );
+    animation: scan 1.8s var(--ease-standard) infinite;
+  }
+}
+@keyframes scan {
+  0% {
+    transform: translateX(-100%);
+  }
+  75%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lane,
+  .span {
+    transition: none;
+  }
+}
+@media (pointer: coarse) {
+  .hint {
+    min-height: 44px;
+  }
+}

@@ -1,6 +1,8 @@
 /** 会话栏：左卡里的对话。顶部整合检索范围与研究 Agent 模式栏，历史进 ai-chat 的菜单，回答走后端流式 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessagesSquare } from "lucide-react";
+import { Check, MessagesSquare, UsersRound } from "lucide-react";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
+import { RunArchive, useRunArchive } from "./useRunArchive";
 import type { ChatMode, ChatScope, FileNode, MemorySettings, Message, Session } from "@/api";
 import {
   AiChat,
@@ -70,6 +72,7 @@ function seedOf(rows: Message[], modelId: string, files: FileNode[]): AiChatMess
       role: "assistant" as const,
       content: row.content,
       model: modelId,
+      team: row.research_context?.team,
       refs: refChips(row.refs, files, paperId),
     };
   });
@@ -103,6 +106,8 @@ function readTurnMeta(meta: unknown): TurnSnapshotMeta | null {
   }
   return parsed;
 }
+
+const TEAM_HINT = "本次提问会并行调用两位只读助手，额外消耗模型用量。";
 
 const IDLE_ACTIVITY: AiChatActivity = {
   busy: false,
@@ -139,6 +144,11 @@ export function SessionsPanel({
   const currentFileId = paper?.id ?? null;
   const seed = useMemo(() => seedOf(messages, modelId, files), [messages, modelId, files]);
   const [activity, setActivity] = useState<AiChatActivity>(IDLE_ACTIVITY);
+  const archive = useRunArchive(session?.id, activity.busy);
+  const scopeKey = session?.id ?? projectId;
+  const [teamFor, setTeamFor] = useState<string | null>(null);
+  const team = teamFor !== null && teamFor === scopeKey && chatMode === "agent";
+  if (teamFor && !team) setTeamFor(null);
 
   // 发问那一刻的文件、范围与模式随这一轮定格：中途切换不污染正在执行的回合
   const snapshotRef = useRef<{ fileId: string | null; scope: ChatScope; mode: ChatMode }>({
@@ -213,59 +223,89 @@ export function SessionsPanel({
         activeTurnMode={activeTurnMode}
         snapshotDiffers={snapshotDiffers}
         memory={
-          <ResearchMemory
-            key={session?.id ?? projectId}
-            session={session}
-            messages={messages}
-            onSave={onSaveMemory}
-          />
+          <>
+            <Tooltip content={TEAM_HINT} side="bottom">
+              <button
+                type="button"
+                className={styles.team}
+                role="switch"
+                aria-checked={team}
+                onClick={() => setTeamFor(team ? null : scopeKey)}
+              >
+                {team ? <Check size={14} aria-hidden /> : <UsersRound size={14} aria-hidden />}
+                协作核对
+              </button>
+            </Tooltip>
+            <ResearchMemory
+              key={session?.id ?? projectId}
+              session={session}
+              messages={messages}
+              onSave={onSaveMemory}
+            />
+          </>
         }
       />
 
-      <JumpToSource.Provider value={onRefSelect}>
-        <AiChat
-          /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
-          key={projectId ?? "none"}
-          chatId={session?.id}
-          className={styles.chatSurface}
-          models={models}
-          defaultModel={modelId}
-          selectedModel={modelId}
-          respond={respond}
-          onApprovalDecision={onApprovalDecision}
-          onActivityChange={handleActivityChange}
-          initialMessages={seed}
-          history={history}
-          title={session?.title || "新对话"}
-          greeting=""
-          placeholder={
-            chatScope === "project" ? "围绕全项目文献提问" : paper ? "围绕当前文献提问" : "输入问题"
-          }
-          suggestions={SUGGESTIONS}
-          captureMeta={() => ({
-            fileId: snapshotRef.current.scope === "project" ? null : snapshotRef.current.fileId,
-            scope: snapshotRef.current.scope,
-            mode: snapshotRef.current.mode,
-          })}
-          pausedContent={
-            session &&
-            chatMode === "agent" && (
-              <ContinueResearch
-                key={session.id + JSON.stringify(session.memory)}
-                sessionId={session.id}
-                files={files}
-              />
-            )
-          }
-          renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
-          onModelChange={(next) => onModel(next.id)}
-          preferences={preferences}
-          onPrefsChange={onPrefs}
-          onNewChat={onCreate}
-          onSelectChat={onSelect}
-          onOpenSettings={onOpenSettings}
-        />
-      </JumpToSource.Provider>
+      {team && !activity.busy && (
+        <p role="status" className={styles.teamNote}>
+          {TEAM_HINT}
+        </p>
+      )}
+
+      <RunArchive.Provider value={archive}>
+        <JumpToSource.Provider value={onRefSelect}>
+          <AiChat
+            /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
+            key={projectId ?? "none"}
+            chatId={session?.id}
+            className={styles.chatSurface}
+            models={models}
+            defaultModel={modelId}
+            selectedModel={modelId}
+            respond={respond}
+            onApprovalDecision={onApprovalDecision}
+            onActivityChange={handleActivityChange}
+            initialMessages={seed}
+            history={history}
+            title={session?.title || "新对话"}
+            greeting=""
+            placeholder={
+              chatScope === "project"
+                ? "围绕全项目文献提问"
+                : paper
+                  ? "围绕当前文献提问"
+                  : "输入问题"
+            }
+            suggestions={SUGGESTIONS}
+            captureMeta={() => {
+              if (team) setTeamFor(null);
+              return {
+                fileId: snapshotRef.current.scope === "project" ? null : snapshotRef.current.fileId,
+                scope: snapshotRef.current.scope,
+                mode: snapshotRef.current.mode,
+                team,
+              };
+            }}
+            pausedContent={
+              session &&
+              chatMode === "agent" && (
+                <ContinueResearch
+                  key={session.id + JSON.stringify(session.memory)}
+                  sessionId={session.id}
+                  files={files}
+                />
+              )
+            }
+            renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
+            onModelChange={(next) => onModel(next.id)}
+            preferences={preferences}
+            onPrefsChange={onPrefs}
+            onNewChat={onCreate}
+            onSelectChat={onSelect}
+            onOpenSettings={onOpenSettings}
+          />
+        </JumpToSource.Provider>
+      </RunArchive.Provider>
     </section>
   );
 }

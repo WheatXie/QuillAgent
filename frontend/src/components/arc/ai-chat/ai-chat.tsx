@@ -72,12 +72,14 @@ import { Tooltip } from "../tooltip/tooltip";
 import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
-  ToolCallGroup,
   type ToolCallData,
   type ToolCallOutput,
   type ToolCallStatus,
   type ToolCallValue,
 } from "../tool-call/tool-call";
+import { api, type ResearchContext, type RunDetail, type TraceEvent } from "@/api";
+import { mergeTrace, type TimedCall } from "@/shell/runTrace";
+import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
 import { AgentApprovalCard, type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import styles from "./ai-chat.module.css";
 
@@ -185,6 +187,7 @@ export interface AiChatMessage {
   model?: string;
   reasoning?: string;
   thoughtFor?: number;
+  team?: ResearchContext["team"];
   tools?: ChatTool[];
   sources?: ChatSource[];
   /** 回答引用的原文位置 */
@@ -213,6 +216,8 @@ export interface ChatSuggestion {
 
 /** One event of a reply stream. Text can arrive in any chunk size; the chat paces the reveal. */
 export type ChatStreamEvent =
+  | TraceEvent
+  | { type: "saved"; assistantId: string; team?: ResearchContext["team"] }
   | { type: "reasoning"; delta: string }
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
@@ -325,8 +330,10 @@ interface ThreadReply {
   reasoning: string;
   thoughtFor?: number;
   tools: ChatTool[];
-  /** Stage 3 研究 Agent 实时工具时间线 */
-  toolCalls: ToolCallData[];
+  assistantId?: string;
+  team?: ResearchContext["team"];
+  trace?: RunDetail;
+  toolCalls: TimedCall[];
   /** 本轮产生的人工审批卡片列表 */
   approvals: AgentApprovalItem[];
   sources: ChatSource[];
@@ -1053,8 +1060,8 @@ function buildResearchToolCall(
   name: string,
   status: ToolCallStatus,
   args?: Record<string, unknown>,
-  extra?: Partial<ToolCallData>,
-): ToolCallData {
+  extra?: Partial<TimedCall>,
+): TimedCall {
   const spec = RESEARCH_TOOLS[name];
   const Icon = spec?.icon ?? Wrench;
   const label = spec?.label ?? name;
@@ -1634,7 +1641,7 @@ function ReplyView({
 }) {
   const reply = version.reply;
   const live = reply.status === "thinking" || reply.status === "streaming";
-  const timelineCalls = useMemo<ToolCallData[]>(
+  const timelineCalls = useMemo<TimedCall[]>(
     () => (reply.toolCalls.length > 0 ? reply.toolCalls : reply.tools.map(legacyToolToCallData)),
     [reply.toolCalls, reply.tools],
   );
@@ -1643,7 +1650,11 @@ function ReplyView({
     reply.approvals.some((item) => item.status === "pending");
   // 工具正在执行或等待审批时，让 Reasoning 退出闪烁态，把视觉焦点交给工具时间线与审批卡片
   const thinking =
-    reply.status === "thinking" && reply.thoughtFor === undefined && !reply.text && !hasActiveTool;
+    reply.status === "thinking" &&
+    reply.thoughtFor === undefined &&
+    !reply.text &&
+    !hasActiveTool &&
+    !reply.trace;
   const settled = reply.status === "done" || reply.status === "stopped";
   const visible = reply.text.slice(0, reply.shown);
 
@@ -1657,15 +1668,15 @@ function ReplyView({
         thoughtFor={reply.thoughtFor}
         reduced={reduced}
       />
-      {timelineCalls.length > 0 ? (
-        <ToolCallGroup
-          key={`tools-${reply.id}`}
-          calls={timelineCalls}
-          active={live && timelineCalls.some((call) => call.status === "running")}
-          showInlineApprovalActions={false}
-          className={styles.toolGroup}
-        />
-      ) : null}
+      <ResearchTimeline
+        key={`timeline-${reply.id}`}
+        assistantId={reply.assistantId ?? reply.id}
+        trace={reply.trace}
+        team={reply.team}
+        calls={timelineCalls}
+        live={live && !reply.streamDone}
+        stopped={reply.status === "stopped"}
+      />
       {reply.approvals.length > 0 ? (
         <div className={styles.approvals}>
           {reply.approvals.map((approval) => (
@@ -2448,6 +2459,7 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         streamDone: true,
         reasoning: message.reasoning ?? "",
         thoughtFor: message.thoughtFor,
+        team: message.team,
         tools: message.tools ?? [],
         toolCalls: [],
         approvals: [],
@@ -2757,7 +2769,7 @@ export function AiChat({
   const streamRef = useRef<ActiveStream | null>(null);
 
   // 同步外部会话切换、标题更新与延迟到达的历史消息，但不销毁重挂载正在进行的对话实例，
-  // 避免首轮 done 时把刚跑完的 ToolCallGroup 轨迹与审批结果卡闪没。
+  // 避免首轮 done 时把刚跑完的研究轨迹与审批结果卡闪没。
   const syncSignature = `${chatId ?? ""}|${titleProp ?? ""}|${initialMessages?.[0]?.id ?? ""}|${initialMessages?.length ?? 0}|${stream ? "1" : "0"}`;
   const [lastSync, setLastSync] = useState(syncSignature);
   if (syncSignature !== lastSync) {
@@ -2990,9 +3002,13 @@ export function AiChat({
         model: currentModel,
         resumeId,
       })) {
-        if (signal.aborted) return;
+        if (signal.aborted || streamRef.current !== active) return;
 
-        if (event.type === "reasoning") {
+        if (event.type === "trace") {
+          patch((current) => ({ ...current, trace: mergeTrace(current.trace, event) }));
+        } else if (event.type === "saved") {
+          patch((current) => ({ ...current, assistantId: event.assistantId, team: event.team }));
+        } else if (event.type === "reasoning") {
           patch((current) => ({
             ...current,
             reasoning: current.reasoning + event.delta,
@@ -3018,6 +3034,7 @@ export function AiChat({
               event.name,
               "running",
               event.arguments,
+              { observedAt: Date.now() },
             );
             const exists = current.toolCalls.some((call) => call.id === event.call_id);
             return {
@@ -3092,6 +3109,7 @@ export function AiChat({
                       ? {
                           ...call,
                           status: "approval",
+                          observedAt: Date.now(),
                           input: toToolCallInput(event.arguments) ?? call.input,
                           message: undefined,
                         }
@@ -3099,7 +3117,9 @@ export function AiChat({
                   )
                 : [
                     ...current.toolCalls,
-                    buildResearchToolCall(event.call_id, event.tool, "approval", event.arguments),
+                    buildResearchToolCall(event.call_id, event.tool, "approval", event.arguments, {
+                      observedAt: Date.now(),
+                    }),
                   ],
             };
           });
@@ -3116,6 +3136,7 @@ export function AiChat({
                 ? {
                     ...call,
                     status: event.approved ? "running" : "denied",
+                    observedAt: Date.now(),
                     message: event.approved ? undefined : "已拒绝，未执行",
                   }
                 : call,
@@ -3137,7 +3158,7 @@ export function AiChat({
         }
       }
 
-      if (signal.aborted) return;
+      if (signal.aborted || streamRef.current !== active) return;
       patch((current) => ({
         ...current,
         streamDone: true,
@@ -3146,7 +3167,7 @@ export function AiChat({
       }));
       if (!findReply(active)?.text) finish(active, "done");
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted || streamRef.current !== active) return;
       const message = error instanceof Error ? error.message : String(error);
       patch((current) => ({
         ...current,
@@ -3176,7 +3197,16 @@ export function AiChat({
   function stopReply() {
     const active = streamRef.current;
     if (!active) return;
-    active.controller.abort();
+    const trace = findReply(active)?.trace;
+    if (trace?.status === "running") {
+      // 先登记显式停止，再断读。界面立即停止接收，网络异常也不会卡住会话。
+      const disconnect = () => active.controller.abort();
+      void api
+        .cancelRun(trace.session_id, trace.run_id, AbortSignal.timeout(600))
+        .then(disconnect, disconnect);
+    } else {
+      active.controller.abort();
+    }
     const seconds = Math.max(1, Math.round((performance.now() - active.started) / 1000));
     updateThread(active.chatId, (thread) =>
       withReply(thread, active.turnId, active.versionId, (reply) => ({
@@ -3373,6 +3403,7 @@ export function AiChat({
                     ? {
                         ...call,
                         status: approved ? "running" : "denied",
+                        observedAt: Date.now(),
                         message: approved ? undefined : "已拒绝，未执行",
                       }
                     : call,
@@ -3715,6 +3746,9 @@ export function AiChat({
                   }
                 }}
               >
+                <UnansweredRuns
+                  attached={turns.map(({ version }) => version.reply.trace?.run_id)}
+                />
                 {turns.length ? (
                   <div className={styles.thread}>
                     {turns.map(({ turn, version }, index) => (
