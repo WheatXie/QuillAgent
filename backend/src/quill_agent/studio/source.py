@@ -1,0 +1,143 @@
+"""从 PDF 派生物生成结构稿。只读原件，不会把稿件反向写回 blocks.json。"""
+
+import asyncio
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from quill_agent import config
+from quill_agent.blocks import Block, BlocksDoc, PageMeta
+from quill_agent.db.models import Dir, File, Project
+from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.parse import load_blocks
+from quill_agent.reading_doc import build_reading_doc
+
+from .types import MAX_CHARS, Box, Draft, Origin, Paragraph, ParagraphKind, Point
+
+_KIND: dict[str, ParagraphKind] = {
+    "text": "text",
+    "caption": "caption",
+    "aside": "quote",
+    "formula": "formula",
+    "list": "list",
+    "footnote": "footnote",
+    "reference": "reference",
+    "figure": "figure",
+    "table": "table",
+}
+_TURNS = 4
+_BOX_LEN = 4
+_CJK = re.compile(r"(?<=[\u3400-\u9fff，。！？：；、）])\n(?=[\u3400-\u9fff（])")
+
+
+def unrotate(u: float, v: float, rotation: int) -> Point:
+    """摆正页坐标还原成 PDF 原页坐标，与前端旋转容器内的点对齐。"""
+    return ((u, v), (v, 1 - u), (1 - u, 1 - v), (1 - v, u))[(rotation // 90) % _TURNS]
+
+
+def raw_box(block: Block, page: PageMeta | None) -> Box | None:
+    """框缺失时仍保留页码，禁止伪造一个精确落点。"""
+    rect = block["bbox"]
+    if not page or len(rect) != _BOX_LEN or min(page["width"], page["height"]) <= 0:
+        return None
+    x, y, r, b = [
+        max(0.0, min(1.0, n / (page["width"] if i % 2 == 0 else page["height"])))
+        for i, n in enumerate(rect)
+    ]
+    if x >= r or y >= b:
+        return None
+    a = unrotate(x, y, page["rotation"])
+    z = unrotate(r, b, page["rotation"])
+    return min(a[0], z[0]), min(a[1], z[1]), max(a[0], z[0]), max(a[1], z[1])
+
+
+async def snapshot(file: File) -> BlocksDoc:
+    """解析快照的身份与版本共同匹配，重解析时不读取半成品。"""
+    try:
+        doc = await asyncio.to_thread(load_blocks, config.DERIVED_DIR / file.id)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE) from exc
+    if (
+        doc["file_id"] != file.id
+        or doc["parse_revision"] != file.parse_revision
+        or doc["page_count"] < 1
+    ):
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+    return doc
+
+
+async def pdf_path(db: AsyncSession, file: File) -> Path:
+    """从文件行解析当前路径，支持用户移动或重命名。"""
+    project = await db.get(Project, file.project_id)
+    folder = await db.get(Dir, file.dir_id) if file.dir_id else None
+    if not project or (file.dir_id and (not folder or folder.project_id != project.id)):
+        raise ApiError(ErrorCode.FILE_MISSING)
+    return await asyncio.to_thread(
+        _resolve_pdf, project.path, folder.name if folder else "", file.name
+    )
+
+
+def _resolve_pdf(project_path: str, folder: str, filename: str) -> Path:
+    root = Path(project_path).resolve()
+    path = (root / folder / filename).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ApiError(ErrorCode.FILE_MISSING_ON_DISK)
+    return path
+
+
+def _paragraph(block: Block, content: str, *, first: bool) -> tuple[ParagraphKind, str]:
+    kind = block["type"]
+    if kind == "title":
+        return ("title" if first else "heading", re.sub(r"^#{1,6} ", "", content))
+    if kind == "formula":
+        content = content.removeprefix("$$\n").removesuffix("\n$$")
+    elif kind == "text":
+        content = _CJK.sub("", content).replace("\n", " ")
+    return _KIND.get(kind, "text"), content
+
+
+def from_pdf(doc: BlocksDoc) -> Draft:
+    """正文复用阅读流的去噪逻辑。补回论文编辑要用的图、脚注和参考文献。"""
+    reading = build_reading_doc(doc)
+    pages = {p["page"]: p for p in doc["pages"]}
+    texts: dict[str, list[str]] = defaultdict(list)
+    for span in reading.spans:
+        texts[span.block_id].append(reading.markdown[span.start : span.end])
+    result: list[Paragraph] = []
+    for b in doc["blocks"]:
+        content = "\n".join(texts[b["id"]]).strip()
+        if b["type"] in ("footnote", "reference", "figure"):
+            content = b["text"].strip() or " ".join(line["text"] for line in b["lines"])
+        if not content and b["type"] != "figure":
+            continue
+        kind, text = _paragraph(b, content, first=not result)
+        origin = Origin(block_id=b["id"], page=b["page"], box=raw_box(b, pages.get(b["page"])))
+        for index in range(0, max(1, len(text)), MAX_CHARS):
+            key = b["id"] if not index else f"{b['id']}:{index}"
+            result.append(
+                Paragraph(
+                    id=key,
+                    kind=kind,
+                    text=text[index : index + MAX_CHARS].replace("\x00", ""),
+                    level=max(1, min(6, b["level"])),
+                    origin=origin,
+                )
+            )
+    # 扫描页缺少可编辑文字时保留整页图，占位符仍能移动，也能在前后补段落。
+    seen = {p.origin.page for p in result if p.origin}
+    used = {p.id for p in result}
+    for page in range(1, doc["page_count"] + 1):
+        if page in seen:
+            continue
+        key = f"scan.{page}"
+        while key in used:
+            key += "x"
+        result.append(
+            Paragraph(
+                id=key, kind="figure", origin=Origin(block_id=key, page=page, box=(0, 0, 1, 1))
+            )
+        )
+    result.sort(key=lambda p: p.origin.page if p.origin else 0)
+    return Draft(blocks=result)

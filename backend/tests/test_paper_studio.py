@@ -1,0 +1,234 @@
+"""隔离数据库上的编辑、原件保护、并发写入和按需向量检索。"""
+
+import asyncio
+from collections.abc import Sequence
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import delete, func, select, update
+from test_agent_approval_stream import _paper_a_doc, _setup_env, _StreamEnv
+
+from quill_agent import config
+from quill_agent.db import engine as db_engine
+from quill_agent.db.models import DraftVector, File, PaperHistory, PaperLayer, utcnow
+from quill_agent.main import app
+from quill_agent.model_providers import embeddings, settings
+from quill_agent.studio import source
+
+
+@pytest.fixture
+def desk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _StreamEnv:
+    """真实迁移和真实路由，但不读用户数据。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(config, "DERIVED_DIR", env.derived_dir)
+    monkeypatch.setattr(db_engine, "SessionFactory", env.session_factory)
+    return env
+
+
+def _client(env: _StreamEnv) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=f"http://test/api/files/{env.file_a_id}/studio/",
+    )
+
+
+def test_rotation_and_scan() -> None:
+    """旋转页的原坐标与扫描页占位稿。"""
+    doc = _paper_a_doc("draft")
+    b = doc["blocks"][0]
+    b["bbox"] = [61.2, 158.4, 306, 594]
+    for turn, expected in [
+        (0, (0.1, 0.2, 0.5, 0.75)),
+        (90, (0.2, 0.5, 0.75, 0.9)),
+        (180, (0.5, 0.25, 0.9, 0.8)),
+        (270, (0.25, 0.1, 0.8, 0.5)),
+    ]:
+        doc["pages"][0]["rotation"] = turn
+        draft = source.from_pdf(doc)
+        first, scan = draft.blocks
+        assert first.origin and first.origin.box == pytest.approx(expected)
+        assert scan.kind == "figure" and scan.origin and scan.origin.box == (0, 0, 1, 1)
+
+
+async def _delete_document(desk: _StreamEnv, api: httpx.AsyncClient) -> None:
+    async with desk.session_factory() as db:
+        await db.execute(update(File).where(File.id == desk.file_a_id).values(deleted_at=utcnow()))
+        await db.commit()
+        assert (await api.post("notes/open")).status_code == 404
+        await db.execute(delete(File).where(File.id == desk.file_a_id))
+        await db.commit()
+        for table in (PaperLayer, PaperHistory):
+            assert await db.scalar(select(func.count()).select_from(table)) == 0
+
+
+def test_layers_persist_and_restore(desk: _StreamEnv) -> None:
+    """首开、重新进入、并发写、恢复和永久删除级联。"""
+    path = desk.derived_dir / desk.file_a_id / "blocks.json"
+    old = path.read_bytes()
+
+    async def check() -> None:
+        async with _client(desk) as api:
+            opens = await asyncio.gather(api.post("notes/open"), api.post("notes/open"))
+            notes = opens[0].json()
+            assert notes == opens[1].json()
+            assert notes["version"] == 1 and notes["content"]["items"] == []
+            draft = (await api.post("draft/open")).json()
+            assert draft["source_revision"] == 2
+            mark = {
+                "id": "first",
+                "kind": "note",
+                "points": [[0.1, 0.4]],
+                "text": "核对图例",
+                "page": 1,
+            }
+
+            def body(text: str) -> dict[str, object]:
+                return {
+                    "version": 1,
+                    "content": {"kind": "notes", "items": [mark | {"text": text}]},
+                }
+
+            a, b = await asyncio.gather(
+                api.put("notes", json=body("甲")), api.put("notes", json=body("乙"))
+            )
+            assert sorted([a.status_code, b.status_code]) == [200, 409]
+            saved = (await api.post("notes/open")).json()
+            assert saved["version"] == 2 and saved["content"]["items"][0]["text"] in ("甲", "乙")
+            assert (await api.post("draft/open")).json() == draft
+            assert (await api.get("notes/history/1")).json() == notes["content"]
+            restored = (await api.post("notes/restore/1", json={"version": 2})).json()
+            assert restored["version"] == 3 and restored["content"] == notes["content"]
+            assert [r["version"] for r in (await api.get("notes/history")).json()] == [3, 2, 1]
+            assert (await api.post("notes/restore/2", json={"version": 1})).status_code == 409
+            assert (await api.get("notes/history/2")).json() == saved["content"]
+            await _delete_document(desk, api)
+        await desk.engine.dispose()
+
+    asyncio.run(check())
+    assert path.read_bytes() == old
+
+
+def test_invalid_shapes_and_wrong_layers(desk: _StreamEnv) -> None:
+    """校验完全在写入前完成。"""
+
+    async def check() -> None:
+        async with _client(desk) as api:
+            notes = (await api.post("notes/open")).json()
+            item = {"id": "a", "kind": "box", "points": [[0.1, 0.2], [0.4, 0.6]], "page": 1}
+            for bad in [
+                [item, item],
+                [item | {"page": 3}],
+                [item | {"points": [[-0.2, 0.2], [0.4, 0.6]]}],
+                [item | {"kind": "label"}],
+                [item | {"text": "a\u0000b"}],
+            ]:
+                response = await api.put(
+                    "notes", json={"version": 1, "content": {"kind": "notes", "items": bad}}
+                )
+                assert response.status_code in (400, 422)
+            draft = (await api.post("draft/open")).json()
+            assert (
+                await api.put("notes", json={"version": 1, "content": draft["content"]})
+            ).status_code == 400
+            assert (await api.post("notes/open")).json() == notes
+        await desk.engine.dispose()
+
+    asyncio.run(check())
+
+
+def test_semantic_is_explicit_and_incremental(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """只改一段，不因自动保存而访问向量服务，不混入前一稿内容。"""
+    calls: list[list[str]] = []
+    backend = settings.EmbeddingSettings("http://embedding.invalid", "mock", "offline", 2)
+    monkeypatch.setattr(
+        settings,
+        "load_retrieval_settings",
+        lambda: settings.RetrievalSettings(backend, settings.RerankerSettings("", "", "")),
+    )
+
+    async def embed(
+        _settings: settings.EmbeddingSettings, texts: Sequence[str]
+    ) -> list[list[float]]:
+        calls.append(list(texts))
+        return [[1.0, 0.1] if "显存" in t else [0.1, 1.0] for t in texts]
+
+    monkeypatch.setattr(embeddings, "embed_texts", embed)
+
+    async def check() -> None:
+        async with _client(desk) as api:
+            draft = await _seed_draft(api)
+            params = {"version": 2, "query": "显存"}
+            assert (await api.post("draft/search", json=params)).json()["hits"][0][
+                "match"
+            ] == "literal"
+            assert calls == []
+            params["mode"] = "semantic"
+            first = (await api.post("draft/search", json=params)).json()
+            assert (first["embedded"], first["reused"]) == (2, 0)
+            assert first["hits"][0]["block_id"] == "a"
+            draft["blocks"][0]["text"] = "显存占用降一半"
+            await api.put("draft", json={"version": 2, "content": draft})
+            assert (await api.post("draft/search", json=params)).status_code == 409
+            params["version"] = 3
+            after = (await api.post("draft/search", json=params)).json()
+            assert (after["embedded"], after["reused"]) == (1, 1)
+            assert calls == [["显存", "显存减少", "训练加快"], ["显存", "显存占用降一半"]]
+            assert (await api.post("draft/search", json=params)).json()["embedded"] == 0
+            assert calls[-1] == ["显存"]
+            async with desk.session_factory() as db:
+                assert await db.scalar(select(func.count()).select_from(DraftVector)) == 2
+        await desk.engine.dispose()
+
+    asyncio.run(check())
+
+
+async def _seed_draft(api: httpx.AsyncClient) -> dict:
+    draft = (await api.post("draft/open")).json()["content"]
+    draft["blocks"] = [
+        {"id": "a", "text": "显存减少"},
+        {"id": "b", "text": "训练加快"},
+        {"id": "c", "text": "训练加快"},
+    ]
+    assert (await api.put("draft", json={"version": 1, "content": draft})).status_code == 200
+    return draft
+
+
+def test_edit_while_embedding(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """慢查询不能阻止改稿，也不能把已删除的段落补回缓存。"""
+    backend = settings.EmbeddingSettings("http://embedding.invalid", "mock", "offline", 2)
+    monkeypatch.setattr(
+        settings,
+        "load_retrieval_settings",
+        lambda: settings.RetrievalSettings(backend, settings.RerankerSettings("", "", "")),
+    )
+
+    async def check() -> None:
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def embed(
+            _settings: settings.EmbeddingSettings, texts: Sequence[str]
+        ) -> list[list[float]]:
+            entered.set()
+            await release.wait()
+            return [[1.0, 0.1] for _ in texts]
+
+        monkeypatch.setattr(embeddings, "embed_texts", embed)
+        async with _client(desk) as api, asyncio.timeout(7):
+            draft = await _seed_draft(api)
+            task = asyncio.create_task(
+                api.post("draft/search", json={"version": 2, "mode": "semantic", "query": "显存"})
+            )
+            await entered.wait()
+            draft["blocks"].pop(0)
+            response = await api.put("draft", json={"version": 2, "content": draft})
+            release.set()
+            assert response.status_code == 200
+            assert (await task).status_code == 409
+            async with desk.session_factory() as db:
+                assert await db.scalar(select(func.count()).select_from(DraftVector)) == 0
+        await desk.engine.dispose()
+
+    asyncio.run(check())

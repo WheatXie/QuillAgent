@@ -11,7 +11,7 @@ class DraftHit(TypedDict):
     """原稿的证据编号不用于编辑稿。按文稿版本和块 ID 重新定位。"""
 
     block_id: str
-    match: Literal["literal", "keywords"]
+    match: Literal["literal", "keywords", "semantic"]
     excerpt: str
 
 

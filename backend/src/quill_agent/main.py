@@ -34,6 +34,7 @@ from .parse import fast_parse, is_scanned, load_blocks
 from .retrieval.bm25 import clear_search_cache
 from .retrieval.hybrid import IndexSupersededError, PgHybridRetriever
 from .retrieval.protocol import IndexSummary
+from .studio.routes import router as studio_router
 
 # 撤回窗口。前端撤回 toast 到点就消失，这里比它多留两秒，保证按钮点得着时记录还在
 PURGE_DELAY_SECONDS = 10
@@ -871,3 +872,4 @@ async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
 
 # S2.2 的会话、消息、回合与模型设置接口，路由与实现都在 agent/ 下
 app.include_router(agent_router)
+app.include_router(studio_router)
