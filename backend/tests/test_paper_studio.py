@@ -10,6 +10,7 @@ import httpx
 import pymupdf
 import pytest
 from fastapi import UploadFile
+from helpers import block, line
 from sqlalchemy import delete, func, select, update
 from test_agent_approval_stream import _paper_a_doc, _setup_env, _StreamEnv
 
@@ -50,6 +51,46 @@ def _client(env: _StreamEnv) -> httpx.AsyncClient:
         transport=httpx.ASGITransport(app=app),
         base_url=f"http://test/api/files/{env.file_a_id}/studio/",
     )
+
+
+def test_draft_reflows_printed_lines_without_changing_source() -> None:
+    """中英软换行连接，跨栏、句末与异页保持边界。"""
+    doc = _paper_a_doc("lines")
+    original = [
+        "We checked 120",
+        "local requests.",
+        "研究分为两步，先核对每次",
+        "检索召回的证据",
+        "没有跨列",
+        "没有跨页",
+    ]
+    doc["blocks"] = []
+    for i, text in enumerate(original):
+        left = 46.0 if i < 4 else 330.0
+        y = 120.0 + i * 16
+        doc["blocks"].append(
+            block(
+                id=f"b{i}",
+                source_order=i,
+                reading_order=i,
+                type_source="inferred",
+                page=2 if i == 5 else 1,
+                text=text,
+                lines=[line(y, y + 14, text)],
+                bbox=[left, y, left + 253, y + 14],
+            )
+        )
+    draft = source.from_pdf(doc)
+    assert [b.text for b in draft.blocks] == [
+        "We checked 120 local requests.",
+        "研究分为两步，先核对每次检索召回的证据",
+        "没有跨列",
+        "没有跨页",
+    ]
+    assert [b["text"] for b in doc["blocks"]] == original
+    origin = draft.blocks[0].origin
+    assert origin and origin.block_id == "b0"
+    assert origin.box == pytest.approx((46 / 612, 120 / 792, 299 / 612, 150 / 792))
 
 
 def test_rotation_and_scan() -> None:

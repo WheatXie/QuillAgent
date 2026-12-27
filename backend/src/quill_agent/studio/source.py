@@ -151,6 +151,65 @@ def _running_heads(doc: BlocksDoc) -> set[str]:
     }
 
 
+def _wrap(previous: Block, line: Block) -> str | None:
+    """只连接同栏同字号的软换行，遇到句末、单独编号或跨页时保留独立段。"""
+    if previous["page"] != line["page"] or line["source_order"] != previous["source_order"] + 1:
+        return None
+    for b in (previous, line):
+        if (
+            b["content_source"] != "pymupdf"
+            or b["type_source"] != "inferred"
+            or len(b["lines"]) != 1
+            or len(b["bbox"]) != _BOX_LEN
+        ):
+            return None
+    x, y, r, bottom = previous["bbox"]
+    left, top, _, end = line["bbox"]
+    height = bottom - y
+    if not (
+        height > 0
+        and (r - x) >= 17 * height
+        and abs(left - x) <= height * 0.22
+        and 0.91 * height <= end - top <= height * 1.09
+        and -0.18 * height <= top - bottom <= 0.55 * height
+    ):
+        return None
+    old, new = previous["text"].strip(), line["text"].strip()
+    # 表格、代码、公式和参考文献序号保留边界。连字符不做主观拆词。
+    if (
+        re.search(r"[=<>|]|\\[a-z]|\s{3}|\[\d+\]\s", old + " " + new)
+        or not re.search(r"[a-zA-Z0-9,，、\u3400-\u9fff]$", old)
+        or not re.match(r"[a-z\u3400-\u9fff]", new)
+    ):
+        return None
+    return "" if _CJK.search(old[-1:] + "\n" + new[:1]) else " "
+
+
+def _reflow(blocks: list[Block], paragraphs: list[Paragraph]) -> list[Paragraph]:
+    """仅编辑稿合并印刷换行。保留首块定位和整个包围框，原阅读流的块与引用保持不动。"""
+    by_id = {b["id"]: b for b in blocks}
+    result: list[Paragraph] = []
+    last: Block | None = None
+    for part in paragraphs:
+        line = by_id.get(part.id) if part.kind == "text" else None
+        join = _wrap(last, line) if last and line else None
+        last = line
+        if join is not None and result and part.origin and part.origin.box:
+            before = result[-1]
+            if (
+                before.origin
+                and before.origin.box
+                and len(before.text) + len(part.text) < MAX_CHARS
+            ):
+                x, y, r, b = before.origin.box
+                u, v, right, bottom = part.origin.box
+                before.origin.box = min(x, u), min(y, v), max(r, right), max(b, bottom)
+                before.text += join + part.text
+                continue
+        result.append(part)
+    return result
+
+
 def from_pdf(doc: BlocksDoc) -> Draft:
     """正文复用阅读流的去噪逻辑。补回论文编辑要用的图、脚注和参考文献。"""
     reading = build_reading_doc(doc)
@@ -180,6 +239,7 @@ def from_pdf(doc: BlocksDoc) -> Draft:
                     origin=origin,
                 )
             )
+    result = _reflow(doc["blocks"], result)
     # 扫描页缺少可编辑文字时保留整页图，占位符仍能移动，也能在前后补段落。
     seen = {p.origin.page for p in result if p.origin}
     used = {p.id for p in result}
