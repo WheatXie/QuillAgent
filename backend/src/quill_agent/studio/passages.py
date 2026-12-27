@@ -14,7 +14,7 @@ import pymupdf
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.pdf_io import serial_pdf
 
-from . import paper
+from . import paper, space
 from .types import Box
 
 MAX_LINES = 48
@@ -132,15 +132,13 @@ def extract(original: paper.Original, number: int, *, vision: bool = False) -> P
         if min(width, height) <= 0 or not math.isfinite(width + height):
             raise ApiError(ErrorCode.LAYER_INVALID, "原页尺寸无效")
         lines = _by_line(page, width, height)
-        occupied = [row.box for row in lines]
-        for image in page.get_image_info():
-            occupied.append(_coords(image, width, height))
+        occupied = space.occupied(page, [row.box for row in lines])
         encoded = None
         if vision:
             scale = min(2.0, _MAX_RASTER / max(width, height))
             raw = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, annots=False)
             encoded = base64.b64encode(raw.tobytes("png")).decode("ascii")
-    return Page(number, width, height, lines, tuple(occupied), encoded)
+    return Page(number, width, height, lines, occupied, encoded)
 
 
 def visible(page: Page, box: Box | None = None) -> list[dict[str, Any]]:
