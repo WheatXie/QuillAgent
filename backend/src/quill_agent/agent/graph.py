@@ -38,6 +38,7 @@ from quill_agent.agent.context_view import compact_duplicates, limit_tools, read
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
+    NOTE_WRITE_FAILURES,
     TOOL_DEFINITIONS,
     EvidenceRegistry,
     ToolContext,
@@ -280,7 +281,8 @@ def _approval_reason(tool_name: str, parsed_args: Mapping[str, Any]) -> str:
         raw_name = parsed_args.get("filename")
         filename = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else ""
         target = filename or "<filename>"
-        return f"将研究笔记写入项目 notes/{target}"
+        suffix = "" if target.lower().endswith(".md") else ".md"
+        return f"在项目中新建 notes/{target}{suffix}，同名文件将保留原样"
     return f"执行需审批工具：{tool_name}"
 
 
@@ -305,6 +307,8 @@ _COMPUTE_FAILURES = {
 def _summarize_tool_result(name: str, out: ToolOutput) -> str:
     """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
     if not out.ok:
+        if name == "write_note" and out.error and out.error in NOTE_WRITE_FAILURES:
+            return NOTE_WRITE_FAILURES[out.error].partition("。")[0]
         return (
             _COMPUTE_FAILURES.get(out.error or "", "执行失败")
             if name == "run_python"
@@ -531,6 +535,9 @@ def _resolve_answer(
     if missing_ids or len(registry) > 0:
         return UNVERIFIED_REPLY, missing_refs, missing_ids
     reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
+    # 纯笔记任务以最近一次保存结果为准，防止模型把先前的成功套在本次冲突上。
+    if tool_trace and all(item.get("name") == "write_note" for item in tool_trace):
+        reply = NOTE_WRITE_FAILURES.get(str(tool_trace[-1].get("error")), reply)
     return reply, [], []
 
 

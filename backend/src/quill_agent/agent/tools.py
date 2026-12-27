@@ -11,10 +11,12 @@
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, cast
 
 from sqlalchemy import select
@@ -53,6 +55,10 @@ SEARCH_TOKEN_BUDGET = 1800
 SEARCH_TEXT_LIMIT = 2400
 DEFAULT_READ_END_PAGE = 2
 MAX_NOTE_BYTES = 64 * 1024
+NOTE_WRITE_FAILURES = {
+    "note_exists": "同名笔记已存在，原文件未改动。如需另存，请换个文件名再申请写入。",
+    "note_unavailable": "无法确认笔记已保存。请检查目录权限、可用空间和文件系统的硬链接支持。",
+}
 
 _EVIDENCE_ID_RE = re.compile(r"^E(\d+)$")
 
@@ -477,7 +483,8 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
         "function": {
             "name": "write_note",
             "description": (
-                "将 Markdown 研究笔记保存到当前项目 notes/ 目录（自动补全 .md 后缀，上限 64 KB）。"
+                "在项目 notes/ 目录新建 Markdown 笔记（自动补全 .md，上限 64 KB）。"
+                "同名时保留原文件，不要重复提交同名写入。"
             ),
             "parameters": {
                 "type": "object",
@@ -1038,7 +1045,7 @@ def _validate_note_filename(raw_name: object) -> str:
 
 
 def _write_note_sync(notes_dir: Path, safe_name: str, encoded: bytes) -> None:
-    """在后台线程中校验路径边界、禁止覆盖符号链接并原子落盘笔记。"""
+    """先在同一目录写完整，再以不可覆盖的硬链接原子发布。"""
     if notes_dir.is_symlink():
         raise _ToolValidationError("notes 目录不允许为符号链接。", code="invalid_path")
     notes_dir.mkdir(parents=True, exist_ok=True)
@@ -1051,7 +1058,18 @@ def _write_note_sync(notes_dir: Path, safe_name: str, encoded: bytes) -> None:
         raise _ToolValidationError("目标路径越出项目 notes 目录。", code="invalid_path")
     if target.exists() and target.is_dir():
         raise _ToolValidationError("目标路径是已存在目录。", code="invalid_path")
-    target.write_bytes(encoded)
+    # 不同会话和进程不共享会话锁。目标名的唯一裁决点是文件系统建链。
+    with NamedTemporaryFile(dir=notes_dir, prefix=".note-", delete_on_close=False) as draft:
+        draft.write(encoded)
+        draft.flush()
+        os.fsync(draft.fileno())
+        draft.close()
+        try:
+            target.hardlink_to(draft.name)
+        except FileExistsError as exc:
+            raise _ToolValidationError(
+                NOTE_WRITE_FAILURES["note_exists"], code="note_exists"
+            ) from exc
 
 
 async def _tool_write_note(args: Mapping[str, Any], ctx: ToolContext) -> ToolOutput:
@@ -1069,7 +1087,14 @@ async def _tool_write_note(args: Mapping[str, Any], ctx: ToolContext) -> ToolOut
         )
 
     notes_dir = ctx.resolve_projects_dir() / ctx.project_id / "notes"
-    await asyncio.to_thread(_write_note_sync, notes_dir, safe_name, encoded)
+    try:
+        await asyncio.to_thread(_write_note_sync, notes_dir, safe_name, encoded)
+    except OSError:
+        return ToolOutput(
+            ok=False,
+            content=NOTE_WRITE_FAILURES["note_unavailable"],
+            error="note_unavailable",
+        )
     return ToolOutput(ok=True, content=f"已写入笔记：notes/{safe_name}（{len(encoded)} 字节）")
 
 

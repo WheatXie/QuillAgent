@@ -4,11 +4,14 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
+from dataclasses import replace
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_agent_approval_stream import (
     USAGE,
     _patch_agent_model,
@@ -18,6 +21,8 @@ from test_agent_approval_stream import (
 )
 
 from quill_agent.agent import pauses, service
+from quill_agent.agent.tools import EvidenceRegistry, ToolContext, execute_tool
+from quill_agent.db.engine import build_engine
 from quill_agent.db.models import File, Message, ResearchPause, Session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
@@ -133,6 +138,151 @@ def test_stop_on_completed_note_retains_tool_result(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+async def _retry_note(env: _StreamEnv, task_id: str, *, approve: bool) -> None:
+    """恢复时模型重新提议同名笔记。第二次审批期间另一个窗口编辑了文件。"""
+    async with aclosing(_turn(env, task_id)) as stream:
+        first = await anext(stream)
+        assert first["type"] == "approval_required" and "同名" in str(first["reason"])
+        if not approve:
+            return
+        note = env.projects_dir / env.project_id / "notes" / "draft.md"
+        note.write_text("另一窗口的人工修订")
+        service.submit_approval_decision(env.session_id, str(first["approval_id"]), approved=True)
+        async for event in stream:
+            if event["type"] == "tool_result":
+                assert not event["ok"] and event["error"] == "note_exists"
+                assert "未改动" in str(event["summary"])
+                break
+        else:
+            pytest.fail("同名笔记必须报告冲突")
+    assert note.read_text() == "另一窗口的人工修订"
+
+
+async def _finish_after_conflict(
+    env: _StreamEnv, task_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """即使模型误把最早的成功用在最后一次，恢复后的回复仍以实际冲突为准。"""
+    stale = ToolCompletion(text="已覆盖笔记。", reasoning="", tool_calls=(), usage=USAGE)
+    _patch_agent_model(monkeypatch, _ScriptedModel([stale]))
+    events = [event async for event in _turn(env, task_id)]
+    assert [event["type"] for event in events] == ["text", "done"]
+    assert "原文件未改动" in str(events[0]["delta"])
+    assert not await service.pending_research(env.session_id)
+
+
+def test_note_conflict_after_restart_and_multiple_pauses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """首次成功后重开 SQLite，两次恢复均重新审批，原件和新的断点都要保留。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    retry = replace(_note("旧稿"), id="repeat")
+    _patch_agent_model(monkeypatch, _ScriptedModel([_propose(_note("已核对")), _propose(retry)]))
+
+    async def scenario() -> None:
+        try:
+            await _stop_on_result(env)
+            (first,) = await service.pending_research(env.session_id)
+        finally:
+            await env.engine.dispose()
+        engine = build_engine(str(env.engine.url))
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(service, "SessionFactory", factory)
+        try:
+            await _retry_note(env, first["id"], approve=False)
+            (second,) = await service.pending_research(env.session_id)
+            assert second["id"] != first["id"] and second["steps"] == 1
+            await _retry_note(env, second["id"], approve=True)
+            (last,) = await service.pending_research(env.session_id)
+            assert last["id"] != second["id"] and last["steps"] == 2 and last["resumable"]
+            async with factory() as db:
+                payload = await db.scalar(select(ResearchPause.payload))
+                assert payload and payload["step"]["tool_trace"][-1]["error"] == "note_exists"
+                assert await db.scalar(select(Message)) is None
+            await _finish_after_conflict(env, last["id"], monkeypatch)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_first_write_cannot_replace_a_manual_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """纯手写文件从未出现在断点里，首次批准同名写入也必须保留原件。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    note = env.projects_dir / env.project_id / "notes" / "draft.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    original = "手工笔记\r\n".encode()
+    note.write_bytes(original)
+    answer = ToolCompletion(text="同名冲突。", reasoning="", tool_calls=(), usage=USAGE)
+    _patch_agent_model(monkeypatch, _ScriptedModel([_propose(_note("新稿")), answer]))
+
+    async def scenario() -> None:
+        try:
+            async with aclosing(_turn(env)) as stream:
+                first = await anext(stream)
+                assert first["type"] == "approval_required"
+                service.submit_approval_decision(
+                    env.session_id, str(first["approval_id"]), approved=True
+                )
+                events = [event async for event in stream]
+            assert events[-1]["type"] == "done" and "同名笔记已存在" in str(events[-2]["delta"])
+            assert note.read_bytes() == original and list(note.parent.iterdir()) == [note]
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_simultaneous_note_creation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """两个互不共享会话锁的请求都已写好草稿，只能发布其中一份完整的内容。"""
+    ctx = ToolContext(project_id="paper", projects_dir=tmp_path)
+    target = tmp_path / "paper" / "notes" / "read.md"
+    ready = Barrier(2, timeout=5)
+    publish = Path.hardlink_to
+
+    def together(dest: Path, source: str) -> None:
+        assert dest == target and not dest.exists()
+        ready.wait()
+        publish(dest, source)
+
+    monkeypatch.setattr(Path, "hardlink_to", together)
+
+    async def scenario() -> None:
+        proposals = [("read", "第一份" * 100), ("read.md", "第二份" * 200)]
+        results = await asyncio.gather(
+            *(
+                execute_tool(
+                    "write_note", {"filename": name, "content": body}, ctx, EvidenceRegistry()
+                )
+                for name, body in proposals
+            )
+        )
+        (winner,) = [i for i, result in enumerate(results) if result.ok]
+        assert results[1 - winner].error == "note_exists"
+        assert target.read_text() == proposals[winner][1]
+        assert list(target.parent.iterdir()) == [target]
+
+    asyncio.run(scenario())
+
+
+def test_note_publish_failure_leaves_no_partial_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """不支持硬链接时停止写入，避免留下空笔记，也不向模型发送本机错误。"""
+    ctx = ToolContext(project_id="paper", projects_dir=tmp_path)
+
+    def fail(_dest: Path, _source: str) -> None:
+        raise OSError("private-local-path")
+
+    monkeypatch.setattr(Path, "hardlink_to", fail)
+    args = {"filename": "read", "content": "第一份"}
+    result = asyncio.run(execute_tool("write_note", args, ctx, EvidenceRegistry()))
+    assert not result.ok and result.error == "note_unavailable"
+    assert "private-local-path" not in result.content
+    assert not list((tmp_path / "paper" / "notes").iterdir())
 
 
 @pytest.mark.parametrize("interruption", ["oversized", "cancelled"])
