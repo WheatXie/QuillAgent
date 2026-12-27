@@ -53,3 +53,24 @@
 .root g[data-agent-focus="true"] {
   filter: drop-shadow(0 0 3px var(--accent));
 }
+
+.source {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 3px;
+  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .source {
+    animation: source-fade 2.4s var(--ease-standard) both;
+  }
+}
+@keyframes source-fade {
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

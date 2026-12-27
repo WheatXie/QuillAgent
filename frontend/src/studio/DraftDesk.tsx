@@ -4,6 +4,8 @@ import {
   useMemo,
   useCallback,
   useLayoutEffect,
+  useImperativeHandle,
+  type RefObject,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -32,16 +34,20 @@ import { DraftBlock, type EditOps } from "./DraftBlock";
 import { FindPassage } from "./FindPassage";
 import { alter, insert, move, blank, kinds, sequence } from "./manuscript";
 import type { Paragraph, Layout, BlockKind, Draft, Origin } from "./protocol";
+import { draftPlace, placeDraft, type DraftPlace, type Entry } from "./position";
 import s from "./DraftDesk.module.css";
+
+export type DraftLocation = (explicit: boolean) => { place: DraftPlace; follow: boolean } | null;
 
 interface Props {
   working: Working<Draft>;
   title: string;
   modes: ReactNode;
   locate: (origin: Origin) => void;
-  page: number;
+  entry: Entry;
+  location: RefObject<DraftLocation | null>;
   preview?: Draft;
-  assistant: (id: string | null) => ReactNode;
+  assistant: (id: string | null, origin: number | undefined) => ReactNode;
 }
 
 function pageStyle(l: Layout) {
@@ -126,11 +132,21 @@ function scrollTo(block: HTMLElement, center: boolean) {
   });
 }
 
-export function DraftDesk({ working, title, modes, locate, page, preview, assistant }: Props) {
+export function DraftDesk({
+  working,
+  title,
+  modes,
+  locate,
+  entry,
+  location,
+  preview,
+  assistant,
+}: Props) {
   const { doc, state } = working;
   const sheet = useRef<HTMLElement>(null);
-  const [chosen, select] = useState<string | null>(null);
-  const started = useRef(false);
+  const [chosen, select] = useState<string | null>(entry.resume?.active ? entry.resume.id : null);
+  const startTop = useRef<number | null>(null);
+  const navigated = useRef(false);
   const value = preview ?? state.doc?.content;
   const busy = !!preview || !value || !!state.doc?.busy || state.phase === "loading";
   const blocks = value?.blocks;
@@ -145,6 +161,7 @@ export function DraftDesk({ working, title, modes, locate, page, preview, assist
     [blocks],
   );
   const jump = useCallback((id: string, caret?: number, center = true) => {
+    navigated.current = true;
     select(id);
     requestAnimationFrame(() => {
       const block = sheet.current?.querySelector<HTMLElement>(
@@ -161,15 +178,28 @@ export function DraftDesk({ working, title, modes, locate, page, preview, assist
     });
   }, []);
   useLayoutEffect(() => {
-    if (!blocks || !sheet.current || started.current || state.phase === "loading") return;
-    started.current = true;
-    if (page < 2) return;
-    const start = blocks.find((b) => b.origin?.page === page);
-    if (start)
-      sheet.current
-        .querySelector('[data-block-id="' + CSS.escape(start.id) + '"]')
-        ?.scrollIntoView({ block: "start" });
-  }, [blocks, page, state.phase]);
+    if (!blocks || startTop.current !== null || state.phase === "loading") return;
+    // 再次进入时旧快照可能先挂载，等当前打开请求启动；用户已跳转则不再移动。
+    const frame = requestAnimationFrame(() => {
+      const host = sheet.current?.parentElement;
+      if (!sheet.current || !host || doc.get().phase === "loading") return;
+      if (!navigated.current && !host.scrollTop) placeDraft(sheet.current, blocks, entry);
+      startTop.current = host.scrollTop;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [blocks, doc, entry, state.phase]);
+  useImperativeHandle(
+    location,
+    () => (explicit) => {
+      const host = sheet.current?.parentElement;
+      if (!sheet.current || !host || !blocks) return null;
+      const place = draftPlace(sheet.current, blocks, explicit);
+      if (!place) return null;
+      const scrolled = Math.abs(host.scrollTop - (startTop.current ?? 0)) > 8;
+      return { place, follow: navigated.current || scrolled };
+    },
+    [blocks],
+  );
   const ops = useMemo<EditOps>(
     () => ({
       edit: (id, caret) => jump(id, caret, false),
@@ -241,7 +271,7 @@ export function DraftDesk({ working, title, modes, locate, page, preview, assist
           {title.replace(/\.pdf$/i, "")}
         </div>
         <div className={s.group}>
-          {assistant(selected?.id ?? null)}
+          {assistant(selected?.id ?? null, selected?.origin?.page)}
           <Action label="撤销" onClick={doc.undo} disabled={busy || !state.undo}>
             <Undo2 />
           </Action>

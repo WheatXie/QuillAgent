@@ -2597,6 +2597,7 @@ function PDFViewerInner({
             rotation={pageRotation}
             key={`${page.pageIndex}-${pageRotation}`}
             data-pdf-viewer-page={pageNumber}
+            data-pdf-viewer-rotation={rotationToDegrees(pageRotation)}
             className={cn(
               styles.pageFrame,
               "selection:bg-transparent selection:text-inherit",

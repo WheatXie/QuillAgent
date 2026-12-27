@@ -99,6 +99,7 @@ export function OriginCompare({
                   : "正在读取首版…"}
           </p>
         )}
+        {!selected.origin.box && <p>这段只保留了原页页码，无法定位到具体行。</p>}
         <Option onClick={show}>
           <BookOpen />
           回到 PDF 第 {page} 页

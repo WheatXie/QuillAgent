@@ -1,5 +1,6 @@
 import {
   useImperativeHandle,
+  useEffect,
   useState,
   useMemo,
   useRef,
@@ -22,7 +23,8 @@ import { InkSurface } from "./InkSurface";
 import { NotebookBar, NoteDetail } from "./Notebook";
 import { useNotebook } from "./useNotebook";
 import { ExportButton } from "./ExportButton";
-import { DraftDesk } from "./DraftDesk";
+import { DraftDesk, type DraftLocation } from "./DraftDesk";
+import { enterDraft, showSource, type Entry, type ReturnPlace } from "./position";
 import s from "./Workbench.module.css";
 
 interface Props {
@@ -39,6 +41,10 @@ interface Props {
 export function Workbench({ file, viewer, reveal, children }: Props) {
   const [mode, setMode] = useState<Mode>("read");
   const [page, setPage] = useState(1);
+  const [entry, setEntry] = useState<Entry>({ reading: { page: 1 } });
+  const [source, setSource] = useState<Origin | null>(null);
+  const bookmark = useRef<ReturnPlace | null>(null);
+  const location = useRef<DraftLocation | null>(null);
   const notes = useDocument<Notes>(file.id, "notes", mode === "notes");
   const draft = useDocument<Draft>(file.id, "draft", mode === "draft");
   const root = useRef<HTMLDivElement>(null);
@@ -59,13 +65,13 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
       }}
     />
   );
-  function draftAgent(selected: string | null) {
+  function draftAgent(selected: string | null, origin: number | undefined) {
     return (
       <AssistantPrompt
         kind="draft"
         disabled={!draft.state.doc || draft.state.doc.busy || draft.state.phase === "loading"}
         selected={selected}
-        page={page}
+        page={origin ?? entry.reading.page}
         launch={(request) => {
           void agent.start(draft, request);
           return true;
@@ -74,9 +80,24 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
     );
   }
   const quotes = useQuotes(file.id, mode, notes.state.doc?.content);
-  const modes = <Modes mode={mode} change={setMode} />;
-  useImperativeHandle(reveal, () => () => setMode((v) => (v === "draft" ? "read" : v)), []);
+  const modes = <Modes mode={mode} change={changeMode} />;
+  useImperativeHandle(
+    reveal,
+    () => () => {
+      // 外部目录和引用自己负责跳转，不能被编辑稿的旧落点覆盖。
+      bookmark.current = null;
+      setSource(null);
+      setMode((v) => (v === "draft" ? "read" : v));
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!source) return;
+    const timer = window.setTimeout(() => setSource(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [source]);
   function go(target: number, top: number) {
+    bookmark.current = null;
     viewer.current?.scrollToPageArea(
       target,
       { top: top * 100 },
@@ -85,9 +106,36 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
       },
     );
   }
-  function locate(origin: Origin) {
-    setMode("read");
-    go(origin.page, origin.box?.[1] ?? 0);
+  function changeMode(next: Mode, explicit?: Origin) {
+    if (next === mode) return;
+    const pdf = viewer.current;
+    const viewport = pdf?.getViewportElement() ?? null;
+    if (next === "draft") {
+      setEntry(enterDraft(viewport, page, bookmark.current));
+      bookmark.current = null;
+    } else if (mode === "draft") {
+      const current = location.current?.(!!explicit);
+      const origin = explicit ?? (current?.follow ? current.place.origin : null);
+      showSource(pdf, page, origin, !!explicit);
+      if (current && viewport) {
+        const mark = {
+          place: current.place,
+          page: origin?.page ?? page,
+          top: viewport.scrollTop,
+          left: viewport.scrollLeft,
+        };
+        bookmark.current = mark;
+        // EmbedPDF 的滚动请求排在下一帧，只在它之后读一次落点，绝不补滚。
+        if (origin)
+          requestAnimationFrame(() => {
+            if (bookmark.current !== mark || !viewport.isConnected) return;
+            mark.top = viewport.scrollTop;
+            mark.left = viewport.scrollLeft;
+          });
+      }
+    }
+    setSource(explicit?.box ? explicit : null);
+    setMode(next);
   }
   return (
     <div
@@ -161,19 +209,33 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
                   page={p}
                 />
               ) : mode === "read" ? (
-                quotes
-                  .filter((mark) => mark.page === p.pageNumber)
-                  .map((mark) => (
-                    <PassageHint
-                      key={mark.id}
-                      mark={mark}
-                      active
-                      open={(clicked) => {
-                        book.surface.inspect(clicked);
-                        setMode("notes");
+                <>
+                  {source?.page === p.pageNumber && source.box && (
+                    <span
+                      aria-hidden
+                      className={s.source}
+                      style={{
+                        left: source.box[0] * 100 + "%",
+                        top: source.box[1] * 100 + "%",
+                        width: (source.box[2] - source.box[0]) * 100 + "%",
+                        height: (source.box[3] - source.box[1]) * 100 + "%",
                       }}
                     />
-                  ))
+                  )}
+                  {quotes
+                    .filter((mark) => mark.page === p.pageNumber)
+                    .map((mark) => (
+                      <PassageHint
+                        key={mark.id}
+                        mark={mark}
+                        active
+                        open={(clicked) => {
+                          book.surface.inspect(clicked);
+                          changeMode("notes");
+                        }}
+                      />
+                    ))}
+                </>
               ) : null,
             setPage,
           )}
@@ -187,8 +249,9 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
           working={draft}
           title={file.name}
           modes={modes}
-          locate={locate}
-          page={page}
+          locate={(origin) => changeMode("read", origin)}
+          entry={entry}
+          location={location}
         />
       )}
       {agent.stage && <AgentStage desk={agent} root={root} state={agent.stage} />}
