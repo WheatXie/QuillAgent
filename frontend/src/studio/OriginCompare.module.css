@@ -1,0 +1,51 @@
+.compare {
+  width: min(365px, 80vw);
+  line-height: 1.65;
+}
+.compare > strong {
+  display: block;
+  margin: 8px 10px 4px;
+}
+.compare > p,
+.lines p {
+  margin: 6px 10px 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.lines {
+  max-height: min(46vh, 360px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 6px;
+}
+.lines > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  user-select: text;
+}
+.lines p {
+  margin: 7px 10px 4px;
+}
+.lines del {
+  background: color-mix(in srgb, #fa674d 16%, transparent);
+  text-decoration-color: currentColor;
+}
+.lines ins {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+.source {
+  font-size: 12px;
+}
+.source[data-edited="true"] {
+  color: var(--accent-strong);
+}
+@container draft (max-width:620px) {
+  .source {
+    display: none;
+  }
+}

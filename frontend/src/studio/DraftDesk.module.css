@@ -12,8 +12,7 @@
 }
 .primary,
 .bar,
-.group,
-.source {
+.group {
   display: flex;
   align-items: center;
   flex: none;
@@ -64,10 +63,6 @@
 }
 .kind {
   font-size: 13px;
-}
-.source > button {
-  font-size: 12px;
-  padding: 0 6px;
 }
 .headings {
   width: min(260px, 80vw);
@@ -292,9 +287,6 @@
   border-top: 1px dashed var(--border);
 }
 @container draft (max-width:620px) {
-  .source {
-    display: none;
-  }
   .group {
     gap: 0;
   }

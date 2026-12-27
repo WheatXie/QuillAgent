@@ -288,3 +288,23 @@ test("助手预览逐步出现，已保存的图层和文稿不被改写", () =>
   );
   assert.deepEqual(before.blocks, [{ id: "a", text: "旧段" }]);
 });
+
+import { compared, changes } from "../src/studio/origin.ts";
+test("对照首版只恢复同一段，拆分和新增不会冒充原文", () => {
+  const old = { id: "a", text: "结论𠮷。", origin: { block_id: "blk", page: 1 } };
+  const first = new Map([[old.id, old]]);
+  assert.equal(compared(first, old).label, "原稿");
+  assert.equal(compared(first, old, [old, { ...old, id: "split" }]).original, null);
+  assert.equal(compared(first, { ...old, origin: null }).label, "新增");
+  assert.equal(compared(first, { ...old, id: "b" }).original, null);
+  assert.equal(compared(first, { ...old, origin: { block_id: "blk", page: 2 } }).original, null);
+  const now = { ...old, text: "结论𠮸。" };
+  assert.equal(compared(first, now).label, "已改写");
+  assert.deepEqual(changes(old.text, now.text), {
+    prefix: "结论",
+    before: "𠮷",
+    after: "𠮸",
+    suffix: "。",
+  });
+  assert.deepEqual(changes("111", "11"), { prefix: "11", before: "1", after: "", suffix: "" });
+});

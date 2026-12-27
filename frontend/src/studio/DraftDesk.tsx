@@ -27,6 +27,7 @@ import type { Working } from "./document";
 import { ExportButton } from "./ExportButton";
 import { Revision, SaveNotice } from "./Revision";
 import { Typeset } from "./Typeset";
+import { OriginCompare } from "./OriginCompare";
 import { DraftBlock, type EditOps } from "./DraftBlock";
 import { FindPassage } from "./FindPassage";
 import { alter, insert, move, blank, kinds, sequence } from "./manuscript";
@@ -310,13 +311,13 @@ export function DraftDesk({ working, title, modes, locate, page, preview, assist
           )}
         </div>
         <div className={s.group}>
-          {selected?.origin && (
-            <div className={s.source}>
-              <Action label="回到段落原文" onClick={showOrigin}>
-                <BookOpen />第 {selected.origin.page} 页
-              </Action>
-            </div>
-          )}
+          <OriginCompare
+            key={working.path}
+            working={working}
+            selected={selected}
+            show={showOrigin}
+            disabled={busy}
+          />
           <FindPassage working={working} jump={jump} />
           {value && (
             <Typeset
