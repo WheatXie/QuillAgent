@@ -16,6 +16,8 @@ export interface Mark {
   width: number;
   text: string;
   author: "user" | "agent";
+  stroke_style?: "precise" | "hand";
+  bend?: number | null;
 }
 export interface Notes {
   kind: "notes";

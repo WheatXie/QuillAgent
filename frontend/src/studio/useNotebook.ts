@@ -8,6 +8,7 @@ export function useNotebook(working: Working<Notes>) {
   const [tool, choose] = useState<Pen>("select");
   const [ink, color] = useState<Ink>("azure");
   const [width, setWidth] = useState(2);
+  const [style, setStyle] = useState<"hand" | "precise">("hand");
   const [selected, pick] = useState<string | null>(null);
   const [pending, setPending] = useState<Mark | null>(null);
   const marks = state.doc?.content.items ?? [];
@@ -19,6 +20,7 @@ export function useNotebook(working: Working<Notes>) {
       choose("select");
       color(mark.ink);
       setWidth(mark.width);
+      if (mark.points.length > 1) setStyle(mark.stroke_style ?? "precise");
     }
   }
   function draw(mark: Mark, group?: string) {
@@ -38,6 +40,10 @@ export function useNotebook(working: Working<Notes>) {
     if (pending) setPending({ ...pending, ink: tone, width: weight });
     else if (chosen) draw({ ...chosen, ink: tone, width: weight });
   }
+  function stroke(next: "hand" | "precise") {
+    setStyle(next);
+    if (chosen && chosen.points.length > 1) draw({ ...chosen, stroke_style: next, bend: null });
+  }
   function remove(id: string) {
     if (marks.some((item) => item.id === id))
       doc.update((notes) => ({ ...notes, items: notes.items.filter((item) => item.id !== id) }));
@@ -48,7 +54,18 @@ export function useNotebook(working: Working<Notes>) {
     choose(pen);
   }
   const disabled = !state.doc || state.doc.busy || state.phase === "loading";
-  const surface: InkState = { marks, tool, ink, width, selected, disabled, draw, inspect, remove };
-  return { working, surface, chosen, setTool, apply, reset: () => setTool("select") };
+  const surface: InkState = {
+    style,
+    marks,
+    tool,
+    ink,
+    width,
+    selected,
+    disabled,
+    draw,
+    inspect,
+    remove,
+  };
+  return { working, surface, chosen, setTool, apply, stroke, reset: () => setTool("select") };
 }
 export type Notebook = ReturnType<typeof useNotebook>;

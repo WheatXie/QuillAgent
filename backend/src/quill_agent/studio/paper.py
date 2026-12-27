@@ -18,7 +18,7 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.pdf_io import serial_pdf, verified_hash
 
-from . import source, store
+from . import curves, source, store
 from .types import Annotation, Box, Ink, Notes, Record, Unit, Version
 
 type SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -149,12 +149,20 @@ def _shape(page: pymupdf.Page, mark: Annotation, color: RGB) -> pymupdf.Annot:
         return _label(page, pt, mark, color)
     if mark.kind == "pen":
         return page.add_ink_annot([[(p.x, p.y) for p in points]])
+    if mark.kind != "highlight" and (mark.stroke_style == "hand" or mark.bend is not None):
+        return page.add_ink_annot(curves.trace(mark, raw.width, raw.height))
+    return _geometric(page, mark, pt, points[1])
+
+
+def _geometric(
+    page: pymupdf.Page, mark: Annotation, pt: pymupdf.Point, end: pymupdf.Point
+) -> pymupdf.Annot:
     if mark.kind in ("line", "arrow"):
-        line = page.add_line_annot(pt, points[1])
+        line = page.add_line_annot(pt, end)
         if mark.kind == "arrow":
             line.set_line_ends(0, pymupdf.PDF_ANNOT_LE_OPEN_ARROW)
         return line
-    box = pymupdf.Rect(pt, points[1])
+    box = pymupdf.Rect(pt, end)
     box.normalize()
     if mark.kind == "highlight":
         area = page.add_highlight_annot(box)

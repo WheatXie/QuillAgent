@@ -79,6 +79,7 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
         <PDFToolbarSlots.Provider
           value={{
             center: modes,
+            annotating: mode === "notes",
             below:
               mode === "notes" ? (
                 <NotebookBar

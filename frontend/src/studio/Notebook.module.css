@@ -224,3 +224,32 @@
     justify-content: flex-end;
   }
 }
+.nibs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 2px 1px;
+}
+.nibs button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 30px;
+}
+.nibs button svg {
+  width: 28px;
+}
+.nibs button:hover {
+  background: var(--surface-hover);
+}
+.nibs button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}

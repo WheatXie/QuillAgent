@@ -1,9 +1,10 @@
-import { useRef, useState, type PointerEvent as Pointer } from "react";
+import { memo, useRef, useState, type PointerEvent as Pointer } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
 import { uniqueId, type Mark, type MarkKind, type Point } from "./protocol";
 import { paperColor, type Ink } from "./ink";
 import { bounds, pagePoint, translated, viable, extendStroke } from "./coordinates";
+import { trace, outline, soften, pathData, bendAt, type PenStyle } from "./nib";
 import s from "./InkSurface.module.css";
 
 export type Pen = MarkKind | "select" | "erase";
@@ -11,6 +12,7 @@ export interface InkState {
   tool: Pen;
   ink: Ink;
   width: number;
+  style: PenStyle;
   marks: Mark[];
   selected: string | null;
   disabled: boolean;
@@ -24,17 +26,21 @@ type Drag = {
   start: Point;
   original: Mark;
   current: Mark;
-  action: "draw" | "move" | "resize" | "pick";
+  action: "bend" | "draw" | "move" | "resize" | "pick";
   moved: boolean;
 };
 
-function Artwork({
+const Artwork = memo(function Artwork({
+  width,
+  height,
   mark,
   selected,
   scale,
   active,
 }: {
   mark: Mark;
+  width: number;
+  height: number;
   selected: boolean;
   scale: number;
   active: boolean;
@@ -46,10 +52,15 @@ function Artwork({
   const w = Math.max(1, mark.width * scale);
   const isText = mark.kind === "note" || mark.kind === "label";
   const line = mark.kind === "line" || mark.kind === "arrow";
-  const arrow = "head-" + mark.id.replaceAll(":", "_") + "-" + mark.page;
-  const box = { x: x * 1000, y: y * 1000, width: (r - x) * 1000, height: (b - y) * 1000 };
-  const points = mark.points.map(([px, py]) => px * 1000 + "," + py * 1000).join(" ");
+  const box = { x: x * width, y: y * height, width: (r - x) * width, height: (b - y) * height };
+  const hand = mark.stroke_style === "hand";
   const fill = mark.kind === "highlight";
+  const lines =
+    line || mark.kind === "pen" || (hand && (mark.kind === "box" || mark.kind === "ellipse"))
+      ? trace(mark, { width, height })
+      : [];
+  const bend = line ? lines[0][Math.floor(lines[0].length / 2)] : null;
+  const nib = hand && mark.kind === "pen" ? outline(lines[0], mark.width) : "";
   const size = Math.min(34, Math.max(20, 21 * scale));
   return (
     <div className={s.artwork} style={{ color }}>
@@ -94,32 +105,10 @@ function Artwork({
       ) : (
         <svg
           className={s.vector}
-          viewBox="0 0 1000 1000"
+          viewBox={"0 0 " + width + " " + height}
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          {mark.kind === "arrow" && (
-            <defs>
-              <marker
-                id={arrow}
-                markerWidth="8"
-                markerHeight="8"
-                refX="6"
-                refY="4"
-                orient="auto"
-                markerUnits="strokeWidth"
-              >
-                <path
-                  d="M1 1 L6 4 L1 7"
-                  stroke="currentColor"
-                  fill="none"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="1.45"
-                />
-              </marker>
-            </defs>
-          )}
           <g
             data-mark={mark.id}
             className={s.path}
@@ -129,35 +118,51 @@ function Artwork({
             strokeLinejoin="round"
             fill="none"
           >
-            {line && (
-              <line
-                x1={a[0] * 1000}
-                y1={a[1] * 1000}
-                x2={z[0] * 1000}
-                y2={z[1] * 1000}
-                markerEnd={mark.kind === "arrow" ? "url(#" + arrow + ")" : undefined}
-              />
-            )}
-            {mark.kind === "pen" && <polyline points={points} />}
-            {mark.kind === "ellipse" && (
+            {lines.map((points, i) => (
+              <path key={i} d={pathData(points)} stroke={nib ? "transparent" : "currentColor"} />
+            ))}
+            {nib && <path d={nib} fill="currentColor" stroke="none" />}
+            {!hand && mark.kind === "ellipse" && (
               <ellipse
-                cx={(x + r) * 500}
-                cy={(y + b) * 500}
-                rx={(r - x) * 500}
-                ry={(b - y) * 500}
+                cx={((x + r) * width) / 2}
+                cy={((y + b) * height) / 2}
+                rx={box.width / 2}
+                ry={box.height / 2}
               />
             )}
-            {(fill || mark.kind === "box") && (
+            {(fill || (!hand && mark.kind === "box")) && (
               <rect
                 {...box}
-                rx={fill ? 2 : 4}
+                rx={fill ? Math.min(3.4, box.height * 0.24) : 1}
                 fill={fill ? "currentColor" : "none"}
-                fillOpacity={fill ? 0.19 : 0}
+                fillOpacity={fill ? 0.17 : 0}
                 stroke={fill ? "none" : "currentColor"}
               />
             )}
           </g>
-          {selected && (
+          {active && !fill && (
+            <g
+              className={s.targets}
+              fill="none"
+              stroke="transparent"
+              data-mark={mark.id}
+              strokeWidth={Math.max(12, w + 8)}
+            >
+              {lines.map((points, i) => (
+                <path key={i} d={pathData(points)} />
+              ))}
+              {!hand && mark.kind === "ellipse" && (
+                <ellipse
+                  cx={((x + r) * width) / 2}
+                  cy={((y + b) * height) / 2}
+                  rx={box.width / 2}
+                  ry={box.height / 2}
+                />
+              )}
+              {!hand && mark.kind === "box" && <rect {...box} rx={1} />}
+            </g>
+          )}
+          {selected && !line && (
             <rect
               {...box}
               className={s.frame}
@@ -178,6 +183,15 @@ function Artwork({
           …
         </span>
       )}
+      {selected && active && bend && (
+        <i
+          title="拖动调整弧度"
+          data-mark={mark.id}
+          data-bend="true"
+          className={s.resize}
+          style={{ left: (bend[0] / width) * 100 + "%", top: (bend[1] / height) * 100 + "%" }}
+        />
+      )}
       {selected && active && !isText && mark.kind !== "pen" && (
         <i
           data-mark={mark.id}
@@ -188,10 +202,11 @@ function Artwork({
       )}
     </div>
   );
-}
+});
 
 export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPageOverlayProps }) {
   const { pageNumber, rotation, scale } = page;
+  const paper = { width: page.pageWidth, height: page.pageHeight };
   const drag = useRef<Drag | null>(null);
   const [preview, setPreview] = useState<Mark | null>(null);
   const marks = state.marks.filter((m) => m.page === pageNumber && m.id !== preview?.id);
@@ -219,7 +234,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     if (tool === "select") {
       if (!before) return;
       original = before;
-      action = hit?.dataset.resize ? "resize" : "move";
+      action = hit?.dataset.bend ? "bend" : hit?.dataset.resize ? "resize" : "move";
     } else {
       const text = tool === "note" || tool === "label";
       original = {
@@ -231,6 +246,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
         width: state.width,
         ink: state.ink,
         author: "user",
+        stroke_style: state.style,
       };
       if (text) action = "pick";
       state.inspect(null);
@@ -264,10 +280,25 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     let coords: Point[];
     if (d.action === "move") coords = translated(d.original.points, d.start, p);
     else if (d.action === "pick") coords = [p];
-    else if (d.original.kind === "pen") coords = extendStroke(d.current.points, p);
-    else coords = [d.original.points[0], p];
+    else if (d.action === "bend") {
+      d.current = { ...d.original, bend: bendAt(d.original, p, paper) };
+      setPreview(d.current);
+      return;
+    } else if (d.original.kind === "pen") {
+      coords = d.current.points;
+      const rect = target.getBoundingClientRect();
+      const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const evt of events)
+        coords = extendStroke(coords, pagePoint(evt.clientX, evt.clientY, rect, rotation));
+      if (Math.hypot(coords.at(-1)![0] - p[0], coords.at(-1)![1] - p[1]) > 0.00001)
+        coords = extendStroke(coords, p);
+    } else coords = [d.original.points[0], p];
     d.current = { ...d.original, points: coords };
-    setPreview(d.current);
+    setPreview(
+      d.action === "draw" && d.current.kind === "pen"
+        ? { ...d.current, points: soften(coords, paper, state.style) }
+        : d.current,
+    );
   }
   function cancel() {
     drag.current = null;
@@ -277,7 +308,10 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     const d = drag.current;
     if (!d || e.pointerId !== d.pointer) return;
     move(e);
-    const mark = d.current;
+    const mark =
+      d.action === "draw" && d.current.kind === "pen"
+        ? { ...d.current, points: soften(d.current.points, paper, state.style) }
+        : d.current;
     cancel();
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -305,9 +339,12 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
           selected={state.selected === mark.id}
           active={!state.disabled}
           scale={scale}
+          {...paper}
         />
       ))}
-      {preview && <Artwork mark={preview} selected={false} active={false} scale={scale} />}
+      {preview && (
+        <Artwork mark={preview} selected={false} active={false} scale={scale} {...paper} />
+      )}
     </div>
   );
 }

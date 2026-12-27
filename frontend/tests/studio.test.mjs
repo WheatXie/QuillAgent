@@ -147,3 +147,47 @@ test("标题编号跟着排序走，原文出处只跟段落走", () => {
   assert.match(figureUrl("a/b", origin), /a%2Fb.*x=0.4.*page=2/);
   assert.equal(move(draft, a.id, -1), draft);
 });
+
+import { trace, soften, outline, bendAt } from "../src/studio/nib.ts";
+test("抖动平滑后首尾不飘，箭头中点与拖拽弧高一致", () => {
+  const paper = { width: 600, height: 800 };
+  const pen = Array.from({ length: 91 }, (_, i) => [
+    0.02 + i / 100,
+    0.5 + Math.sin(i * 0.23) / 18 + (-1) ** i / 700,
+  ]);
+  const smoothed = soften(pen, paper);
+  const variation = (pts) =>
+    pts.slice(1, -1).reduce((sum, p, i) => sum + Math.abs(pts[i][1] - 2 * p[1] + pts[i + 2][1]), 0);
+  assert.deepEqual(smoothed[0], pen[0]);
+  assert.deepEqual(smoothed.at(-1), pen.at(-1));
+  assert.ok(variation(smoothed) < variation(pen) * 0.46);
+  assert.doesNotMatch(outline(smoothed, 3), /NaN|Infinity/);
+  const mark = {
+    kind: "arrow",
+    points: [
+      [0.1, 0.2],
+      [0.6, 0.2],
+    ],
+    stroke_style: "hand",
+    width: 2,
+  };
+  const [shaft, tip] = trace(mark, paper);
+  assert.deepEqual(shaft[18], [210, 185]);
+  assert.deepEqual(tip[7], [360, 160]);
+  const bend = bendAt(mark, [0.35, 0.14], paper);
+  assert.ok(Math.abs(trace({ ...mark, bend }, paper)[0][18][1] - 112) < 1e-6);
+  for (const kind of ["ellipse", "box", "arrow", "line"]) {
+    const paths = trace(
+      {
+        ...mark,
+        kind,
+        points: [
+          [0.99, 0.99],
+          [0.02, 0.01],
+        ],
+      },
+      paper,
+    );
+    assert.ok(paths.flat().every(([x, y]) => x >= 0 && y >= 0 && x <= 600 && y <= 800));
+  }
+});

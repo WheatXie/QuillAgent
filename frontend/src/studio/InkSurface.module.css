@@ -35,7 +35,7 @@
   cursor: grab;
 }
 .surface:is([data-tool="select"], [data-tool="erase"]) .path:hover > * {
-  stroke-width: 3;
+  opacity: 0.84;
 }
 .surface:is([data-tool="select"], [data-tool="erase"]) :is(.pin, .badge, .label, .resize) {
   pointer-events: auto;
@@ -107,4 +107,23 @@
 .frame {
   stroke-width: 1;
   opacity: 0.6;
+}
+.surface .artwork [data-bend="true"] {
+  cursor: move;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+}
+.surface[data-tool="select"] .path:has(path) path {
+  touch-action: none;
+}
+.targets > * {
+  vector-effect: non-scaling-stroke;
+}
+.surface:is([data-tool="select"], [data-tool="erase"]) .targets > * {
+  pointer-events: stroke;
+  cursor: grab;
+  touch-action: none;
+}
+.surface[data-tool="erase"] .targets > * {
+  cursor: cell;
 }

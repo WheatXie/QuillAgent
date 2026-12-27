@@ -49,6 +49,9 @@ class Annotation(Record):
     text: str = Field(default="", max_length=2000)
     width: float = Field(default=2, ge=0.5, le=12)
     author: Literal["user", "agent"] = "user"
+    stroke_style: Literal["precise", "hand"] = "precise"
+    # 连线的弧高占两端直线距离的比例，符号选择弯曲方向。旧稿仍用直线。
+    bend: float | None = Field(default=None, ge=-0.4, le=0.4, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def valid_mark(self) -> Self:

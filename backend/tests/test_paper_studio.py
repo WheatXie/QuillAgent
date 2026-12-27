@@ -19,7 +19,8 @@ from quill_agent.db.models import DraftVector, File, PaperHistory, PaperLayer, u
 from quill_agent.errors import ApiError
 from quill_agent.main import CHUNK_SIZE, _store_upload, app
 from quill_agent.model_providers import embeddings, settings
-from quill_agent.studio import source
+from quill_agent.studio import curves, paper, source
+from quill_agent.studio.types import Annotation, Notes
 
 
 @pytest.fixture
@@ -373,3 +374,25 @@ def test_standalone_publishing(desk: _StreamEnv) -> None:
         assert all("文献导读" in p and "初稿" in p for p in pages)
         assert "多轮对话" in pages[0] and "0.84" in pages[0] and "适用范围" not in pages[0]
         assert "1.1适用范围" in pages[1]
+
+
+def test_freehand_pdf_and_curve_anchors(desk: _StreamEnv) -> None:
+    """预览与导出使用相同的弧度，文字下的笔画仍是可删除的对象。"""
+
+    arrow = Annotation(
+        id="arrow", kind="arrow", page=1, points=[(0.1, 0.2), (0.6, 0.2)], stroke_style="hand"
+    )
+    stem, wings = curves.trace(arrow, 600, 800)
+    assert stem[18] == (210.0, 185.0) and wings[7] == (360.0, 160.0)
+    path = desk.projects_dir / desk.project_id / "flash_attention.pdf"
+    items = [arrow] + [
+        Annotation(
+            id=shape, kind=shape, page=1, points=[(0.1, 0.3), (0.5, 0.6)], stroke_style="hand"
+        )
+        for shape in ("ellipse", "box")
+    ]
+    out = paper.annotated_copy(paper.Original(path, ""), Notes(items=items))
+    with pymupdf.open(stream=out, filetype="pdf") as pdf:
+        page = pdf[0]
+        assert [a.type[1] for a in page.annots()] == ["Ink"] * 3
+    asyncio.run(desk.engine.dispose())

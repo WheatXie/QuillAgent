@@ -1919,6 +1919,22 @@ function PDFViewerSelectionReleaseGuard({ documentId }: { documentId: string }) 
   const { plugin: selectionPlugin } = useSelectionPlugin();
   const { provides: selection } = useSelectionCapability();
   const lastSelectionModeIdRef = React.useRef<string | null>(null);
+  const { annotating } = React.useContext(PDFToolbarSlots);
+  React.useEffect(() => {
+    if (!selection || !annotating) return;
+    selection.clear(documentId);
+    selection.enableForMode(
+      "pointerMode",
+      { enableSelection: false, enableMarquee: false },
+      documentId,
+    );
+    return () =>
+      selection.enableForMode(
+        "pointerMode",
+        { enableSelection: true, enableMarquee: false, showSelectionRects: true },
+        documentId,
+      );
+  }, [selection, documentId, annotating]);
   React.useEffect(() => {
     if (!selection) return;
     return selection.forDocument(documentId).onBeginSelection(({ modeId }) => {
@@ -2628,8 +2644,10 @@ function PDFViewerInner({
             />
             {renderPageOverlay?.({
               pageNumber,
-              pageWidth: page.width,
-              pageHeight: page.height,
+              pageWidth:
+                pdfDocument?.pages[page.pageIndex]?.size.width ?? page.width / currentZoomLevel,
+              pageHeight:
+                pdfDocument?.pages[page.pageIndex]?.size.height ?? page.height / currentZoomLevel,
               scale: currentZoomLevel,
               rotation: rotationToDegrees(pageRotation),
             })}

@@ -45,9 +45,13 @@ function Color({
   ink,
   width,
   apply,
+  stroke,
+  style,
 }: {
   ink: Ink;
   width: number;
+  stroke: Notebook["stroke"];
+  style: Notebook["surface"]["style"];
   apply: (ink: Ink, width: number) => void;
 }) {
   return (
@@ -61,6 +65,23 @@ function Color({
       }
     >
       <Swatches ink={ink} onChange={(tone) => apply(tone, width)} />
+      <div className={s.nibs} role="group" aria-label="线条风格">
+        {(["hand", "precise"] as const).map((v) => (
+          <button key={v} type="button" aria-pressed={style === v} onClick={() => stroke(v)}>
+            <svg viewBox="0 0 34 14" aria-hidden="true">
+              {v === "hand" ? (
+                <path
+                  fill="currentColor"
+                  d="M1 10C9 3 13 1 17 5S21 12 33 4C24 13 20 13 16 8S9 6 2 11Q.4 11 1 10Z"
+                />
+              ) : (
+                <path d="M2 9L32 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              )}
+            </svg>
+            {v === "hand" ? "自然" : "规整"}
+          </button>
+        ))}
+      </div>
       <div className={s.weights} role="group" aria-label="笔宽">
         {[1, 2, 4, 7].map((w) => (
           <button
@@ -118,7 +139,13 @@ export function NotebookBar({
               ))}
             </Popup>
           </div>
-          <Color ink={surface.ink} width={surface.width} apply={apply} />
+          <Color
+            ink={surface.ink}
+            width={surface.width}
+            apply={apply}
+            stroke={book.stroke}
+            style={surface.style}
+          />
         </div>
         <div className={s.right}>
           <Action
