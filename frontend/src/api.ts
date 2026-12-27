@@ -175,6 +175,8 @@ export interface PausedResearch {
 
 export interface ResearchContext {
   resumed_steps?: number;
+  skills?: string[];
+  skipped_skills?: string[];
   selection?: "model" | "fallback";
   selection_ms?: number;
   selection_tokens?: number;
@@ -410,7 +412,7 @@ export class ApiFailure extends Error {
 }
 
 /** 把失败响应读成 {code, message, detail}；非 JSON 或没这几个字段时退回原文 */
-async function failureOf(response: Response): Promise<ApiFailure> {
+export async function failureOf(response: Response): Promise<ApiFailure> {
   const text = await response.text();
   let message = text;
   let detail = "";
@@ -433,7 +435,7 @@ async function parse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-async function send<T>(
+export async function send<T>(
   method: string,
   url: string,
   body?: unknown,

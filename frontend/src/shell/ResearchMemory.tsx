@@ -33,6 +33,8 @@ function ResearchHistory({ messages }: { messages: Message[] }) {
     receipt.resumed_steps !== undefined &&
       (receipt.resumed_steps ? `接续了 ${receipt.resumed_steps} 轮工具结果` : "从原问题恢复"),
     receipt.used_brief && "已用研究约定",
+    receipt.skills?.length && "已用 Skill · " + receipt.skills.join("、"),
+    receipt.skipped_skills?.length && "超出本轮预算，跳过 " + receipt.skipped_skills.join("、"),
     receipt.selection &&
       `${receipt.selection === "model" ? "模型筛选" : "已回到本地筛选"} ${((receipt.selection_ms ?? 0) / 1000).toFixed(1)} 秒${receipt.selection_tokens ? ` · ${receipt.selection_tokens} tokens` : ""}`,
     `记忆 ${receipt.history_chars.toLocaleString()} 字符`,

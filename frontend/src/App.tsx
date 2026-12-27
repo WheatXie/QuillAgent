@@ -937,6 +937,7 @@ function Shell() {
         </ResizablePanel>
       </ResizablePanels>
       <SettingsDialog
+        project={project}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         modelId={modelId}

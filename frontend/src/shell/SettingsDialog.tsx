@@ -1,6 +1,7 @@
 /** 设置弹窗：左侧分区目录带弹性指示条，右侧包含模型连接、检索模型、会话偏好、外观与关于 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Info, Palette, Plug, Search, SlidersHorizontal } from "lucide-react";
+import { ProjectSkills } from "./ProjectSkills";
+import { BookOpenCheck, Info, Palette, Plug, Search, SlidersHorizontal } from "lucide-react";
 import {
   AnimatePresence,
   animate,
@@ -33,6 +34,7 @@ const SECTIONS = [
   { id: "model", label: "模型连接", icon: Plug },
   { id: "retrieval", label: "检索模型", icon: Search },
   { id: "chat", label: "会话偏好", icon: SlidersHorizontal },
+  { id: "skills", label: "项目 Skill", icon: BookOpenCheck },
   { id: "appearance", label: "外观", icon: Palette },
   { id: "about", label: "关于", icon: Info },
 ] as const;
@@ -472,6 +474,7 @@ function RetrievalSection() {
 }
 
 export interface SettingsDialogProps {
+  project: { id: string; name: string } | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   modelId: string;
@@ -482,6 +485,7 @@ export interface SettingsDialogProps {
 }
 
 export function SettingsDialog({
+  project,
   open,
   onOpenChange,
   modelId,
@@ -593,6 +597,12 @@ export function SettingsDialog({
                   <ModelConnect modelId={modelId} onModelId={onModelId} />
                 ) : section === "retrieval" ? (
                   <RetrievalSection />
+                ) : section === "skills" ? (
+                  project ? (
+                    <ProjectSkills project={project} key={project.id} />
+                  ) : (
+                    <p className="settingsBody">创建项目后，就可以给它添加 Skill。</p>
+                  )
                 ) : section === "chat" ? (
                   <div className="settingsBody">
                     <div className="settingsSurface">

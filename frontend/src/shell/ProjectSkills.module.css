@@ -1,0 +1,241 @@
+.space {
+  font-size: var(--text-sm);
+  color: var(--foreground);
+}
+.body {
+  overscroll-behavior: contain;
+}
+.heading,
+.row,
+.bar,
+.entry,
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.heading strong {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+}
+.space :where(p) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 12px 0 20px;
+}
+.space :where(b) {
+  font-weight: 550;
+  color: var(--foreground);
+}
+.space :where(small),
+.hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.space :is(.body, .bar) button:not(:disabled) {
+  cursor: pointer;
+}
+.space :is(.body, .bar) button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.body button:not(.toggle),
+.bar > button:not(:last-child) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  padding: 6px 9px;
+  border-radius: 9px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+  min-height: 32px;
+}
+.body button:not(.toggle):hover,
+.bar > button:not(:last-child):hover {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.body button:active {
+  background: var(--surface-active);
+}
+.body .heading .primary,
+.body .choice [aria-pressed="true"] {
+  color: var(--accent-strong);
+  background: var(--accent-subtle);
+  font-weight: 550;
+}
+.body .heading .primary:hover,
+.body .choice [aria-pressed="true"]:hover {
+  color: var(--accent-strong);
+  background: var(--accent-subtle-hover);
+}
+.body svg,
+.bar > button:not(:last-child) svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.8;
+}
+.examples {
+  margin: 24px 0;
+}
+.examples h3 {
+  font-size: 13px;
+  font-weight: 550;
+  margin: 0 0 8px;
+}
+.examples button:not(.toggle),
+.entry button:not(.toggle) {
+  gap: 12px;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  line-height: 1.6;
+  text-align: left;
+  padding: 11px 10px;
+  border-radius: 10px;
+}
+.examples button b {
+  margin-inline-end: 12px;
+}
+.examples button > span,
+.entry button > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.examples button svg:first-child {
+  color: var(--accent-strong);
+}
+.examples button svg:last-child,
+.entry button svg {
+  color: var(--text-muted);
+  width: 14px;
+}
+.entry button > span > * {
+  display: block;
+}
+.entry button > span > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.entry {
+  padding: 4px 4px 4px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.entry:last-child {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.toggle {
+  width: 37px;
+  height: 22px;
+  flex: none;
+  position: relative;
+  border: 0;
+  border-radius: 12px;
+  background: var(--control-track);
+  transition: background 0.18s;
+  cursor: pointer;
+}
+.toggle[aria-checked="true"] {
+  background: var(--control-on);
+}
+.toggle span {
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--control-thumb);
+}
+.toggle[aria-checked="true"] span {
+  background: var(--control-thumb-on);
+}
+.form {
+  padding: 0;
+  border: 0;
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.form label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 1.65;
+}
+.form input,
+.form textarea {
+  margin: 4px 0 2px;
+  display: block;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  width: 100%;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.6;
+  background: var(--surface);
+  resize: vertical;
+}
+.form :is(input, textarea):focus {
+  border-color: var(--accent);
+  outline: 3px solid var(--accent-subtle);
+}
+.choice {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.choice button {
+  min-width: 64px;
+}
+.row {
+  justify-content: space-between;
+  font-size: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.notice {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 22px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+}
+.bar {
+  border-top: 1px solid var(--border-subtle);
+  padding: 10px 22px;
+  min-height: 58px;
+  justify-content: space-between;
+  gap: 4px;
+}
+.bar > span:empty {
+  flex: 1;
+}
+.bar > button.remove:not(:last-child) {
+  color: var(--ink-rose);
+}
+.space :where(button):focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .space * {
+    transition: none !important;
+  }
+}
