@@ -19,9 +19,17 @@
   height: 18px;
 }
 @container reader (max-width:780px) {
-  .trigger span {
+  .trigger[data-drawing="false"] span {
     display: none;
   }
+}
+@container reader (max-width:445px) {
+  .trigger[data-drawing="true"] span {
+    display: none;
+  }
+}
+.choices {
+  flex-wrap: wrap;
 }
 .prompt {
   width: min(340px, calc(88vw - 16px));

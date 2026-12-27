@@ -42,6 +42,12 @@ export const actionNames: Record<ProposalStep["operation"], string> = {
   insert_after: "插入段落",
   format: "设置段落",
 };
+const drawRequest = "请在本页留白处手绘插画，避开原文。描述多处时，每处画成独立的一组。\n";
+export const subjectLimit = 2400 - drawRequest.length;
+export function artRequest(description: string) {
+  return drawRequest + description.trim();
+}
+
 export interface Instruction {
   instruction: string;
   vision: boolean;
@@ -52,6 +58,7 @@ export type Phase = "base" | "planning" | "playing" | "review" | "accepting" | "
 export interface Stage {
   phase: Phase;
   title: string;
+  illustration?: boolean;
   message?: string;
   proposal?: Proposal;
   count: number;

@@ -38,6 +38,7 @@ export function translated(points: Point[], from: Point, to: Point): Point[] {
   const { x, y, r, b } = bounds(points);
   const dx = Math.max(-x, Math.min(1 - r, to[0] - from[0]));
   const dy = Math.max(-y, Math.min(1 - b, to[1] - from[1]));
+  if (Math.abs(dx) + Math.abs(dy) < 1e-10) return points;
   return points.map(([a, c]) => [unit(a + dx), unit(c + dy)]);
 }
 export function viable(mark: Mark, width: number, height: number) {
@@ -67,12 +68,15 @@ export function catalog(marks: Mark[]) {
   return [...groups.values()]
     .map((items) => {
       const anchor = items.find((m) => m.regions?.length) ?? items[0];
+      const drawing = anchor.group_id && items.every((m) => m.kind === "pen");
       const label =
         anchor.text ||
-        items
-          .filter((m) => m.kind === "label")
-          .map((m) => m.text)
-          .join(" → ");
+        (drawing
+          ? "手绘插画 · " + items.length + " 笔"
+          : items
+              .filter((m) => m.kind === "label")
+              .map((m) => m.text)
+              .join(" → "));
       return { anchor, label, count: items.length };
     })
     .sort(({ anchor: a }, { anchor: b }) => a.page - b.page || a.points[0][1] - b.points[0][1]);
@@ -87,12 +91,15 @@ export function relatives(items: Mark[], mark: Mark) {
 export function shiftedDiagram(items: Mark[], mark: Mark, from: Point, to: Point): Mark[] | null {
   if (!mark.group_id) return null;
   const group = relatives(items, mark);
-  if (group.length < 2 || group.some((m) => m.regions?.length)) return null;
-  const points = translated(
-    group.flatMap((m) => m.points),
-    from,
-    to,
-  );
+  if (
+    !group.length ||
+    (group.length < 2 && mark.kind !== "pen") ||
+    group.some((m) => m.regions?.length)
+  )
+    return null;
+  const original = group.flatMap((m) => m.points);
+  const points = translated(original, from, to);
+  if (original === points) return group;
   let index = 0;
   return group.map((m) => {
     const start = index;

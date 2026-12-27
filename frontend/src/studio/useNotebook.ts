@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import type { Ink } from "./ink";
 import type { InkState, Pen } from "./InkSurface";
 import { relatives, replaceMarks } from "./coordinates";
+import { copyArt, illustration, maxNotes, scaleArt } from "./illustration";
 import type { Working } from "./document";
 import type { Mark, Notes } from "./protocol";
 export function useNotebook(working: Working<Notes>) {
@@ -16,6 +17,7 @@ export function useNotebook(working: Working<Notes>) {
   const marks = state.doc?.content.items ?? [];
   const saved = marks.find((item) => item.id === selected);
   const chosen = saved ?? pending;
+  const art = illustration(marks, saved);
   function inspect(mark: Mark | null) {
     pick(mark?.id ?? null);
     setPending(mark && !marks.some((item) => item.id === mark.id) ? mark : null);
@@ -51,7 +53,28 @@ export function useNotebook(working: Working<Notes>) {
     else setPending(changed);
   }
   function drawTogether(all: Mark[]) {
-    doc.update((notes) => ({ ...notes, items: replaceMarks(notes.items, all) }));
+    const active = all.find((mark) => mark.id === selected);
+    if (active) setWidth(active.width);
+    doc.update((notes) => {
+      const items = replaceMarks(notes.items, all);
+      return items.every((item, index) => item === notes.items[index])
+        ? notes
+        : { ...notes, items };
+    });
+  }
+  function scaleIllustration(ratio: number) {
+    if (!art) return;
+    const scaled = scaleArt(art, ratio);
+    if (scaled !== art) drawTogether(scaled);
+  }
+  function duplicateIllustration() {
+    if (!art || marks.length + art.length > maxNotes) return;
+    const copy = copyArt(art);
+    doc.update((notes) => ({ ...notes, items: [...notes.items, ...copy] }));
+    setPending(null);
+    pick(copy[0].id);
+    color(copy[0].ink);
+    setWidth(copy[0].width);
   }
   function separate(mark: Mark) {
     drawTogether(relatives(marks, mark).map((m) => ({ ...m, group_id: null })));
@@ -89,6 +112,9 @@ export function useNotebook(working: Working<Notes>) {
     working,
     surface,
     chosen,
+    art,
+    scaleIllustration,
+    duplicateIllustration,
     confirmText,
     separate,
     setTool,

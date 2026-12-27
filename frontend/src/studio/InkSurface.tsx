@@ -1,4 +1,13 @@
-import { Fragment, memo, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
+import {
+  Fragment,
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as Pointer,
+  type KeyboardEvent,
+} from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
 import { uniqueId, type Mark, type MarkKind, type Point } from "./protocol";
@@ -7,6 +16,7 @@ import { paperColor, type Ink } from "./ink";
 import { shiftedDiagram, replaceMarks, bounds, pagePoint, translated, viable } from "./coordinates";
 import { trace, pathData, bendAt, type PenStyle, type Sheet } from "./nib";
 import { outline, pressureAt, recordSample, smoothStroke } from "./freehand";
+import { artBounds, corners, illustration, resizeArt, type Corner } from "./illustration";
 import s from "./InkSurface.module.css";
 
 export type Pen = MarkKind | "select" | "erase";
@@ -31,8 +41,10 @@ type Drag = {
   start: Point;
   original: Mark;
   moving?: Mark[];
+  art?: Mark[] | null;
+  corner?: Corner;
   current: Mark;
-  action: "bend" | "draw" | "move" | "resize" | "pick";
+  action: "bend" | "draw" | "move" | "resize" | "scale" | "pick";
   moved: boolean;
 };
 
@@ -234,6 +246,40 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
   const members = state.marks.filter((m) => m.page === pageNumber && m.id !== preview?.id);
   const marks = moving ? replaceMarks(members, moving) : members;
   const tool = state.tool;
+  const selected =
+    !state.disabled && tool === "select" ? marks.find((m) => m.id === state.selected) : null;
+  const art = illustration(marks, selected);
+  const frame = art && artBounds(art);
+  // 靠边时把缩放手柄收进纸面，避免裁掉可操作区域。
+  const inset = (v: number) => "max(7px, calc(" + v * 100 + "% - 4px))";
+  const box = frame && {
+    left: inset(frame.x),
+    top: inset(frame.y),
+    right: inset(1 - frame.r),
+    bottom: inset(1 - frame.b),
+  };
+  const selection = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    selection.current?.focus({ preventScroll: true });
+  }, [selected?.group_id]);
+  function nudge(e: KeyboardEvent<HTMLDivElement>) {
+    if (!art || !selected || e.altKey || e.metaKey || e.ctrlKey) return;
+    const dx = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+    const dy = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+    if (!dx && !dy) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+    const delta = e.shiftKey ? 10 : 1;
+    const dest = pagePoint(
+      rect.left + rect.width / 2 + dx * delta,
+      rect.top + rect.height / 2 + dy * delta,
+      rect,
+      rotation,
+    );
+    const next = shiftedDiagram(art, selected, [0.5, 0.5], dest);
+    if (next) state.drawTogether(next);
+  }
   function point(e: Pointer<HTMLDivElement>) {
     return pagePoint(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), rotation);
   }
@@ -253,12 +299,20 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     }
     if (before?.regions?.length && tool === "select") return;
     const origin = point(e);
+    const corner = corners.find((name) => name === hit?.dataset.corner);
     let action: Drag["action"] = "draw";
     let original: Mark;
     if (tool === "select") {
       if (!before) return;
       original = before;
-      action = hit?.dataset.bend ? "bend" : hit?.dataset.resize ? "resize" : "move";
+      action =
+        corner && art
+          ? "scale"
+          : hit?.dataset.bend
+            ? "bend"
+            : hit?.dataset.resize
+              ? "resize"
+              : "move";
     } else {
       const text = tool === "note" || tool === "label";
       original = {
@@ -283,6 +337,8 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       start: origin,
       current: original,
       original,
+      corner,
+      art: tool === "select" ? illustration(marks, original) : null,
       action,
       moved: false,
     };
@@ -304,6 +360,11 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       return;
     d.moved = true;
     let coords: Point[];
+    if (d.action === "scale" && d.art && d.corner) {
+      d.moving = resizeArt(d.art, d.corner, d.start, p, paper);
+      setMoving(d.moving);
+      return;
+    }
     if (d.action === "move") {
       const linked = shiftedDiagram(state.marks, d.original, d.start, p);
       if (linked) {
@@ -347,7 +408,8 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       e.currentTarget.releasePointerCapture(e.pointerId);
     if (state.disabled) return;
     if (d.moving) {
-      state.drawTogether(d.moving);
+      if (d.moving !== d.art) state.drawTogether(d.moving);
+      if (d.art && d.original.id !== state.selected) state.inspect(d.original);
       return;
     }
     if (d.action === "pick" || (!d.moved && d.action !== "draw")) state.inspect(mark);
@@ -366,6 +428,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
     >
+      {selected && box && <div className={s.artArea} style={box} data-mark={selected.id} />}
       {marks.map((mark) => (
         <div key={mark.id} className={s.wrapper} data-pending={state.pending?.has(mark.id)}>
           {mark.regions?.length ? (
@@ -380,7 +443,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
             <Artwork
               key={mark.id}
               mark={mark}
-              selected={state.selected === mark.id}
+              selected={!art && state.selected === mark.id}
               active={!state.disabled}
               scale={scale}
               {...paper}
@@ -388,6 +451,27 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
           )}
         </div>
       ))}
+      {selected && box && (
+        <div
+          ref={selection}
+          className={s.artFrame}
+          style={box}
+          data-rotated={rotation % 180 !== 0}
+          role="group"
+          aria-label="已选整幅插画，可用方向键移动"
+          tabIndex={0}
+          onKeyDown={nudge}
+        >
+          {corners.map((corner) => (
+            <i
+              key={corner}
+              data-mark={selected.id}
+              data-corner={corner}
+              title="拖动等比缩放整幅插画"
+            />
+          ))}
+        </div>
+      )}
       {preview && (
         <Artwork mark={preview} selected={false} active={false} scale={scale} {...paper} />
       )}

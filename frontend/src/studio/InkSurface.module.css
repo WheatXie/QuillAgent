@@ -138,3 +138,62 @@
 .wrapper[data-pending="true"] {
   visibility: hidden;
 }
+
+.artArea,
+.artFrame {
+  position: absolute;
+  touch-action: none;
+}
+.artArea {
+  cursor: grab;
+}
+.artArea:active {
+  cursor: grabbing;
+}
+.artFrame {
+  pointer-events: none;
+  color: var(--accent-strong);
+  outline: 1px solid currentColor;
+  outline-offset: 0;
+  border-radius: 1px;
+}
+.artFrame:focus-visible {
+  outline-width: 2px;
+}
+.artFrame i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: nwse-resize;
+}
+.artFrame i::before {
+  content: "";
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+}
+.artFrame i[data-corner$="w"] {
+  left: 0;
+}
+.artFrame i[data-corner$="e"] {
+  left: 100%;
+}
+.artFrame i[data-corner^="n"] {
+  top: 0;
+}
+.artFrame i[data-corner^="s"] {
+  top: 100%;
+}
+.artFrame[data-rotated="false"] :is([data-corner="ne"], [data-corner="sw"]),
+.artFrame[data-rotated="true"] :is([data-corner="nw"], [data-corner="se"]) {
+  cursor: nesw-resize;
+}

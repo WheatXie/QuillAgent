@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useEffectEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useEffectEvent,
+  useState,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, ChevronLeft, ChevronRight, Square, Eye, X, CircleAlert } from "lucide-react";
@@ -137,11 +144,55 @@ function Review({ state, desk, proposal }: { state: Stage; desk: Assistant; prop
 const status = {
   base: "保存最近的修改",
   planning: "Agent 正在阅读",
-  playing: "Agent 正在演示",
+  playing: "正在本机演示",
   accepting: "正在写入副本",
   review: "核对修改",
   message: "未写入",
 };
+
+function Elapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const from = performance.now();
+    const tick = window.setInterval(
+      () => setSeconds(Math.floor((performance.now() - from) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(tick);
+  }, []);
+  return (
+    <span className={s.elapsed} role="timer" aria-live="off">
+      已等待 {seconds} 秒
+    </span>
+  );
+}
+
+function StageStatus({ state }: { state: Stage }) {
+  const { phase, proposal, current, parallel = 1, illustration } = state;
+  const composing = phase === "planning" && illustration;
+  let detail = state.title;
+  if (phase === "playing" && proposal) {
+    const action =
+      parallel > 1
+        ? `同时绘制 ${parallel} 处 · ${current + 1}–${current + parallel}`
+        : `${actionNames[proposal.steps[current].operation]} · ${current + 1}`;
+    detail = `${action} / ${proposal.steps.length}`;
+  }
+  return (
+    <div className={s.status}>
+      <strong role="status">{composing ? "正在等待模型构图" : status[phase]}</strong>
+      <span>
+        {detail}
+        {phase === "planning" && (
+          <>
+            {" "}
+            · <Elapsed />
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
 
 export function AgentStage({
   desk,
@@ -261,29 +312,7 @@ export function AgentStage({
             <div className={s.indicator}>
               <QuillSpark />
             </div>
-            <div role="status" className={s.status}>
-              <strong>{status[phase]}</strong>
-              <span>
-                {phase === "accepting"
-                  ? state.title
-                  : proposal
-                    ? parallel > 1
-                      ? "同时绘制 " +
-                        parallel +
-                        " 处 · " +
-                        (current + 1) +
-                        "–" +
-                        (current + parallel) +
-                        " / " +
-                        proposal.steps.length
-                      : actionNames[proposal.steps[current].operation] +
-                        " · " +
-                        (current + 1) +
-                        " / " +
-                        proposal.steps.length
-                    : state.title + " · 暂时由助手操作"}
-              </span>
-            </div>
+            <StageStatus state={state} />
             {working && (
               <button
                 type="button"

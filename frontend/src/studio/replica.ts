@@ -53,9 +53,9 @@ export class Replica<T extends Content> {
       error instanceof Error ? error.message : "网络异常，请重试",
     );
   }
-  replace = (doc: Snapshot<T>) => {
+  replace = (doc: Snapshot<T>, previous: T[] = []) => {
     this.cancel();
-    this.past = [];
+    this.past = previous.slice(-cap);
     this.future = [];
     this.group = null;
     this.dirty = false;

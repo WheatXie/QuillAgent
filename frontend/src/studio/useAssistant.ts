@@ -3,6 +3,7 @@ import { ApiFailure, send } from "@/api";
 import type { Working } from "./document";
 import type { Content, Snapshot } from "./protocol";
 import type { Instruction, Job, Proposal, Stage } from "./assistant";
+import { artHistory } from "./illustration";
 
 interface Run {
   url: string;
@@ -70,7 +71,11 @@ export function useAssistant() {
       count: 0,
     });
   }
-  async function start<T extends Content>(working: Working<T>, task: Instruction) {
+  async function start<T extends Content>(
+    working: Working<T>,
+    task: Instruction,
+    illustration = false,
+  ) {
     if (current.current) return;
     const url = working.path + "/assistant/";
     const title =
@@ -91,7 +96,8 @@ export function useAssistant() {
             { ...run.server, proposal_id: key },
             AbortSignal.timeout(25000),
           );
-          working.doc.replace(saved);
+          const prior = working.doc.get().doc?.content;
+          working.doc.replace(saved, artHistory(prior, saved.content));
           run.released = true;
           if (current.current === run) {
             current.current = null;
@@ -114,7 +120,7 @@ export function useAssistant() {
       },
     };
     current.current = run;
-    const initial: Stage = { phase: "base", title, count: 0, current: 0 };
+    const initial: Stage = { phase: "base", title, illustration, count: 0, current: 0 };
     setStage(initial);
     try {
       const original = await working.doc.flush();
@@ -159,7 +165,11 @@ export function useAssistant() {
       cancel(run);
       if (current.current !== run) return;
       current.current = null;
-      setStage({ ...initial, phase: "message", title: "这次没有写入", message: friendly(e) });
+      const message =
+        illustration && e instanceof DOMException && e.name === "TimeoutError"
+          ? "等待构图超时。可以简化细节，或将多幅插画分开生成。"
+          : friendly(e);
+      setStage({ ...initial, phase: "message", title: "这次没有写入", message });
     }
   }
   function land(index: number, arriving = false, parallel = 1) {

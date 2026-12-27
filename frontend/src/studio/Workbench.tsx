@@ -45,16 +45,16 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
   const agent = useAssistant();
   const preview = useMemo(() => showChanges(agent.stage), [agent.stage]);
   const book = useNotebook(notes);
-  const notesAgent = (
+  const notesAgent = (kind: "notes" | "illustration") => (
     <AssistantPrompt
-      kind="notes"
+      kind={kind}
       disabled={book.surface.disabled}
       selected={book.chosen?.id ?? null}
       page={book.chosen?.page ?? page}
       launch={(request) => {
         if (book.confirmText.current && !book.confirmText.current()) return false;
         book.reset();
-        void agent.start(notes, request);
+        void agent.start(notes, request, kind === "illustration");
         return true;
       }}
     />
@@ -135,7 +135,8 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
                   go={(m) => go(m.page, m.points[0][1])}
                   actions={
                     <>
-                      {notesAgent}
+                      {notesAgent("illustration")}
+                      {notesAgent("notes")}
                       <ExportButton working={notes} title={file.name} />
                     </>
                   }

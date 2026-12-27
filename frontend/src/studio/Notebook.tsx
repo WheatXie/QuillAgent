@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Circle,
+  CopyPlus,
   CornerDownLeft,
   Highlighter,
   MessageSquareText,
@@ -19,8 +20,12 @@ import {
   X,
   List,
   Ellipsis,
+  ZoomIn,
+  ZoomOut,
+  Paintbrush,
 } from "lucide-react";
 import { catalog, relatives } from "./coordinates";
+import { artBounds, maxNotes } from "./illustration";
 import { Action, Option, Popup, Swatches } from "./Tools";
 import { Revision, SaveNotice } from "./Revision";
 import { inkColor, type Ink } from "./ink";
@@ -187,7 +192,7 @@ export function NotebookBar({
                     <i style={{ background: inkColor(mark.ink) }} />
                     <span>
                       第 {mark.page} 页 · {mark.author === "agent" ? "助手" : "手动"}
-                      {count > 1 && !mark.regions?.length ? "图解" : ""}
+                      {count > 1 && mark.kind !== "pen" && !mark.regions?.length ? "图解" : ""}
                       <strong>{label || nameFor(mark.kind)}</strong>
                     </span>
                   </Option>
@@ -204,8 +209,67 @@ export function NotebookBar({
   );
 }
 
+function IllustrationTools({
+  book,
+  group,
+  mark,
+  edit,
+}: {
+  book: Notebook;
+  group: Mark[];
+  mark: Mark;
+  edit: () => void;
+}) {
+  const { surface, scaleIllustration, duplicateIllustration, separate } = book;
+  const { x, y, r, b } = artBounds(group);
+  const extent = Math.max(r - x, b - y);
+  const full = surface.marks.length + group.length > maxNotes;
+  return (
+    <section className={s.artTools} aria-label="插画工具" data-left={x + r > 1}>
+      <div className={s.head}>
+        <Paintbrush size={14} />第 {mark.page} 页 · 手绘插画 · {group.length} 笔
+        <Action label="收起插画工具" onClick={book.reset}>
+          <X />
+        </Action>
+      </div>
+      <div className={s.artActions}>
+        <Action
+          label="等比缩小插画"
+          onClick={() => scaleIllustration(1 / 1.15)}
+          disabled={extent <= 0.025}
+        >
+          <ZoomOut />
+        </Action>
+        <Action label="等比放大插画" onClick={() => scaleIllustration(1.15)} disabled={extent >= 1}>
+          <ZoomIn />
+        </Action>
+        <Action
+          label={full ? "批注数量已达上限" : "复制整幅插画"}
+          onClick={duplicateIllustration}
+          disabled={full}
+        >
+          <CopyPlus />
+        </Action>
+        <Action label="编辑这笔的批注" onClick={edit}>
+          <MessageSquareText />
+        </Action>
+        {group.length > 1 && (
+          <button type="button" className={s.split} onClick={() => separate(mark)}>
+            拆开
+          </button>
+        )}
+        <Action label="删除整组" onClick={() => surface.remove(mark.id)}>
+          <Trash2 />
+        </Action>
+      </div>
+      <small>拖动插画可移动，拖动四角可等比缩放。</small>
+    </section>
+  );
+}
+
 function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
   const { surface, apply } = book;
+  const [editing, setEditing] = useState(false);
   const [text, setText] = useState(mark.text);
   const [before, setBefore] = useState(mark.text);
   const reduced = useReducedMotion();
@@ -230,6 +294,10 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
     save();
     return true;
   });
+  if (book.art && !editing)
+    return (
+      <IllustrationTools group={book.art} book={book} mark={mark} edit={() => setEditing(true)} />
+    );
   return (
     <motion.section
       aria-label="批注内容"
