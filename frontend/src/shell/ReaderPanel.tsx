@@ -1,18 +1,31 @@
 /** 阅读区面板：有文件时铺阅读器，没文件时是安静的空阅读台 */
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { FileNode } from "@/api";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
-import {
-  PDFViewer,
-  type PDFViewerHandle,
-  type PDFViewerPageOverlayProps,
+import type {
+  PDFViewerHandle,
+  PDFViewerPageOverlayProps,
+  PDFViewerProps,
 } from "@/components/extend/pdf-viewer";
 import { pageBoxPercent } from "./geometry";
 import { EmptyPaperGlyph, MetaRestoreGlyph } from "./ReaderGlyphs";
 import { READER_MOTION, usePressFeedback, useSyncCardToHostWidth } from "./readerMotion";
 import type { RefHighlight } from "./refs";
 import styles from "./ReaderPanel.module.css";
+
+const PDFViewer = lazy<React.ComponentType<PDFViewerProps & React.RefAttributes<PDFViewerHandle>>>(
+  () =>
+    import("@/components/extend/pdf-viewer")
+      .then(({ PDFViewer }) => ({ default: PDFViewer }))
+      .catch(() => ({
+        default: () => (
+          <div role="alert" className={styles.emptyStage}>
+            阅读器加载失败，请刷新后重试。
+          </div>
+        ),
+      })),
+);
 
 export interface ReaderPanelProps {
   reading: FileNode | null;
@@ -187,25 +200,33 @@ export function ReaderPanel({
     <main ref={cardRef} className={`card ${styles.card}`} aria-label="阅读区">
       {reading ? (
         <div className={styles.stage}>
-          <PDFViewer
-            ref={viewerRef}
-            src={src}
-            fileName={reading.name}
-            showUpload={false}
-            /* 阅读区是主体：默认按卡宽铺满，窗口窄了也不出现横向裁切 */
-            defaultZoom="fit-width"
-            className="viewer"
-            toolbarActions={
-              metaHidden ? (
-                <MetaRestoreButton floating={false} onShowMeta={onShowMeta} />
-              ) : undefined
+          <Suspense
+            fallback={
+              <div role="status" className={styles.emptyStage}>
+                正在打开文献…
+              </div>
             }
-            renderPageOverlay={renderOverlay}
-            onDocumentLoadSuccess={() => {
-              // 新文档真正挂上才放行；容器由上面的轮询等这个信号后再交出去
-              setReadySrc(src);
-            }}
-          />
+          >
+            <PDFViewer
+              ref={viewerRef}
+              src={src}
+              fileName={reading.name}
+              showUpload={false}
+              /* 阅读区是主体：默认按卡宽铺满，窗口窄了也不出现横向裁切 */
+              defaultZoom="fit-width"
+              className="viewer"
+              toolbarActions={
+                metaHidden ? (
+                  <MetaRestoreButton floating={false} onShowMeta={onShowMeta} />
+                ) : undefined
+              }
+              renderPageOverlay={renderOverlay}
+              onDocumentLoadSuccess={() => {
+                // 新文档真正挂上才放行；容器由上面的轮询等这个信号后再交出去
+                setReadySrc(src);
+              }}
+            />
+          </Suspense>
         </div>
       ) : (
         <div className={styles.emptyStage}>

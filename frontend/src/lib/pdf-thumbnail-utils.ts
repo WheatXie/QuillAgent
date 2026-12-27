@@ -1,7 +1,6 @@
 import type { PdfDocumentObject, PdfEngine } from "@embedpdf/models";
 
-const PDFIUM_VERSION = "2.15.0";
-const PDFIUM_WASM_URL = `https://cdn.jsdelivr.net/npm/@embedpdf/pdfium@${PDFIUM_VERSION}/dist/pdfium.wasm`;
+import pdfiumAsset from "quill-pdfium/pdfium.wasm?url";
 
 let sharedEnginePromise: Promise<PdfEngine> | null = null;
 const pdfDocumentCache = new Map<string, Promise<PdfDocumentObject>>();
@@ -17,9 +16,14 @@ export function getPdfSourceUrl(src: string) {
 }
 
 export function loadSharedPdfEngine() {
-  sharedEnginePromise ??= import("@embedpdf/engines/pdfium-worker-engine").then(
-    ({ createPdfiumEngine }) => createPdfiumEngine(PDFIUM_WASM_URL, {}),
-  );
+  sharedEnginePromise ??= import("@embedpdf/engines/pdfium-worker-engine")
+    .then(({ createPdfiumEngine }) =>
+      createPdfiumEngine(new URL(pdfiumAsset, window.location.href).href, {}),
+    )
+    .catch((error) => {
+      sharedEnginePromise = null;
+      throw error;
+    });
 
   return sharedEnginePromise;
 }
@@ -37,6 +41,7 @@ export async function loadPdfDocument(url: string) {
         .toPromise(),
     );
     pdfDocumentCache.set(url, documentPromise);
+    void documentPromise.catch(() => pdfDocumentCache.delete(url));
   }
 
   return documentPromise;
@@ -79,6 +84,7 @@ export function renderPdfThumbnailUrl({
       return URL.createObjectURL(blob);
     })();
     thumbnailUrlCache.set(cacheKey, thumbnailPromise);
+    void thumbnailPromise.catch(() => thumbnailUrlCache.delete(cacheKey));
   }
 
   return thumbnailPromise;

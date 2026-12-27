@@ -138,13 +138,15 @@ function Shell() {
 
   // 出错不再挤在面板里，统一进通知栏
   /** 统一的失败出口：业务码决定提示语气与后续动作，没登记的码退回后端原话 */
-  // 不是 memo：它只被事件与只跑一次的挂载流程用，identity 抖动不该牵动 effect
-  const fail = (error: unknown, title = "操作失败") => {
-    const notice = noticeOf(error, title);
-    if (!notice) return;
-    if (notice.openSettings) setSettingsOpen(true);
-    toast({ type: notice.type, title: notice.title, description: notice.description });
-  };
+  const fail = useCallback(
+    (error: unknown, title = "操作失败") => {
+      const notice = noticeOf(error, title);
+      if (!notice) return;
+      if (notice.openSettings) setSettingsOpen(true);
+      toast({ type: notice.type, title: notice.title, description: notice.description });
+    },
+    [toast, setSettingsOpen],
+  );
 
   // 会话列表跟着项目加载：切到文件页再回来不会重拉，也不会改动在跑的那一轮
   const sessions = useSessions(project?.id ?? null, project !== null, fail);
@@ -168,7 +170,7 @@ function Shell() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [fail]);
 
   const chatModels = useMemo(
     () => toChatModels(modelIds.length ? modelIds : modelId ? [modelId] : []),
@@ -332,7 +334,7 @@ function Shell() {
         await loadTree(last.id);
       })
       .catch((error: unknown) => fail(error, "读取项目失败"));
-  }, [activateProject, loadTree]);
+  }, [activateProject, loadTree, fail]);
 
   // 阅读就绪后检索索引仍可能在构建。上次请求结束后才安排下一次，避免慢响应倒灌。
   useEffect(() => {
