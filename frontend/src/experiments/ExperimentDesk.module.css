@@ -1,0 +1,205 @@
+.dialog.dialog {
+  width: min(calc(100vw - var(--space-8)), 760px);
+  overflow-wrap: anywhere;
+}
+.dialog.dialog > div:last-child {
+  padding-block-start: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+.dialog :is(p, h3, blockquote, pre, ul, fieldset) {
+  margin: 0;
+}
+.dialog h3 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.body {
+  min-width: 0;
+  max-height: min(65dvh, 680px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  margin: -4px;
+  scrollbar-width: thin;
+}
+.nav,
+.line,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.line,
+.actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.nav > span {
+  flex: 1;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.line > p,
+.line > span {
+  flex: 1 1 220px;
+}
+.stack,
+.output {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  border: 0;
+  padding: 0;
+}
+.stack label {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.stack :is(input:not([type="checkbox"]), select, textarea) {
+  min-width: 0;
+  width: 100%;
+  border-radius: 10px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.stack select {
+  text-overflow: ellipsis;
+}
+.stack textarea {
+  resize: vertical;
+}
+.stack :is(input, select, textarea):focus {
+  border-color: var(--border-strong);
+}
+.stack .mono,
+.stack pre,
+.stack code {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+.stack .claim {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+.stack pre,
+.stack blockquote {
+  white-space: pre-wrap;
+  max-height: min(40dvh, 360px);
+  overflow: auto;
+  border-radius: 10px;
+  padding: var(--space-3);
+  background: var(--surface-muted);
+}
+.grid,
+.selectRow {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.selectRow {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.stack .confirm {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.confirm input {
+  margin: 3px 0 0;
+  flex: none;
+  accent-color: var(--control-on);
+}
+.actions,
+.divider {
+  border-top: 1px solid var(--border);
+  padding-block-start: var(--space-3);
+}
+.actions {
+  justify-content: flex-end;
+}
+.actions > :first-child {
+  margin-inline-end: auto;
+}
+.hint,
+.notice,
+.nav > span,
+.history small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+}
+.notice {
+  color: var(--danger);
+}
+.history {
+  padding: 0;
+  list-style: none;
+}
+.history li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.history button {
+  width: 100%;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  font: inherit;
+  border: none;
+  border-radius: 12px;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.history button:hover {
+  background: var(--surface-hover);
+}
+.output {
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+.output[data-match="true"] h3 {
+  color: var(--success);
+}
+.output strong {
+  display: block;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+.output summary {
+  cursor: pointer;
+}
+@media (max-width: 550px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .selectRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nav > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .history button {
+    transition: none;
+  }
+}

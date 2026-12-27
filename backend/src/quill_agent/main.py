@@ -29,6 +29,9 @@ from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
 from .errors import ApiError, ErrorCode
+from .experiments import runner as experiment_runner
+from .experiments import store as experiment_store
+from .experiments.routes import router as experiment_router
 from .markdown_source import MAX_BYTES as MARKDOWN_MAX_BYTES
 from .markdown_source import MarkdownSummary, is_markdown, markdown_sections, parse_markdown
 from .merge import fuse
@@ -108,6 +111,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await sweep_trash()
     await recover_interrupted()
     yield
+    await experiment_runner.stop_all()
     while _BACKGROUND:
         await asyncio.gather(*_BACKGROUND, return_exceptions=True)
     await engine.dispose()
@@ -240,6 +244,7 @@ async def recover_interrupted() -> None:
         )
         for row in rows.all():
             await _recover_file(row)
+        await experiment_store.recover(session)
         await session.commit()
 
 
@@ -591,6 +596,7 @@ async def delete_project(project_id: str, session: SessionDep) -> schemas.OkOut:
     clear_search_cache()
     shutil.rmtree(folder, ignore_errors=True)
     for file_id in file_ids:
+        await experiment_runner.stop_all(file_id)
         shutil.rmtree(DERIVED_DIR / file_id, ignore_errors=True)
         shutil.rmtree(TRASH_DIR / file_id, ignore_errors=True)
     return {"ok": True}
@@ -779,7 +785,9 @@ async def delete_file(file_id: str, session: SessionDep) -> schemas.FileOut:
         source.rename(stash / row.name)
     row.deleted_at = utcnow()
     row.updated_at = utcnow()
+    await experiment_store.cancel_for_file(session, file_id)
     await session.commit()
+    await experiment_runner.stop_all(file_id)
     schedule_purge(row)
     return schemas.file_out(row)
 
@@ -944,3 +952,4 @@ async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
 app.include_router(agent_router)
 app.include_router(studio_router)
 app.include_router(skills_router)
+app.include_router(experiment_router)

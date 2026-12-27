@@ -24,6 +24,7 @@ import type { BlocksPayload, FileNode } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
+import { ExperimentDesk } from "@/experiments/ExperimentDesk";
 import { formatSize } from "./model";
 import { isMarkdown } from "./markdownSource";
 import type { OutlineEntry, OutlineRow } from "./outline";
@@ -396,6 +397,7 @@ export function MetaPanel({
                 </span>
               )}
             </div>
+            <ExperimentDesk key={reading.id} file={reading} blocks={blocks} onJump={onJumpOutline} />
             {issue && (
               <motion.div
                 className={styles.recovery}

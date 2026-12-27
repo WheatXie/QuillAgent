@@ -13,6 +13,7 @@ class ErrorCode(IntEnum):
     LAYER_INVALID = 40004
     MARKDOWN_INVALID = 40005
     FILE_EXTENSION_CHANGED = 40006
+    EXPERIMENT_INVALID = 40007
 
     MARKDOWN_TOO_LARGE = 41301
 
@@ -26,6 +27,7 @@ class ErrorCode(IntEnum):
     APPROVAL_MISSING = 40407
     LAYER_MISSING = 40408
     RUN_MISSING = 40409
+    EXPERIMENT_MISSING = 40410
 
     # 409 当前状态不允许
     PROJECT_EXISTS = 40901
@@ -44,9 +46,13 @@ class ErrorCode(IntEnum):
     LAYER_CHANGED = 40914
     SKILLS_CONFLICT = 40915
     PROPOSAL_EXPIRED = 40916
+    EXPERIMENT_CONFLICT = 40917
+    EXPERIMENT_STALE = 40918
+    EXPERIMENT_LIMIT = 40919
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
+    EXPERIMENT_OFFLINE = 41202
 
     # 5xx 服务端或上游
     SETTINGS_UNREADABLE = 50001
@@ -74,6 +80,12 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.MARKDOWN_INVALID: "请上传非空的 UTF-8 Markdown 文本",
     ErrorCode.FILE_EXTENSION_CHANGED: "改名时请保留文件扩展名",
     ErrorCode.MARKDOWN_TOO_LARGE: "Markdown 文件过大，请拆分后导入",
+    ErrorCode.EXPERIMENT_INVALID: "请检查实验方案",
+    ErrorCode.EXPERIMENT_MISSING: "找不到这份实验记录",
+    ErrorCode.EXPERIMENT_CONFLICT: "实验状态已变化，请刷新记录",
+    ErrorCode.EXPERIMENT_STALE: "原文已改变，请重新选择依据并审阅方案",
+    ErrorCode.EXPERIMENT_LIMIT: "实验记录已满，请先导出并删除不再需要的记录",
+    ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
