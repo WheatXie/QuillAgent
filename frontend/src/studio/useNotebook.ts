@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import type { Ink } from "./ink";
 import type { InkState, Pen } from "./InkSurface";
 import type { Working } from "./document";
@@ -9,6 +9,7 @@ export function useNotebook(working: Working<Notes>) {
   const [ink, color] = useState<Ink>("azure");
   const [width, setWidth] = useState(2);
   const [style, setStyle] = useState<"hand" | "precise">("hand");
+  const confirmText = useRef<(() => boolean) | null>(null);
   const [selected, pick] = useState<string | null>(null);
   const [pending, setPending] = useState<Mark | null>(null);
   const marks = state.doc?.content.items ?? [];
@@ -66,6 +67,15 @@ export function useNotebook(working: Working<Notes>) {
     inspect,
     remove,
   };
-  return { working, surface, chosen, setTool, apply, stroke, reset: () => setTool("select") };
+  return {
+    working,
+    surface,
+    chosen,
+    confirmText,
+    setTool,
+    apply,
+    stroke,
+    reset: () => setTool("select"),
+  };
 }
 export type Notebook = ReturnType<typeof useNotebook>;

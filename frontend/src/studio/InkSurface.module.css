@@ -131,3 +131,34 @@
   pointer-events: auto;
   cursor: cell;
 }
+
+.wrapper {
+  display: contents;
+}
+.wrapper[data-pending="true"] {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wrapper[data-pending="false"] [data-note-line] {
+    animation: ink 0.36s cubic-bezier(0.17, 0.87, 0.28, 1) both;
+  }
+  .wrapper[data-pending="false"] .artwork {
+    animation: arrive 0.23s ease both;
+  }
+}
+@keyframes ink {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

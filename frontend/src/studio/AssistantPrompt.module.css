@@ -1,0 +1,121 @@
+.trigger,
+.prompt header,
+.prompt footer,
+.prompt label,
+.prompt button,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.trigger {
+  gap: 5px;
+  color: var(--accent-strong);
+  font-weight: 600;
+  padding: 0 6px;
+}
+.trigger svg {
+  width: 18px;
+  height: 18px;
+}
+@container reader (max-width:780px) {
+  .trigger span {
+    display: none;
+  }
+}
+.prompt {
+  width: min(340px, calc(88vw - 16px));
+  padding: 10px;
+  display: grid;
+  gap: 11px;
+  font-size: 13px;
+}
+.prompt header {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.prompt header svg {
+  height: 19px;
+  width: 19px;
+  color: var(--accent);
+}
+.prompt small {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 450;
+}
+.prompt textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  resize: vertical;
+  max-height: 40vh;
+  min-height: 84px;
+  padding: 10px 12px;
+  font: inherit;
+  line-height: 1.6;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  outline: 0;
+}
+.prompt textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+.prompt p {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.65;
+  margin: 0;
+}
+.prompt p[role="alert"] {
+  color: var(--danger);
+}
+.prompt label {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.prompt input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.prompt button {
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  font: inherit;
+}
+.prompt button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.choices button:hover {
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+.prompt footer {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.prompt footer button {
+  font-weight: 570;
+  font-size: 13px;
+  padding: 8px 12px;
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+.prompt footer button:not(:disabled):hover {
+  background: var(--accent-subtle-hover);
+}

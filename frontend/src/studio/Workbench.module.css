@@ -41,3 +41,15 @@
     transform: rotate(1turn);
   }
 }
+
+.root [data-agent-focus="true"]:is([data-block-id], [data-note-line], [data-paper-layout]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 5px;
+}
+.root [data-agent-focus="true"]:is([data-block-id], [data-note-line]) {
+  background-color: var(--accent-subtle);
+}
+.root g[data-agent-focus="true"] {
+  filter: drop-shadow(0 0 3px var(--accent));
+}

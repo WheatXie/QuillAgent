@@ -1,0 +1,308 @@
+.stage {
+  all: unset;
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  color: var(--foreground);
+  background: transparent;
+  overflow: hidden;
+  isolation: isolate;
+  overscroll-behavior: none;
+  font: inherit;
+  font-size: 13px;
+}
+.stage:not([open]) {
+  display: none;
+}
+.stage::backdrop {
+  background: rgb(21 32 55 / 0.048);
+}
+.stage[data-working="true"]::backdrop {
+  background: color-mix(in srgb, var(--accent) 2%, transparent);
+}
+.stage[data-working="true"] {
+  cursor: progress;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+  pointer-events: none;
+}
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--accent);
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.cursor > svg {
+  position: absolute;
+  left: -2px;
+  top: -3px;
+  filter: drop-shadow(0 2px 2px rgb(11 30 50/0.13));
+}
+.cursor span {
+  position: absolute;
+  top: 21px;
+  left: 17px;
+  color: var(--accent-foreground);
+  background: var(--accent);
+  font-weight: 580;
+  padding: 4px 9px;
+  line-height: 1.3;
+  font-size: 12px;
+  border-radius: 5px 11px 11px 11px;
+}
+.dock,
+.review,
+.report {
+  position: absolute;
+  bottom: clamp(18px, 4vh, 46px);
+  border: 1px solid var(--workspace-edge);
+  box-shadow:
+    0 2px 5px rgb(9 21 40/0.05),
+    0 12px 40px rgb(11 24 44/0.16);
+  background: var(--surface-raised);
+  cursor: default;
+  box-sizing: border-box;
+}
+.dock,
+.report {
+  inset-inline: 0;
+  margin-inline: auto;
+  max-width: calc(100% - 28px);
+}
+.dock,
+.heading,
+.stage button,
+.stage footer,
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dock {
+  width: fit-content;
+  max-height: 100%;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 22px;
+}
+.stage button {
+  justify-content: center;
+  flex: none;
+  cursor: pointer;
+  border: none;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  line-height: 1.4;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  outline-offset: 2px;
+  transition:
+    background 0.15s,
+    transform 0.14s;
+}
+.stage button:focus-visible {
+  outline: 2px solid var(--focus-outline);
+}
+.stage button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.stage button:not(:disabled):active {
+  transform: scale(0.96);
+}
+.stage .stop,
+.stage .plain {
+  background: var(--surface-muted);
+  font-weight: 540;
+}
+.stage .stop {
+  margin-left: 10px;
+  border-radius: 13px;
+  padding: 8px 12px;
+}
+.stage .stop svg {
+  color: var(--danger);
+}
+.stage .stop:hover,
+.stage .plain:hover,
+.pager button:not(:disabled):hover {
+  background: var(--surface-active);
+}
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.5;
+}
+.status span,
+.heading span,
+.body small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.indicator {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--accent);
+  border-radius: 45% 54% 48% 45%;
+  background: var(--accent-subtle);
+}
+.indicator::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+}
+.indicator svg {
+  width: 21px;
+  height: 21px;
+}
+.review,
+.report {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 64px);
+  padding: 16px;
+  border-radius: 20px;
+}
+.review {
+  width: min(350px, calc(100vw - 36px));
+  right: 20px;
+}
+.review[data-side="left"] {
+  left: 20px;
+  right: auto;
+}
+.report {
+  width: 360px;
+}
+.heading {
+  flex-wrap: wrap;
+  flex: none;
+}
+.heading strong {
+  font-size: 14px;
+}
+.heading > svg {
+  width: 19px;
+  color: var(--accent);
+}
+.heading button {
+  font-size: 12px;
+  margin-inline-start: auto;
+  padding: 6px 8px;
+}
+.heading button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+.body,
+.report p {
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.body p {
+  margin: 10px 0;
+}
+.body small {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.5;
+}
+.body section {
+  background: var(--surface-muted);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.body blockquote {
+  margin: 5px 0;
+  padding-left: 9px;
+  border-left: 2px solid var(--border);
+  color: var(--text-secondary);
+}
+.body .after {
+  margin: 6px 0;
+  color: var(--foreground);
+}
+.pager {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.pager span:first-child {
+  margin-right: auto;
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 560;
+}
+.pager button {
+  padding: 5px;
+}
+.pager svg {
+  width: 15px;
+  height: 15px;
+}
+.stage footer {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+.stage .save {
+  color: var(--accent-foreground);
+  background: var(--accent);
+  font-weight: 580;
+  padding-inline: 13px;
+}
+.stage .save:not(:disabled):hover {
+  background: var(--accent-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .indicator::after {
+    animation: spin 1.7s linear infinite;
+  }
+  .indicator svg {
+    animation: flick 2.6s ease-in-out infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes flick {
+  0%,
+  100% {
+    transform: translateY(0.5px) rotate(-3deg);
+  }
+  40% {
+    transform: translateY(-1px) rotate(5deg);
+  }
+}
+@media (max-width: 720px) {
+  .review {
+    max-height: 45vh;
+    bottom: 12px;
+  }
+}

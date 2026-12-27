@@ -195,7 +195,7 @@
 .hint:hover {
   background: var(--surface-muted);
 }
-@container reader (max-width:638px) {
+@container reader (max-width:696px) {
   .extra {
     display: none;
   }
@@ -203,7 +203,7 @@
     display: flex;
   }
 }
-@container reader (max-width:506px) {
+@container reader (max-width:552px) {
   .medium {
     display: none;
   }
@@ -215,7 +215,7 @@
     gap: 0;
   }
 }
-@container reader (max-width:365px) {
+@container reader (max-width:411px) {
   .bar {
     flex-wrap: wrap;
   }

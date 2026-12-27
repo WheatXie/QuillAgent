@@ -1,7 +1,18 @@
-import { useImperativeHandle, useState, type RefObject, type ReactNode } from "react";
+import {
+  useImperativeHandle,
+  useState,
+  useMemo,
+  useRef,
+  type RefObject,
+  type ReactNode,
+} from "react";
 import type { FileNode } from "@/api";
 import type { PDFViewerHandle, PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
 import { PDFToolbarSlots } from "@/components/extend/pdf-viewer-slots";
+import { useAssistant } from "./useAssistant";
+import { AgentStage } from "./AgentStage";
+import { AssistantPrompt } from "./AssistantPrompt";
+import { showChanges } from "./assistant";
 import { useDocument } from "./document";
 import { Modes } from "./Tools";
 import type { Mode, Notes, Draft, Origin } from "./protocol";
@@ -30,7 +41,38 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
   const [page, setPage] = useState(1);
   const notes = useDocument<Notes>(file.id, "notes", mode === "notes");
   const draft = useDocument<Draft>(file.id, "draft", mode === "draft");
+  const root = useRef<HTMLDivElement>(null);
+  const agent = useAssistant();
+  const preview = useMemo(() => showChanges(agent.stage), [agent.stage]);
   const book = useNotebook(notes);
+  const notesAgent = (
+    <AssistantPrompt
+      kind="notes"
+      disabled={book.surface.disabled}
+      selected={book.chosen?.id ?? null}
+      page={book.chosen?.page ?? page}
+      launch={(request) => {
+        if (book.confirmText.current && !book.confirmText.current()) return false;
+        book.reset();
+        void agent.start(notes, request);
+        return true;
+      }}
+    />
+  );
+  function draftAgent(selected: string | null) {
+    return (
+      <AssistantPrompt
+        kind="draft"
+        disabled={!draft.state.doc || draft.state.doc.busy || draft.state.phase === "loading"}
+        selected={selected}
+        page={page}
+        launch={(request) => {
+          void agent.start(draft, request);
+          return true;
+        }}
+      />
+    );
+  }
   const quotes = useQuotes(file.id, mode, notes.state.doc?.content);
   const modes = <Modes mode={mode} change={setMode} />;
   useImperativeHandle(reveal, () => () => setMode((v) => (v === "draft" ? "read" : v)), []);
@@ -49,11 +91,13 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
   }
   return (
     <div
+      ref={root}
       className={s.root}
       data-mode={mode}
       data-page={page}
       onKeyDown={(event) => {
         if (
+          agent.stage ||
           mode === "read" ||
           event.defaultPrevented ||
           event.nativeEvent.isComposing ||
@@ -89,7 +133,12 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
                   book={book}
                   title={file.name}
                   go={(m) => go(m.page, m.points[0][1])}
-                  actions={<ExportButton working={notes} title={file.name} />}
+                  actions={
+                    <>
+                      {notesAgent}
+                      <ExportButton working={notes} title={file.name} />
+                    </>
+                  }
                 />
               ) : null,
           }}
@@ -97,7 +146,19 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
           {children(
             (p) =>
               mode === "notes" ? (
-                <InkSurface state={book.surface} page={p} />
+                <InkSurface
+                  state={
+                    preview.notes
+                      ? {
+                          ...book.surface,
+                          marks: preview.notes.items,
+                          disabled: true,
+                          pending: preview.pending,
+                        }
+                      : book.surface
+                  }
+                  page={p}
+                />
               ) : mode === "read" ? (
                 quotes
                   .filter((mark) => mark.page === p.pageNumber)
@@ -119,8 +180,17 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
       </div>
       {mode === "notes" && <NoteDetail book={book} />}
       {mode === "draft" && (
-        <DraftDesk working={draft} title={file.name} modes={modes} locate={locate} page={page} />
+        <DraftDesk
+          assistant={draftAgent}
+          preview={preview.draft}
+          working={draft}
+          title={file.name}
+          modes={modes}
+          locate={locate}
+          page={page}
+        />
       )}
+      {agent.stage && <AgentStage desk={agent} root={root} state={agent.stage} />}
     </div>
   );
 }

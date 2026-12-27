@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, useImperativeHandle, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowUpRight,
@@ -223,6 +223,11 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
     if (!exists || text !== mark.text) surface.draw({ ...mark, text: text.trim() });
     close();
   }
+  useImperativeHandle(book.confirmText, () => () => {
+    if (!valid) return false;
+    save();
+    return true;
+  });
   return (
     <motion.section
       aria-label="批注内容"

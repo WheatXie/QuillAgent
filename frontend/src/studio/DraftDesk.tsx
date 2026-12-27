@@ -39,6 +39,8 @@ interface Props {
   modes: ReactNode;
   locate: (origin: Origin) => void;
   page: number;
+  preview?: Draft;
+  assistant: (id: string | null) => ReactNode;
 }
 
 function pageStyle(l: Layout) {
@@ -123,13 +125,13 @@ function scrollTo(block: HTMLElement, center: boolean) {
   });
 }
 
-export function DraftDesk({ working, title, modes, locate, page }: Props) {
+export function DraftDesk({ working, title, modes, locate, page, preview, assistant }: Props) {
   const { doc, state } = working;
   const sheet = useRef<HTMLElement>(null);
   const [chosen, select] = useState<string | null>(null);
   const started = useRef(false);
-  const value = state.doc?.content;
-  const busy = !value || !!state.doc?.busy || state.phase === "loading";
+  const value = preview ?? state.doc?.content;
+  const busy = !!preview || !value || !!state.doc?.busy || state.phase === "loading";
   const blocks = value?.blocks;
   const selected = blocks?.find((b) => b.id === chosen);
   const index = selected && blocks ? blocks.indexOf(selected) : -1;
@@ -238,6 +240,7 @@ export function DraftDesk({ working, title, modes, locate, page }: Props) {
           {title.replace(/\.pdf$/i, "")}
         </div>
         <div className={s.group}>
+          {assistant(selected?.id ?? null)}
           <Action label="撤销" onClick={doc.undo} disabled={busy || !state.undo}>
             <Undo2 />
           </Action>
@@ -337,6 +340,7 @@ export function DraftDesk({ working, title, modes, locate, page }: Props) {
           <article
             ref={sheet}
             className={s.sheet}
+            data-paper-layout=""
             style={pageStyle(value.layout)}
             aria-label="可编辑论文"
             data-readonly={busy}

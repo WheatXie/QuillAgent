@@ -15,6 +15,7 @@ export interface InkState {
   width: number;
   style: PenStyle;
   marks: Mark[];
+  pending?: Set<string>;
   selected: string | null;
   disabled: boolean;
   draw: (mark: Mark) => void;
@@ -334,25 +335,27 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
     >
-      {marks.map((mark) =>
-        mark.regions?.length ? (
-          <PassageHint
-            key={mark.id}
-            mark={mark}
-            active={tool === "select" && !state.disabled}
-            open={state.inspect}
-          />
-        ) : (
-          <Artwork
-            key={mark.id}
-            mark={mark}
-            selected={state.selected === mark.id}
-            active={!state.disabled}
-            scale={scale}
-            {...paper}
-          />
-        ),
-      )}
+      {marks.map((mark) => (
+        <div key={mark.id} className={s.wrapper} data-pending={state.pending?.has(mark.id)}>
+          {mark.regions?.length ? (
+            <PassageHint
+              key={mark.id}
+              mark={mark}
+              active={tool === "select" && !state.disabled}
+              open={state.inspect}
+            />
+          ) : (
+            <Artwork
+              key={mark.id}
+              mark={mark}
+              selected={state.selected === mark.id}
+              active={!state.disabled}
+              scale={scale}
+              {...paper}
+            />
+          )}
+        </div>
+      ))}
       {preview && (
         <Artwork mark={preview} selected={false} active={false} scale={scale} {...paper} />
       )}
