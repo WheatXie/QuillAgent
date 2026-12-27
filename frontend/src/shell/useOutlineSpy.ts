@@ -1,11 +1,12 @@
 /**
  * 目录跟随滚动：算出参考线上方最后一个目录条目，把它当「当前章节」。
- * 参考线取视口高度 25% 处，与 scrollToPageArea 的 alignY 一致——
+ * PDF 参考线取视口高度 25% 处，与 scrollToPageArea 的 alignY 一致——
  * 点条目滚过去之后，刚点的条目正好压在参考线上，选中态不会立刻跳走。
  */
 import { useEffect, useState } from "react";
 import type { BlocksPayload } from "@/api";
 import { frameOf } from "./geometry";
+import { activeHeading } from "./markdownSource";
 import type { OutlineRow } from "./outline";
 
 /** 参考线位置：占视口高度的比例 */
@@ -101,19 +102,6 @@ function indexAt(rows: readonly OutlineRow[], anchor: ScrollAnchor | null): numb
   return found < 0 ? 0 : found;
 }
 
-/** Markdown 标题全都在正文里，按当前真实排版二分查找参考线前的最后一项。 */
-function markdownIndex(host: HTMLElement, headings: NodeListOf<HTMLElement>): number {
-  const line = host.getBoundingClientRect().top + host.clientHeight * ANCHOR_RATIO;
-  let low = 0;
-  let high = headings.length;
-  while (low < high) {
-    const mid = Math.floor((low + high) / 2);
-    if (headings[mid].getBoundingClientRect().top <= line) low = mid + 1;
-    else high = mid;
-  }
-  return Math.max(0, low - 1);
-}
-
 export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions): string | null {
   const [active, setActive] = useState<string | null>(null);
 
@@ -132,10 +120,8 @@ export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions):
     let frame = 0;
     let settle = 0;
     const measure = () => {
-      const index = headings
-        ? markdownIndex(host, headings)
-        : indexAt(rows, anchorOf(host, payload));
-      setActive(rows[index]?.entry.key ?? null);
+      if (headings) setActive(activeHeading(host, headings));
+      else setActive(rows[indexAt(rows, anchorOf(host, payload))]?.entry.key ?? null);
     };
     // 滚完那一下，虚拟滚动还没把新页挂上来，量到的是上一批页的位置；
     // 隔一拍再量一次就追上了，比连续重算便宜

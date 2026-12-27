@@ -65,7 +65,8 @@
   box-sizing: border-box;
   max-width: 760px;
   margin-inline: auto;
-  padding: 30px clamp(24px, 6cqw, 54px) 76cqh clamp(42px, 8cqw, 66px);
+  /* 允许文末短章节也能对准目录和搜索共用的 30px 参考线。 */
+  padding: 30px clamp(24px, 6cqw, 54px) max(0px, calc(100cqh - 30px)) clamp(42px, 8cqw, 66px);
   color: var(--foreground);
   font-size: clamp(15px, 2.3cqw, 17px);
   line-height: 1.85;

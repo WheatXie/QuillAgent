@@ -1,8 +1,9 @@
 /** 回答下方的引用条目：同文件同页共用一个页码，组内各块单独可点；指尖先有回应，连续改点时上一条立即让位 */
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion, useTransform } from "motion/react";
 import type { ChatRef } from "@/components/arc/ai-chat/ai-chat";
-import type { RefChip, RefTarget } from "./refs";
+import { liveRef, type RefChip, type RefTarget } from "./refs";
+import { JumpToSource } from "./sourceContext";
 import { useTactilePress } from "./useTactilePress";
 import styles from "./RefList.module.css";
 
@@ -167,7 +168,8 @@ export function RefList({ chips, onSelect }: RefListProps) {
   const reduced = useReducedMotion() ?? false;
   const [recentId, setRecentId] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
-  const groups = groupOf(chips);
+  const scope = useContext(JumpToSource);
+  const groups = groupOf(scope ? chips.map((chip) => liveRef(chip, scope.files)) : chips);
 
   useEffect(() => {
     return () => {

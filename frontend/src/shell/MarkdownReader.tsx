@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { BlockOut, BlocksPayload, FileNode } from "@/api";
 import { inkColor } from "@/studio/ink";
 import { IconAction } from "./IconAction";
-import { revealMarkdownBlock, sourceComponents } from "./markdownSource";
+import { findParagraphs, revealMarkdownBlock, sourceComponents } from "./markdownSource";
 import { READER_MOTION } from "./readerMotion";
 import type { RefHighlight } from "./refs";
 import s from "./MarkdownReader.module.css";
@@ -24,19 +24,6 @@ interface Find {
   query: string;
   hits: string[];
   index: number;
-}
-
-/** 以渲染出来的文字查找，忽略 Markdown 标记和被拦截图片的地址。 */
-function findParagraphs(article: HTMLElement | null, query: string) {
-  const needle = query.trim().toLowerCase();
-  if (!article || !needle) return [];
-  const hits: string[] = [];
-  for (const child of article.querySelectorAll<HTMLElement>("[data-source-block]")) {
-    if (child.dataset.sourceBlock && child.textContent?.toLowerCase().includes(needle)) {
-      hits.push(child.dataset.sourceBlock);
-    }
-  }
-  return hits;
 }
 
 /** 单段过长时直接显示原文，避免让一次富文本解析阻塞整份资料。 */
@@ -106,7 +93,7 @@ export function MarkdownReader({ file, doc, failed, highlight, onViewportReady, 
   function show(query: string, index = 0, hits = findParagraphs(article.current, query)) {
     const next = hits.length ? (index + hits.length) % hits.length : 0;
     setFind({ query, hits, index: next });
-    if (hits[next]) revealMarkdownBlock(article.current?.parentElement ?? null, hits[next]);
+    if (hits[next]) revealMarkdownBlock(article.current?.parentElement ?? null, hits[next], query);
   }
 
   function close() {

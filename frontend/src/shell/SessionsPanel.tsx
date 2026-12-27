@@ -143,6 +143,7 @@ export function SessionsPanel({
 }: SessionsPanelProps) {
   const currentFileId = paper?.id ?? null;
   const seed = useMemo(() => seedOf(messages, modelId, files), [messages, modelId, files]);
+  const sources = useMemo(() => ({ files, jump: onRefSelect }), [files, onRefSelect]);
   const [activity, setActivity] = useState<AiChatActivity>(IDLE_ACTIVITY);
   const archive = useRunArchive(session?.id, activity.busy);
   const scopeKey = session?.id ?? projectId;
@@ -253,7 +254,7 @@ export function SessionsPanel({
       )}
 
       <RunArchive.Provider value={archive}>
-        <JumpToSource.Provider value={onRefSelect}>
+        <JumpToSource.Provider value={sources}>
           <AiChat
             /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
             key={projectId ?? "none"}

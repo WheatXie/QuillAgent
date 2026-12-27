@@ -36,6 +36,7 @@ from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
 from quill_agent.db.models import Message, Project, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.markdown_source import is_markdown, paragraph_label
 from quill_agent.model_providers.client import (
     CHAT_TIMEOUT,
     ChatMessage,
@@ -140,6 +141,7 @@ class _FileCandidate:
     file_name: str
     parse_revision: int
     candidate: retrieval.Candidate
+    file_rank: int = 0
 
 
 def _build_retriever() -> PgHybridRetriever:
@@ -575,17 +577,24 @@ def _validated_reply(
     return payload.answer, refs
 
 
+def _block_location(block: Block) -> str:
+    """单块与项目回退共用位置单位。Markdown 的逻辑页不用于展示。"""
+    if block["content_source"] == "markdown":
+        return f"Markdown 第 {block['reading_order'] + 1} 段"
+    return f"第 {block['page']} 页"
+
+
 def _answer_prompt(question: str, candidates: tuple[retrieval.Candidate, ...]) -> str:
     """把问题与前几个候选块拼成一次结构化问答的提示。
 
-    每个候选两行：带编号、页码、章节的抬头，和压成一行的正文。每行都带换行，
+    每个候选两行：带编号、位置、章节的抬头，和压成一行的正文。每行都带换行，
     候选与问题之间因此空一行，与 ANSWER_USER_TEMPLATE 的排版对齐。
     """
     lines: list[str] = []
     for index, candidate in enumerate(candidates, start=1):
         block = candidate.block
         section = " / ".join(block["section_path"])
-        head = f"[E{index}] 块编号 {block['id']}｜第 {block['page']} 页"
+        head = f"[E{index}] 块编号 {block['id']}｜{_block_location(block)}"
         if section:
             head += f"｜{section}"
         lines.append(head)
@@ -636,16 +645,23 @@ def _hybrid_answer_prompt(
     hits: Sequence[RetrievedChunk],
     file_names: dict[str, str],
 ) -> str:
-    """把混合检索命中的候选块拼成带文件名、页码与章节路径的结构化提示词。"""
+    """把混合检索命中的候选块拼成带文件名、页或段落、章节路径的结构化提示词。"""
     lines: list[str] = []
     for index, hit in enumerate(hits, start=1):
         parts = [f"[E{index}] 块编号 {hit.chunk_id}"]
         file_name = file_names.get(hit.file_id)
         if file_name:
             parts.append(f"文献 {file_name}")
-        page_text = _page_label(hit.source_locators)
-        if page_text:
-            parts.append(page_text)
+        markdown = is_markdown(file_name or "") or (
+            not file_name and any(loc["block_id"].startswith("md_") for loc in hit.source_locators)
+        )
+        location = (
+            paragraph_label(loc["block_id"] for loc in hit.source_locators)
+            if markdown
+            else _page_label(hit.source_locators)
+        )
+        if location:
+            parts.append(location)
         section = " / ".join(hit.section_path)
         if section:
             parts.append(section)
@@ -744,6 +760,11 @@ async def _has_chunks_in_scope(
     return await has_searchable_chunks(db, project_id, (file_id,) if file_id else None)
 
 
+def _readable(name: str, status: str) -> bool:
+    """Markdown 一次发布，PDF 快速版已可读，并兼容旧资料中的 done 状态。"""
+    return status == "ready" if is_markdown(name) else status in {"ready", "enriching", "done"}
+
+
 async def _hybrid_target_for_file(session_id: str, file_id: str) -> _HybridTarget | None:
     """单篇问答前检查该文件是否已建索引；无索引或离线单测未建库时返回 None 以回退 blocks.json。"""
     try:
@@ -758,6 +779,8 @@ async def _hybrid_target_for_file(session_id: str, file_id: str) -> _HybridTarge
                 or file_row.project_id != session_row.project_id
             ):
                 return None
+            if not _readable(file_row.name, file_row.status):
+                raise ApiError(ErrorCode.PARSE_INCOMPLETE)
             project_id = session_row.project_id
             has_chunks = await _has_chunks_in_scope(db, project_id, file_id)
             await db.rollback()
@@ -802,16 +825,30 @@ async def _run_hybrid_search(
         result = await retriever.search(db, request)
         result = await supplement(db, request, result, DERIVED_DIR)
         hit_file_ids = {hit.file_id for hit in result.hits}
-        file_names: dict[str, str] = {}
+        current: dict[str, tuple[str, int]] = {}
         if hit_file_ids:
             rows = (
                 await db.execute(
-                    select(FileRow.id, FileRow.name).where(FileRow.id.in_(hit_file_ids))
+                    select(FileRow.id, FileRow.name, FileRow.parse_revision, FileRow.status).where(
+                        FileRow.id.in_(hit_file_ids),
+                        FileRow.project_id == target.project_id,
+                        FileRow.deleted_at.is_(None),
+                    )
                 )
             ).all()
-            file_names = {str(fid): str(name) for fid, name in rows}
+            current = {
+                fid: (name, revision)
+                for fid, name, revision, status in rows
+                if _readable(name, status)
+            }
         await db.rollback()
-        return result, file_names
+    # 重排期间原件可能被删除或换版。重新取文件名的同时核对可见性，避免把旧结果发给模型。
+    hits = [
+        hit
+        for hit in result.hits
+        if hit.file_id in current and current[hit.file_id][1] == hit.parse_revision
+    ]
+    return replace(result, hits=hits), {fid: meta[0] for fid, meta in current.items()}
 
 
 async def _hybrid_reply(
@@ -853,7 +890,7 @@ async def _load_project_block_candidates(
     async with SessionFactory() as db:
         rows = (
             await db.execute(
-                select(FileRow.id, FileRow.name, FileRow.parse_revision)
+                select(FileRow.id, FileRow.name, FileRow.parse_revision, FileRow.status)
                 .where(FileRow.project_id == project_id, FileRow.deleted_at.is_(None))
                 .order_by(FileRow.created_at, FileRow.id)
             )
@@ -861,30 +898,29 @@ async def _load_project_block_candidates(
         await db.rollback()
 
     collected: list[_FileCandidate] = []
-    for raw_fid, raw_name, revision in rows:
-        fid = str(raw_fid)
-        out_dir = DERIVED_DIR / fid
-        if not (out_dir / "blocks.json").is_file():
+    for fid, name, revision, status in rows:
+        if not _readable(name, status):
             continue
         try:
-            doc = await asyncio.to_thread(load_blocks, out_dir)
-        except (OSError, ValueError):
-            continue
-        if doc["file_id"] != fid or doc["parse_revision"] != revision:
+            doc = await _read_current_blocks(fid, name, revision)
+        except ApiError:
             continue
         found = await asyncio.to_thread(retrieval.retrieve, doc["blocks"], question)
-        for cand in found.candidates:
+        for rank, cand in enumerate(found.candidates):
             collected.append(
                 _FileCandidate(
                     cid=f"{doc['file_id']}:{cand.block['id']}",
                     file_id=doc["file_id"],
-                    file_name=str(raw_name),
+                    file_name=name,
                     parse_revision=doc["parse_revision"],
                     candidate=cand,
+                    file_rank=rank,
                 )
             )
+    # 各文献的关键词分数按篇计算。先比较每篇的首个命中，再填第二个，避免长文包下全部名额。
     collected.sort(
         key=lambda item: (
+            item.file_rank,
             -item.candidate.score,
             item.file_id,
             item.candidate.block["page"],
@@ -903,7 +939,7 @@ def _project_fallback_prompt(question: str, candidates: Sequence[_FileCandidate]
         parts = [
             f"[E{index}] 块编号 {item.cid}",
             f"文献 {item.file_name}",
-            f"第 {block['page']} 页",
+            _block_location(block),
         ]
         section = " / ".join(block["section_path"])
         if section:
@@ -1031,8 +1067,8 @@ async def _paper_reply(
         return reply
 
 
-async def _ensure_paper(session_id: str, file_id: str) -> None:
-    """确认文件没被删、属于会话所在项目。跨项目与不存在回同一个 404，不泄露存在性。"""
+async def _ensure_paper(session_id: str, file_id: str) -> tuple[str, int]:
+    """校验单篇归属与可读性，返回当前文件名与版本。跨项目与不存在回同一个 404。"""
     async with SessionFactory() as db:
         row = await db.get(Session, session_id)
         if row is None:
@@ -1044,18 +1080,34 @@ async def _ensure_paper(session_id: str, file_id: str) -> None:
             or file_row.project_id != row.project_id
         ):
             raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
+        if not _readable(file_row.name, file_row.status):
+            raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+        return file_row.name, file_row.parse_revision
+
+
+async def _read_current_blocks(file_id: str, name: str, revision: int) -> BlocksDoc:
+    """解析失败后可能仍保留旧文件，禁止把它当成本次提问的可用依据。"""
+    try:
+        doc = await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE, "解析结果无法读取，请重新解析") from exc
+    if (
+        doc["file_id"] != file_id
+        or doc["parse_revision"] != revision
+        or is_markdown(name) != (doc["engine"] == "markdown")
+    ):
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE, "原文版本已变化，请等待解析完成")
+    if is_markdown(name) and any(
+        b["parse_revision"] != revision or b["content_source"] != "markdown" for b in doc["blocks"]
+    ):
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE, "段落版本已变化，请重新解析")
+    return doc
 
 
 async def _load_paper(session_id: str, file_id: str) -> BlocksDoc:
-    """校验归属并读一次解析快照。产物不在或读不出来按解析未完成报。"""
-    await _ensure_paper(session_id, file_id)
-    out_dir = DERIVED_DIR / file_id
-    if not (out_dir / "blocks.json").is_file():
-        raise ApiError(ErrorCode.PARSE_INCOMPLETE, "文件还没有解析完成")
-    try:
-        return await asyncio.to_thread(load_blocks, out_dir)
-    except (OSError, ValueError) as exc:
-        raise ApiError(ErrorCode.PARSE_INCOMPLETE, "解析结果无法读取，请重新解析") from exc
+    """校验归属后读取当前单篇快照。"""
+    name, revision = await _ensure_paper(session_id, file_id)
+    return await _read_current_blocks(file_id, name, revision)
 
 
 async def prepare_stream(
@@ -1085,12 +1137,12 @@ async def prepare_stream(
         mode or "rag",
     )
     if qa_scope == "file" and file_id:
-        await _ensure_paper(session_id, file_id)
+        name, revision = await _ensure_paper(session_id, file_id)
         async with SessionFactory() as db:
             has_chunks = await _has_chunks_in_scope(db, project_id, file_id)
             await db.rollback()
-        if not has_chunks and not (DERIVED_DIR / file_id / "blocks.json").is_file():
-            raise ApiError(ErrorCode.PARSE_INCOMPLETE, "文件还没有解析完成")
+        if not has_chunks:
+            await _read_current_blocks(file_id, name, revision)
     _load_settings()
 
 

@@ -6,7 +6,7 @@ import { inkFor, type Ink } from "@/studio/ink";
 import type { BBox, BlocksPayload, FileNode, MessageRef } from "@/api";
 import type { ChatRef } from "@/components/arc/ai-chat/ai-chat";
 import { clipBox, frameOf, rotationOf, type FrameSize } from "./geometry";
-import { paragraphNumber } from "./markdownSource";
+import { isMarkdown, paragraphNumber } from "./markdownSource";
 
 /** 一条引用指向的目标，点击后按它核对文件、快照、块、页与可选精确行范围 */
 export interface RefTarget {
@@ -25,6 +25,8 @@ export interface RefTarget {
 export interface RefChip extends ChatRef {
   evidenceIds?: string[];
   target?: RefTarget;
+  /** 发问时的范围与后端判定不变，展示时另外核对当前文件树。 */
+  origin?: { currentFileId: string | null; locatable: boolean };
   /** 同文件同页共用一个分组，页码只显示一次 */
   group?: string;
   groupLabel?: string;
@@ -91,6 +93,39 @@ function targetOf(ref: MessageRef): RefTarget | null {
   };
 }
 
+/** 已缓存的聊天线程不会随文件树重建。重解析、软删和撤回都应立即更新引用状态。 */
+export function liveRef(chip: RefChip, files: readonly FileNode[]): RefChip {
+  const { target, origin } = chip;
+  if (!target || !origin) return chip;
+  const file = files.find((item) => item.id === target.fileId);
+  const md = !!target.paragraph || (!!file && isMarkdown(file.name));
+  const stale =
+    (md && (!target.paragraph || target.parseRevision === null)) ||
+    (!!file?.parse_revision &&
+      target.parseRevision !== null &&
+      file.parse_revision !== target.parseRevision);
+  const state = !file
+    ? "已删除"
+    : stale
+      ? "旧版"
+      : md && file.status && file.status !== "ready"
+        ? "原文未就绪"
+        : "";
+  const evidence = chip.evidenceIds?.join(" / ");
+  const prefix = file && target.fileId !== origin.currentFileId ? shortName(file) : "";
+  const position = target.paragraph
+    ? "第 " + target.paragraph + " 段"
+    : md
+      ? "Markdown 原文"
+      : "第 " + target.page + " 页";
+  const label = [evidence, prefix, position, state].filter(Boolean).join(" · ");
+  const reason = !file ? "原文已删除" : stale ? "文献版本已变化，请重新核对" : state;
+  const hint = [evidence, reason, lineRangeLabel(target.lineStart, target.lineEnd), target.snippet]
+    .filter(Boolean)
+    .join(" · ");
+  return { ...chip, label, groupLabel: label, hint, disabled: !!state || !origin.locatable };
+}
+
 /**
  * 消息 refs → 回答下方的条目。
  * 同一文件同一页的块排在一起并共用页码，每个块仍各自可点；定位失败的只留一句说明。
@@ -138,26 +173,12 @@ export function refChips(
       for (const id of evidenceIds) palette.set(id, target.ink);
     }
 
-    const file = files.find((item) => item.id === target.fileId) ?? null;
-    const stale =
-      !!file?.parse_revision &&
-      target.parseRevision !== null &&
-      file.parse_revision !== target.parseRevision;
     const evidence = ref.evidence_ids?.join(" / ");
-    const prefix = file && target.fileId !== currentFileId ? `${shortName(file)} · ` : "";
-    const range = lineRangeLabel(target.lineStart, target.lineEnd);
-    const location = target.paragraph ? `第 ${target.paragraph} 段` : `第 ${target.page} 页`;
-    const hint = range
-      ? target.snippet
-        ? `${range} · ${target.snippet}`
-        : range
-      : target.snippet || undefined;
     const chip: RefChip = {
       evidenceIds,
       id: key,
-      label: `${evidence ? evidence + " · " : ""}${prefix}${location}${stale ? " · 旧版" : ""}`,
-      hint: [evidence, stale && "文献已重新解析，请重新核对", hint].filter(Boolean).join(" · "),
-      disabled: stale || ref.locatable === false || file === null,
+      label: "",
+      origin: { currentFileId, locatable: ref.locatable !== false },
       target,
     };
     seen.set(key, chip);
@@ -173,11 +194,7 @@ export function refChips(
   const chips: RefChip[] = [];
   for (const [key, group] of groups) {
     group.forEach((chip, index) => {
-      chip.group = key;
-      chip.groupLabel = group[0].label;
-      chip.order = index + 1;
-      chip.label = group[0].label;
-      chips.push(chip);
+      chips.push(liveRef({ ...chip, group: key, order: index + 1 }, files));
     });
   }
   return chips;
@@ -279,7 +296,12 @@ export function locateRef(
     rotation: 0,
   };
   if (doc.engine === "markdown") {
-    if (block.page !== target.page || block.parse_revision !== doc.parse_revision) return null;
+    if (
+      target.parseRevision === null ||
+      block.page !== target.page ||
+      block.parse_revision !== doc.parse_revision
+    )
+      return null;
     return { ...pageOnly, blockId: block.id, parseRevision: doc.parse_revision };
   }
   const frame = frameOf(doc, target.page);

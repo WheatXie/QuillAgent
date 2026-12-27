@@ -5,7 +5,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import { isMarkdown, sourceComponents } from "../src/shell/markdownSource.ts";
+import {
+  activeHeading,
+  findParagraphs,
+  isMarkdown,
+  revealMarkdownBlock,
+  sourceComponents,
+} from "../src/shell/markdownSource.ts";
 
 // 与 Vite 一样解释这几个纯函数的内部导入，测试不启动开发服务器。
 const aliases = new Map([
@@ -20,7 +26,7 @@ const hooks = registerHooks({
   },
 });
 const { buildOutline, outlineRows } = await import("../src/shell/outline.ts");
-const { locateRef, refChips } = await import("../src/shell/refs.ts");
+const { liveRef, locateRef, refChips } = await import("../src/shell/refs.ts");
 hooks.deregister();
 
 test("原文保留文本语义，不创建图片、脚本、外链或预加载", () => {
@@ -110,6 +116,7 @@ test("引用按段落区分，拒绝跨文件、旧版、越界和不存在的�
   assert.equal(locateRef(target, doc).blockId, blocks[3].id);
   for (const invalid of [
     { fileId: "other" },
+    { parseRevision: null },
     { parseRevision: 2 },
     { page: 2 },
     { blockId: "missing" },
@@ -134,4 +141,91 @@ test("PDF 页码与块框仍按原坐标定位", () => {
   );
   assert.equal(chip.label, "第 1 页");
   assert.deepEqual(locateRef(chip.target, pdf).bbox, [12, 22, 45, 60]);
+});
+
+test("历史引用随文件树更新，旧版和删除时不可用，同版撤回可恢复", () => {
+  const file = { id: doc.file_id, name: "笔记.md", parse_revision: 3, status: "ready" };
+  const ref = {
+    kind: "evidence",
+    file_id: doc.file_id,
+    parse_revision: 3,
+    block_id: blocks[3].id,
+    page: 1,
+    evidence_ids: ["E2"],
+  };
+  const [chip] = refChips([ref], [file], null);
+  assert.equal(chip.disabled, false);
+  const deleted = liveRef(chip, []);
+  assert.equal(deleted.disabled, true);
+  assert.match(deleted.label, /已删除/);
+  const restored = liveRef(deleted, [{ ...file, name: "新名.md" }]);
+  assert.equal(restored.disabled, false);
+  assert.match(restored.label, /新名 · 第 4 段/);
+  const stale = liveRef(chip, [{ ...file, parse_revision: 4 }]);
+  assert.equal(stale.disabled, true);
+  assert.match(stale.label, /第 4 段 · 旧版/);
+  assert.match(stale.hint, /版本已变化/);
+  assert.ok(liveRef(chip, [{ ...file, status: "failed" }]).disabled);
+  const [unverified] = refChips([{ ...ref, locatable: false }], [file], null);
+  assert.ok(liveRef(unverified, [file]).disabled);
+});
+
+test("高视口里同名标题逐一滚到参考线，搜索按正文顺序取得相同目标", () => {
+  const viewport = {
+    scrollTop: 0,
+    clientHeight: 1400,
+    getBoundingClientRect: () => ({ top: 75 }),
+    querySelector: (selector) =>
+      headings.find(
+        (item) => selector === '[data-source-block="' + item.dataset.sourceBlock + '"]',
+      ),
+    querySelectorAll: () => headings,
+  };
+  const headings = blocks.slice(0, 3).map((block, index) => ({
+    dataset: { sourceBlock: block.id },
+    textContent: block.text,
+    getBoundingClientRect: () => ({ top: 75 + 30 + 80 * index - viewport.scrollTop, height: 30 }),
+  }));
+  assert.equal(activeHeading(viewport, headings), blocks[0].id);
+  const matches = findParagraphs(viewport, " 记录 ");
+  assert.deepEqual(
+    matches,
+    blocks.slice(1, 3).map((b) => b.id),
+  );
+  for (const key of [matches[0], matches[1], matches[0], blocks[0].id]) {
+    revealMarkdownBlock(viewport, key);
+    assert.equal(activeHeading(viewport, headings), key);
+  }
+  assert.equal(viewport.scrollTop, 0);
+  revealMarkdownBlock(viewport, "md_1_invalid");
+  assert.equal(viewport.scrollTop, 0);
+});
+
+test("超过一屏的段落按跨节点匹配词所在行定位", () => {
+  const nodes = [{ textContent: "前文" }, { textContent: "第二行 青" }, { textContent: "岚标尺" }];
+  let next = 0;
+  const paragraph = {
+    textContent: nodes.map((n) => n.textContent).join(""),
+    getBoundingClientRect: () => ({ top: 170, height: 1500 }),
+    ownerDocument: {
+      defaultView: { NodeFilter: { SHOW_TEXT: 4 } },
+      createTreeWalker: () => ({ nextNode: () => nodes[next++] }),
+      createRange: () => ({
+        setStart: (node, index) => {
+          assert.equal(node, nodes[1]);
+          assert.equal(index, 4);
+        },
+        setEnd: () => {},
+        getBoundingClientRect: () => ({ top: 1300, height: 18 }),
+      }),
+    },
+  };
+  const viewport = {
+    scrollTop: 50,
+    clientHeight: 300,
+    getBoundingClientRect: () => ({ top: 100 }),
+    querySelector: () => paragraph,
+  };
+  revealMarkdownBlock(viewport, blocks[3].id, "青岚标尺");
+  assert.equal(viewport.scrollTop, 1220);
 });

@@ -2,7 +2,7 @@ import { useContext, useState, type ComponentProps, type ReactNode } from "react
 import * as Popover from "@radix-ui/react-popover";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
-import type { RefTarget, RefChip } from "./refs";
+import { liveRef, type RefTarget, type RefChip } from "./refs";
 import { inkColor } from "@/studio/ink";
 import styles from "./InlineSources.module.css";
 
@@ -11,8 +11,8 @@ type SpanProps = ComponentProps<"span"> & { "data-evidence"?: string };
 export function EvidenceSpan(props: SpanProps) {
   const mark = props["data-evidence"];
   const sources = useContext(AnswerSources);
-  const jump = useContext(JumpToSource);
-  if (!mark || !jump || !sources.length)
+  const scope = useContext(JumpToSource);
+  if (!mark || !scope || !sources.length)
     return (
       <span className={props.className}>
         {props.children}
@@ -22,7 +22,7 @@ export function EvidenceSpan(props: SpanProps) {
   const ids = mark.toUpperCase().match(/E\d+/g) ?? [];
   const matches = [
     ...new Set(ids.flatMap((id) => sources.filter((item) => item.evidenceIds?.includes(id)))),
-  ];
+  ].map((chip) => liveRef(chip, scope.files));
   const missing = ids.filter((id) => !matches.some((item) => item.evidenceIds?.includes(id)));
   const available = matches.filter((c) => !c.disabled && c.target);
   // 同一短章节经常同时返回标题和正文，默认点击优先落在该证据的正文。
@@ -39,14 +39,14 @@ export function EvidenceSpan(props: SpanProps) {
     return (
       <span>
         {props.children}
-        <span className={styles.unavailable} title="来源不可用或版本已变化">
+        <span className={styles.unavailable} title={matches[0]?.hint || "来源不可用或版本已变化"}>
           {mark}
         </span>
       </span>
     );
   return (
     <>
-      <CitedText items={matches} main={primary.target} onJump={jump}>
+      <CitedText items={matches} main={primary.target} onJump={scope.jump}>
         {props.children}
       </CitedText>
       {missing.map((id) => (
