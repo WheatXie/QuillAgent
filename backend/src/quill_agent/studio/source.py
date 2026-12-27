@@ -12,7 +12,7 @@ from quill_agent import config
 from quill_agent.blocks import Block, BlocksDoc, PageMeta
 from quill_agent.db.models import Dir, File, Project
 from quill_agent.errors import ApiError, ErrorCode
-from quill_agent.parse import load_blocks, page_meta
+from quill_agent.parse import body_like_titles, load_blocks, page_meta
 from quill_agent.pdf_io import serial_pdf
 from quill_agent.reading_doc import build_reading_doc
 
@@ -111,15 +111,44 @@ def _resolve_pdf(project_path: str, folder: str, filename: str) -> Path:
     return path
 
 
-def _paragraph(block: Block, content: str, *, first: bool) -> tuple[ParagraphKind, str]:
+def _paragraph(block: Block, content: str, *, first: bool, body: bool) -> tuple[ParagraphKind, str]:
     kind = block["type"]
     if kind == "title":
-        return ("title" if first else "heading", re.sub(r"^#{1,6} ", "", content))
+        plain = re.sub(r"^#{1,6} ", "", content)
+        if body:
+            return "text", plain
+        return ("title" if first else "heading", plain)
     if kind == "formula":
         content = content.removeprefix("$$\n").removesuffix("\n$$")
     elif kind == "text":
         content = _CJK.sub("", content).replace("\n", " ")
     return _KIND.get(kind, "text"), content
+
+
+def _running_heads(doc: BlocksDoc) -> set[str]:
+    """只移除页侧重复的运行标题，允许右端附页码。题名、译文和文末注释不按位置删除。"""
+    edge = 0.08
+    guarded: dict[tuple[str, bool], list[Block]] = defaultdict(list)
+    heights = {p["page"]: p["height"] for p in doc["pages"] if not p["rotation"]}
+    for block in doc["blocks"]:
+        height = heights.get(block["page"])
+        if not height or block["type"] not in ("title", "text") or len(block["bbox"]) != _BOX_LEN:
+            continue
+        top = block["bbox"][3] < edge * height
+        if not top and block["bbox"][1] < (1 - edge) * height:
+            continue
+        normalized = " ".join(block["text"].split())
+        plain = re.sub(r"\s+\d+$", "", normalized)
+        if normalized == str(block["page"]):
+            plain = "§"
+        if plain:
+            guarded[(plain, top)].append(block)
+    return {
+        block["id"]
+        for entries in guarded.values()
+        if len({x["page"] for x in entries}) > 1
+        for block in entries
+    }
 
 
 def from_pdf(doc: BlocksDoc) -> Draft:
@@ -130,13 +159,15 @@ def from_pdf(doc: BlocksDoc) -> Draft:
     for span in reading.spans:
         texts[span.block_id].append(reading.markdown[span.start : span.end])
     result: list[Paragraph] = []
-    for b in doc["blocks"]:
+    body_ids = body_like_titles(doc["blocks"])
+    skip = _running_heads(doc)
+    for b in (block for block in doc["blocks"] if block["id"] not in skip):
         content = "\n".join(texts[b["id"]]).strip()
         if b["type"] in ("footnote", "reference", "figure"):
             content = b["text"].strip() or " ".join(line["text"] for line in b["lines"])
         if not content and b["type"] != "figure":
             continue
-        kind, text = _paragraph(b, content, first=not result)
+        kind, text = _paragraph(b, content, first=not result, body=b["id"] in body_ids)
         origin = Origin(block_id=b["id"], page=b["page"], box=raw_box(b, pages.get(b["page"])))
         for index in range(0, max(1, len(text)), MAX_CHARS):
             key = b["id"] if not index else f"{b['id']}:{index}"

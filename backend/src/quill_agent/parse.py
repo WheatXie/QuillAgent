@@ -27,7 +27,11 @@ from .blocks import (
 )
 from .pdf_io import serial_pdf
 
-# 判定标题的线：字号不小于 13pt，且不超过两行
+# 标题候选。大字号正文不能直接当作标题。
+BOX_SIDES = 4
+MIN_BODY_SAMPLE = 3
+MIN_BODY_CHARS = 24
+TITLE_SHARE = 0.45
 TITLE_MIN_SIZE = 13
 TITLE_MAX_LINES = 2
 # 正文 12pt 的会议版式里，13pt 这条线一个标题都兜不住，所以要拿正文字号作参照。
@@ -242,6 +246,60 @@ def load_blocks(out_dir: Path) -> BlocksDoc:
     return upgrade_doc(raw)
 
 
+def body_like_titles(blocks: list[Block]) -> set[str]:
+    """短行大字的论文常把正文整批判成标题。只纠正明显过量的自动判断。
+
+    历史解析产物只有行框，没有字号。用长句中的常见行高估计正文，
+    保留有编号的章节、更大的字和专业解析器给出的标题。
+    """
+    inferred = [
+        b for b in blocks if b["type_source"] == "inferred" and b["type"] in ("title", "text")
+    ]
+    titles = [b for b in inferred if b["type"] == "title"]
+    if len(titles) < MIN_BODY_SAMPLE or len(titles) < len(inferred) * TITLE_SHARE:
+        return set()
+    heights: dict[str, float] = {}
+    histogram: dict[float, int] = {}
+    for block in inferred:
+        rects = [line["bbox"] for line in block["lines"] if len(line["bbox"]) == BOX_SIDES]
+        if not rects:
+            continue
+        height = max(min(r[3] - r[1], r[2] - r[0]) for r in rects)
+        heights[block["id"]] = height
+        if (
+            height > 0
+            and len(block["text"]) >= MIN_BODY_CHARS
+            and not NUMBER_HEAD.match(block["text"])
+        ):
+            key = round(height, 1)
+            histogram[key] = histogram.get(key, 0) + 1
+    if not histogram:
+        return set()
+    main = max(histogram, key=lambda h: histogram[h])
+    if histogram[main] < MIN_BODY_SAMPLE:
+        return set()
+    return {
+        b["id"]
+        for b in titles
+        if 0 < heights.get(b["id"], 0) <= main * 1.04 and not NUMBER_HEAD.match(b["text"])
+    }
+
+
+def _orient_block(block: Block, page: pymupdf.Page) -> None:
+    """PyMuPDF 的抽字坐标与 page.rect 方向不同。存储时统一为摆正后的坐标。"""
+    if not page.rotation:
+        return
+    matrix = page.rotation_matrix
+
+    def orient(box: list[float]) -> list[float]:
+        return [round(value, 2) for value in pymupdf.Rect(box) * matrix]
+
+    block["bbox"] = orient(block["bbox"])
+    block["rects"] = [orient(r) for r in block["rects"]]
+    for line in block["lines"]:
+        line["bbox"] = orient(line["bbox"])
+
+
 def _collect(
     doc: pymupdf.Document,
     revision: int,
@@ -264,6 +322,7 @@ def _collect(
             block, size = _block_of(item, page_no=page_no, order=len(blocks), revision=revision)
             if block["type"] != "figure" and not block["text"].strip():
                 continue
+            _orient_block(block, page)
             blocks.append(block)
             sizes.append(size)
             if block["type"] == "text":
@@ -302,6 +361,10 @@ def fast_parse(
                 block["type"] = "text"
             elif block["type"] == "text" and _looks_like_title(block, size, body_size):
                 block["type"] = "title"
+        body_ids = body_like_titles(blocks)
+        for block in blocks:
+            if block["id"] in body_ids:
+                block["type"] = "text"
         _assign_title_levels(pairs, body_size)
         # 层级定完才谈得上按阅读顺序推进章节栈
         _assign_section_paths(blocks, _outline_paths(outline))

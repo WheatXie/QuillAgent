@@ -131,3 +131,33 @@ def test_heading_text_is_flattened_to_one_line(tmp_path: Path) -> None:
         ],
     )
     assert _path_of(blocks, BODY_A) == ["1 Introduction"]
+
+
+def test_body_in_large_type_and_rotated_locator(tmp_path: Path) -> None:
+    """13pt 正文短行不滥入标题，横版页框与阅读器显示坐标一致。"""
+    path = _pdf(
+        tmp_path,
+        [
+            [
+                (80, "Paper Title", 20),
+                (135, "1 Methods", 16),
+                (200, BODY_A, 13),
+                (240, BODY_B, 13),
+                (280, BODY_C, 13),
+            ]
+        ],
+    )
+    rotated = tmp_path / "rotate.pdf"
+    with pymupdf.open(path) as doc:
+        page = doc[0]
+        page.set_rotation(90)
+        expected = pymupdf.Rect(page.get_text("blocks")[2][:4]) * page.rotation_matrix
+        doc.save(rotated)
+    out = tmp_path / "out"
+    fast_parse(rotated, out, file_id="f")
+    blocks = load_blocks(out)["blocks"]
+    assert _path_of(blocks, BODY_A) == ["1 Methods"]
+    assert [b["type"] for b in blocks] == ["title", "title", "text", "text", "text"]
+    assert (
+        max(abs(x - y) for x, y in zip(expected, blocks[2]["lines"][0]["bbox"], strict=True)) < 0.02
+    )
