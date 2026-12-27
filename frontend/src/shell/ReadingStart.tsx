@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, ArrowUpFromLine, Files, MessageSquareText, Plus } from "lucide-react";
 import type { FileNode, Project, Session } from "@/api";
+import { isMarkdown, SOURCE_ACCEPT } from "./markdownSource";
 import { position } from "./workspacePosition";
 import s from "./ReadingStart.module.css";
 
@@ -95,13 +96,13 @@ export function ReadingStart({ project, files, upload, busy, create, open }: Sta
       create();
       return;
     }
-    const pdf = list[0];
-    if (list.length > 1 || !pdf.name.toLowerCase().endsWith(".pdf")) {
-      setError("请一次选择一份 PDF");
+    const file = list[0];
+    if (list.length > 1 || (!file.name.toLowerCase().endsWith(".pdf") && !isMarkdown(file.name))) {
+      setError("请一次选择一份 PDF 或 Markdown（.md）文件");
       return;
     }
     setError("");
-    upload(pdf);
+    upload(file);
   };
   return (
     <div
@@ -161,7 +162,7 @@ export function ReadingStart({ project, files, upload, busy, create, open }: Sta
               type="file"
               hidden
               ref={pick}
-              accept="application/pdf,.pdf"
+              accept={SOURCE_ACCEPT}
               onChange={(e) => {
                 select(e.target.files);
                 e.target.value = "";
@@ -169,9 +170,9 @@ export function ReadingStart({ project, files, upload, busy, create, open }: Sta
             />
             <button className={s.import} onClick={() => pick.current?.click()} disabled={busy}>
               <ArrowUpFromLine size={15} />
-              {busy ? "正在导入…" : "导入 PDF"}
+              {busy ? "正在导入…" : "导入文献"}
             </button>
-            <span className={s.hint}>也可直接拖到这里</span>
+            <span className={s.hint}>可直接拖入 PDF 或 Markdown（.md）</span>
           </>
         ) : (
           <button className={s.import} onClick={create}>

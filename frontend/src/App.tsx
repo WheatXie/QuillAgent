@@ -32,6 +32,7 @@ import { toChatModels } from "@/shell/modelMarks";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReadingStart, ProjectOverview } from "@/shell/ReadingStart";
 import { ReaderPanel } from "@/shell/ReaderPanel";
+import { revealMarkdownBlock } from "@/shell/markdownSource";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
 import { SidePanel } from "@/shell/SidePanel";
 import { anchorTopPercent, clipBox, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
@@ -448,11 +449,15 @@ function Shell() {
 
   const jumpOutline = useCallback(
     (entry: OutlineEntry) => {
+      if (entry.paragraph && entry.blockId) {
+        revealMarkdownBlock(viewport, entry.blockId);
+        return;
+      }
       const frame = blocks ? frameOf(blocks, entry.page) : null;
       const box = outlineBox(entry, blocks);
       scrollInFrame(entry.page, box, frame, blocks ? rotationOf(blocks, entry.page) : 0);
     },
-    [blocks, scrollInFrame],
+    [blocks, scrollInFrame, viewport],
   );
 
   // 阅读器交回滚动容器才算文档挂上、能真正跳转；沿用现有信号，不另加状态
@@ -510,7 +515,7 @@ function Shell() {
     (token: number, hit: Omit<RefHighlight, "token">) => {
       if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
       highlightTimer.current = 0;
-      if (hit.bbox && hit.frame) {
+      if (hit.blockId || (hit.bbox && hit.frame)) {
         setHighlight({ ...hit, token });
         highlightTimer.current = window.setTimeout(() => {
           setHighlight((active) => (active?.token === token ? null : active));
@@ -518,8 +523,12 @@ function Shell() {
       } else {
         setHighlight(null);
       }
-      scrollInFrame(hit.page, hit.bbox, hit.frame, hit.rotation);
       cancelSettle();
+      if (hit.blockId) {
+        revealMarkdownBlock(viewport, hit.blockId);
+        return;
+      }
+      scrollInFrame(hit.page, hit.bbox, hit.frame, hit.rotation);
       // 新文档的页面尺寸可能晚一拍才量好，补两次滚动；只认这一轮与这一篇
       for (const delay of [160, 480]) {
         settleTimers.current.push(
@@ -531,7 +540,7 @@ function Shell() {
         );
       }
     },
-    [scrollInFrame, cancelSettle],
+    [scrollInFrame, cancelSettle, viewport],
   );
 
   // 目标文件与阅读器都就绪才落地；期间换文件或再点一次都会换掉这一条
@@ -896,6 +905,8 @@ function Shell() {
               />
             }
             reading={current}
+            blocks={blocks}
+            loadFailed={outlineRequest !== null && outlineFailure === outlineRequest}
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
             revealPdf={revealPdf}

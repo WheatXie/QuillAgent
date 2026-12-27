@@ -12,6 +12,7 @@ from quill_agent import config
 from quill_agent.blocks import Block, BlocksDoc, PageMeta
 from quill_agent.db.models import Dir, File, Project
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.markdown_source import is_markdown
 from quill_agent.parse import body_like_titles, load_blocks, page_meta
 from quill_agent.pdf_io import serial_pdf
 from quill_agent.reading_doc import build_reading_doc
@@ -94,6 +95,8 @@ async def snapshot(file: File) -> BlocksDoc:
 
 async def pdf_path(db: AsyncSession, file: File) -> Path:
     """从文件行解析当前路径，支持用户移动或重命名。"""
+    if is_markdown(file.name):
+        raise ApiError(ErrorCode.LAYER_INVALID, "批注和编辑稿仅适用于 PDF")
     project = await db.get(Project, file.project_id)
     folder = await db.get(Dir, file.dir_id) if file.dir_id else None
     if not project or (file.dir_id and (not folder or folder.project_id != project.id)):

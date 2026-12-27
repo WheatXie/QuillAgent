@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { TreeView, type TreeNode } from "@/components/arc/tree-view/tree-view";
 import { IconAction } from "./IconAction";
+import { SOURCE_ACCEPT } from "./markdownSource";
 
 export interface SidePanelProps {
   projects: Project[];
@@ -138,7 +139,7 @@ export function SidePanel(props: SidePanelProps) {
     },
     {
       id: "upload",
-      label: "上传 PDF",
+      label: "上传 PDF 或 Markdown",
       icon: <Upload size={14} />,
       onSelect: () => fileInput.current?.click(),
     },
@@ -185,7 +186,7 @@ export function SidePanel(props: SidePanelProps) {
           <div className="headActions">
             <span className="headUpload">
               <IconAction
-                label={targetDir ? `上传到「${targetDir}」` : "上传 PDF"}
+                label={targetDir ? `上传到「${targetDir}」` : "上传 PDF 或 Markdown"}
                 onClick={() => fileInput.current?.click()}
                 disabled={!project || busy}
               >
@@ -208,7 +209,7 @@ export function SidePanel(props: SidePanelProps) {
                 icon={<Ellipsis size={15} strokeWidth={1.8} />}
                 items={[
                   {
-                    label: targetDir ? `上传到「${targetDir}」` : "上传 PDF",
+                    label: targetDir ? `上传到「${targetDir}」` : "上传 PDF 或 Markdown",
                     icon: <Upload size={15} strokeWidth={1.8} />,
                     onSelect: () => fileInput.current?.click(),
                     disabled: !project || busy,
@@ -402,7 +403,7 @@ export function SidePanel(props: SidePanelProps) {
                 <EmptyState
                   icon={<FileText size={20} strokeWidth={1.7} />}
                   title="还没有文献"
-                  description="上传 PDF 即可阅读原文、提取目录并发起提问。"
+                  description="上传 PDF 或 Markdown，即可阅读原文、查看目录并提问。"
                   action={
                     <>
                       <Button
@@ -411,7 +412,7 @@ export function SidePanel(props: SidePanelProps) {
                         disabled={busy}
                         onClick={() => fileInput.current?.click()}
                       >
-                        上传 PDF
+                        上传文献
                       </Button>
                       <Button variant="secondary" size="sm" onClick={props.onCreateDir}>
                         新建文件夹
@@ -446,7 +447,7 @@ export function SidePanel(props: SidePanelProps) {
       <input
         ref={fileInput}
         type="file"
-        accept="application/pdf"
+        accept={SOURCE_ACCEPT}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];

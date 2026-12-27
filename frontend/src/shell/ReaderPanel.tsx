@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObjec
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Workbench } from "@/studio/Workbench";
 import { paperColor } from "@/studio/ink";
-import type { FileNode } from "@/api";
+import type { BlocksPayload, FileNode } from "@/api";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import type {
   PDFViewerHandle,
@@ -11,6 +11,8 @@ import type {
   PDFViewerProps,
 } from "@/components/extend/pdf-viewer";
 import { pageBoxPercent } from "./geometry";
+import { isMarkdown } from "./markdownSource";
+import { MarkdownReader } from "./MarkdownReader";
 import { MetaRestoreGlyph } from "./ReaderGlyphs";
 import { READER_MOTION, usePressFeedback, useSyncCardToHostWidth } from "./readerMotion";
 import type { RefHighlight } from "./refs";
@@ -32,6 +34,8 @@ const PDFViewer = lazy<React.ComponentType<PDFViewerProps & React.RefAttributes<
 export interface ReaderPanelProps {
   start: React.ReactNode;
   reading: FileNode | null;
+  blocks: BlocksPayload | null;
+  loadFailed: boolean;
   src: string;
   /** 目录面板点条目时用它跳转 */
   viewerRef: RefObject<PDFViewerHandle | null>;
@@ -158,6 +162,8 @@ function MetaRestoreButton({
 export function ReaderPanel({
   start,
   reading,
+  blocks,
+  loadFailed,
   src,
   viewerRef,
   revealPdf,
@@ -176,6 +182,7 @@ export function ReaderPanel({
    * 所以按帧找一次，找到就交出去；换了文档还要重新找，容器可能整个重建。
    */
   useEffect(() => {
+    if (reading && isMarkdown(reading.name)) return;
     if (!reading || readySrc !== src) {
       onViewportReady(null);
       return;
@@ -205,7 +212,21 @@ export function ReaderPanel({
 
   return (
     <main ref={cardRef} className={`card ${styles.card}`} aria-label="阅读区">
-      {reading ? (
+      {reading && isMarkdown(reading.name) ? (
+        <div className={styles.stage}>
+          <MarkdownReader
+            key={`${reading.id}:${reading.parse_revision}`}
+            file={reading}
+            doc={blocks}
+            failed={loadFailed}
+            onViewportReady={onViewportReady}
+            highlight={highlight}
+            actions={
+              metaHidden ? <MetaRestoreButton floating={false} onShowMeta={onShowMeta} /> : null
+            }
+          />
+        </div>
+      ) : reading ? (
         <div className={styles.stage}>
           <Workbench key={reading.id} file={reading} viewer={viewerRef} reveal={revealPdf}>
             {(overlay, activePage) => (

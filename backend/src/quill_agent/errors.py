@@ -11,6 +11,10 @@ class ErrorCode(IntEnum):
     PROVIDER_BAD_REQUEST = 40002
     FILE_NOT_PDF = 40003
     LAYER_INVALID = 40004
+    MARKDOWN_INVALID = 40005
+    FILE_EXTENSION_CHANGED = 40006
+
+    MARKDOWN_TOO_LARGE = 41301
 
     # 404 找不到
     PROJECT_MISSING = 40401
@@ -60,14 +64,16 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SETTINGS_INVALID: "模型设置不合法",
     ErrorCode.PROVIDER_BAD_REQUEST: "模型服务不接受这个请求",
     ErrorCode.LAYER_MISSING: "找不到这份稿件或历史版本",
-    ErrorCode.RUN_MISSING: "运行记录不存在或已清除",
     ErrorCode.LAYER_INVALID: "内容格式不匹配",
     ErrorCode.LAYER_CONFLICT: "其他窗口已改动，请先保留本地改动再载入新版本",
     ErrorCode.PROPOSAL_EXPIRED: "这次提议已停止或过期，请重新发起",
     ErrorCode.LAYER_BUSY: "助手正在操作这篇文献，请稍后再试",
     ErrorCode.SKILLS_CONFLICT: "指引已在别处更改，请先保留修改并重新载入",
     ErrorCode.LAYER_CHANGED: "原文件发生变化，已暂停在旧版本上的操作",
-    ErrorCode.FILE_NOT_PDF: "只接受 PDF",
+    ErrorCode.FILE_NOT_PDF: "请选择 PDF 或 Markdown（.md）文件",
+    ErrorCode.MARKDOWN_INVALID: "请上传非空的 UTF-8 Markdown 文本",
+    ErrorCode.FILE_EXTENSION_CHANGED: "改名时请保留文件扩展名",
+    ErrorCode.MARKDOWN_TOO_LARGE: "Markdown 文件过大，请拆分后导入",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
@@ -75,6 +81,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SESSION_MISSING: "会话不存在",
     ErrorCode.NOTHING_TO_RESTORE: "没有可撤回的删除",
     ErrorCode.APPROVAL_MISSING: "审批请求不存在或已失效",
+    ErrorCode.RUN_MISSING: "运行记录不存在或已清除",
     ErrorCode.PROJECT_EXISTS: "项目已存在",
     ErrorCode.DIR_EXISTS: "文件夹已存在",
     ErrorCode.DIR_NOT_EMPTY: "文件夹里还有内容",

@@ -1,5 +1,7 @@
 /** 侧栏与信息栏共用的展示模型：文件树拼装、大小格式化 */
 import type { FileNode, Tree } from "@/api";
+import { FileText } from "lucide-react";
+import { isMarkdown } from "./markdownSource";
 import type { TreeNode } from "@/components/arc/tree-view/tree-view";
 import { StatusMark } from "./StatusMark";
 
@@ -26,6 +28,7 @@ export function buildTree(tree: Tree): TreeNode[] {
         id: `file:${file.id}`,
         label: file.name,
         kind: "file" as const,
+        icon: isMarkdown(file.name) ? <FileText size={15} strokeWidth={1.7} /> : undefined,
         trailing: <StatusMark status={file.status} progress={file.progress} />,
       }));
 

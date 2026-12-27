@@ -40,10 +40,10 @@ BLOCK_TYPES: tuple[str, ...] = (
 )
 
 # 内容与坐标来自哪一路。融合块两者可以不同，比如正文取自 PyMuPDF、公式结构取自 MinerU
-SourceEngine = Literal["pymupdf", "mineru"]
+SourceEngine = Literal["pymupdf", "mineru", "markdown"]
 
 # 一次解析产物的引擎，融合产物单独记
-Engine = Literal["pymupdf", "mineru", "hybrid"]
+Engine = Literal["pymupdf", "mineru", "hybrid", "markdown"]
 
 # markup 字段的写法。LaTeX 给公式，HTML 给表格
 MarkupFormat = Literal["latex", "html"]
@@ -156,7 +156,7 @@ def squash(text: str) -> str:
 def _engine_of(item: dict[str, object], fallback: Engine) -> SourceEngine:
     """块级来源，缺省时沿用产物引擎。融合产物没有块级来源时退回 PyMuPDF。"""
     value = item.get("content_source") or item.get("geometry_source")
-    if value in ("pymupdf", "mineru"):
+    if value in ("pymupdf", "mineru", "markdown"):
         return cast(SourceEngine, value)
     return "pymupdf" if fallback == "hybrid" else cast(SourceEngine, fallback)
 
@@ -244,7 +244,9 @@ def _upgrade_block(row: dict[str, Any], order: int, engine: Engine, revision: in
         "type": cast(BlockType, row.get("type") or "text"),
         "level": int(row.get("level") or 0),
         "bbox": bbox,
-        "rects": cast(list[list[float]], row.get("rects") or [bbox]),
+        "rects": cast(
+            list[list[float]], row.get("rects") or ([] if engine == "markdown" else [bbox])
+        ),
         "lines": cast(list[Line], row.get("lines") or []),
         "text": str(row.get("text") or ""),
         "markup": str(row.get("markup") or ""),
@@ -268,7 +270,9 @@ def upgrade_doc(raw: dict[str, Any]) -> BlocksDoc:
     值不动，所以同一个文件读两次结果一致。
     """
     engine_name = str(raw.get("engine") or "pymupdf")
-    engine: Engine = engine_name if engine_name in ("pymupdf", "mineru", "hybrid") else "pymupdf"
+    engine: Engine = (
+        engine_name if engine_name in ("pymupdf", "mineru", "hybrid", "markdown") else "pymupdf"
+    )
     page_count = int(raw.get("page_count") or 0)
     revision = int(raw.get("parse_revision") or 1)
     stored = cast(list[PageMeta] | None, raw.get("pages"))

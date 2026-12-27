@@ -35,6 +35,7 @@ from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR, PROJECTS_DIR
 from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
+from quill_agent.markdown_source import is_markdown, paragraph_label
 from quill_agent.model_providers.client import ToolDefinition
 from quill_agent.parse import load_blocks
 from quill_agent.reading_doc import ReadingDoc, SourceLocator, build_reading_doc
@@ -372,7 +373,7 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
         "function": {
             "name": "list_files",
             "description": (
-                "列出当前研究项目下所有未删除文献的 file_id、文件名、解析/索引状态、总页数"
+                "列出当前研究项目下所有未删除文献的 file_id、文件名、解析/索引状态、总页数或段数"
                 "与章节大纲（最多 30 条标题），用于快速定位文献与章节。"
             ),
             "parameters": {
@@ -418,7 +419,8 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
             "name": "read_file",
             "description": (
                 "精读当前项目内单篇文献的指定页码区间或章节（按 section_query 不区分大小写"
-                "子串匹配 section_path），未传筛选条件时默认读第 1~2 页，并登记为 [E*] 证据。"
+                "子串匹配 section_path），登记为 [E*] 证据。PDF 默认读第 1~2 页。"
+                "Markdown 没有页码，请用 section_query、contains 或 cursor 阅读。"
             ),
             "parameters": {
                 "type": "object",
@@ -506,7 +508,12 @@ def _format_evidence_block(
     body: str,
 ) -> str:
     """统一拼装带 [E*] 编号、文献名、页码与章节的证据展示段。"""
-    parts = [f"[{entry.evidence_id}] {entry.file_name}", _page_label(entry.source_locators)]
+    location = (
+        paragraph_label(loc["block_id"] for loc in entry.source_locators)
+        if is_markdown(entry.file_name)
+        else _page_label(entry.source_locators)
+    )
+    parts = [f"[{entry.evidence_id}] {entry.file_name}", location]
     if entry.section_path:
         parts.append(" / ".join(entry.section_path))
     header = "｜".join(parts)
@@ -557,6 +564,12 @@ def _dedupe_headings(pairs: Sequence[tuple[int, str]]) -> list[str]:
 
 def _extract_outline(doc: BlocksDoc) -> list[str]:
     """从 blocks.json 提取最多 30 条带页码的章节大纲，优先 PDF 书签再退回标题块。"""
+    if doc["engine"] == "markdown":
+        return [
+            f"第 {b['reading_order'] + 1} 段 {b['section_path'][-1] if b['section_path'] else b['text']}"
+            for b in doc["blocks"]
+            if b["type"] == "title"
+        ][:MAX_OUTLINE_HEADINGS]
     outline_pairs = [(item["page"], item["title"]) for item in doc["outline"]]
     headings = _dedupe_headings(outline_pairs)
     if headings:
@@ -579,21 +592,27 @@ async def _tool_list_files(ctx: ToolContext) -> ToolOutput:
         out_dir = derived_dir / meta.file_id
         page_info = "未解析"
         outline_line = ""
-        if (out_dir / "blocks.json").is_file():
+        readable = not is_markdown(meta.name) or meta.status == "ready"
+        if readable and (out_dir / "blocks.json").is_file():
             try:
                 doc = await asyncio.to_thread(load_blocks, out_dir)
                 page_count = doc["page_count"] or max(
                     (block["page"] for block in doc["blocks"]), default=0
                 )
-                page_info = f"{page_count} 页"
+                page_info = (
+                    f"{len(doc['blocks'])} 段"
+                    if doc["engine"] == "markdown"
+                    else f"{page_count} 页"
+                )
                 headings = _extract_outline(doc)
                 if headings:
                     outline_line = f"\n  章节大纲: {'; '.join(headings)}"
             except (OSError, ValueError):
                 page_info = "解析产物损坏"
+        unit = "段数" if is_markdown(meta.name) else "页数"
         lines.append(
             f"- file_id={meta.file_id} | 文件名={meta.name} | "
-            f"解析={meta.status} | 索引={meta.index_status} | 页数={page_info}{outline_line}"
+            f"解析={meta.status} | 索引={meta.index_status} | {unit}={page_info}{outline_line}"
         )
     return ToolOutput(ok=True, content="\n".join(lines))
 
@@ -914,6 +933,8 @@ async def _tool_read_file(
     spec = _parse_read_file_args(args)
     meta = await _load_project_file_meta(ctx, spec.file_id)
     doc, reading_doc = await _load_reading_doc_for_file(ctx, meta)
+    if doc["engine"] == "markdown" and any(args.get(k) for k in ("page_start", "page_end")):
+        raise _ToolValidationError("Markdown 没有页码，请用 section_query 或 contains 筛选。")
     if not reading_doc.spans:
         return ToolOutput(ok=True, content=f"文件 {meta.name} 无可读正文内容。")
 
@@ -925,8 +946,11 @@ async def _tool_read_file(
         return ToolOutput(ok=True, content=f"未在 {meta.name} 中找到符合筛选条件的段落。")
 
     entry, content = _register_passage(meta, reading_doc, part, registry)
-    total_pages = max(doc["page_count"], reading_doc.spans[-1].page)
-    content += f"\n\n[本文献共 {total_pages} 页。"
+    if doc["engine"] == "markdown":
+        content += f"\n\n[本文献共 {len(doc['blocks'])} 段。"
+    else:
+        total_pages = max(doc["page_count"], reading_doc.spans[-1].page)
+        content += f"\n\n[本文献共 {total_pages} 页。"
     if part.next_cursor:
         content += f"该范围未读完，保留原参数并传 cursor 继续。next_cursor={part.next_cursor}"
     else:

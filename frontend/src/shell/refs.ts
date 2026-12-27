@@ -6,6 +6,7 @@ import { inkFor, type Ink } from "@/studio/ink";
 import type { BBox, BlocksPayload, FileNode, MessageRef } from "@/api";
 import type { ChatRef } from "@/components/arc/ai-chat/ai-chat";
 import { clipBox, frameOf, rotationOf, type FrameSize } from "./geometry";
+import { paragraphNumber } from "./markdownSource";
 
 /** 一条引用指向的目标，点击后按它核对文件、快照、块、页与可选精确行范围 */
 export interface RefTarget {
@@ -13,6 +14,7 @@ export interface RefTarget {
   fileId: string;
   parseRevision: number | null;
   blockId: string;
+  paragraph?: number;
   page: number;
   snippet: string;
   lineStart: number | null;
@@ -34,6 +36,8 @@ export interface RefChip extends ChatRef {
 export interface RefHighlight {
   ink?: Ink;
   fileId: string;
+  blockId?: string;
+  parseRevision?: number;
   page: number;
   bbox: BBox | null;
   frame: FrameSize | null;
@@ -44,7 +48,7 @@ export interface RefHighlight {
 
 /** 展示用文件名：去掉扩展名，太长截断 */
 function shortName(file: FileNode): string {
-  const name = file.name.replace(/\.pdf$/i, "");
+  const name = file.name.replace(/\.(?:pdf|md)$/i, "");
   return name.length > 12 ? `${name.slice(0, 12)}…` : name;
 }
 
@@ -79,6 +83,7 @@ function targetOf(ref: MessageRef): RefTarget | null {
     fileId: ref.file_id,
     parseRevision: ref.parse_revision ?? null,
     blockId: ref.block_id,
+    paragraph: paragraphNumber(ref.block_id),
     page: ref.page,
     snippet: ref.snippet ?? "",
     lineStart: parseLineIndex(ref.line_start),
@@ -141,6 +146,7 @@ export function refChips(
     const evidence = ref.evidence_ids?.join(" / ");
     const prefix = file && target.fileId !== currentFileId ? `${shortName(file)} · ` : "";
     const range = lineRangeLabel(target.lineStart, target.lineEnd);
+    const location = target.paragraph ? `第 ${target.paragraph} 段` : `第 ${target.page} 页`;
     const hint = range
       ? target.snippet
         ? `${range} · ${target.snippet}`
@@ -149,13 +155,15 @@ export function refChips(
     const chip: RefChip = {
       evidenceIds,
       id: key,
-      label: `${evidence ? evidence + " · " : ""}${prefix}第 ${target.page} 页${stale ? " · 旧版" : ""}`,
+      label: `${evidence ? evidence + " · " : ""}${prefix}${location}${stale ? " · 旧版" : ""}`,
       hint: [evidence, stale && "文献已重新解析，请重新核对", hint].filter(Boolean).join(" · "),
       disabled: stale || ref.locatable === false || file === null,
       target,
     };
     seen.set(key, chip);
-    const groupKey = `${target.fileId}:${target.parseRevision}:${target.page}:${evidence ?? ""}`;
+    const groupKey = target.paragraph
+      ? key
+      : `${target.fileId}:${target.parseRevision}:${target.page}:${evidence ?? ""}`;
     const group = groups.get(groupKey);
     if (group) group.push(chip);
     else groups.set(groupKey, [chip]);
@@ -270,6 +278,10 @@ export function locateRef(
     frame: null,
     rotation: 0,
   };
+  if (doc.engine === "markdown") {
+    if (block.page !== target.page || block.parse_revision !== doc.parse_revision) return null;
+    return { ...pageOnly, blockId: block.id, parseRevision: doc.parse_revision };
+  }
   const frame = frameOf(doc, target.page);
   if (!frame || block.page !== target.page) return pageOnly;
   const box =

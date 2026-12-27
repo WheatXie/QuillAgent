@@ -76,10 +76,10 @@ export type BlockType =
   | "page_number";
 
 /** 一次解析用的引擎，融合产物单独记 */
-export type Engine = "pymupdf" | "mineru" | "hybrid";
+export type Engine = "pymupdf" | "mineru" | "hybrid" | "markdown";
 
 /** 单个块的内容与坐标来自哪一路，融合块两者可以不同 */
-export type SourceEngine = "pymupdf" | "mineru";
+export type SourceEngine = "pymupdf" | "mineru" | "markdown";
 
 /** markup 的写法：公式给 LaTeX，表格给 HTML */
 export type MarkupFormat = "latex" | "html";
@@ -568,7 +568,7 @@ export const api = {
   /** 删文件夹，非空会被拒 */
   deleteDir: (id: string) => send<{ ok: boolean }>("DELETE", `/api/dirs/${id}`),
 
-  /** 上传 PDF，返回登记后的文件行 */
+  /** 上传 PDF 或 Markdown，返回登记后的文件行 */
   upload: async (projectId: string, dirId: string | null, file: File): Promise<FileNode> => {
     const form = new FormData();
     if (dirId) form.append("dir_id", dirId);

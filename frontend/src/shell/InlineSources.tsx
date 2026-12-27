@@ -24,7 +24,17 @@ export function EvidenceSpan(props: SpanProps) {
     ...new Set(ids.flatMap((id) => sources.filter((item) => item.evidenceIds?.includes(id)))),
   ];
   const missing = ids.filter((id) => !matches.some((item) => item.evidenceIds?.includes(id)));
-  const primary = matches.find((c) => !c.disabled && c.target);
+  const available = matches.filter((c) => !c.disabled && c.target);
+  // 同一短章节经常同时返回标题和正文，默认点击优先落在该证据的正文。
+  const first = available[0];
+  const primary = first?.target?.paragraph
+    ? (available.find(
+        (c) =>
+          c.target?.fileId === first.target?.fileId &&
+          c.evidenceIds?.some((id) => first.evidenceIds?.includes(id)) &&
+          !/^#{1,6}\s/.test(c.target?.snippet ?? ""),
+      ) ?? first)
+    : first;
   if (!primary?.target)
     return (
       <span>
@@ -63,6 +73,7 @@ function CitedText({
   const reduced = useReducedMotion();
   const ink = inkColor(main.ink ?? "azure");
   const first = items.find((c) => c.target === main);
+  const position = main.paragraph ? `第 ${main.paragraph} 段` : `第 ${main.page} 页`;
   const jump = () => onJump(main);
   const hasBody = !!children && (typeof children !== "string" || !!children.trim());
   return (
@@ -73,7 +84,7 @@ function CitedText({
         data-inline-source={first?.evidenceIds?.join(" ")}
         className={styles.quote}
         title={first?.hint || first?.label}
-        aria-description={`在原文第 ${main.page} 页查看依据`}
+        aria-description={`在原文${position}查看依据`}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -84,7 +95,7 @@ function CitedText({
           if (!window.getSelection()?.toString()) jump();
         }}
       >
-        {hasBody ? children : `第 ${main.page} 页`}
+        {hasBody ? children : position}
       </span>
       {items.length > 1 ? (
         <Popover.Root open={open} onOpenChange={setOpen}>
@@ -94,7 +105,7 @@ function CitedText({
               className={styles.badge}
               aria-label={`查看这句话的 ${items.length} 处原文`}
             >
-              {main.page}
+              {main.paragraph ?? main.page}
               <span>＋{items.length - 1}</span>
             </button>
           </Popover.Trigger>
@@ -140,9 +151,9 @@ function CitedText({
           type="button"
           className={styles.badge}
           onClick={jump}
-          aria-label={`跳转到原文第 ${main.page} 页`}
+          aria-label={`跳转到原文${position}`}
         >
-          {main.page}
+          {main.paragraph ?? main.page}
         </button>
       ) : null}
     </span>

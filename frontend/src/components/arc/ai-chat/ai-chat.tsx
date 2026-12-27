@@ -64,6 +64,7 @@ import ReactMarkdown from "react-markdown";
 import { AnswerSources } from "@/shell/sourceContext";
 import { EvidenceSpan } from "@/shell/InlineSources";
 import { citationText } from "@/shell/citationText";
+import { imageDescription } from "@/shell/markdownSource";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { TextShimmer } from "../text-shimmer/text-shimmer";
@@ -1976,6 +1977,7 @@ function InlineCode({ className, children }: { className?: string; children?: Re
 
 /** 正文的几种块用同族低饱和色区分：标题走冷调、引用走暖调、列表标记走中性偏绿 */
 const MARKDOWN_COMPONENTS = {
+  img: imageDescription,
   span: EvidenceSpan,
   pre: PreBlock,
   a: Anchor,

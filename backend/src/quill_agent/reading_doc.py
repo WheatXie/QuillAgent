@@ -229,7 +229,8 @@ def _block_segments(block: Block) -> list[tuple[str, int | None]]:
     if visible_lines:
         return visible_lines
 
-    fallback = block["text"].strip()
+    # Markdown 按段落定位，保留原文缩进及围栏中的空行。
+    fallback = block["text"] if block["content_source"] == "markdown" else block["text"].strip()
     return [(fallback, None)] if fallback else []
 
 

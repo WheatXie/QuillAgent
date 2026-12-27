@@ -101,6 +101,19 @@ function indexAt(rows: readonly OutlineRow[], anchor: ScrollAnchor | null): numb
   return found < 0 ? 0 : found;
 }
 
+/** Markdown 标题全都在正文里，按当前真实排版二分查找参考线前的最后一项。 */
+function markdownIndex(host: HTMLElement, headings: NodeListOf<HTMLElement>): number {
+  const line = host.getBoundingClientRect().top + host.clientHeight * ANCHOR_RATIO;
+  let low = 0;
+  let high = headings.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (headings[mid].getBoundingClientRect().top <= line) low = mid + 1;
+    else high = mid;
+  }
+  return Math.max(0, low - 1);
+}
+
 export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions): string | null {
   const [active, setActive] = useState<string | null>(null);
 
@@ -111,12 +124,18 @@ export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions):
       return () => window.cancelAnimationFrame(idle);
     }
 
-    const host = scrollHost(viewport);
+    const headings =
+      payload.engine === "markdown"
+        ? viewport.querySelectorAll<HTMLElement>("[data-source-block][data-heading]")
+        : null;
+    const host = headings ? viewport : scrollHost(viewport);
     let frame = 0;
     let settle = 0;
     const measure = () => {
-      const anchor = anchorOf(host, payload);
-      setActive(rows[indexAt(rows, anchor)]?.entry.key ?? null);
+      const index = headings
+        ? markdownIndex(host, headings)
+        : indexAt(rows, anchorOf(host, payload));
+      setActive(rows[index]?.entry.key ?? null);
     };
     // 滚完那一下，虚拟滚动还没把新页挂上来，量到的是上一批页的位置；
     // 隔一拍再量一次就追上了，比连续重算便宜
@@ -139,11 +158,15 @@ export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions):
     const capture = { capture: true, passive: true } as const;
     document.addEventListener("scroll", schedule, capture);
     window.addEventListener("resize", schedule);
+    const observer =
+      headings && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    observer?.observe(host);
     return () => {
       if (frame !== 0) window.cancelAnimationFrame(frame);
       window.clearTimeout(settle);
       document.removeEventListener("scroll", schedule, capture);
       window.removeEventListener("resize", schedule);
+      observer?.disconnect();
     };
   }, [viewport, payload, rows, enabled]);
 

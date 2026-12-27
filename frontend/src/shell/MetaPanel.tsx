@@ -25,6 +25,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { formatSize } from "./model";
+import { isMarkdown } from "./markdownSource";
 import type { OutlineEntry, OutlineRow } from "./outline";
 import { READER_MOTION, usePressFeedback, useSyncCardToHostWidth } from "./readerMotion";
 import { STATUS } from "./status";
@@ -75,14 +76,16 @@ function OutlineItem({
         data-depth={clampedDepth}
         aria-current={active ? "true" : undefined}
         style={{ "--depth": clampedDepth } as CSSProperties}
-        title={`跳到第 ${entry.page} 页 · ${entry.title}`}
+        title={`跳到第 ${entry.paragraph ? entry.paragraph + " 段" : entry.page + " 页"} · ${entry.title}`}
         animate={{ scale: reduced ? 1 : pressed ? 0.985 : 1 }}
         transition={READER_MOTION.press}
         onClick={() => onJump(entry)}
         {...pressHandlers}
       >
         <span className={styles.outlineTitle}>{entry.title}</span>
-        <span className={styles.outlinePage}>{entry.page}</span>
+        <span className={styles.outlinePage}>
+          {entry.paragraph ? `§ ${entry.paragraph}` : entry.page}
+        </span>
       </motion.button>
     </li>
   );
@@ -129,6 +132,7 @@ export function MetaPanel({
 }: MetaPanelProps) {
   const reduced = useReducedMotion();
   const issue = reading && recovery(reading, repair?.id === reading.id ? repair.kind : undefined);
+  const markdown = reading && isMarkdown(reading.name);
   const canParse = reading && ["ready", "failed", "stale"].includes(reading.status);
   const cardRef = useRef<HTMLElement>(null);
   useSyncCardToHostWidth(cardRef, 136);
@@ -318,7 +322,10 @@ export function MetaPanel({
               items={[
                 { label: "改名", icon: <Pencil size={14} />, onSelect: () => onRename(reading) },
                 {
-                  label: reading.status === "ready" && blocks ? "补充公式与表格" : "重新解析",
+                  label:
+                    !markdown && reading.status === "ready" && blocks
+                      ? "补充公式与表格"
+                      : "重新解析",
                   icon: <FileScan size={14} />,
                   disabled: !canParse || !!repair,
                   onSelect: () => onRepair(reading, "parse"),
@@ -368,7 +375,7 @@ export function MetaPanel({
                 <HardDrive className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
                 <span className={styles.factValue}>{formatSize(reading.size_bytes)}</span>
               </span>
-              {blocks && (
+              {blocks && !markdown && (
                 <span className={styles.fact} title="页数">
                   <BookOpen className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
                   <span className={styles.factValue}>{blocks.page_count} 页</span>
@@ -381,9 +388,11 @@ export function MetaPanel({
                 </span>
               )}
               {blocks && (
-                <span className={styles.fact} title="文字块数">
+                <span className={styles.fact} title={markdown ? "段落数" : "文字块数"}>
                   <Layers className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
-                  <span className={styles.factValue}>{blocks.blocks.length} 块</span>
+                  <span className={styles.factValue}>
+                    {blocks.blocks.length} {markdown ? "段" : "块"}
+                  </span>
                 </span>
               )}
             </div>

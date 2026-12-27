@@ -15,7 +15,10 @@ export interface Notice {
 const TEXT: Record<number, Notice> = {
   40001: { type: "error", title: "设置不完整", openSettings: true },
   40002: { type: "warning", title: "请求被模型服务拒绝", openSettings: true },
-  40003: { type: "warning", title: "只接受 PDF" },
+  40003: { type: "warning", title: "请选择 PDF 或 Markdown（.md）文件" },
+  40005: { type: "warning", title: "请上传非空的 UTF-8 Markdown 文本" },
+  40006: { type: "warning", title: "改名时请保留文件扩展名" },
+  41301: { type: "warning", title: "Markdown 文件过大，请拆分后导入" },
   40401: { type: "error", title: "项目不存在" },
   40402: { type: "error", title: "文件夹不存在" },
   40403: { type: "error", title: "文件不存在" },

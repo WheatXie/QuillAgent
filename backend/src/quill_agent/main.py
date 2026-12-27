@@ -29,6 +29,8 @@ from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
 from .errors import ApiError, ErrorCode
+from .markdown_source import MAX_BYTES as MARKDOWN_MAX_BYTES
+from .markdown_source import MarkdownSummary, is_markdown, markdown_sections, parse_markdown
 from .merge import fuse
 from .model_providers.client import ProviderConfigError, ProviderError, ProviderTimeoutError
 from .parse import fast_parse, is_scanned, load_blocks
@@ -209,7 +211,13 @@ async def _recover_file(row: FileRow) -> None:
             row.parse_revision = doc["parse_revision"]
             row.parse_engine = doc["engine"]
             row.status, row.progress = "ready", 100
-            row.error = f"{doc['page_count']} 页 {len(doc['blocks'])} 块 · 已恢复可读版本"
+            count = len(doc["blocks"])
+            size = (
+                f"{count} 段"
+                if doc["engine"] == "markdown"
+                else f"{doc['page_count']} 页 {count} 块"
+            )
+            row.error = f"{size} · 已恢复可读版本"
         else:
             row.status, row.progress = "failed", 0
             row.error = "上次解析中断，请重新解析"
@@ -299,7 +307,7 @@ async def _parse_source(file_id: str, *, enrich: bool) -> tuple[Path, int] | Non
     """只在任务开始时获取源路径。耗时解析期间不持有数据库连接。"""
     async with SessionFactory() as session:
         row = await session.get(FileRow, file_id)
-        if row is None or row.deleted_at is not None:
+        if row is None or row.deleted_at is not None or (enrich and is_markdown(row.name)):
             return None
         project = await session.get(Project, row.project_id)
         if project is None:
@@ -335,11 +343,26 @@ def _install_snapshot(staged: Path, target: Path) -> None:
 
 
 async def _finish_parse(
-    file_id: str, revision: int, *, enrich: bool, detail: str, staged: Path | None = None
+    file_id: str,
+    revision: int,
+    *,
+    enrich: bool,
+    detail: str | MarkdownSummary,
+    staged: Path | None = None,
 ) -> None:
     """抢到该版本的发布权后才改磁盘。软删、真删、重试后的旧任务直接丢弃结果。"""
     values: dict[str, Any] = {"error": detail, "updated_at": utcnow()}
-    if staged is not None:
+    if isinstance(detail, MarkdownSummary):
+        values.update(
+            error=f"{detail.count} 段",
+            status="ready",
+            parse_engine="markdown",
+            size_bytes=detail.size,
+            content_hash=detail.digest,
+            progress=100,
+            index_status="indexing",
+        )
+    elif staged is not None:
         values.update(
             status="ready" if enrich else "enriching",
             parse_revision=revision + int(enrich),
@@ -370,7 +393,7 @@ async def _finish_parse(
         await session.commit()
     if staged is not None:
         spawn(run_index(file_id, revision + int(enrich)))
-        if not enrich:
+        if not enrich and not isinstance(detail, MarkdownSummary):
             spawn(run_enrich(file_id))
 
 
@@ -381,6 +404,11 @@ async def run_parse(file_id: str) -> None:
         return
     source, revision = job
     try:
+        if is_markdown(source.name):
+            with TemporaryDirectory(prefix=".quill-parse-", dir=DERIVED_DIR) as temp:
+                md = await asyncio.to_thread(parse_markdown, source, Path(temp), file_id, revision)
+                await _finish_parse(file_id, revision, enrich=False, detail=md, staged=Path(temp))
+            return
         if await asyncio.to_thread(is_scanned, source):
             await _finish_parse(file_id, revision, enrich=False, detail="无文字层")
             return
@@ -644,6 +672,9 @@ async def delete_dir(dir_id: str, session: SessionDep) -> schemas.OkOut:
 
 async def _store_upload(target: Path, file: UploadFile) -> tuple[int, str]:
     """流式计算指纹。磁盘上已有同名文件时绝不截断它。"""
+    if is_markdown(target.name):
+        await asyncio.to_thread(markdown_sections, await file.read(MARKDOWN_MAX_BYTES + 1))
+        await file.seek(0)
     size = 0
     digest = sha256()
     try:
@@ -670,10 +701,10 @@ async def upload_file(
     file: Annotated[UploadFile, File()],
     dir_id: Annotated[str, Form()] = "",
 ) -> schemas.FileOut:
-    """上传一份 PDF，落盘后用原名登记，随后自动排队解析。"""
+    """上传一份 PDF 或 Markdown，落盘后用原名登记，随后自动排队解析。"""
     project = await get_project(session, project_id)
     name = clean_name(file.filename or "未命名.pdf")
-    if not name.lower().endswith(".pdf"):
+    if not name.lower().endswith(".pdf") and not is_markdown(name):
         raise ApiError(ErrorCode.FILE_NOT_PDF)
     folder_row = await dir_of(session, dir_id or None)
     if folder_row is not None and folder_row.project_id != project_id:
@@ -719,6 +750,8 @@ async def move_or_rename_file(
     new_folder = dir_folder(project, folder_row)
 
     new_name = clean_name(patch.name) if patch.name is not None else row.name
+    if is_markdown(new_name) != is_markdown(row.name):
+        raise ApiError(ErrorCode.FILE_EXTENSION_CHANGED)
     if new_name != row.name:
         new_name = await unique_name(session, row.project_id, target_dir_id, new_name)
     source = old_folder / row.name
@@ -789,6 +822,13 @@ async def file_raw(file_id: str, session: SessionDep) -> FileResponse:
     target = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
     if not target.is_file():
         raise ApiError(ErrorCode.FILE_MISSING_ON_DISK)
+    if is_markdown(row.name):
+        return FileResponse(
+            target,
+            media_type="text/markdown",
+            filename=row.name,
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
     return FileResponse(target, media_type="application/pdf", filename=row.name)
 
 
@@ -796,13 +836,17 @@ async def file_raw(file_id: str, session: SessionDep) -> FileResponse:
 async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     """重新解析一份文件。
 
-    有产物就只补公式表格那一层，没有就从头跑。MinerU 之前没开着、或者换过模型
-    想再试一次的，走这里，不用把文件删了重传。
+    PDF 已有产物时只补公式表格，否则从头跑。Markdown 每次从本地原件解析。
     """
     current = await get_file(session, file_id)
     if current.status in _PARSING:
         raise ApiError(ErrorCode.PARSE_BUSY)
-    doc = await asyncio.to_thread(_read_snapshot, file_id, current.parse_revision)
+    # Markdown 只有一次解析，重试应重新读取原件、递增版本，不能复用旧版补结构。
+    doc = (
+        None
+        if is_markdown(current.name)
+        else await asyncio.to_thread(_read_snapshot, file_id, current.parse_revision)
+    )
     # 同时到达的请求即使都读到 ready，只有一个能完成这个条件更新。
     row = await session.scalar(
         update(FileRow)
@@ -883,10 +927,17 @@ async def reindex_file(file_id: str, session: SessionDep) -> schemas.IndexFileOu
 @app.get("/api/files/{file_id}/blocks")
 async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
     """解析产物：文字块、大纲、页面尺寸。"""
-    await get_file(session, file_id)
+    row = await get_file(session, file_id)
+    if is_markdown(row.name) and row.status != "ready":
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE)
     if not (DERIVED_DIR / file_id / "blocks.json").is_file():
         raise ApiError(ErrorCode.PARSE_INCOMPLETE)
-    return await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
+    doc = await asyncio.to_thread(load_blocks, DERIVED_DIR / file_id)
+    if is_markdown(row.name) and (
+        doc["file_id"] != file_id or doc["parse_revision"] != row.parse_revision
+    ):
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+    return doc
 
 
 # S2.2 的会话、消息、回合与模型设置接口，路由与实现都在 agent/ 下

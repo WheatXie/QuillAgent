@@ -11,6 +11,7 @@ export interface OutlineEntry {
   key: string;
   title: string;
   page: number;
+  paragraph?: number;
   level: number;
   blockId: string | null;
   /** 标题块的真实外框，旋转页跳转靠它算页内锚点 */
@@ -87,24 +88,25 @@ function headOf(blocks: readonly BlockOut[]): BlockOut | null {
 }
 
 /** 标题块转树。第一页只留主标题一条，其余从第二页开始 */
-function fromTitles(blocks: BlockOut[]): OutlineEntry[] {
+function fromTitles(blocks: BlockOut[], markdown = false): OutlineEntry[] {
   const titles = blocks
     .filter((block) => block.type === "title" && display(block.text).length > 0)
     .sort((a, b) => a.reading_order - b.reading_order);
-  const head = headOf(blocks);
+  const head = markdown ? null : headOf(blocks);
 
   const roots: OutlineEntry[] = [];
   const stack: OutlineEntry[] = [];
   for (const block of titles) {
-    if (block.page === 1 && block !== head) continue;
+    if (!markdown && block.page === 1 && block !== head) continue;
     pushByLevel(roots, stack, {
       key: block.id,
       title: display(block.text),
       page: block.page,
+      paragraph: markdown ? block.reading_order + 1 : undefined,
       level: Math.max(1, block.level),
       blockId: block.id,
-      bbox: block.bbox,
-      topPt: Number.isFinite(block.bbox[1]) ? block.bbox[1] : null,
+      bbox: markdown ? null : block.bbox,
+      topPt: !markdown && Number.isFinite(block.bbox[1]) ? block.bbox[1] : null,
       children: [],
     });
   }
@@ -138,6 +140,8 @@ function withMainTitle(roots: OutlineEntry[], blocks: readonly BlockOut[]): Outl
 
 /** 目录树。书签优先（它比字号判据准），没有书签才回头用标题块 */
 export function buildOutline(payload: BlocksPayload): OutlineEntry[] {
+  // Markdown 不做 PDF 首页去噪或书签文本匹配。同名章节仍有各自的段落身份。
+  if (payload.engine === "markdown") return fromTitles(payload.blocks, true);
   const roots = payload.outline.length > 0 ? fromBookmarks(payload) : fromTitles(payload.blocks);
   return withMainTitle(roots, payload.blocks);
 }
