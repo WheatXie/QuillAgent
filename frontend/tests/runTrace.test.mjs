@@ -7,9 +7,11 @@ import {
   elapsed,
   explainStatus,
   laneOrder,
+  localSnapshot,
   mergeTrace,
   observedSteps,
   recordedSteps,
+  runHistory,
   teamTiming,
 } from "../src/shell/runTrace.ts";
 
@@ -104,6 +106,67 @@ test("审批等待、拒绝、断线、用户停止分开，等待优先显示",
   assert.equal(attention(halted).stopped.id, "retry");
   assert.match(explainStatus("paused", "cancelled"), /用户停止/);
   assert.match(explainStatus("paused", "disconnected"), /连接中断/);
+});
+
+test("在途导出按当前时刻计算，优先定位等待最久的分支末端", () => {
+  const detail = {
+    ...run,
+    nodes: [
+      node(run.run_id, "run", 0, null, null),
+      node("secret-agent", "agent", 100),
+      node("secret-old", "model", 200, null, "secret-agent"),
+      node("secret-new", "model", 4900),
+    ],
+  };
+  const steps = recordedSteps(detail, base + 5100);
+  assert.equal(attention(steps).active.id, "secret-old");
+  const clean = diagnostic(detail, base + 5100);
+  assert.equal(clean.focus.active, 3);
+  assert.equal(clean.steps[2].duration_ms, 4900);
+  assert.equal(clean.duration_ms, 5100);
+  assert.doesNotMatch(JSON.stringify(clean), /secret|2026-/);
+});
+
+test("整轮结束后悬空步骤标成中断，旧快照不继续计时或补成功", () => {
+  const detail = { ...run, status: "completed", nodes: [node("old", "model", 10)] };
+  const steps = recordedSteps(detail, base + 70000);
+  assert.equal(attention(steps).active, undefined);
+  assert.equal(attention(steps).stopped.reason, "missing_end");
+  const clean = diagnostic(detail, base + 70000);
+  assert.equal(clean.steps[0].status, "interrupted");
+  assert.equal(clean.steps[0].duration_ms, 0);
+  assert.equal(clean.focus.stopped, 1);
+});
+
+test("历史问题筛选保留正在运行的项目，区分用户停止与断线暂停", () => {
+  const interrupted = { ...run, status: "interrupted", reason: "restart" };
+  const paused = { ...run, status: "paused", reason: "disconnected" };
+  const cancelled = { ...run, status: "paused", reason: "cancelled" };
+  const rows = [run, interrupted, cancelled, paused];
+  const activeFilter = runHistory(rows, true);
+  assert.deepEqual(activeFilter.current, [run]);
+  assert.deepEqual(activeFilter.filtered, [interrupted, paused]);
+  assert.equal(activeFilter.issueCount, 2);
+  assert.equal(runHistory(rows, false).filtered.length, 3);
+  assert.deepEqual(runHistory([cancelled], true).filtered, [cancelled]);
+});
+
+test("服务不可达时冻结最后一帧，停止意图不能冒充服务器回执", () => {
+  const before = {
+    ...run,
+    duration_ms: 4200,
+    nodes: [node("secret-read", "retrieval", 0, 600), node("secret-model", "model", 700)],
+  };
+  const snapshot = localSnapshot(before, false);
+  const saved = diagnostic(snapshot, base + 900000);
+  assert.equal(saved.duration_ms, 4200);
+  assert.equal(saved.steps[0].status, "completed");
+  assert.equal(saved.steps[1].duration_ms, 3500);
+  assert.equal(saved.steps[1].reason, "local_snapshot");
+  assert.equal(saved.focus.stopped, 2);
+  assert.doesNotMatch(JSON.stringify(saved), /secret|2026-/);
+  assert.equal(localSnapshot(before, true).reason, "stop_unconfirmed");
+  assert.equal(before.nodes[1].status, "running");
 });
 
 test("旧工具事件保留实测毫秒，缺失的时刻和耗时不补零", () => {

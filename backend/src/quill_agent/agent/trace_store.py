@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Literal, NotRequired, TypedDict, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quill_agent.db.models import Session, TraceRow, utcnow
@@ -122,15 +122,22 @@ async def save(
             await _prune(db, run["session_id"], active)
 
 
-def _recover(item: Timing, last_seen: datetime) -> None:
-    # 单进程没有相应运行，结束时间只能取最后一次观察，不能将离线时长算进耗时。
+async def touch(factory: Factory, run_id: str) -> None:
+    """长时间没有事件时只更新最后存活时间，不重复读写节点 JSON。"""
+    async with factory.begin() as db:
+        await db.execute(update(TraceRow).where(TraceRow.id == run_id).values(updated_at=utcnow()))
+
+
+def _recover(item: Timing, last_seen: datetime, reason: str = "restart") -> None:
+    # 只算最后一次观察前的耗时。机器校时回拨也不能让结束早于开始。
     if item["status"] != "running":
         return
-    ended = last_seen.replace(tzinfo=UTC)
-    elapsed = ended - datetime.fromisoformat(item["started_at"])
+    started = datetime.fromisoformat(item["started_at"])
+    ended = max(started, last_seen.replace(tzinfo=UTC))
+    elapsed = ended - started
     item.update(
         status="interrupted",
-        reason="restart",
+        reason=reason,
         ended_at=ended.isoformat(timespec="milliseconds"),
         duration_ms=max(0, round(elapsed.total_seconds() * 1000)),
     )
@@ -165,9 +172,12 @@ async def detail(factory: Factory, session_id: str, run_id: str) -> Detail:
             raise ApiError(ErrorCode.RUN_MISSING)
         run = cast(Run, row.summary)
         nodes = cast(list[Node], row.nodes)
+        # 旧版快照中整轮可能已完成，仅某个节点缺少终态。此时不能归因于服务重启。
+        reason = "restart" if run["status"] == "running" else "missing_end"
         _recover(run, row.updated_at)
+        until = datetime.fromisoformat(run["ended_at"]) if run["ended_at"] else row.updated_at
         for node in nodes:
-            _recover(node, row.updated_at)
+            _recover(node, until, reason)
         return {**run, "nodes": nodes}
 
 

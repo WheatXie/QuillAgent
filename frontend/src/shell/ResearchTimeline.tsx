@@ -11,8 +11,10 @@ import {
   durationLabel,
   elapsed,
   explainStatus,
+  localSnapshot,
   observedSteps,
   recordedSteps,
+  runHistory,
   teamTiming,
   type TimedCall,
 } from "./runTrace";
@@ -58,7 +60,7 @@ function TeamResult({ team, timing }: { team: Team; timing?: ReturnType<typeof t
 }
 
 function download(detail: RunDetail) {
-  const payload = JSON.stringify(diagnostic(detail), null, 2);
+  const payload = JSON.stringify(diagnostic(detail, Date.now()), null, 2);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
   link.download = "quillagent-diagnostic.json";
@@ -66,19 +68,19 @@ function download(detail: RunDetail) {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function RunActions({ detail }: { detail: RunDetail }) {
+function RunActions({ run, detail }: { run: ResearchRun; detail?: RunDetail }) {
   const archive = useContext(RunArchive);
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   async function clear() {
-    if (pending) return;
+    if (pending || run.status === "running") return;
     setPending(true);
     try {
-      await api.clearRun(detail.session_id, detail.run_id);
-      archive?.remove(detail.run_id);
+      await api.clearRun(run.session_id, run.run_id);
+      archive?.remove(run.run_id);
     } catch (error) {
-      if (error instanceof ApiFailure && error.status === 404) archive?.remove(detail.run_id);
+      if (error instanceof ApiFailure && error.status === 404) archive?.remove(run.run_id);
       else setMessage("记录未清除，请稍后重试。");
     } finally {
       setPending(false);
@@ -115,20 +117,23 @@ function RunActions({ detail }: { detail: RunDetail }) {
         </>
       ) : (
         <>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                download(detail);
-                setMessage("已准备诊断文件，仅含相对时间、步骤和计数。");
-              } catch {
-                setMessage("导出失败，请重试。");
-              }
-            }}
-          >
-            <Download size={13} aria-hidden /> 导出脱敏诊断
-          </button>
-          {archive && (
+          {detail && (
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  download(detail);
+                  setMessage("已准备诊断文件，仅含相对时间、步骤和计数。");
+                } catch {
+                  setMessage("导出失败，请重试。");
+                }
+              }}
+            >
+              <Download size={13} aria-hidden />
+              {detail.status === "running" ? "导出当前脱敏快照" : "导出脱敏诊断"}
+            </button>
+          )}
+          {archive && run.status !== "running" && (
             <button type="button" onClick={() => setConfirm(true)}>
               <Trash2 size={13} aria-hidden /> 清除记录
             </button>
@@ -158,7 +163,10 @@ function Timeline({
   const [clock, setClock] = useState<number | null>(null);
   const stale = !live && trace?.status === "running";
   const snapshot = stale ? undefined : trace;
-  const detail = snapshot ?? loaded;
+  const last = loaded?.status === "running" && run?.status !== "running" ? undefined : loaded;
+  const offline =
+    stale && failure && run?.status === "running" && (!last || last.status === "running");
+  const detail = offline ? localSnapshot(last ?? trace, !!stopped) : (snapshot ?? last);
   const current = detail ?? run;
   const active = current ? current.status === "running" && !stale : Boolean(live);
   const open = userOpen ?? active;
@@ -209,11 +217,11 @@ function Timeline({
         : now.label
       : stale && status === "running"
         ? stopped
-          ? "已停止"
+          ? "等待停止回执"
           : "连接中断"
         : explainStatus(status, current?.reason ?? null);
-  const last = halted ?? failed;
-  const failedAt = last && !active && !open ? " · " + last.label + (halted ? "" : "失败") : "";
+  const issue = halted ?? failed;
+  const failedAt = issue && !active && !open ? " · " + issue.label + (halted ? "" : "失败") : "";
 
   return (
     <section className={s.root} aria-label={title} data-open={open || undefined}>
@@ -282,7 +290,9 @@ function Timeline({
               ))}
             </details>
           )}
-          {detail && detail.status !== "running" && <RunActions detail={detail} />}
+          {current && (detail || failure) && (
+            <RunActions run={offline ? run : current} detail={detail} />
+          )}
         </motion.div>
       )}
     </section>
@@ -303,11 +313,11 @@ export function ResearchTimeline(props: Props) {
 
 export function UnansweredRuns({ attached }: { attached: (string | undefined)[] }) {
   const archive = useContext(RunArchive);
+  const [onlyIssues, setOnlyIssues] = useState(false);
   if (!archive) return null;
   const rows = archive.rows.filter((item) => !item.assistant_id && !attached.includes(item.run_id));
   if (!rows.length && !archive.failed) return null;
-  const current = rows.filter((row) => row.status === "running");
-  const previous = rows.filter((row) => row.status !== "running");
+  const { current, previous, filtered, issueCount } = runHistory(rows, onlyIssues);
   function entry(run: ResearchRun) {
     const date = new Date(run.started_at).toLocaleString("zh-CN", {
       month: "numeric",
@@ -329,7 +339,17 @@ export function UnansweredRuns({ attached }: { attached: (string | undefined)[] 
       {previous.length > 0 && (
         <details>
           <summary>未生成回答的记录 · {previous.length}</summary>
-          {previous.map(entry)}
+          {issueCount > 0 && issueCount < previous.length && (
+            <label className={s.filter}>
+              <input
+                type="checkbox"
+                checked={onlyIssues}
+                onChange={(event) => setOnlyIssues(event.currentTarget.checked)}
+              />
+              只看失败与意外中断 · {issueCount}
+            </label>
+          )}
+          {filtered.map(entry)}
         </details>
       )}
     </aside>

@@ -61,7 +61,11 @@ const reasons = new Map(
     unknown_citation: "出现未登记的引用编号",
     missing_locator: "引用缺少原文位置",
     missing_inline: "部分引用未在正文标注",
-    restart: "服务已重启",
+    restart: "服务已重启，计时截至最后快照",
+    missing_end: "未收到步骤结束记录",
+    producer_cancelled: "生成任务中断",
+    local_snapshot: "本机最后快照，服务端终态未知",
+    stop_unconfirmed: "已请求停止，尚未收到回执",
     cancelled: "用户停止",
     disconnected: "连接中断",
   }),
@@ -152,8 +156,39 @@ function offset(run: ResearchRun, node: RunNode) {
   return Number.isFinite(delta) ? Math.max(0, delta) : null;
 }
 
+export function localSnapshot(detail: RunDetail, stopped: boolean): RunDetail {
+  // 服务不可达时冻结最后一帧，保留真实已完成步骤，不推断服务端是否仍在工作。
+  const reason = stopped ? "stop_unconfirmed" : "local_snapshot";
+  return {
+    ...detail,
+    status: "interrupted",
+    reason,
+    nodes: detail.nodes.map((node) => {
+      if (node.status !== "running") return node;
+      const start = offset(detail, node);
+      const duration = start === null ? 0 : detail.duration_ms - start;
+      return {
+        ...node,
+        status: "interrupted",
+        reason,
+        duration_ms: Math.max(node.duration_ms, duration),
+      };
+    }),
+  };
+}
+
+function settled(detail: RunDetail, node: RunNode): RunNode {
+  // 断流或旧快照可能只有整轮的回执。不能继续计时，也不能虚构子步骤成功。
+  if (node.status !== "running" || detail.status === "running") return node;
+  return {
+    ...node,
+    status: "interrupted",
+    reason: detail.reason === "restart" ? "restart" : "missing_end",
+  };
+}
+
 export function recordedSteps(detail: RunDetail, now: number | null): RunStep[] {
-  const nodes = detail.nodes.filter((node) => node.kind !== "run");
+  const nodes = detail.nodes.filter((node) => node.kind !== "run").map((n) => settled(detail, n));
   const byId = new Map(nodes.map((node) => [node.node_id, node]));
   return nodes.map((node) => {
     const parents: string[] = [];
@@ -213,9 +248,28 @@ export function durationLabel(ms: number) {
   return Math.floor(ms / 60000) + " 分 " + Math.floor((ms % 60000) / 1000) + " 秒";
 }
 
+export function runHistory(rows: ResearchRun[], onlyIssues: boolean) {
+  const current = rows.filter((row) => row.status === "running");
+  const previous = rows.filter((row) => row.status !== "running");
+  const issues = previous.filter(
+    (row) =>
+      row.status === "failed" ||
+      row.status === "interrupted" ||
+      row.status === "disconnected" ||
+      (row.status === "paused" && row.reason === "disconnected"),
+  );
+  const filtered = onlyIssues && issues.length ? issues : previous;
+  return { current, previous, filtered, issueCount: issues.length };
+}
+
 export function attention(steps: RunStep[]) {
   const running = steps.filter((step) => step.status === "running");
-  const active = running.find((step) => step.kind === "approval") ?? running.at(-1);
+  const ancestors = new Set(running.flatMap((step) => step.parents));
+  const pending = running.filter((step) => !ancestors.has(step.id));
+  // 待确认需要用户操作。其他并行分支优先展示等待最久的实际步骤。
+  const active =
+    pending.find((step) => step.kind === "approval") ??
+    pending.sort((a, b) => (a.duration ?? -1) - (b.duration ?? -1)).at(-1);
   // 子节点终止可能引发父节点一起终止，优先定位实际停下的最深一步。
   function latest(statuses: RunStatus[]) {
     const matches = steps.filter((step) => statuses.includes(step.status));
@@ -266,23 +320,30 @@ export function teamTiming(steps: RunStep[]) {
 }
 
 // 导出仅保留相对时间、固定枚举、计数和本地编号。即使协议将来增加原文也不会被展开。
-export function diagnostic(detail: RunDetail) {
+export function diagnostic(detail: RunDetail, now: number | null = null) {
   const numbers = new Map(detail.nodes.map((node, i) => [node.node_id, i + 1]));
+  const { active, failed, stopped, longest } = attention(recordedSteps(detail, now));
   const timing = (row: RunNode | ResearchRun) => ({
     status: Object.hasOwn(statusLabels, row.status) ? row.status : "unknown",
-    duration_ms: Number.isFinite(row.duration_ms) ? row.duration_ms : null,
+    duration_ms: Number.isFinite(row.duration_ms) ? elapsed(row, now) : null,
     reason: row.reason && reasons.has(row.reason) ? row.reason : null,
   });
   return {
     ...timing(detail),
     truncated: detail.truncated === true,
+    focus: {
+      active: active && numbers.get(active.id),
+      failed: failed && numbers.get(failed.id),
+      stopped: stopped && numbers.get(stopped.id),
+      longest: longest && numbers.get(longest.id),
+    },
     steps: detail.nodes.map((node) => ({
       step: numbers.get(node.node_id),
       parent: node.parent_id ? (numbers.get(node.parent_id) ?? null) : null,
       kind: Object.hasOwn(kinds, node.kind) ? node.kind : "unknown",
       name: names.has(node.name) ? node.name : undefined,
       start_ms: offset(detail, node),
-      ...timing(node),
+      ...timing(settled(detail, node)),
       tokens: Number.isFinite(node.tokens) ? node.tokens : null,
       citations: citationsOf(node),
     })),

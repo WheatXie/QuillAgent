@@ -296,3 +296,144 @@ async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> No
     restored = await tracing.get_run(env.session_factory, env.session_id, run["run_id"])
     assert restored["status"] == "interrupted" and restored["reason"] == "restart"
     assert all(step["status"] == "interrupted" and step["ended_at"] for step in restored["nodes"])
+
+
+async def _unfinished(cancelled: bool) -> AsyncGenerator[tracing.Event]:
+    async with tracing.span("model"):
+        if cancelled:
+            raise asyncio.CancelledError
+        try:
+            yield {"type": "done", "assistant": {"id": "ok"}}
+        finally:
+            raise OSError(SECRET)
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_unfinished_step_and_single_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancelled: bool
+) -> None:
+    """缺少步骤终态时不能补成功。回执后的清理失败也不能覆盖回执。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    factory, sid = env.session_factory, env.session_id
+
+    async def scenario() -> None:
+        try:
+            source = _unfinished(cancelled)
+            events = [e async for e in tracing.observe(factory, sid, "chat", source, True)]
+            assert [e["type"] for e in events if e["type"] != "trace"] == [
+                "error" if cancelled else "done"
+            ]
+            (run,) = await tracing.list_runs(factory, sid)
+            assert run["status"] == ("interrupted" if cancelled else "completed")
+            detail = await tracing.get_run(factory, sid, run["run_id"])
+            root, child = detail["nodes"]
+            assert child["status"] == "interrupted"
+            assert child["reason"] == ("producer_cancelled" if cancelled else "missing_end")
+            assert SECRET not in json.dumps(events, ensure_ascii=False)
+            # 兼容旧快照中只有整轮收到终态，子步骤仍停留在 running 的情况。
+            child.update(status="running", reason=None, ended_at=None)
+            await trace_store.save(factory, run, [root, child], prune=False, active=())
+            reread = await tracing.get_run(factory, sid, run["run_id"])
+            assert reread["nodes"][1]["reason"] == "missing_end"
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+async def _slow(pulse: asyncio.Event) -> AsyncGenerator[tracing.Event]:
+    async with tracing.span("model"):
+        yield {"type": "text", "delta": SECRET}
+        await pulse.wait()
+        yield {"type": "text", "delta": SECRET}
+    yield {"type": "done", "assistant": {"id": "ok"}}
+
+
+def test_stalled_model_liveness_and_final_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """长等待只更新存活时间，重启耗时截至最后快照。模拟一次终态写失败。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    factory, sid = env.session_factory, env.session_id
+    saved, touched = trace_store.save, trace_store.touch
+    writes: list[str] = []
+    pulse = asyncio.Event()
+
+    async def save(*args: Any, **kwargs: Any) -> None:
+        status = args[1]["status"]
+        writes.append(status)
+        if status == "completed" and writes.count(status) == 1:
+            raise OSError(SECRET)
+        await saved(*args, **kwargs)
+
+    async def touch(store: trace_store.Factory, run_id: str) -> None:
+        await touched(store, run_id)
+        pulse.set()
+
+    monkeypatch.setattr(tracing, "_HEARTBEAT_SECONDS", 0.03)
+    monkeypatch.setattr(trace_store, "save", save)
+    monkeypatch.setattr(trace_store, "touch", touch)
+
+    async def scenario() -> None:
+        try:
+            async with asyncio.timeout(4):
+                async for event in tracing.observe(factory, sid, "chat", _slow(pulse), False):
+                    if event["type"] == "text" and pulse.is_set():
+                        await _assert_heartbeat(factory, sid)
+            (run,) = await tracing.list_runs(factory, sid)
+            assert run["status"] == "completed" and writes.count("completed") == 2
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+async def _assert_heartbeat(factory: trace_store.Factory, sid: str) -> None:
+    (run,) = await tracing.list_runs(factory, sid)
+    live = await tracing.get_run(factory, sid, run["run_id"])
+    model = live["nodes"][-1]
+    assert model["status"] == "running" and model["duration_ms"] >= 30
+    # 直接读取本地快照，模拟进程重启后不再有内存对象。
+    replay = await trace_store.detail(factory, sid, run["run_id"])
+    assert replay["reason"] == "restart"
+    assert replay["nodes"][-1]["duration_ms"] >= 30
+    assert SECRET not in json.dumps(replay, ensure_ascii=False)
+
+
+def test_stuck_diagnostic_cleanup_does_not_block_response(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """模拟 SQLite 写锁，驱动收到取消仍需等锁释放才能结束清理。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    release = asyncio.Event()
+
+    async def blocked(*_args: Any, **_kwargs: Any) -> None:
+        try:
+            await release.wait()
+        finally:
+            await release.wait()
+
+    async def immediate() -> AsyncGenerator[tracing.Event]:
+        yield {"type": "done", "assistant": {"id": "synthetic"}}
+
+    monkeypatch.setattr(tracing, "_SAVE_TIMEOUT", 0.03)
+    monkeypatch.setattr(trace_store, "save", blocked)
+
+    async def scenario() -> None:
+        try:
+            stream = tracing.observe(
+                env.session_factory, env.session_id, "chat", immediate(), False
+            )
+            async with asyncio.timeout(1):
+                assert [e["type"] async for e in stream] == ["done"]
+            (run,) = await tracing.list_runs(env.session_factory, env.session_id)
+            writer = tracing._active[run["run_id"]].writer
+            assert run["status"] == "completed" and writer and not writer.done()
+            release.set()
+            await asyncio.wait_for(writer, 1)
+            assert run["run_id"] not in tracing._active
+        finally:
+            release.set()
+            await env.engine.dispose()
+
+    asyncio.run(scenario())

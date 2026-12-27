@@ -26,6 +26,7 @@ type Event = dict[str, object]
 
 _SAVE_WINDOW = 0.04
 _SAVE_TIMEOUT = 0.30
+_HEARTBEAT_SECONDS = 5.0
 _TOOLS = frozenset({"list_files", "read_file", "search_project", "run_python", "write_note"})
 _SOURCE_FIELDS = frozenset({"evidence_scout", "claim_reviewer", "team_retained"})
 _MAX_SOURCES = 4
@@ -59,6 +60,8 @@ _REASONS = frozenset(
         "unknown_citation",
         "missing_locator",
         "missing_inline",
+        "missing_end",
+        "producer_cancelled",
         "cancelled",
         "disconnected",
     }
@@ -144,6 +147,7 @@ class _Trace:
         # 每个节点至多两次变更；业务事件每次只预取一项，等下游确认后再读。
         self.events: asyncio.Queue[Event | None] = asyncio.Queue()
         self.producer: asyncio.Task[None] | None = None
+        self.writer: asyncio.Task[None] | None = None
         self.begin("run", "", None)
 
     def _duration(self, node_id: str) -> int:
@@ -219,18 +223,43 @@ class _Trace:
     def finish(self, step: Step) -> None:
         if self.ended.is_set():
             return
+        # 收到回答回执只能证明整轮完成，悬空的子节点不能补造成功。
+        unfinished = Step("interrupted", "missing_end") if step.status == "completed" else step
         for node_id in reversed(self.nodes):
-            self.end(node_id, step)
+            self.end(node_id, step if node_id == self.id else unfinished)
         self.ended.set()
+
+    def interrupted(self, step: Step, parent: str | None) -> None:
+        task = asyncio.current_task()
+        if self.cancel_requested or self.detached:
+            step.status = "cancelled" if self.cancel_requested else "disconnected"
+            step.reason = step.status
+        elif (
+            parent
+            and self.nodes[parent]["kind"] == "agent"
+            and task
+            and task.cancelling()
+            and self.producer
+            and not self.producer.cancelling()
+        ):
+            # 子助手的限时上下文会先取消当前调用，再由分支转换为超时。
+            step.status, step.reason = "failed", "provider_timeout"
+        else:
+            step.status, step.reason = "interrupted", "producer_cancelled"
 
     def stop(self, _task: asyncio.Task[None]) -> None:
         # 也覆盖首帧刚发出、生产者协程尚未来得及进入 try 的竞态。
-        if not self.ended.is_set():
+        if not self.ended.is_set() and not self.cancel_requested and not self.detached:
+            self.finish(Step("interrupted", "producer_cancelled"))
+            self.events.put_nowait({"type": "error", "message": "本轮生成中断，请检查研究进度。"})
+        elif not self.ended.is_set():
             why: Status = "cancelled" if self.cancel_requested else "disconnected"
             self.finish(Step("paused" if self.paused else why, why))
         self.events.put_nowait(None)
 
     def _terminal(self, event: Event) -> None:
+        if self.ended.is_set():
+            return  # 上游在回执后的清理异常不能再发第二个终态。
         if event["type"] == "done":
             assistant = cast(Mapping[str, object], event["assistant"])
             self.assistant_id = cast(str, assistant["id"])
@@ -257,26 +286,44 @@ class _Trace:
         finally:
             _context.reset(token)
 
+    async def _write(self, factory: Factory, *, prune: bool, idle: bool) -> None:
+        """终态碰上瞬时写失败时重试一次，仍受同一轮超时限制。"""
+        if idle:
+            await trace_store.touch(factory, self.id)
+            return
+        try:
+            await self._save_snapshot(factory, prune)
+        except Exception:
+            if not self.ended.is_set():
+                raise
+            await asyncio.sleep(_SAVE_WINDOW)
+            await self._save_snapshot(factory, prune)
+
+    async def _save_snapshot(self, factory: Factory, prune: bool) -> None:
+        await trace_store.save(
+            factory, self.summary(), self.snapshot(), prune=prune, active=tuple(_active)
+        )
+
     async def persist(self, factory: Factory) -> None:
         # 令牌不触发写入；短时密集节点合并到同一快照，终态立即唤醒。
         prune = True
         warned = False
         try:
             while True:
-                await self.dirty.wait()
+                try:
+                    async with asyncio.timeout(_HEARTBEAT_SECONDS):
+                        await self.dirty.wait()
+                except TimeoutError:
+                    pass
+                idle = not self.dirty.is_set() and not prune
                 self.dirty.clear()
                 last = self.ended.is_set()
                 try:
                     async with asyncio.timeout(_SAVE_TIMEOUT):
-                        await trace_store.save(
-                            factory,
-                            self.summary(),
-                            self.snapshot(),
-                            prune=prune,
-                            active=tuple(_active),
-                        )
+                        await self._write(factory, prune=prune, idle=idle)
                     prune = False
                 except Exception:  # noqa: BLE001  诊断故障隔离，异常可能带参数或本机路径
+                    prune = True  # 下次必须补全快照，不能只更新存活时间。
                     if not warned:
                         logger.warning("运行记录暂时无法保存 run_id=%s", self.id)
                         warned = True
@@ -313,12 +360,7 @@ async def span(kind: Kind, name: str = "") -> AsyncIterator[Step]:
     try:
         yield step
     except (asyncio.CancelledError, GeneratorExit):
-        if trace.cancel_requested or trace.detached:
-            step.status = "cancelled" if trace.cancel_requested else "disconnected"
-            step.reason = step.status
-        else:
-            # 子助手超时仅中止本支，不能标成用户断线。
-            step.status, step.reason = "failed", "provider_timeout"
+        trace.interrupted(step, parent)
         raise
     except Exception as exc:
         step.status = "failed"
@@ -343,7 +385,7 @@ async def observe(
     """生产者等待模型或审批期间独立转发增量节点，旧客户端只接收原协议。"""
     trace = _Trace(session_id, mode, emit)
     _active[trace.id] = trace
-    writer = asyncio.create_task(trace.persist(factory))
+    trace.writer = asyncio.create_task(trace.persist(factory))
     trace.producer = asyncio.create_task(trace.produce(source))
     trace.producer.add_done_callback(trace.stop)
     try:
@@ -355,7 +397,9 @@ async def observe(
         if not trace.producer.done() and not trace.ended.is_set():
             trace.detached = True
             trace.producer.cancel()
-        await asyncio.shield(writer)
+        # SQLite 遇到写锁时，驱动清理可能比取消超时长得多。让写任务自己清理，
+        # 由 _active 持有它并防止清除竞态，不让 HTTP 连接跟着等整段锁超时。
+        await asyncio.wait((trace.writer,), timeout=_SAVE_TIMEOUT + _SAVE_WINDOW)
 
 
 def cancel(session_id: str, run_id: str) -> None:

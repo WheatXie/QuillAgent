@@ -67,7 +67,16 @@ export function AgentTimeline({
   const selected = steps.find((step) => step.id === (hovered ?? pinned));
   const focus = selected ?? active ?? stopped ?? failed ?? longest;
   const path = new Set(focus?.parents);
-  const hint = stopped ?? failed ?? longest;
+  const hint = active ?? stopped ?? failed ?? longest;
+  const hintTitle = active
+    ? active.kind === "approval"
+      ? "等待确认"
+      : "进行中"
+    : stopped
+      ? "停在"
+      : failed
+        ? "最近失败"
+        : "最耗时";
   const scale = Math.max(
     1,
     duration ?? 0,
@@ -76,7 +85,7 @@ export function AgentTimeline({
   const timed = duration !== null && steps.some((step) => step.start !== null);
   const hot = pinned ?? active?.id ?? stopped?.id ?? failed?.id;
 
-  useEffect(() => {
+  function showHot() {
     const host = list.current;
     const button = host?.querySelector<HTMLElement>("[data-hot]");
     if (!host || !button) return;
@@ -84,7 +93,8 @@ export function AgentTimeline({
     const view = host.getBoundingClientRect();
     if (box.top < view.top || box.bottom > view.bottom)
       host.scrollTop += box.top - view.top - (view.height - box.height) / 2;
-  }, [hot]);
+  }
+  useEffect(showHot, [hot]);
 
   return (
     <div
@@ -92,15 +102,18 @@ export function AgentTimeline({
       data-timed={timed || undefined}
       style={{ "--axis": scale } as CSSProperties}
     >
-      {hint && !active && (
+      {hint && (
         <button
           type="button"
           className={s.hint}
           data-status={hint.status}
           aria-pressed={pinned === hint.id}
-          onClick={() => pin(pinned === hint.id ? undefined : hint.id)}
+          onClick={() => {
+            pin(pinned === hint.id ? undefined : hint.id);
+            if (hint.id === hot) showHot();
+          }}
         >
-          {stopped ? "停在" : failed ? "最近失败" : "最耗时"} · {hint.label}
+          {hintTitle} · {hint.label}
           {hint.duration !== null && " · " + durationLabel(hint.duration)}
         </button>
       )}

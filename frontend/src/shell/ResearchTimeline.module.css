@@ -109,6 +109,15 @@
   padding: 8px var(--pad) 0;
   overflow-wrap: anywhere;
 }
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 6px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
 .unanswered summary,
 .tools summary {
   cursor: pointer;
@@ -143,6 +152,7 @@
   }
 }
 @media (pointer: coarse) {
+  .filter,
   .summary,
   .controls button,
   .retry,
