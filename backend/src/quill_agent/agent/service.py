@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from quill_agent import schemas
+from quill_agent import schemas, skills
 from quill_agent.agent import pauses
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
@@ -1237,7 +1237,7 @@ async def _resolve_agent_scope(
     qa_scope: schemas.ChatScope,
     question: str,
     choice: pauses.Continuation,
-) -> tuple[str, str | None, MemoryPlan, bool, ResearchPause | None]:
+) -> tuple[str, str | None, MemoryPlan, bool, ResearchPause | None, skills.Selection]:
     """检查文献归属，在同一个短事务内挑选该范围的历史。"""
     async with SessionFactory() as db:
         session_row = await db.get(Session, session_id)
@@ -1257,8 +1257,11 @@ async def _resolve_agent_scope(
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
             file_name = file_row.name
         memory, first_turn = await read_memory(db, session_row, file_id, question)
-        task = await pauses.begin(db, session_row, question, file_id, choice)
-        return project_id, file_name, memory, first_turn, task
+        selected = skills.choose(await skills.library_for(db, project_id), "research", question)
+        task = await pauses.begin(
+            db, session_row, question, file_id, replace(choice, skill_digest=selected.digest)
+        )
+        return project_id, file_name, memory, first_turn, task, selected
 
 
 async def _prepare_agent_run(
@@ -1271,7 +1274,7 @@ async def _prepare_agent_run(
 ) -> _AgentRunContext:
     """校验范围、读取近期历史与设置，构造研究 Agent 状态图与初始输入。"""
     qa_scope: schemas.ChatScope = "file" if scoped_file_id else "project"
-    project_id, file_name, memory, first_turn, task = await _resolve_agent_scope(
+    project_id, file_name, memory, first_turn, task, selected = await _resolve_agent_scope(
         session_id, scoped_file_id, qa_scope, content, choice
     )
     # 选择器只收问题片段，在读取历史的事务结束后调用。
@@ -1297,7 +1300,7 @@ async def _prepare_agent_run(
     )
     initial = cfg.build_initial_state(content, memory.messages())
     initial["brief"] = memory.brief
-    initial["answer_instruction"] = settings.answer_instruction
+    initial["answer_instruction"] = settings.answer_instruction + selected.prompt
     initial["expanded_context"] = settings.expanded_context
     initial["recalled_questions"] = [turn.question for turn in memory.recalled]
     receipt = memory.receipt()
@@ -1305,6 +1308,10 @@ async def _prepare_agent_run(
         receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
         initial["completed_step"] = restored["step"]
         initial["recalled_questions"] = restored["recalled"]
+    if selected.names:
+        receipt["skills"] = list(selected.names)
+    if selected.skipped:
+        receipt["skipped_skills"] = list(selected.skipped)
     if choice.resume_id:
         receipt["resumed_steps"] = int((restored or {}).get("step", {}).get("step_count", 0))
     return _AgentRunContext(

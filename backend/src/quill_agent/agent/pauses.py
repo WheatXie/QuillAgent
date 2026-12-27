@@ -9,7 +9,7 @@ from typing import Any, cast
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from quill_agent import schemas
+from quill_agent import schemas, skills
 from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 
@@ -37,9 +37,10 @@ class Continuation:
 
     effort: schemas.AnswerEffort
     resume_id: str | None = None
+    skill_digest: str = ""
 
 
-async def _stamp(db: AsyncSession, session: Session, file_id: str | None) -> str:
+async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_digest: str) -> str:
     """单篇只核对这篇。全项目对全部活跃来源取版本指纹，换文献后要求重查。"""
     query = (
         select(File.id, File.name, File.content_hash, File.parse_revision, File.status)
@@ -56,6 +57,8 @@ async def _stamp(db: AsyncSession, session: Session, file_id: str | None) -> str
         .limit(1)
     )
     scope = [session.project_id, schemas.memory_out(session), last_id, sources]
+    if skill_digest:
+        scope.append(skill_digest)
     return sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
 
 
@@ -69,7 +72,7 @@ async def begin(
     """新回合先放入问题。继续时轮换 id，过期的第二次点击没有机会提交答案。"""
     if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
         return None
-    stamp = await _stamp(db, session, file_id)
+    stamp = await _stamp(db, session, file_id, choice.skill_digest)
     if choice.resume_id:
         row = await db.get(ResearchPause, choice.resume_id)
         if (
@@ -160,10 +163,13 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
         .limit(MAX_PAUSES)
     )
     result: list[schemas.PausedResearch] = []
-    stamps: dict[str | None, str] = {}
+    stamps: dict[tuple[str | None, str], str] = {}
+    library = await skills.library_for(db, session.project_id)
     for row in rows:
-        if row.file_id not in stamps:
-            stamps[row.file_id] = await _stamp(db, session, row.file_id)
+        digest = skills.choose(library, "research", row.question).digest
+        key = (row.file_id, digest)
+        if key not in stamps:
+            stamps[key] = await _stamp(db, session, row.file_id, digest)
         step = row.payload.get("step", {})
         result.append(
             {
@@ -173,8 +179,7 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
                 "effort": cast(schemas.AnswerEffort, row.effort),
                 "steps": step.get("step_count", 0),
                 "evidence": len(step.get("evidence_registry", {}).get("entries", [])),
-                "resumable": row.stamp == stamps[row.file_id]
-                and row.payload.get("format") == VERSION,
+                "resumable": row.stamp == stamps[key] and row.payload.get("format") == VERSION,
                 "updated_at": schemas.iso(row.updated_at),
             }
         )

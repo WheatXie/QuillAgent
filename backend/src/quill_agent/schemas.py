@@ -265,6 +265,8 @@ class ResearchContext(TypedDict):
     selection_ms: NotRequired[int]
     selection_tokens: NotRequired[int]
     resumed_steps: NotRequired[int]
+    skills: NotRequired[list[str]]
+    skipped_skills: NotRequired[list[str]]
 
 
 class SessionOut(TypedDict):
