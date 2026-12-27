@@ -16,6 +16,7 @@ export interface Mark {
   width: number;
   text: string;
   author: "user" | "agent";
+  group_id?: string | null;
   stroke_style?: "precise" | "hand";
   bend?: number | null;
   quote?: string;

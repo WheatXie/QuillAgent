@@ -49,6 +49,7 @@ class Annotation(Record):
     text: str = Field(default="", max_length=2000)
     width: float = Field(default=2, ge=0.5, le=12)
     author: Literal["user", "agent"] = "user"
+    group_id: Key | None = None
     stroke_style: Literal["precise", "hand"] = "precise"
     quote: str = Field(default="", max_length=1500)
     regions: list[Box] = Field(default_factory=list, max_length=48)
@@ -149,6 +150,10 @@ class Notes(Record):
     def validate_ids(self) -> Self:
         """重复标识会让助手把内容改到另一个位置。"""
         _unique(self.items)
+        pages: dict[str, int] = {}
+        for item in self.items:
+            if item.group_id and pages.setdefault(item.group_id, item.page) != item.page:
+                raise ValueError("同一组标记需要在同一页")
         return self
 
 

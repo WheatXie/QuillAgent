@@ -4,7 +4,15 @@ import type { PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
 import { uniqueId, type Mark, type MarkKind, type Point } from "./protocol";
 import { PassageHint } from "./PassageHint";
 import { paperColor, type Ink } from "./ink";
-import { bounds, pagePoint, translated, viable, extendStroke } from "./coordinates";
+import {
+  shiftedDiagram,
+  replaceMarks,
+  bounds,
+  pagePoint,
+  translated,
+  viable,
+  extendStroke,
+} from "./coordinates";
 import { trace, outline, soften, pathData, bendAt, type PenStyle } from "./nib";
 import s from "./InkSurface.module.css";
 
@@ -18,6 +26,7 @@ export interface InkState {
   pending?: Set<string>;
   selected: string | null;
   disabled: boolean;
+  drawTogether: (marks: Mark[]) => void;
   draw: (mark: Mark) => void;
   inspect: (mark: Mark | null) => void;
   remove: (id: string) => void;
@@ -27,6 +36,7 @@ type Drag = {
   pointer: number;
   start: Point;
   original: Mark;
+  moving?: Mark[];
   current: Mark;
   action: "bend" | "draw" | "move" | "resize" | "pick";
   moved: boolean;
@@ -211,7 +221,9 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
   const paper = { width: page.pageWidth, height: page.pageHeight };
   const drag = useRef<Drag | null>(null);
   const [preview, setPreview] = useState<Mark | null>(null);
-  const marks = state.marks.filter((m) => m.page === pageNumber && m.id !== preview?.id);
+  const [moving, setMoving] = useState<Mark[] | null>(null);
+  const members = state.marks.filter((m) => m.page === pageNumber && m.id !== preview?.id);
+  const marks = moving ? replaceMarks(members, moving) : members;
   const tool = state.tool;
   function point(e: Pointer<HTMLDivElement>) {
     return pagePoint(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), rotation);
@@ -281,8 +293,15 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       return;
     d.moved = true;
     let coords: Point[];
-    if (d.action === "move") coords = translated(d.original.points, d.start, p);
-    else if (d.action === "pick") coords = [p];
+    if (d.action === "move") {
+      const linked = shiftedDiagram(state.marks, d.original, d.start, p);
+      if (linked) {
+        d.moving = linked;
+        setMoving(linked);
+        return;
+      }
+      coords = translated(d.original.points, d.start, p);
+    } else if (d.action === "pick") coords = [p];
     else if (d.action === "bend") {
       d.current = { ...d.original, bend: bendAt(d.original, p, paper) };
       setPreview(d.current);
@@ -305,6 +324,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
   }
   function cancel() {
     drag.current = null;
+    setMoving(null);
     setPreview(null);
   }
   function finish(e: Pointer<HTMLDivElement>) {
@@ -319,6 +339,10 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
     if (state.disabled) return;
+    if (d.moving) {
+      state.drawTogether(d.moving);
+      return;
+    }
     if (d.action === "pick" || (!d.moved && d.action !== "draw")) state.inspect(mark);
     else if (viable(mark, e.currentTarget.offsetWidth, e.currentTarget.offsetHeight))
       state.draw(mark);
@@ -342,6 +366,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
               key={mark.id}
               mark={mark}
               active={tool === "select" && !state.disabled}
+              erasable={tool === "erase" && !state.disabled}
               open={state.inspect}
             />
           ) : (

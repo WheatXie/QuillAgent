@@ -63,6 +63,8 @@ def _annotate(notes: Notes, action: op.Operation, canvas: Canvas, shown: dict[in
     else:
         raise op.RevisionError("只能为当前页批注或绘图")
     for mark in marks:
+        if len(marks) > 1:
+            mark.group_id = marks[0].id
         notes.items.append(mark)
         canvas.reserve(mark)
     description = " → ".join(action.steps) if isinstance(action, op.Diagram) else action.text

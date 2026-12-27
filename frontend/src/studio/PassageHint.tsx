@@ -10,10 +10,12 @@ export function PassageHint({
   mark,
   open,
   active,
+  erasable = false,
 }: {
   mark: Mark;
   open: (m: Mark) => void;
   active: boolean;
+  erasable?: boolean;
 }) {
   const [current, show] = useState<number | null>(null);
   const ident = useId();
@@ -42,8 +44,8 @@ export function PassageHint({
               data-mark={mark.id}
               data-note-line={i}
               data-lit={active && current !== null}
-              disabled={!active}
-              tabIndex={i === 0 ? 0 : -1}
+              disabled={!active && !erasable}
+              tabIndex={i === 0 && active ? 0 : -1}
               aria-label={title + " · " + mark.quote?.slice(0, 72)}
               onClick={(event) => {
                 event.stopPropagation();

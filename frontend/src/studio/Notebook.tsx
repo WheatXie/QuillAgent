@@ -20,6 +20,7 @@ import {
   List,
   Ellipsis,
 } from "lucide-react";
+import { catalog, relatives } from "./coordinates";
 import { Action, Option, Popup, Swatches } from "./Tools";
 import { Revision, SaveNotice } from "./Revision";
 import { inkColor, type Ink } from "./ink";
@@ -113,6 +114,7 @@ export function NotebookBar({
   const { surface, setTool, apply, working, reset } = book;
   const { tool, marks, disabled } = surface;
   const { doc, state } = working;
+  const groups = catalog(marks);
   return (
     <>
       <div className={s.bar} role="toolbar" aria-label="批注工具">
@@ -168,29 +170,28 @@ export function NotebookBar({
           >
             <Redo2 />
           </Action>
-          <Popup label={"全部批注 · " + marks.length} align="end" trigger={<List />}>
+          <Popup label={"全部批注 · " + groups.length} align="end" trigger={<List />}>
             <div className={s.catalog}>
-              <h4>全部批注 · {marks.length}</h4>
+              <h4>全部批注 · {groups.length}</h4>
               {!marks.length ? (
                 <p>选一种工具，在原文上点按或拖动。</p>
               ) : (
-                marks
-                  .toSorted((a, b) => a.page - b.page || a.points[0][1] - b.points[0][1])
-                  .map((mark) => (
-                    <Option
-                      key={mark.id}
-                      onClick={() => {
-                        go(mark);
-                        surface.inspect(mark);
-                      }}
-                    >
-                      <i style={{ background: inkColor(mark.ink) }} />
-                      <span>
-                        第 {mark.page} 页 · {mark.author === "agent" ? "助手" : "手动"}
-                        <strong>{mark.text || nameFor(mark.kind)}</strong>
-                      </span>
-                    </Option>
-                  ))
+                groups.map(({ anchor: mark, label, count }) => (
+                  <Option
+                    key={mark.id}
+                    onClick={() => {
+                      go(mark);
+                      surface.inspect(mark);
+                    }}
+                  >
+                    <i style={{ background: inkColor(mark.ink) }} />
+                    <span>
+                      第 {mark.page} 页 · {mark.author === "agent" ? "助手" : "手动"}
+                      {count > 1 && !mark.regions?.length ? "图解" : ""}
+                      <strong>{label || nameFor(mark.kind)}</strong>
+                    </span>
+                  </Option>
+                ))
               )}
             </div>
           </Popup>
@@ -208,7 +209,8 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
   const [text, setText] = useState(mark.text);
   const [before, setBefore] = useState(mark.text);
   const reduced = useReducedMotion();
-  const must = mark.kind === "note" || mark.kind === "label";
+  const grouped = !!mark.group_id && relatives(surface.marks, mark).length > 1;
+  const must = mark.kind === "note" || mark.kind === "label" || !!mark.regions?.length;
   const valid = !must || !!text.trim();
   const exists = surface.marks.some((item) => item.id === mark.id);
   if (before !== mark.text) {
@@ -265,8 +267,13 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
       />
       <div className={s.foot}>
         <Swatches ink={mark.ink} onChange={(tone) => apply(tone, mark.width)} />
+        {grouped && (
+          <button type="button" className={s.split} onClick={() => book.separate(mark)}>
+            拆开
+          </button>
+        )}
         {exists && (
-          <Action label="删除批注" onClick={() => surface.remove(mark.id)}>
+          <Action label={grouped ? "删除整组" : "删除批注"} onClick={() => surface.remove(mark.id)}>
             <Trash2 />
           </Action>
         )}

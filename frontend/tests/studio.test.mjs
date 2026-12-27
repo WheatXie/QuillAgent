@@ -191,3 +191,96 @@ test("抖动平滑后首尾不飘，箭头中点与拖拽弧高一致", () => {
     assert.ok(paths.flat().every(([x, y]) => x >= 0 && y >= 0 && x <= 600 && y <= 800));
   }
 });
+
+import { catalog, shiftedDiagram, replaceMarks } from "../src/studio/coordinates.ts";
+import { showChanges } from "../src/studio/assistant.ts";
+
+test("整张图按一项列出，靠边时保持箭头和文字的间距，原句标注不被带走", () => {
+  const items = [
+    {
+      page: 1,
+      id: "m1",
+      group_id: "c1",
+      text: "解释",
+      kind: "highlight",
+      regions: [[0.2, 0.1, 0.4, 0.15]],
+      points: [
+        [0.2, 0.1],
+        [0.4, 0.15],
+      ],
+    },
+    {
+      page: 1,
+      id: "m2",
+      group_id: "c1",
+      kind: "arrow",
+      points: [
+        [0.5, 0.3],
+        [0.4, 0.16],
+      ],
+    },
+    {
+      page: 1,
+      id: "d1",
+      group_id: "d",
+      kind: "box",
+      points: [
+        [0.25, 0.5],
+        [0.45, 0.6],
+      ],
+    },
+    { page: 1, id: "d2", group_id: "d", kind: "label", text: "定位", points: [[0.35, 0.55]] },
+    { page: 1, id: "d3", group_id: "d", kind: "label", text: "复核", points: [[0.7, 0.55]] },
+  ];
+  assert.deepEqual(
+    catalog(items).map((c) => [c.label, c.count]),
+    [
+      ["解释", 2],
+      ["定位 → 复核", 3],
+    ],
+  );
+  assert.equal(shiftedDiagram(items, items[1], [0.5, 0.3], [0.6, 0.8]), null);
+  const changes = shiftedDiagram(items, items[2], [0, 0], [1, 1]);
+  const moved = replaceMarks(items, changes);
+  assert.equal(moved[0], items[0]);
+  assert.equal(moved[4].points[0][0], 1);
+  assert.ok(Math.abs(moved[4].points[0][0] - moved[3].points[0][0] - 0.35) < 1e-6);
+  assert.equal(items[4].points[0][0], 0.7);
+});
+test("助手预览逐步出现，已保存的图层和文稿不被改写", () => {
+  const original = { kind: "notes", items: [{ id: "a", text: "旧文字" }] };
+  const content = { kind: "notes", items: [{ id: "a", text: "新文字" }, { id: "b" }] };
+  const proposal = {
+    content,
+    steps: [
+      { operation: "reply", ids: ["a"] },
+      { operation: "annotate", ids: ["b"] },
+    ],
+  };
+  const stage = { original, proposal, count: 0 };
+  const first = showChanges(stage);
+  assert.ok(first.pending.has("b"));
+  assert.equal(first.notes.items[0].text, "旧文字");
+  assert.equal(showChanges({ ...stage, count: 1 }).notes.items[0].text, "新文字");
+  assert.deepEqual(showChanges({ ...stage, count: 2, compare: true }), {});
+  const before = { kind: "draft", blocks: [{ id: "a", text: "旧段" }] };
+  const draft = {
+    content: {
+      kind: "draft",
+      blocks: [
+        { id: "a", text: "新段" },
+        { id: "b", text: "新增" },
+      ],
+    },
+    steps: [
+      { operation: "insert_after", ids: ["a", "b"] },
+      { operation: "replace", ids: ["a"] },
+    ],
+  };
+  const changed = showChanges({ original: before, proposal: draft, count: 1 }).draft;
+  assert.deepEqual(
+    changed.blocks.map((b) => b.text),
+    ["旧段", "新增"],
+  );
+  assert.deepEqual(before.blocks, [{ id: "a", text: "旧段" }]);
+});

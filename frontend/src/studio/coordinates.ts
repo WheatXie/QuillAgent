@@ -54,3 +54,54 @@ export function extendStroke(before: Point[], pt: Point): Point[] {
   const reduced = before.length >= 2048 ? before.filter((_, i) => i % 2 === 0) : before;
   return [...reduced, pt];
 }
+
+/** 目录按一次有意义的操作归组。旧批注没有组 ID，保持原有颗粒度。 */
+export function catalog(marks: Mark[]) {
+  const groups = new Map<string, Mark[]>();
+  for (const item of marks) {
+    const key = item.group_id ? "g/" + item.group_id : "m/" + item.id;
+    const list = groups.get(key);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()]
+    .map((items) => {
+      const anchor = items.find((m) => m.regions?.length) ?? items[0];
+      const label =
+        anchor.text ||
+        items
+          .filter((m) => m.kind === "label")
+          .map((m) => m.text)
+          .join(" → ");
+      return { anchor, label, count: items.length };
+    })
+    .sort(({ anchor: a }, { anchor: b }) => a.page - b.page || a.points[0][1] - b.points[0][1]);
+}
+export function relatives(items: Mark[], mark: Mark) {
+  return mark.group_id
+    ? items.filter((m) => m.group_id === mark.group_id && m.page === mark.page)
+    : [mark];
+}
+
+/** 锚在原文上的批注不能平移。自由图解的所有点按相同的偏移量移动。 */
+export function shiftedDiagram(items: Mark[], mark: Mark, from: Point, to: Point): Mark[] | null {
+  if (!mark.group_id) return null;
+  const group = relatives(items, mark);
+  if (group.length < 2 || group.some((m) => m.regions?.length)) return null;
+  const points = translated(
+    group.flatMap((m) => m.points),
+    from,
+    to,
+  );
+  let index = 0;
+  return group.map((m) => {
+    const start = index;
+    index += m.points.length;
+    return { ...m, points: points.slice(start, index) };
+  });
+}
+
+export function replaceMarks(items: Mark[], changed: Mark[]) {
+  const byId = new Map(changed.map((m) => [m.id, m]));
+  return items.map((m) => byId.get(m.id) ?? m);
+}

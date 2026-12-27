@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import type { Ink } from "./ink";
 import type { InkState, Pen } from "./InkSurface";
+import { relatives, replaceMarks } from "./coordinates";
 import type { Working } from "./document";
 import type { Mark, Notes } from "./protocol";
 export function useNotebook(working: Working<Notes>) {
@@ -45,9 +46,21 @@ export function useNotebook(working: Working<Notes>) {
     setStyle(next);
     if (chosen && chosen.points.length > 1) draw({ ...chosen, stroke_style: next, bend: null });
   }
+  function drawTogether(all: Mark[]) {
+    doc.update((notes) => ({ ...notes, items: replaceMarks(notes.items, all) }));
+  }
+  function separate(mark: Mark) {
+    drawTogether(relatives(marks, mark).map((m) => ({ ...m, group_id: null })));
+  }
   function remove(id: string) {
-    if (marks.some((item) => item.id === id))
-      doc.update((notes) => ({ ...notes, items: notes.items.filter((item) => item.id !== id) }));
+    const chosen = marks.find((m) => m.id === id);
+    if (chosen) {
+      const removed = new Set(relatives(marks, chosen).map((m) => m.id));
+      doc.update((notes) => ({
+        ...notes,
+        items: notes.items.filter((item) => !removed.has(item.id)),
+      }));
+    }
     inspect(null);
   }
   function setTool(pen: Pen) {
@@ -64,6 +77,7 @@ export function useNotebook(working: Working<Notes>) {
     selected,
     disabled,
     draw,
+    drawTogether,
     inspect,
     remove,
   };
@@ -72,6 +86,7 @@ export function useNotebook(working: Working<Notes>) {
     surface,
     chosen,
     confirmText,
+    separate,
     setTool,
     apply,
     stroke,

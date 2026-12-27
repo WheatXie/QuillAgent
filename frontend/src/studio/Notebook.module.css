@@ -265,3 +265,17 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.split {
+  border: 0;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 12px;
+  background: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.split:hover {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}

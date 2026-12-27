@@ -97,6 +97,7 @@ def test_preview_commit_and_reply(studio: _StreamEnv, monkeypatch: pytest.Monkey
             assert (await api.get("annotations")).json()["items"] == []
             marks = preview["content"]["items"]
             assert all(m["page"] == 2 and m["author"] == "agent" for m in marks)
+            assert [m["group_id"] for m in marks] == [marks[0]["id"]] * 3 + [marks[3]["id"]] * 8
             assert [m["kind"] for m in marks[:3]] == ["highlight", "arrow", "label"]
             assert (
                 len(marks) == 11
