@@ -1,6 +1,7 @@
 /** 阅读区面板：有文件时铺阅读器，没文件时是安静的空阅读台 */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { paperColor } from "@/studio/ink";
 import type { FileNode } from "@/api";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import type {
@@ -68,6 +69,7 @@ function PageRefOverlay({
           data-ref-highlight={pageNumber}
           aria-hidden="true"
           style={{
+            ...(highlight.ink ? { "--ref-mark-ink": paperColor(highlight.ink) } : {}),
             left: `${box.left}%`,
             top: `${box.top}%`,
             width: `${box.width}%`,

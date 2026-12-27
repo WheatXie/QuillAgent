@@ -17,6 +17,7 @@ import { ChatContextBar } from "./ChatContextBar";
 import { ResearchMemory } from "./ResearchMemory";
 import { refChips, type RefTarget } from "./refs";
 import { RefList } from "./RefList";
+import { JumpToSource } from "./sourceContext";
 import styles from "./SessionsPanel.module.css";
 
 export interface SessionsPanelProps {
@@ -220,38 +221,40 @@ export function SessionsPanel({
         }
       />
 
-      <AiChat
-        /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
-        key={projectId ?? "none"}
-        chatId={session?.id}
-        className={styles.chatSurface}
-        models={models}
-        defaultModel={modelId}
-        selectedModel={modelId}
-        respond={respond}
-        onApprovalDecision={onApprovalDecision}
-        onActivityChange={handleActivityChange}
-        initialMessages={seed}
-        history={history}
-        title={session?.title || "新对话"}
-        greeting=""
-        placeholder={
-          chatScope === "project" ? "围绕全项目文献提问" : paper ? "围绕当前文献提问" : "输入问题"
-        }
-        suggestions={SUGGESTIONS}
-        captureMeta={() => ({
-          fileId: snapshotRef.current.scope === "project" ? null : snapshotRef.current.fileId,
-          scope: snapshotRef.current.scope,
-          mode: snapshotRef.current.mode,
-        })}
-        renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
-        onModelChange={(next) => onModel(next.id)}
-        preferences={preferences}
-        onPrefsChange={onPrefs}
-        onNewChat={onCreate}
-        onSelectChat={onSelect}
-        onOpenSettings={onOpenSettings}
-      />
+      <JumpToSource.Provider value={onRefSelect}>
+        <AiChat
+          /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
+          key={projectId ?? "none"}
+          chatId={session?.id}
+          className={styles.chatSurface}
+          models={models}
+          defaultModel={modelId}
+          selectedModel={modelId}
+          respond={respond}
+          onApprovalDecision={onApprovalDecision}
+          onActivityChange={handleActivityChange}
+          initialMessages={seed}
+          history={history}
+          title={session?.title || "新对话"}
+          greeting=""
+          placeholder={
+            chatScope === "project" ? "围绕全项目文献提问" : paper ? "围绕当前文献提问" : "输入问题"
+          }
+          suggestions={SUGGESTIONS}
+          captureMeta={() => ({
+            fileId: snapshotRef.current.scope === "project" ? null : snapshotRef.current.fileId,
+            scope: snapshotRef.current.scope,
+            mode: snapshotRef.current.mode,
+          })}
+          renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
+          onModelChange={(next) => onModel(next.id)}
+          preferences={preferences}
+          onPrefsChange={onPrefs}
+          onNewChat={onCreate}
+          onSelectChat={onSelect}
+          onOpenSettings={onOpenSettings}
+        />
+      </JumpToSource.Provider>
     </section>
   );
 }

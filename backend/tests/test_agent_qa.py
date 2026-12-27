@@ -535,3 +535,22 @@ def test_file_stream_provider_error_keeps_half_turn_out(monkeypatch: pytest.Monk
 
     assert events == [{"type": "error", "message": "连接失败"}]
     assert writes == []
+
+
+def test_quick_answer_marker_requires_the_same_candidates() -> None:
+    """短编号只能指向当前提示里出现且列入 citations 的候选。"""
+    candidates = (_candidate(),)
+    assert "[E1] 块编号 blk_real" in service._answer_prompt("多少", candidates)
+    for key in ("blk_real", "E1"):
+        _, refs = service._validated_reply(
+            _payload("八个头 [E1]。", (key,)), candidates, file_id="f1", parse_revision=3
+        )
+        assert refs[0]["evidence_ids"] == ["E1"]
+    _, refs = service._validated_reply(
+        _payload("八个头 [E2]。", ("blk_real",)), candidates, file_id="f1", parse_revision=3
+    )
+    assert "evidence_ids" not in refs[0]
+    text, refs = service._validated_reply(
+        _payload("八个头 [E1]。", ("not_found",)), candidates, file_id="f1", parse_revision=3
+    )
+    assert text == service.UNVERIFIED_REPLY and not refs[0]["locatable"]

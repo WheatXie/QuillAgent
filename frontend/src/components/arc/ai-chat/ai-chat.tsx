@@ -56,6 +56,9 @@ import {
   X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { AnswerSources } from "@/shell/sourceContext";
+import { EvidenceSpan } from "@/shell/InlineSources";
+import { citationText } from "@/shell/citationText";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { TextShimmer } from "../text-shimmer/text-shimmer";
@@ -1672,12 +1675,14 @@ function ReplyView({
         </div>
       ) : null}
       {reply.shown > 0 ? (
-        <Markdown
-          source={reply.text}
-          shown={reply.shown}
-          marks={reply.marks}
-          sources={reply.sources}
-        />
+        <AnswerSources.Provider value={reply.refs}>
+          <Markdown
+            source={reply.text}
+            shown={reply.shown}
+            marks={reply.marks}
+            sources={reply.sources}
+          />
+        </AnswerSources.Provider>
       ) : null}
       {/* 引用挂在对应回答下面，换文件或重挂会话都跟着这条消息走；正文显完再出 */}
       {reply.refs.length > 0 && reply.shown >= reply.text.length && renderRefs ? (
@@ -1945,6 +1950,7 @@ function InlineCode({ className, children }: { className?: string; children?: Re
 
 /** 正文的几种块用同族低饱和色区分：标题走冷调、引用走暖调、列表标记走中性偏绿 */
 const MARKDOWN_COMPONENTS = {
+  span: EvidenceSpan,
   pre: PreBlock,
   a: Anchor,
   table: TableBlock,
@@ -1987,7 +1993,7 @@ const Markdown = memo(function Markdown({
     <div className={styles.markdown}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
+        rehypePlugins={[citationText, rehypeHighlight]}
         components={MARKDOWN_COMPONENTS}
       >
         {text}

@@ -211,3 +211,27 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* 同一出处在正文和纸面使用同一色相。高亮之外保留页码与下划线。 */
+:root {
+  --paper-azure: #1458b5;
+  --paper-jade: #00694c;
+  --paper-iris: #6943ae;
+  --paper-ochre: #94460a;
+  --paper-rose: #aa3460;
+  --paper-sea: #00657b;
+  --ink-azure: var(--paper-azure);
+  --ink-jade: var(--paper-jade);
+  --ink-iris: var(--paper-iris);
+  --ink-ochre: var(--paper-ochre);
+  --ink-rose: var(--paper-rose);
+  --ink-sea: var(--paper-sea);
+}
+:root[data-theme="dark"] {
+  --ink-azure: #91c3ff;
+  --ink-jade: #64ddae;
+  --ink-iris: #c6a9ff;
+  --ink-ochre: #ffbc82;
+  --ink-rose: #ffa2c0;
+  --ink-sea: #69d9ef;
+}

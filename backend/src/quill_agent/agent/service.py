@@ -6,6 +6,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import aclosing, contextmanager
 from dataclasses import dataclass, replace
@@ -511,6 +512,27 @@ def _parse_answer(raw: str) -> AnswerPayload | None:
     )
 
 
+def _inline_keys(
+    payload: AnswerPayload, candidates: Sequence[str]
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """标题里的 E 序号仅在本轮有效。只连到 citations 里也明确列出的候选。"""
+    aliases = {f"E{i}": cid for i, cid in enumerate(candidates, 1)}
+    inline = set(re.findall(r"\[([Ee]\d+)\]", payload.answer.upper()))
+    ids = list(
+        dict.fromkeys(
+            cid
+            if cid in candidates
+            else aliases.get(cid.upper(), cid)
+            if cid.upper() in inline
+            else cid
+            for cid in payload.citations
+        )
+    )
+    valid = [cid for cid in ids if cid in candidates]
+    links = {cid: label for label, cid in aliases.items() if cid in valid and label in inline}
+    return valid, [cid for cid in ids if cid not in candidates], links
+
+
 def _validated_reply(
     payload: AnswerPayload | None,
     candidates: tuple[retrieval.Candidate, ...],
@@ -531,12 +553,14 @@ def _validated_reply(
         return UNVERIFIED_REPLY, []
 
     by_id = {candidate.block["id"]: candidate for candidate in candidates}
-    valid = [block_id for block_id in payload.citations if block_id in by_id]
-    missing = [block_id for block_id in payload.citations if block_id not in by_id]
+    valid, missing, links = _inline_keys(payload, list(by_id))
     refs = [
         _evidence_ref(by_id[block_id], file_id=file_id, parse_revision=parse_revision)
         for block_id in valid
     ]
+    for cid, ref in zip(valid, refs, strict=True):
+        if cid in links:
+            ref["evidence_ids"] = [links[cid]]
     refs.extend(
         _missing_ref(block_id, file_id=file_id, parse_revision=parse_revision)
         for block_id in missing
@@ -556,7 +580,7 @@ def _answer_prompt(question: str, candidates: tuple[retrieval.Candidate, ...]) -
     for index, candidate in enumerate(candidates, start=1):
         block = candidate.block
         section = " / ".join(block["section_path"])
-        head = f"[{index}] 块编号 {block['id']}｜第 {block['page']} 页"
+        head = f"[E{index}] 块编号 {block['id']}｜第 {block['page']} 页"
         if section:
             head += f"｜{section}"
         lines.append(head)
@@ -608,7 +632,7 @@ def _hybrid_answer_prompt(
     """把混合检索命中的候选块拼成带文件名、页码与章节路径的结构化提示词。"""
     lines: list[str] = []
     for index, hit in enumerate(hits, start=1):
-        parts = [f"[{index}] 块编号 {hit.chunk_id}"]
+        parts = [f"[E{index}] 块编号 {hit.chunk_id}"]
         file_name = file_names.get(hit.file_id)
         if file_name:
             parts.append(f"文献 {file_name}")
@@ -655,10 +679,11 @@ def _missing_hybrid_ref(citation_id: str, *, file_id: str | None = None) -> sche
 def _collect_locator_refs(
     cited_ids: Sequence[str],
     by_id: dict[str, RetrievedChunk],
+    links: Mapping[str, str],
 ) -> list[schemas.MessageRef]:
     """把被模型引用的候选块展开为去重保序的精确行级 MessageRef 列表。"""
     refs: list[schemas.MessageRef] = []
-    seen: set[tuple[str, int, str, int, int | None, int | None]] = set()
+    seen: dict[tuple[str, int, str, int, int | None, int | None], schemas.MessageRef] = {}
     for cid in cited_ids:
         for loc in by_id[cid].source_locators:
             key = (
@@ -669,10 +694,13 @@ def _collect_locator_refs(
                 loc["line_start"],
                 loc["line_end"],
             )
-            if key in seen:
-                continue
-            seen.add(key)
-            refs.append(_locator_ref(loc))
+            if key not in seen:
+                seen[key] = _locator_ref(loc)
+                refs.append(seen[key])
+            if cid in links:
+                identifiers = seen[key].setdefault("evidence_ids", [])
+                if links[cid] not in identifiers:
+                    identifiers.append(links[cid])
     return refs
 
 
@@ -691,9 +719,8 @@ def _validated_hybrid_reply(
         return UNVERIFIED_REPLY, []
 
     by_id = {hit.chunk_id: hit for hit in hits}
-    valid_ids = [cid for cid in payload.citations if cid in by_id]
-    missing_ids = [cid for cid in payload.citations if cid not in by_id]
-    refs = _collect_locator_refs(valid_ids, by_id)
+    valid_ids, missing_ids, links = _inline_keys(payload, list(by_id))
+    refs = _collect_locator_refs(valid_ids, by_id, links)
     has_valid = bool(refs)
     refs.extend(_missing_hybrid_ref(cid, file_id=single_file_id) for cid in missing_ids)
     if not has_valid:
@@ -860,7 +887,11 @@ def _project_fallback_prompt(question: str, candidates: Sequence[_FileCandidate]
     lines: list[str] = []
     for index, item in enumerate(candidates, start=1):
         block = item.candidate.block
-        parts = [f"[{index}] 块编号 {item.cid}", f"文献 {item.file_name}", f"第 {block['page']} 页"]
+        parts = [
+            f"[E{index}] 块编号 {item.cid}",
+            f"文献 {item.file_name}",
+            f"第 {block['page']} 页",
+        ]
         section = " / ".join(block["section_path"])
         if section:
             parts.append(section)
@@ -883,8 +914,7 @@ def _validated_project_fallback_reply(
         return UNVERIFIED_REPLY, []
 
     by_id = {item.cid: item for item in candidates}
-    valid = [cid for cid in payload.citations if cid in by_id]
-    missing = [cid for cid in payload.citations if cid not in by_id]
+    valid, missing, links = _inline_keys(payload, list(by_id))
     refs = [
         _evidence_ref(
             by_id[cid].candidate,
@@ -893,6 +923,9 @@ def _validated_project_fallback_reply(
         )
         for cid in valid
     ]
+    for cid, ref in zip(valid, refs, strict=True):
+        if cid in links:
+            ref["evidence_ids"] = [links[cid]]
     refs.extend(_missing_hybrid_ref(cid) for cid in missing)
     if not valid:
         return UNVERIFIED_REPLY, refs

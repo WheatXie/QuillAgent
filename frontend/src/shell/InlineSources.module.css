@@ -1,0 +1,116 @@
+.wrapper {
+  --wash: color-mix(in srgb, currentColor 8%, transparent);
+  --line: color-mix(in srgb, currentColor 60%, transparent);
+}
+.quote {
+  border-radius: 3px;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+  background-color: var(--wash);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+.quote strong {
+  color: inherit;
+}
+.quote,
+.badge {
+  --focus-outline: currentColor;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: super;
+  margin-inline: 2px 1px;
+  padding: 1px 4px;
+  min-width: 1.5em;
+  min-height: 1.42em;
+  justify-content: center;
+  font-size: 0.72em;
+  font-weight: 500;
+  line-height: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  border: 0;
+  border-radius: 6px 6px 6px 2px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.badge span {
+  font-weight: 500;
+}
+.unavailable {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.sources {
+  transform-origin: var(--radix-popover-content-transform-origin);
+  width: min(318px, calc(100vw - 24px));
+  max-height: min(330px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-floating);
+  color: var(--foreground);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 6px;
+  z-index: 120;
+}
+.sources strong {
+  display: block;
+  padding: 7px 10px;
+  font-size: var(--text-sm);
+}
+.sources button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  border: 0;
+  border-radius: 11px;
+  width: 100%;
+  padding: 9px 10px;
+  font-size: var(--text-sm);
+  background: transparent;
+}
+.sources button span {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 550;
+}
+.sources button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sources small {
+  color: var(--text-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--text-xs);
+}
+@media (hover: hover) {
+  .wrapper:hover .quote,
+  .badge:hover {
+    text-decoration-color: currentColor;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .sources button:enabled:hover {
+    background-color: var(--surface-hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quote {
+    transition: none;
+  }
+}

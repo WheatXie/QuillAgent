@@ -2,12 +2,14 @@
  * 回答里的引用：把消息 refs 变成可点的条目，并按文件与页合并；
  * 点开时再用真实块的行框算出高亮位置，算不出来就不给位置，不猜行。
  */
+import { inkFor, type Ink } from "@/studio/ink";
 import type { BBox, BlocksPayload, FileNode, MessageRef } from "@/api";
 import type { ChatRef } from "@/components/arc/ai-chat/ai-chat";
 import { clipBox, frameOf, rotationOf, type FrameSize } from "./geometry";
 
 /** 一条引用指向的目标，点击后按它核对文件、快照、块、页与可选精确行范围 */
 export interface RefTarget {
+  ink?: Ink;
   fileId: string;
   parseRevision: number | null;
   blockId: string;
@@ -19,6 +21,7 @@ export interface RefTarget {
 
 /** 引用在回答下方的一条：组件只读展示字段，target 跟着条目交回调用方 */
 export interface RefChip extends ChatRef {
+  evidenceIds?: string[];
   target?: RefTarget;
   /** 同文件同页共用一个分组，页码只显示一次 */
   group?: string;
@@ -29,6 +32,7 @@ export interface RefChip extends ChatRef {
 
 /** 定位成功的跳转与高亮范围；缺页框或块框无效时 bbox/frame 为空，调用方仅跳页顶、不画高亮 */
 export interface RefHighlight {
+  ink?: Ink;
   fileId: string;
   page: number;
   bbox: BBox | null;
@@ -93,7 +97,8 @@ export function refChips(
   currentFileId: string | null,
 ): RefChip[] {
   const groups = new Map<string, RefChip[]>();
-  const seen = new Set<string>();
+  const seen = new Map<string, RefChip>();
+  const palette = new Map<string, Ink>();
 
   for (const ref of refs) {
     const target = targetOf(ref);
@@ -102,14 +107,31 @@ export function refChips(
       if (ref.kind !== "evidence" || !ref.block_id) continue;
       const key = `missing|${ref.block_id}`;
       if (seen.has(key)) continue;
-      seen.add(key);
       const id = /^E\d+$/.test(ref.block_id) ? ref.block_id + " " : "";
-      groups.set(key, [{ id: key, label: id + "无法定位", disabled: true }]);
+      const missing = {
+        id: key,
+        label: id + "无法定位",
+        disabled: true,
+        evidenceIds: id ? [ref.block_id] : [],
+      };
+      seen.set(key, missing);
+      groups.set(key, [missing]);
       continue;
     }
     const key = chipId(target);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const evidenceIds = [
+      ...new Set(ref.evidence_ids?.map((id) => id.toUpperCase()).filter((id) => /^E\d+$/.test(id))),
+    ];
+    const duplicate = seen.get(key);
+    if (duplicate) {
+      duplicate.evidenceIds = [...new Set([...(duplicate.evidenceIds ?? []), ...evidenceIds])];
+      continue;
+    }
+    const first = evidenceIds[0];
+    if (first) {
+      target.ink = palette.get(first) ?? inkFor(palette.size);
+      for (const id of evidenceIds) palette.set(id, target.ink);
+    }
 
     const file = files.find((item) => item.id === target.fileId) ?? null;
     const stale =
@@ -125,12 +147,14 @@ export function refChips(
         : range
       : target.snippet || undefined;
     const chip: RefChip = {
+      evidenceIds,
       id: key,
       label: `${evidence ? evidence + " · " : ""}${prefix}第 ${target.page} 页${stale ? " · 旧版" : ""}`,
       hint: [evidence, stale && "文献已重新解析，请重新核对", hint].filter(Boolean).join(" · "),
       disabled: stale || ref.locatable === false || file === null,
       target,
     };
+    seen.set(key, chip);
     const groupKey = `${target.fileId}:${target.parseRevision}:${target.page}:${evidence ?? ""}`;
     const group = groups.get(groupKey);
     if (group) group.push(chip);
@@ -240,6 +264,7 @@ export function locateRef(
 
   const pageOnly: Omit<RefHighlight, "token"> = {
     fileId: target.fileId,
+    ink: target.ink,
     page: target.page,
     bbox: null,
     frame: null,
@@ -254,6 +279,7 @@ export function locateRef(
   if (!box) return pageOnly;
   return {
     fileId: target.fileId,
+    ink: target.ink,
     page: target.page,
     bbox: box,
     frame,
