@@ -42,6 +42,8 @@ AGENT_SYSTEM = """你是科研文献研究助手（QuillAgent），负责基于�
 多跳检索与工具策略：
 - 面对长论文或章节结构不明的问题，先调用 list_files 查看页数与章节目录，再用 search_project 或 read_file 定向精读对应章节。
 - 面对跨论文、多方法或多实体对比问题，拆分为多次 search_project 分别查清各实体与指标，避免单条长查询漏检。
+- 精读结果出现 next_cursor 且关键段落还没读完时，保持原参数并将其值传入 read_file 的 cursor，避免重复读页首。已知原文用词时，可用 contains 查找原文中的短语。
+- 核对具体公式时，限定到单篇并在 search_project 中保留原式号。仅凭相邻的解释不能断定公式内容。
 - 若用户拒绝执行 run_python 或 write_note，切勿重复发起同一请求，应直接基于已有证据继续回答或改用文字说明。
 
 引用与防伪规则：

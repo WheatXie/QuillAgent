@@ -59,13 +59,22 @@ def _summary(name: str, text: str, terms: set[str], lead_chars: int) -> str:
         if rows:
             return "\n".join(rows)
     if name in ("search_project", "read_file"):
+        # 续读位置是工具元数据，不参与摘录评分，压缩后仍可接着读。
+        footer = ""
+        if name == "read_file" and "\n\n[本文献共 " in text:
+            text, _, tail = text.rpartition("\n\n[本文献共 ")
+            if "next_cursor=" in tail:
+                footer = "\n\n[本文献共 " + tail
         sections = split_evidence_sections(text)
         if sections:
-            return "\n\n".join(
-                f"{header}\n{_excerpt(body, terms, NEIGHBOR_CHARS if i else lead_chars)}"
-                if body
-                else header
-                for i, (header, body) in enumerate(sections)
+            return (
+                "\n\n".join(
+                    f"{header}\n{_excerpt(body, terms, NEIGHBOR_CHARS if i else lead_chars)}"
+                    if body
+                    else header
+                    for i, (header, body) in enumerate(sections)
+                )
+                + footer
             )
     # 计算结果与报错通常在末尾，首尾都留一段。
     half = EXCERPT_CHARS // 2

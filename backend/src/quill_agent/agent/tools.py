@@ -22,6 +22,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quill_agent import schemas
 from quill_agent.agent import retrieval
+from quill_agent.agent.coverage import supplement
+from quill_agent.agent.passages import (
+    Passage,
+    ReadSpec,
+    equation_number,
+    equation_passage,
+    read_window,
+)
 from quill_agent.agent.sandbox import SandboxMode, run_python_sandbox
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR, PROJECTS_DIR
@@ -29,7 +37,7 @@ from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
 from quill_agent.model_providers.client import ToolDefinition
 from quill_agent.parse import load_blocks
-from quill_agent.reading_doc import ReadingDoc, SourceLocator, SpanEntry, build_reading_doc
+from quill_agent.reading_doc import ReadingDoc, SourceLocator, build_reading_doc
 from quill_agent.retrieval.hybrid import PgHybridRetriever, has_searchable_chunks
 from quill_agent.retrieval.protocol import Retriever, SearchRequest
 
@@ -42,7 +50,6 @@ DEFAULT_SEARCH_TOP_K = 6
 MAX_SEARCH_TOP_K = 20
 SEARCH_TOKEN_BUDGET = 1800
 SEARCH_TEXT_LIMIT = 2400
-READ_FILE_CHAR_LIMIT = 3500
 DEFAULT_READ_END_PAGE = 2
 MAX_NOTE_BYTES = 64 * 1024
 
@@ -127,16 +134,6 @@ class _SearchQuery:
     query: str
     file_ids: tuple[str, ...] | None
     top_k: int
-
-
-@dataclass(frozen=True, slots=True)
-class _ReadSpec:
-    """校验通过后的文献精读筛选条件。"""
-
-    file_id: str
-    page_start: int | None
-    page_end: int | None
-    section_query: str
 
 
 class _ToolValidationError(ValueError):
@@ -430,6 +427,14 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
                         "description": "起始页码（含）",
                     },
                     "page_end": {"type": "integer", "minimum": 1, "description": "结束页码（含）"},
+                    "cursor": {
+                        "type": "string",
+                        "description": "上次返回的 next_cursor，其他筛选条件保持不变。",
+                    },
+                    "contains": {
+                        "type": "string",
+                        "description": "可选，查含此连续原文短语的段落，未指定页或章节则查整篇。",
+                    },
                     "section_query": {
                         "type": "string",
                         "description": "章节关键词，不区分大小写子串匹配章节路径",
@@ -627,6 +632,7 @@ async def _search_via_hybrid(
             token_budget=SEARCH_TOKEN_BUDGET,
         )
         result = await retriever.search(db, request)
+        result = await supplement(db, request, result, ctx.resolve_derived_dir())
         await db.rollback()
 
     hits = [hit for hit in result.hits if hit.file_id in file_map][: spec.top_k]
@@ -669,8 +675,12 @@ async def _search_via_blocks_fallback(
             doc = await asyncio.to_thread(load_blocks, out_dir)
         except (OSError, ValueError):
             continue
+        if doc["file_id"] != meta.file_id or doc["parse_revision"] != meta.parse_revision:
+            continue
         docs_by_file[meta.file_id] = doc
-        found = retrieval.retrieve(doc["blocks"], spec.query, top_k=spec.top_k)
+        found = await asyncio.to_thread(
+            retrieval.retrieve, doc["blocks"], spec.query, top_k=spec.top_k
+        )
         for cand in found.candidates:
             collected.append(
                 _FallbackHit(
@@ -771,12 +781,33 @@ async def _tool_search_project(
     if not target_files:
         return ToolOutput(ok=True, content="当前项目暂无可检索文献。")
 
+    return await _rank_with_formula(ctx, spec, target_files, registry)
+
+
+async def _rank_with_formula(
+    ctx: ToolContext,
+    spec: _SearchQuery,
+    target_files: Sequence[_FileMeta],
+    registry: EvidenceRegistry,
+) -> ToolOutput:
+    direct = await _exact_formula(ctx, spec, target_files, registry)
+    if direct:
+        if spec.top_k == 1:
+            return direct
+        spec = replace(spec, top_k=spec.top_k - 1)
     hybrid_out = await _search_via_hybrid(
         ctx, spec, {meta.file_id: meta for meta in target_files}, registry
     )
-    if hybrid_out is not None:
-        return hybrid_out
-    return await _search_via_blocks_fallback(ctx, spec, target_files, registry)
+    result = hybrid_out or await _search_via_blocks_fallback(ctx, spec, target_files, registry)
+    if direct is None:
+        return result
+    if not result.evidence_ids:
+        return direct
+    return ToolOutput(
+        ok=True,
+        content=f"{direct.content}\n\n{result.content}",
+        evidence_ids=direct.evidence_ids + result.evidence_ids,
+    )
 
 
 def _parse_optional_page(raw: object, name: str) -> int | None:
@@ -788,61 +819,7 @@ def _parse_optional_page(raw: object, name: str) -> int | None:
     return raw
 
 
-def _match_spans(
-    spans: Sequence[SpanEntry],
-    spec: _ReadSpec,
-) -> list[tuple[int, SpanEntry]]:
-    """按页码区间与章节子串条件筛选 ReadingDoc 的 SpanEntry。"""
-    matched: list[tuple[int, SpanEntry]] = []
-    for idx, span in enumerate(spans):
-        if spec.page_start is not None and span.page < spec.page_start:
-            continue
-        if spec.page_end is not None and span.page > spec.page_end:
-            continue
-        if spec.section_query:
-            joined_path = " / ".join(span.section_path).casefold()
-            if spec.section_query not in joined_path:
-                continue
-        matched.append((idx, span))
-    return matched
-
-
-def _collect_reading_segments(
-    matched: Sequence[tuple[int, SpanEntry]],
-) -> tuple[list[tuple[int, int]], bool]:
-    """将命中的相邻 span 归并为连续区间并按字符预算截断。"""
-    runs: list[tuple[int, int]] = []
-    prev_idx = -2
-    for idx, span in matched:
-        if runs and idx == prev_idx + 1:
-            start, _end = runs[-1]
-            runs[-1] = (start, span.end)
-        else:
-            runs.append((span.start, span.end))
-        prev_idx = idx
-
-    selected: list[tuple[int, int]] = []
-    used = 0
-    truncated = False
-    for start, end in runs:
-        sep_cost = 2 if selected else 0
-        remaining = READ_FILE_CHAR_LIMIT - used - sep_cost
-        if remaining <= 0:
-            truncated = True
-            break
-        length = end - start
-        if length <= remaining:
-            selected.append((start, end))
-            used += sep_cost + length
-        else:
-            selected.append((start, start + remaining))
-            used += sep_cost + remaining
-            truncated = True
-            break
-    return selected, truncated
-
-
-def _parse_read_file_args(args: Mapping[str, Any]) -> _ReadSpec:
+def _parse_read_file_args(args: Mapping[str, Any]) -> ReadSpec:
     """解析并校验 read_file 参数，默认未传筛选条件时精读第 1~2 页。"""
     raw_file_id = args.get("file_id")
     if not isinstance(raw_file_id, str) or not raw_file_id.strip():
@@ -858,13 +835,20 @@ def _parse_read_file_args(args: Mapping[str, Any]) -> _ReadSpec:
         raise _ToolValidationError("参数 section_query 必须是字符串。")
     section_query = (raw_sec or "").strip().casefold()
 
-    if page_start is None and page_end is None and not section_query:
+    cursor = args.get("cursor", "")
+    contains = args.get("contains", "")
+    if not isinstance(cursor, str) or not isinstance(contains, str):
+        raise _ToolValidationError("cursor 和 contains 必须是字符串。")
+    contains = " ".join(contains.casefold().split())
+    if page_start is None and page_end is None and not section_query and not contains:
         page_start, page_end = 1, DEFAULT_READ_END_PAGE
-    return _ReadSpec(
+    return ReadSpec(
         file_id=raw_file_id.strip(),
         page_start=page_start,
         page_end=page_end,
         section_query=section_query,
+        contains=contains,
+        cursor=cursor.strip(),
     )
 
 
@@ -913,7 +897,9 @@ async def _load_reading_doc_for_file(
             f"文件解析产物损坏，无法精读：{meta.name}",
             code="corrupted_blocks",
         ) from exc
-    return doc, build_reading_doc(doc, file_hash=meta.content_hash)
+    if doc["parse_revision"] != meta.parse_revision or doc["file_id"] != meta.file_id:
+        raise _ToolValidationError("文献版本已变化，请稍后重新精读。", code="stale_revision")
+    return doc, await asyncio.to_thread(build_reading_doc, doc, file_hash=meta.content_hash)
 
 
 async def _tool_read_file(
@@ -928,37 +914,58 @@ async def _tool_read_file(
     if not reading_doc.spans:
         return ToolOutput(ok=True, content=f"文件 {meta.name} 无可读正文内容。")
 
-    matched = _match_spans(reading_doc.spans, spec)
-    if not matched:
+    try:
+        part = await asyncio.to_thread(read_window, reading_doc, spec)
+    except ValueError as exc:
+        raise _ToolValidationError(str(exc), code="invalid_cursor") from exc
+    if not part:
         return ToolOutput(ok=True, content=f"未在 {meta.name} 中找到符合筛选条件的段落。")
 
-    segments, truncated = _collect_reading_segments(matched)
+    entry, content = _register_passage(meta, reading_doc, part, registry)
+    total_pages = max(doc["page_count"], reading_doc.spans[-1].page)
+    content += f"\n\n[本文献共 {total_pages} 页。"
+    if part.next_cursor:
+        content += f"该范围未读完，保留原参数并传 cursor 继续。next_cursor={part.next_cursor}"
+    else:
+        content += "本次筛选范围已读完。"
+    return ToolOutput(ok=True, content=content + "]", evidence_ids=(entry.evidence_id,))
+
+
+def _register_passage(
+    meta: _FileMeta, doc: ReadingDoc, part: Passage, registry: EvidenceRegistry
+) -> tuple[EvidenceEntry, str]:
     text_parts: list[str] = []
     locators: list[SourceLocator] = []
-    for seg_start, seg_end in segments:
-        text_parts.append(reading_doc.markdown[seg_start:seg_end])
-        locators.extend(reading_doc.index.locate(seg_start, seg_end))
-
+    for start, end in part.segments:
+        text_parts.append(doc.markdown[start:end])
+        locators.extend(doc.index.locate(start, end))
     body = "\n\n".join(text_parts)
     entry = registry.register(
         file_id=meta.file_id,
         file_name=meta.name,
-        parse_revision=doc["parse_revision"],
+        parse_revision=doc.parse_revision,
         source_locators=locators,
-        section_path=matched[0][1].section_path,
+        section_path=part.section,
         snippet=body,
     )
-    content = _format_evidence_block(entry, body)
+    return entry, _format_evidence_block(entry, body)
 
-    total_pages = max(doc["page_count"], *(span.page for span in reading_doc.spans))
-    shown_pages = sorted({loc["page"] for loc in entry.source_locators if loc["page"] > 0})
-    if shown_pages and (truncated or shown_pages[-1] < total_pages or shown_pages[0] > 1):
-        suffix = "（内容已按 3500 字符截断）" if truncated else ""
-        content += (
-            f"\n\n[提示：本文献共 {total_pages} 页，本次展示第 "
-            f"{shown_pages[0]}-{shown_pages[-1]} 页{suffix}，"
-            "可通过 page_start/page_end 或 section_query 继续精读其他页面。]"
-        )
+
+async def _exact_formula(
+    ctx: ToolContext, spec: _SearchQuery, files: Sequence[_FileMeta], registry: EvidenceRegistry
+) -> ToolOutput | None:
+    """单篇内唯一的式号可直接定位。缺少标签或阅读稿时保留正常排序。"""
+    if len(files) != 1 or not (number := equation_number(spec.query)):
+        return None
+    meta = files[0]
+    try:
+        _, doc = await _load_reading_doc_for_file(ctx, meta)
+    except _ToolValidationError:
+        return None
+    part = equation_passage(doc, number, SEARCH_TEXT_LIMIT)
+    if part is None:
+        return None
+    entry, content = _register_passage(meta, doc, part, registry)
     return ToolOutput(ok=True, content=content, evidence_ids=(entry.evidence_id,))
 
 

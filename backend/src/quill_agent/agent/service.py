@@ -17,6 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
+from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
     ResearchGraph,
@@ -763,6 +764,7 @@ async def _run_hybrid_search(
     )
     async with SessionFactory() as db:
         result = await retriever.search(db, request)
+        result = await supplement(db, request, result, DERIVED_DIR)
         hit_file_ids = {hit.file_id for hit in result.hits}
         file_names: dict[str, str] = {}
         if hit_file_ids:
@@ -810,7 +812,7 @@ async def _load_project_block_candidates(
     async with SessionFactory() as db:
         rows = (
             await db.execute(
-                select(FileRow.id, FileRow.name)
+                select(FileRow.id, FileRow.name, FileRow.parse_revision)
                 .where(FileRow.project_id == project_id, FileRow.deleted_at.is_(None))
                 .order_by(FileRow.created_at, FileRow.id)
             )
@@ -818,7 +820,7 @@ async def _load_project_block_candidates(
         await db.rollback()
 
     collected: list[_FileCandidate] = []
-    for raw_fid, raw_name in rows:
+    for raw_fid, raw_name, revision in rows:
         fid = str(raw_fid)
         out_dir = DERIVED_DIR / fid
         if not (out_dir / "blocks.json").is_file():
@@ -827,7 +829,9 @@ async def _load_project_block_candidates(
             doc = await asyncio.to_thread(load_blocks, out_dir)
         except (OSError, ValueError):
             continue
-        found = retrieval.retrieve(doc["blocks"], question)
+        if doc["file_id"] != fid or doc["parse_revision"] != revision:
+            continue
+        found = await asyncio.to_thread(retrieval.retrieve, doc["blocks"], question)
         for cand in found.candidates:
             collected.append(
                 _FileCandidate(
