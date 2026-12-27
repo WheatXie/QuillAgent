@@ -165,7 +165,7 @@ def _geometric(
     box = pymupdf.Rect(pt, end)
     box.normalize()
     if mark.kind == "highlight":
-        area = page.add_highlight_annot(box)
+        area = page.add_highlight_annot([_rect(page, region) for region in mark.regions] or [box])
     else:
         area = page.add_circle_annot(box) if mark.kind == "ellipse" else page.add_rect_annot(box)
     return area

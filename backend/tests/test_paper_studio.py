@@ -19,7 +19,7 @@ from quill_agent.db.models import DraftVector, File, PaperHistory, PaperLayer, u
 from quill_agent.errors import ApiError
 from quill_agent.main import CHUNK_SIZE, _store_upload, app
 from quill_agent.model_providers import embeddings, settings
-from quill_agent.studio import curves, paper, source
+from quill_agent.studio import curves, paper, passages, source
 from quill_agent.studio.types import Annotation, Notes
 
 
@@ -396,3 +396,43 @@ def test_freehand_pdf_and_curve_anchors(desk: _StreamEnv) -> None:
         page = pdf[0]
         assert [a.type[1] for a in page.annots()] == ["Ink"] * 3
     asyncio.run(desk.engine.dispose())
+
+
+def test_quote_locations_are_unique_and_multiline(tmp_path: Path) -> None:
+    """歧义拒绝，跨行精确匹配在原坐标系中留下两个独立高亮。"""
+    path = tmp_path / "sample.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=460, height=700)
+        for n, text in enumerate(
+            ("Recall reached 84%", "on this test set.", "Recall reached 84% on another set.")
+        ):
+            page.insert_text((65, 90 + 26 * n), text)
+        page.set_rotation(90)
+        pdf.save(path)
+    data = paper.Original(path, "")
+    scope = passages.extract(data, 1)
+    with pytest.raises(passages.AmbiguousError):
+        passages.locate(scope, "84%")
+    with pytest.raises(passages.AmbiguousError):
+        passages.locate(scope, "99%", start=1)
+    assert passages.locate(scope, "84%", start=3).regions[0][1] > 0.15
+    match = passages.locate(scope, "84% on this test set.")
+    assert match.text == "84%\non this test set." and len(match.regions) == 2
+    assert match.regions[0][0] > match.regions[1][0]
+    xt, yt, xb, yb = match.area
+    mark = Annotation(
+        id="m",
+        kind="highlight",
+        page=1,
+        points=[(xt, yt), (xb, yb)],
+        quote=match.text,
+        regions=match.regions,
+        text="仅当前样本",
+        author="agent",
+    )
+    payload = paper.annotated_copy(data, Notes(items=[mark]))
+    with pymupdf.open(stream=payload, filetype="pdf") as result:
+        first = result[0]
+        note = next(first.annots())
+        assert len(note.vertices) == 8 and note.info["content"] == "仅当前样本"
+        assert note.vertices[0][0] == pytest.approx(match.regions[0][0] * 460, abs=0.1)

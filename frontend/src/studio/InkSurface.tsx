@@ -2,6 +2,7 @@ import { memo, useRef, useState, type PointerEvent as Pointer } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
 import { uniqueId, type Mark, type MarkKind, type Point } from "./protocol";
+import { PassageHint } from "./PassageHint";
 import { paperColor, type Ink } from "./ink";
 import { bounds, pagePoint, translated, viable, extendStroke } from "./coordinates";
 import { trace, outline, soften, pathData, bendAt, type PenStyle } from "./nib";
@@ -228,6 +229,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       if (before) state.remove(before.id);
       return;
     }
+    if (before?.regions?.length && tool === "select") return;
     const origin = point(e);
     let action: Drag["action"] = "draw";
     let original: Mark;
@@ -332,16 +334,25 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
     >
-      {marks.map((mark) => (
-        <Artwork
-          key={mark.id}
-          mark={mark}
-          selected={state.selected === mark.id}
-          active={!state.disabled}
-          scale={scale}
-          {...paper}
-        />
-      ))}
+      {marks.map((mark) =>
+        mark.regions?.length ? (
+          <PassageHint
+            key={mark.id}
+            mark={mark}
+            active={tool === "select" && !state.disabled}
+            open={state.inspect}
+          />
+        ) : (
+          <Artwork
+            key={mark.id}
+            mark={mark}
+            selected={state.selected === mark.id}
+            active={!state.disabled}
+            scale={scale}
+            {...paper}
+          />
+        ),
+      )}
       {preview && (
         <Artwork mark={preview} selected={false} active={false} scale={scale} {...paper} />
       )}

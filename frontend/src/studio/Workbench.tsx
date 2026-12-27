@@ -5,6 +5,8 @@ import { PDFToolbarSlots } from "@/components/extend/pdf-viewer-slots";
 import { useDocument } from "./document";
 import { Modes } from "./Tools";
 import type { Mode, Notes, Draft, Origin } from "./protocol";
+import { PassageHint } from "./PassageHint";
+import { useQuotes } from "./useQuotes";
 import { InkSurface } from "./InkSurface";
 import { NotebookBar, NoteDetail } from "./Notebook";
 import { useNotebook } from "./useNotebook";
@@ -29,6 +31,7 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
   const notes = useDocument<Notes>(file.id, "notes", mode === "notes");
   const draft = useDocument<Draft>(file.id, "draft", mode === "draft");
   const book = useNotebook(notes);
+  const quotes = useQuotes(file.id, mode, notes.state.doc?.content);
   const modes = <Modes mode={mode} change={setMode} />;
   useImperativeHandle(reveal, () => () => setMode((v) => (v === "draft" ? "read" : v)), []);
   function go(target: number, top: number) {
@@ -92,7 +95,24 @@ export function Workbench({ file, viewer, reveal, children }: Props) {
           }}
         >
           {children(
-            (p) => (mode === "notes" ? <InkSurface state={book.surface} page={p} /> : null),
+            (p) =>
+              mode === "notes" ? (
+                <InkSurface state={book.surface} page={p} />
+              ) : mode === "read" ? (
+                quotes
+                  .filter((mark) => mark.page === p.pageNumber)
+                  .map((mark) => (
+                    <PassageHint
+                      key={mark.id}
+                      mark={mark}
+                      active
+                      open={(clicked) => {
+                        book.surface.inspect(clicked);
+                        setMode("notes");
+                      }}
+                    />
+                  ))
+              ) : null,
             setPage,
           )}
         </PDFToolbarSlots.Provider>

@@ -18,6 +18,8 @@ export interface Mark {
   author: "user" | "agent";
   stroke_style?: "precise" | "hand";
   bend?: number | null;
+  quote?: string;
+  regions?: Box[];
 }
 export interface Notes {
   kind: "notes";

@@ -238,6 +238,11 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
           <X />
         </Action>
       </div>
+      {mark.quote && (
+        <blockquote className={s.quote} style={{ borderColor: inkColor(mark.ink) }}>
+          {mark.quote}
+        </blockquote>
+      )}
       <textarea
         aria-label="批注文字"
         rows={3}

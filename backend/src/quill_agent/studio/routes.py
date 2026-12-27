@@ -7,15 +7,27 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent.db.engine import get_session
+from quill_agent.db.models import PaperLayer
 
 from . import lookup, paper, publishing, store
 from .store import Target
-from .types import Content, HistoryItem, Kind, Save, SearchRequest, Snapshot, Version
+from .types import Content, HistoryItem, Kind, Notes, Save, SearchRequest, Snapshot, Version
 
 router = APIRouter()
 router.include_router(paper.router)
 layers = APIRouter(prefix="/api/files/{file_id}/studio")
 type SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+@layers.get("/annotations")
+async def annotations(file_id: str, db: SessionDep) -> Notes:
+    """阅读模式只取与原句相连的说明。没有标注时不建图层，不让普通阅读触发写入。"""
+    await store.active_file(db, file_id)
+    if not await db.get(PaperLayer, (file_id, "notes")):
+        return Notes()
+    snapshot = await store.open_layer(db, Target(file_id, "notes"))
+    assert isinstance(snapshot.content, Notes)
+    return Notes(items=[m for m in snapshot.content.items if m.regions and m.text])
 
 
 @layers.post("/{kind}/open")

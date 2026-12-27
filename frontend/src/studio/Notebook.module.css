@@ -253,3 +253,15 @@
   background: var(--accent-subtle);
   color: var(--accent-strong);
 }
+.quote {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  max-height: 5.5em;
+  overflow: auto;
+  margin: 4px 0 7px;
+  padding: 0 8px;
+  border-left: 2px solid;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

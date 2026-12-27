@@ -50,8 +50,21 @@ class Annotation(Record):
     width: float = Field(default=2, ge=0.5, le=12)
     author: Literal["user", "agent"] = "user"
     stroke_style: Literal["precise", "hand"] = "precise"
+    quote: str = Field(default="", max_length=1500)
+    regions: list[Box] = Field(default_factory=list, max_length=48)
     # 连线的弧高占两端直线距离的比例，符号选择弯曲方向。旧稿仍用直线。
     bend: float | None = Field(default=None, ge=-0.4, le=0.4, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def valid_regions(self) -> Self:
+        """跨行标注各行独立，与原句绑定，不能拖到另一个段落。"""
+        if self.regions and (
+            self.kind != "highlight"
+            or not self.quote.strip()
+            or any(x >= r or y >= b for x, y, r, b in self.regions)
+        ):
+            raise ValueError("逐行标注需要原句和有效行框")
+        return self
 
     @model_validator(mode="after")
     def valid_mark(self) -> Self:

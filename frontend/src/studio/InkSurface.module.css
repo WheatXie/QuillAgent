@@ -127,3 +127,7 @@
 .surface[data-tool="erase"] .targets > * {
   cursor: cell;
 }
+.surface[data-tool="erase"] button[data-note-line] {
+  pointer-events: auto;
+  cursor: cell;
+}
