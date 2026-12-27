@@ -43,6 +43,11 @@ _PAGE_MIN = 20
 _OUTPUT_LIMIT = 2400
 
 
+def _hex_color(ink: Ink) -> str:
+    """自定色在协议入口已严格限为六位 RGB。纸面与导出不做主题转换。"""
+    return ink[1:] if ink.startswith("#") else _COLORS[ink]
+
+
 @dataclass(frozen=True, slots=True)
 class Original:
     """传给 PDF 工作线程的不可变描述，不传整个数据库会话。"""
@@ -134,7 +139,7 @@ def _label(page: pymupdf.Page, pt: pymupdf.Point, mark: Annotation, color: RGB) 
         richtext=True,
         style=(
             "font-family:sans-serif; font-size:10pt; text-align:center; "
-            f"line-height:{spacing}; color:#{_COLORS[mark.ink]};"
+            f"line-height:{spacing}; color:#{_hex_color(mark.ink)};"
         ),
     )
 
@@ -183,7 +188,7 @@ def annotated_copy(data: Original, notes: Notes) -> bytes:
             if mark.page > pdf.page_count:
                 raise ApiError(ErrorCode.LAYER_CHANGED)
             page = pdf[mark.page - 1]
-            color = cast(RGB, tuple(n / 255 for n in bytes.fromhex(_COLORS[mark.ink])))
+            color = cast(RGB, tuple(n / 255 for n in bytes.fromhex(_hex_color(mark.ink))))
             annot = _shape(page, mark, color)
             annot.set_info(
                 title="QuillAgent" if mark.author == "agent" else "Reader", content=mark.text

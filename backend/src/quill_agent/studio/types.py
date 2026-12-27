@@ -5,7 +5,11 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 type Kind = Literal["notes", "draft"]
-type Ink = Literal["azure", "jade", "iris", "ochre", "rose", "sea", "midnight", "coral"]
+type PresetInk = Literal["azure", "jade", "iris", "ochre", "rose", "sea", "midnight", "coral"]
+type Ink = (
+    PresetInk
+    | Annotated[str, Field(strict=True, min_length=7, max_length=7, pattern=r"^#[0-9A-Fa-f]{6}$")]
+)
 type Unit = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 type Point = tuple[Unit, Unit]
 type Box = tuple[Unit, Unit, Unit, Unit]

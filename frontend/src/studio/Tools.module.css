@@ -151,6 +151,76 @@
   background: currentColor;
   transition: transform 0.16s;
 }
+.action > span:empty[style] {
+  outline-color: color-mix(in oklab, currentColor 70%, var(--foreground));
+}
+.swatches .custom span {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent);
+}
+.swatches .custom[aria-pressed="true"] span {
+  outline-color: var(--accent-strong);
+}
+.swatches .custom[aria-expanded="true"] {
+  color: var(--accent-strong);
+  background: var(--accent-subtle);
+}
+.rgb {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: 28px minmax(78px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin-block: 5px;
+}
+.rgb label,
+.rgb input[type="text"] {
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  height: 28px;
+}
+.rgb label {
+  position: relative;
+  overflow: hidden;
+}
+.rgb input[type="color"] {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.rgb input[type="text"] {
+  background: var(--surface);
+  color: var(--foreground);
+  padding: 0 8px;
+  font:
+    13px ui-monospace,
+    monospace;
+  min-width: 0;
+}
+.rgb input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.rgb label:focus-within,
+.rgb input[type="text"]:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 1px;
+}
+.rgb button {
+  color: var(--accent-strong);
+  background: var(--accent-subtle);
+  padding: 0 9px;
+}
+.rgb button:not(:disabled):hover {
+  background: var(--accent-subtle-hover);
+}
+.rgb button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .swatches button:hover span {
   transform: scale(1.12);
 }

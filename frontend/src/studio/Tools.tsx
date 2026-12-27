@@ -1,10 +1,18 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ChevronDown, BookOpen, PenTool, FilePenLine, Check } from "lucide-react";
+import { ChevronDown, BookOpen, PenTool, FilePenLine, Check, Pipette } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { inks, inkColor, type Ink } from "./ink";
+import {
+  inks,
+  inkColor,
+  isPresetInk,
+  isRgbInk,
+  type Ink,
+  type PresetInk,
+  type RgbInk,
+} from "./ink";
 import type { Mode } from "./protocol";
 import s from "./Tools.module.css";
 
@@ -137,7 +145,7 @@ export function Option({
   );
 }
 
-const names: Record<Ink, string> = {
+const names: Record<PresetInk, string> = {
   azure: "蓝",
   jade: "绿",
   iris: "紫",
@@ -148,6 +156,24 @@ const names: Record<Ink, string> = {
   coral: "浅粉",
 };
 export function Swatches({ ink, onChange }: { ink: Ink; onChange: (next: Ink) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const recent = useRef<RgbInk | null>(null);
+  const custom = isRgbInk(ink);
+  function toggle() {
+    if (draft !== null) return setDraft(null);
+    if (custom) return setDraft(ink);
+    if (recent.current) return setDraft(recent.current);
+    const preset = isPresetInk(ink) ? ink : "azure";
+    const tone = getComputedStyle(document.documentElement)
+      .getPropertyValue("--paper-" + preset)
+      .trim();
+    setDraft(isRgbInk(tone) ? tone : "");
+  }
+  function apply(next: Ink) {
+    if (isRgbInk(ink)) recent.current = ink;
+    setDraft(null);
+    if (next !== ink) onChange(next);
+  }
   return (
     <div className={s.swatches} role="group" aria-label="标注颜色">
       {inks.map((tone) => (
@@ -158,11 +184,63 @@ export function Swatches({ ink, onChange }: { ink: Ink; onChange: (next: Ink) =>
           title={names[tone]}
           aria-label={names[tone]}
           aria-pressed={ink === tone}
-          onClick={() => onChange(tone)}
+          onClick={() => apply(tone)}
         >
           <span />
         </button>
       ))}
+      <button
+        type="button"
+        className={s.custom}
+        aria-label="自定颜色"
+        aria-pressed={custom}
+        aria-expanded={draft !== null}
+        title={custom ? "自定颜色 " + ink : "自定颜色"}
+        onClick={toggle}
+      >
+        {custom ? <span style={{ color: ink }} /> : <Pipette size={15} />}
+      </button>
+      {draft !== null && (
+        <div className={s.rgb}>
+          <label style={{ background: isRgbInk(draft) ? draft : inkColor(ink) }} title="从色板选择">
+            <input
+              type="color"
+              aria-label="从色板选择"
+              value={isRgbInk(draft) ? draft : "#000000"}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </label>
+          <input
+            type="text"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="六位 RGB 色码"
+            placeholder="#RRGGBB"
+            title="输入 # 和六位十六进制色码"
+            aria-invalid={!isRgbInk(draft)}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && isRgbInk(draft)) {
+                e.preventDefault();
+                apply(draft);
+              }
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setDraft(null);
+              }
+            }}
+          />
+          <button
+            type="button"
+            disabled={!isRgbInk(draft)}
+            onClick={() => isRgbInk(draft) && apply(draft)}
+          >
+            应用
+          </button>
+        </div>
+      )}
     </div>
   );
 }

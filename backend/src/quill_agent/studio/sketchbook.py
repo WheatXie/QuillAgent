@@ -13,7 +13,7 @@ def _pen(width: float, start: Point, *segments: Cubic, ink: Ink | None = None) -
 
 
 def _face(action: Illustration) -> list[PenCurve]:
-    pink = action.accent
+    accent = action.accent
     return [
         # 左耳起笔。额头略低，右耳稍高，顺着蓬松的颊毛收至下巴。
         _pen(
@@ -43,14 +43,14 @@ def _face(action: Illustration) -> list[PenCurve]:
             (17.1, 13.0, 16.1, 9.5, 16.1, 7.2),
             (18.3, 8.3, 20.6, 10.1, 21.9, 11.8),
             (21.2, 12.8, 20.0, 13.4, 19.5, 14.1),
-            ink=pink,
+            ink=accent,
         ),
         _pen(
             0.93,
             (53.2, 11.6),
             (54.5, 10.3, 56.4, 7.6, 58.3, 6.2),
             (58.8, 8.2, 57.9, 11.2, 57.6, 13.3),
-            ink=pink,
+            ink=accent,
         ),
     ]
 
@@ -94,7 +94,7 @@ def _eyes(action: Illustration) -> list[PenCurve]:
     return [*left, *right]
 
 
-def _muzzle(pink: Ink) -> list[PenCurve]:
+def _muzzle(accent: Ink) -> list[PenCurve]:
     return [
         _pen(
             0.98,
@@ -102,7 +102,7 @@ def _muzzle(pink: Ink) -> list[PenCurve]:
             (36.4, 30.8, 38.0, 30.7, 38.5, 30.8),
             (38.3, 31.5, 37.6, 32.2, 37.1, 32.5),
             (36.6, 32.3, 36.1, 31.8, 35.7, 30.9),
-            ink=pink,
+            ink=accent,
         ),
         _pen(
             0.73,
@@ -111,8 +111,8 @@ def _muzzle(pink: Ink) -> list[PenCurve]:
             (36.1, 35.6, 34.0, 37.1, 32.3, 35.3),
         ),
         _pen(0.76, (37.1, 34.2), (38.3, 35.8, 40.3, 36.5, 42.0, 34.8)),
-        _pen(0.89, (22.2, 32.1), (22.9, 31.9, 24.5, 31.8, 25.2, 31.9), ink=pink),
-        _pen(0.90, (48.7, 31.6), (49.6, 31.3, 50.9, 31.3, 51.6, 31.3), ink=pink),
+        _pen(0.89, (22.2, 32.1), (22.9, 31.9, 24.5, 31.8, 25.2, 31.9), ink=accent),
+        _pen(0.90, (48.7, 31.6), (49.6, 31.3, 50.9, 31.3, 51.6, 31.3), ink=accent),
         _pen(0.57, (20.4, 33.6), (17.0, 32.4, 11.4, 31.3, 7.4, 31.0)),
         _pen(0.55, (20.2, 35.1), (16.2, 35.1, 10.2, 35.3, 6.7, 35.9)),
         _pen(0.50, (21.2, 37.0), (17.6, 37.8, 13.7, 39.1, 10.0, 40.7)),
