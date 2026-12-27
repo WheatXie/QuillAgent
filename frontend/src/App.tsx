@@ -30,6 +30,7 @@ import { SessionsPanel } from "@/shell/SessionsPanel";
 import { SettingsDialog } from "@/shell/SettingsDialog";
 import { toChatModels } from "@/shell/modelMarks";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
+import { ReadingStart, ProjectOverview } from "@/shell/ReadingStart";
 import { ReaderPanel } from "@/shell/ReaderPanel";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
 import { SidePanel } from "@/shell/SidePanel";
@@ -497,6 +498,7 @@ function Shell() {
     pendingJump.current = null;
     clearHighlight();
     setReading(file);
+    if (file && activeProject.current) rememberPosition(file.id, "reader." + activeProject.current);
     // 旧阅读器马上会被替换，就绪信号先收回，等新文档真正挂上
     setViewport(null);
   }
@@ -880,6 +882,17 @@ function Shell() {
 
         <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
           <ReaderPanel
+            start={
+              <ReadingStart
+                key={project?.id}
+                project={project}
+                files={tree.files}
+                busy={busy}
+                upload={(file) => void upload(file, null)}
+                open={openFile}
+                create={createProject}
+              />
+            }
             reading={current}
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
@@ -899,6 +912,16 @@ function Shell() {
           collapsible
         >
           <MetaPanel
+            summary={
+              <ProjectOverview
+                files={tree.files}
+                sessions={sessions.sessions}
+                onSession={(id) => {
+                  sessions.select(id);
+                  changeShelf("sessions");
+                }}
+              />
+            }
             reading={current}
             blocks={blocks}
             outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}

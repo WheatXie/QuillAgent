@@ -1,14 +1,17 @@
 /* QuillAgent 全局表面色阶、状态反馈与强调色校准（紧随 Arc foundation.css 加载）
-   原则：阅读纸面是主角，浅色以近白画布托起白色纸面，暗色逐层提亮不挖暗坑；
+   原则：阅读纸面是主角，浅色用略偏冷的工作台分开三个白色面板，暗色逐层提亮不挖暗坑；
    普通控件悬停与按压使用克制的中性明度反馈，明亮的强调色专留给主操作、当前选中与定位标记；
    始终存在一个主题重点色（默认蓝，支持蓝/绿/紫/橙），状态色保持独立。 */
 
 :root {
   color-scheme: light;
 
-  /* 大面积底色接近纯白。纸张靠细边与轻投影分离，局部操作区仍有层级。 */
-  --background: #fdfdfd;
-  --surface-chrome: #f9fafb;
+  /* 桌面只出现在窗口间隙。页内底色、导航与卡片各自承担不同的层次。 */
+  --background: #eff2f6;
+  --workspace-edge: rgb(31 50 80 / 0.115);
+  --workspace-shadow: 0 1px 3px rgb(38 57 82 / 0.045);
+  --reader-bed: #f5f7fa;
+  --surface-chrome: #f7f9fc;
   --surface: #fff;
   --surface-raised: #fff;
   --surface-hover: color-mix(in oklab, var(--foreground) 4.5%, var(--surface));
@@ -64,6 +67,9 @@
   /* 暗色四层表面（严格对齐 Tone 6 / 15 / 21 / 27 + 侧栏轨 chrome T10）：
      桌面(T6) → 侧栏轨(T10) → 卡片(T15) → 控件块与浮层(T21) → 凹槽/轨道(T27)，逐层提亮不挖暗坑 */
   --background: oklch(18.8% 0.003 255);
+  --workspace-edge: rgb(174 192 223 / 0.075);
+  --workspace-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  --reader-bed: var(--surface-chrome);
   --surface-chrome: oklch(22.4% 0.003 255);
   --surface: oklch(26.7% 0.0032 255);
   --surface-raised: oklch(31.9% 0.0035 255);

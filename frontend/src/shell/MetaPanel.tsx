@@ -31,6 +31,7 @@ import { STATUS } from "./status";
 import styles from "./MetaPanel.module.css";
 
 export interface MetaPanelProps {
+  summary: React.ReactNode;
   reading: FileNode | null;
   blocks: BlocksPayload | null;
   outlineFailed: boolean;
@@ -112,6 +113,7 @@ function recovery(file: FileNode, pending?: "parse" | "index") {
 }
 
 export function MetaPanel({
+  summary,
   reading,
   blocks,
   outlineFailed,
@@ -305,7 +307,7 @@ export function MetaPanel({
   return (
     <aside ref={cardRef} className={`card ${styles.panel}`} aria-label="文献信息">
       <header className="cardHead">
-        <span className="cardTitle">文献信息</span>
+        <span className="cardTitle">{reading ? "文献信息" : "项目概览"}</span>
         {reading && (
           <div className="headActions">
             <DropdownMenu
@@ -461,10 +463,7 @@ export function MetaPanel({
           </section>
         </>
       ) : (
-        <div className={styles.emptyState}>
-          <p className={styles.emptyTitle}>未选择文档</p>
-          <p className={styles.emptyHint}>打开左侧文献后，元信息与章节目录会显示在此处</p>
-        </div>
+        summary
       )}
     </aside>
   );

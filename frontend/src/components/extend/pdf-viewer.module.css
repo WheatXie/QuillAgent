@@ -580,7 +580,7 @@
   color: var(--foreground);
 }
 
-/* ── 阅读工作台：浅色与桌面保持一致，
+/* ── 阅读工作台：浅色比桌面稍亮一档，
    暗色取 T10 chrome（介于 T6 桌面与 T15 工具栏之间），缩放留白时面板边界与底角始终清晰 ── */
 .stage {
   position: relative;
@@ -588,7 +588,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: var(--background);
+  background: var(--reader-bed);
 }
 
 :global(:root[data-theme="dark"]) .stage {
@@ -735,7 +735,7 @@
   inset: 0;
   z-index: 20;
   display: flex;
-  background: var(--background);
+  background: var(--reader-bed);
 }
 
 :global(:root[data-theme="dark"]) .loadingOverlay {

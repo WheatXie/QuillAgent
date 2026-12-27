@@ -3,7 +3,7 @@
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* 壳层：近白/深中性桌面托起三张独立工作区卡片，阅读纸面居中 */
+/* 壳层：冷白/深中性桌面托起三张独立工作区卡片，阅读纸面居中 */
 .app {
   display: flex;
   height: 100dvh;
@@ -21,9 +21,9 @@
   --shelf-inset: 5px;
   --shelf-folio-radius: 9px;
   --shelf-folio-bg: var(--surface);
-  --shelf-folio-border: var(--border);
+  --shelf-folio-border: var(--workspace-edge);
   flex-direction: row;
-  border: 0;
+  border: 1px solid var(--workspace-edge);
   background: var(--surface-chrome);
 }
 
@@ -446,7 +446,7 @@
   min-height: 0;
 }
 
-/* 卡片：工作区面板实体，靠面色明度步进从桌面托起（浅色 T94→T98，暗色 T6→T15），不靠描边区分 */
+/* 三栏共享细边，避免纸张、面板和桌面相接时失去轮廓。 */
 .card {
   position: relative;
   display: flex;
@@ -454,7 +454,8 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  border: 0;
+  border: 1px solid var(--workspace-edge);
+  box-shadow: var(--workspace-shadow);
   border-radius: var(--radius-card, 14px);
   background: var(--surface);
 }

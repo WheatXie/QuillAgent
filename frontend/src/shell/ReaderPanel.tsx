@@ -10,7 +10,7 @@ import type {
   PDFViewerProps,
 } from "@/components/extend/pdf-viewer";
 import { pageBoxPercent } from "./geometry";
-import { EmptyPaperGlyph, MetaRestoreGlyph } from "./ReaderGlyphs";
+import { MetaRestoreGlyph } from "./ReaderGlyphs";
 import { READER_MOTION, usePressFeedback, useSyncCardToHostWidth } from "./readerMotion";
 import type { RefHighlight } from "./refs";
 import styles from "./ReaderPanel.module.css";
@@ -29,6 +29,7 @@ const PDFViewer = lazy<React.ComponentType<PDFViewerProps & React.RefAttributes<
 );
 
 export interface ReaderPanelProps {
+  start: React.ReactNode;
   reading: FileNode | null;
   src: string;
   /** 目录面板点条目时用它跳转 */
@@ -153,6 +154,7 @@ function MetaRestoreButton({
 
 /** 阅读区本体，文件名与工具由阅读器工具栏承担，信息栏恢复入口自然并入工具栏右端 */
 export function ReaderPanel({
+  start,
   reading,
   src,
   viewerRef,
@@ -233,11 +235,7 @@ export function ReaderPanel({
       ) : (
         <div className={styles.emptyStage}>
           {metaHidden ? <MetaRestoreButton floating onShowMeta={onShowMeta} /> : null}
-          <div className={styles.emptyInner}>
-            <EmptyPaperGlyph className={styles.emptyGlyph} />
-            <h3 className={styles.emptyTitle}>未选择文档</h3>
-            <p className={styles.emptyHint}>从左侧选择文献，原文与目录会在此展开</p>
-          </div>
+          {start}
         </div>
       )}
     </main>
