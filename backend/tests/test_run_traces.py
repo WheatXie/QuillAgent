@@ -21,7 +21,8 @@ from test_agent_approval_stream import (
 )
 from test_agent_stream import _fake_stream
 
-from quill_agent.agent import service, trace_store, tracing
+from quill_agent.agent import graph, service, trace_store, tracing
+from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.db.models import Message, TraceRow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
@@ -33,6 +34,32 @@ from quill_agent.model_providers.client import (
 
 SECRET = "PRIVATE_KEY_/Users/secret/问题"
 FORM = {"content": SECRET, "mode": "agent", "scope": "project"}
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected", "unknown"),
+    [
+        ({"answer": SECRET, "evidence_insufficient": True}, "insufficient_evidence", 0),
+        ({"answer": ""}, "empty_answer", 0),
+        ({"answer": SECRET}, "missing_citation", 0),
+        ({"answer": SECRET, "citations": [SECRET, SECRET]}, "unknown_citation", 1),
+        ({"answer": SECRET + " [E1]"}, "missing_locator", 0),
+    ],
+)
+def test_citation_failure_distinctions(
+    payload: dict[str, Any], expected: str, unknown: int
+) -> None:
+    """拒答和异常都不能自动补引。统计只留数量，不复述任意未知编号。"""
+    registry = EvidenceRegistry()
+    registry.register(file_id=SECRET, file_name=SECRET, parse_revision=1, source_locators=[])
+    step = tracing.Step()
+    answer, refs, _ = graph._verify_final_answer(
+        json.dumps(payload), registry, [], notes="[]", step=step
+    )
+    assert answer in (graph.NO_EVIDENCE_REPLY, graph.UNVERIFIED_REPLY) and not refs
+    assert step.reason == expected and step.citations
+    assert step.citations["unknown"] == unknown and step.citations["retained"] == 0
+    assert SECRET not in json.dumps(step.citations, ensure_ascii=False)
 
 
 def _client() -> httpx.AsyncClient:
@@ -49,6 +76,9 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
     assert events[-2]["run"]["status"] == "completed"
     assert detail["assistant_id"] == events[-1]["assistant"]["id"]
     nodes = detail["nodes"]
+    check = next(n["citations"] for n in nodes if n["kind"] == "verification")
+    assert check["retained"] == check["inline"] == 1
+    assert not check["unknown"] and not check["team_retained"]
     assert nodes[0]["node_id"] == detail["run_id"] and nodes[0]["parent_id"] is None
     assert len([node for node in nodes if node["kind"] == "model"]) == 3
     assert all(node["ended_at"] and node["duration_ms"] >= 0 for node in nodes)
@@ -219,6 +249,9 @@ async def _child(name: str) -> None:
 
 async def _children() -> AsyncGenerator[tracing.Event]:
     await asyncio.gather(_child("evidence_scout"), _child("claim_reviewer"))
+    async with tracing.span("verification") as step:
+        extra: Any = {"unrecognized": SECRET}
+        step.citations = extra
     for _ in range(12):
         async with tracing.span("tool", SECRET) as step:
             step.reason = SECRET

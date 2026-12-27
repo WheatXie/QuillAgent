@@ -151,6 +151,31 @@ test("脱敏诊断不包含标识符、绝对时间、参数、问题、输出�
   assert.equal(clean.steps[1].tokens, 681);
 });
 
+test("核验详情跟踪两支提供的编号，导出不保留未知字段或上游文本", () => {
+  const citations = {
+    registered: 2,
+    cited: 1,
+    inline: 1,
+    unknown: 0,
+    retained: 1,
+    locators: 1,
+    evidence_scout: [1, 2],
+    claim_reviewer: [2, "secret"],
+    team_retained: [2, 777],
+    answer: "secret-answer",
+  };
+  const detail = { ...run, nodes: [node("v", "verification", 5, 2, run.run_id, { citations })] };
+  const [row] = recordedSteps(detail, null);
+  assert.match(row.citationSummary, /找依据 E1、E2 · 查局限 E2 · 采纳助手证据 E2/);
+  const exported = diagnostic(detail);
+  assert.doesNotMatch(JSON.stringify(exported), /secret|777/);
+  assert.equal(exported.steps[0].citations.retained, 1);
+  assert.match(explainStatus("failed", "empty_answer"), /未返回正文/);
+  assert.match(explainStatus("skipped", "insufficient_evidence"), /证据不足/);
+  assert.match(explainStatus("failed", "unknown_citation"), /未登记/);
+  assert.match(explainStatus("failed", "missing_citation"), /未引用/);
+});
+
 test("旧 SSE、新增 trace 和工具事件混合分片可读，只有显式协作才扩展请求", async (t) => {
   const events = [
     { type: "trace", run, node: node("m", "model", 0) },

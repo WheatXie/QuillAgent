@@ -54,6 +54,13 @@ const reasons = new Map(
     user_rejected: "未获批准",
     no_change: "未产生改动",
     unverified: "未能核实依据",
+    insufficient_evidence: "模型判断证据不足",
+    no_evidence: "未找到可引用的依据",
+    empty_answer: "模型未返回正文",
+    missing_citation: "已有证据，回答未引用",
+    unknown_citation: "出现未登记的引用编号",
+    missing_locator: "引用缺少原文位置",
+    missing_inline: "部分引用未在正文标注",
     restart: "服务已重启",
     cancelled: "用户停止",
     disconnected: "连接中断",
@@ -93,6 +100,44 @@ export interface RunStep {
   start: number | null;
   duration: number | null;
   tokens: number | null;
+  citationSummary?: string;
+}
+
+// 展示与导出共用同一个白名单，不带出未知字段、模型给的字符串或文件标识。
+function citationsOf(node: RunNode) {
+  if (node.kind !== "verification" || !node.citations) return;
+  const { registered, cited, inline, unknown, retained, locators } = node.citations;
+  const counts = { registered, cited, inline, unknown, retained, locators };
+  if (!Object.values(counts).every((n) => Number.isSafeInteger(n) && n >= 0)) return;
+  const ids = (items: number[]) =>
+    Array.isArray(items)
+      ? items.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= registered).slice(0, 4)
+      : [];
+  return {
+    ...counts,
+    evidence_scout: ids(node.citations.evidence_scout),
+    claim_reviewer: ids(node.citations.claim_reviewer),
+    team_retained: ids(node.citations.team_retained),
+  };
+}
+
+function citationSummary(node: RunNode) {
+  const check = citationsOf(node);
+  if (!check) return;
+  const ids = (numbers: number[]) => numbers.map((n) => "E" + n).join("、");
+  return [
+    "登记 " + check.registered,
+    "引用 " + check.cited,
+    "正文标注 " + check.inline,
+    check.unknown && "未知编号 " + check.unknown,
+    "保留 " + check.retained,
+    "定位 " + check.locators + " 处",
+    check.evidence_scout.length && "找依据 " + ids(check.evidence_scout),
+    check.claim_reviewer.length && "查局限 " + ids(check.claim_reviewer),
+    check.team_retained.length && "采纳助手证据 " + ids(check.team_retained),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function elapsed(row: ResearchRun | RunNode, now: number | null) {
@@ -127,6 +172,7 @@ export function recordedSteps(detail: RunDetail, now: number | null): RunStep[] 
       start: offset(detail, node),
       duration: elapsed(node, detail.status === "running" ? now : null),
       tokens: node.tokens,
+      citationSummary: citationSummary(node),
     };
   });
 }
@@ -238,6 +284,7 @@ export function diagnostic(detail: RunDetail) {
       start_ms: offset(detail, node),
       ...timing(node),
       tokens: Number.isFinite(node.tokens) ? node.tokens : null,
+      citations: citationsOf(node),
     })),
   };
 }

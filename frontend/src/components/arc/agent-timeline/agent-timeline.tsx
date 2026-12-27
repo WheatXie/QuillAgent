@@ -198,6 +198,7 @@ export function AgentTimeline({
             {focus.duration !== null && " · 耗时 " + durationLabel(focus.duration)}
             {focus.tokens != null && " · " + focus.tokens + " tokens"}
           </span>
+          {focus.citationSummary && <span>{focus.citationSummary}</span>}
         </div>
       )}
     </div>

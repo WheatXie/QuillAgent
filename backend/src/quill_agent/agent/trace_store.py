@@ -1,7 +1,7 @@
 """本地运行快照。一次短事务更新一行，按会话和全局数量清理，列表不加载节点。"""
 
 from datetime import UTC, datetime
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -50,6 +50,20 @@ class Timing(TypedDict):
     reason: str | None
 
 
+class Citations(TypedDict):
+    """本轮短编号统计。助手来源只保留本地分配的序号，不保存上游给出的编号。"""
+
+    registered: int
+    cited: int
+    inline: int
+    unknown: int
+    retained: int
+    locators: int
+    evidence_scout: list[int]
+    claim_reviewer: list[int]
+    team_retained: list[int]
+
+
 class Node(Timing):
     """只允许本地关联号、预定义分类与数值。"""
 
@@ -58,6 +72,7 @@ class Node(Timing):
     kind: Kind
     name: str
     tokens: int | None
+    citations: NotRequired[Citations]
 
 
 class Run(Timing):

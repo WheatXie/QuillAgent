@@ -387,6 +387,18 @@ export interface ResearchRun extends RunTiming {
   truncated: boolean;
 }
 
+export interface CitationAudit {
+  registered: number;
+  cited: number;
+  inline: number;
+  unknown: number;
+  retained: number;
+  locators: number;
+  evidence_scout: number[];
+  claim_reviewer: number[];
+  team_retained: number[];
+}
+
 export interface RunNode extends RunTiming {
   node_id: string;
   parent_id: string | null;
@@ -403,6 +415,7 @@ export interface RunNode extends RunTiming {
     | "agent";
   name: string;
   tokens: number | null;
+  citations?: CitationAudit;
 }
 
 export interface RunDetail extends ResearchRun {

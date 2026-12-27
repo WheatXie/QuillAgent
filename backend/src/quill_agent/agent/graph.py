@@ -501,13 +501,12 @@ def _only_non_evidence_tools(tool_trace: Sequence[Mapping[str, Any]]) -> bool:
     )
 
 
-def _verify_final_answer(
-    raw_answer: str,
+def _resolve_answer(
+    parsed: _ParsedFinal,
     registry: EvidenceRegistry,
     tool_trace: Sequence[Mapping[str, Any]],
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """确定性 Citation Verifier：防伪核验、拒绝无依据回答并展开行级 SourceLocator。"""
-    parsed = _parse_final_payload(raw_answer)
     if parsed.insufficient:
         return NO_EVIDENCE_REPLY, [], []
     if not parsed.answer:
@@ -522,6 +521,65 @@ def _verify_final_answer(
         return UNVERIFIED_REPLY, missing_refs, missing_ids
     reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
     return reply, [], []
+
+
+def _audit_answer(
+    step: tracing.Step,
+    parsed: _ParsedFinal,
+    registry: EvidenceRegistry,
+    refs: list[schemas.MessageRef],
+    notes: str | None,
+) -> None:
+    """按解析、登记和最终保留三个阶段计数。候选未被采纳不等于漏引。"""
+    scout, reviewer = team.origins(notes, registry) if notes else ([], [])
+    located = [ref for ref in refs if ref.get("locatable")]
+    retained = {eid for ref in located for eid in ref.get("evidence_ids", [])}
+    inline = set(_extract_text_citations(parsed.answer, allow_bare=False))
+    unknown = sum(eid not in registry for eid in parsed.citations)
+    step.citations = {
+        "registered": len(registry),
+        "cited": len(parsed.citations),
+        "inline": len(inline),
+        "unknown": unknown,
+        "retained": len(retained),
+        "locators": len(located),
+        "evidence_scout": scout,
+        "claim_reviewer": reviewer,
+        "team_retained": [i for i in sorted(set(scout + reviewer)) if f"E{i}" in retained],
+    }
+    if parsed.insufficient:
+        step.status, step.reason = "skipped", "insufficient_evidence"
+    elif not parsed.answer:
+        step.status, step.reason = "failed", "empty_answer"
+    elif unknown:
+        step.status, step.reason = "failed", "unknown_citation"
+    elif registry and not parsed.citations:
+        step.status, step.reason = "failed", "missing_citation"
+    elif len(retained) < len(parsed.citations):
+        step.status, step.reason = "failed", "missing_locator"
+    elif retained - inline:
+        step.reason = "missing_inline"
+
+
+def _verify_final_answer(
+    raw_answer: str,
+    registry: EvidenceRegistry,
+    tool_trace: Sequence[Mapping[str, Any]],
+    *,
+    notes: str | None = None,
+    step: tracing.Step | None = None,
+) -> tuple[str, list[schemas.MessageRef], list[str]]:
+    """拒答和防伪先于统计。只解释实际引用，不按候选补造引用。"""
+    parsed = _parse_final_payload(raw_answer)
+    answer, refs, forged = _resolve_answer(parsed, registry, tool_trace)
+    if notes is not None and forged:
+        # 协作核对时不可将伪造编号和真实证据混排成一条已核对的结论。
+        answer, refs = UNVERIFIED_REPLY, []
+    if step is not None:
+        _audit_answer(step, parsed, registry, refs, notes)
+        if not step.reason and not registry and answer == NO_EVIDENCE_REPLY:
+            step.status, step.reason = "skipped", "no_evidence"
+    return answer, refs, forged
 
 
 def _prepare_context_node(state: AgentState) -> AgentState:
@@ -914,17 +972,16 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     }
 
 
-def _finalize_node(state: AgentState) -> AgentState:
+def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> AgentState:
     """节点 6：确定性 Citation Verifier，校验防伪引用并展开精确行级 MessageRef。"""
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     final_answer, final_refs, forged = _verify_final_answer(
         state.get("raw_answer", ""),
         registry,
         state.get("tool_trace", []),
+        notes=state.get("team_notes", "[]") if state.get("team_report") else None,
+        step=step,
     )
-    if state.get("team_report") and forged:
-        # 协作核对时不可将伪造编号和真实证据混排成一条已核对的结论。
-        final_answer, final_refs = UNVERIFIED_REPLY, []
     return {
         "final_answer": final_answer,
         "final_refs": final_refs,
@@ -962,10 +1019,7 @@ async def _collaborate_node(
 
 async def _traced_finalize(state: AgentState) -> AgentState:
     async with tracing.span("verification") as step:
-        result = await asyncio.to_thread(_finalize_node, state)
-        if result.get("forged_citations") or result.get("final_answer") == UNVERIFIED_REPLY:
-            step.status, step.reason = "failed", "unverified"
-        return result
+        return await asyncio.to_thread(_finalize_node, state, step)
 
 
 def build_research_graph(

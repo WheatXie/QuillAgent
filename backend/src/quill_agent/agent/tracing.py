@@ -27,6 +27,8 @@ type Event = dict[str, object]
 _SAVE_WINDOW = 0.04
 _SAVE_TIMEOUT = 0.30
 _TOOLS = frozenset({"list_files", "read_file", "search_project", "run_python", "write_note"})
+_SOURCE_FIELDS = frozenset({"evidence_scout", "claim_reviewer", "team_retained"})
+_MAX_SOURCES = 4
 _NAMES = {
     "agent": frozenset({"evidence_scout", "claim_reviewer"}),
     "model": frozenset({"history", "rewrite"}),
@@ -50,6 +52,13 @@ _REASONS = frozenset(
         "user_rejected",
         "no_change",
         "unverified",
+        "insufficient_evidence",
+        "no_evidence",
+        "empty_answer",
+        "missing_citation",
+        "unknown_citation",
+        "missing_locator",
+        "missing_inline",
         "cancelled",
         "disconnected",
     }
@@ -73,6 +82,21 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
+def _safe_counts(values: trace_store.Citations) -> bool:
+    """不透传新增字段或任意字符串，即使未来有其他调用点填入核验数据。"""
+    if values.keys() != trace_store.Citations.__required_keys__:
+        return False
+    for name, value in values.items():
+        if name in _SOURCE_FIELDS:
+            if not isinstance(value, list) or len(value) > _MAX_SOURCES:
+                return False
+            if not all(type(i) is int and i > 0 for i in value):
+                return False
+        elif type(value) is not int or value < 0:
+            return False
+    return True
+
+
 def _start() -> Timing:
     return {
         "status": "running",
@@ -90,6 +114,7 @@ class Step:
     status: Status = "completed"
     reason: str | None = None
     tokens: int | None = None
+    citations: trace_store.Citations | None = None
 
     def usage(self, usage: TokenUsage | None) -> None:
         """只取用量中的总数，不记录上游的其他字段。"""
@@ -187,6 +212,8 @@ class _Trace:
             "duration_ms": self._duration(node_id),
             "ended_at": _now(),
         }
+        if node["kind"] == "verification" and step.citations and _safe_counts(step.citations):
+            updated["citations"] = step.citations
         self._publish(updated)
 
     def finish(self, step: Step) -> None:

@@ -18,6 +18,7 @@ from test_agent_approval_stream import (
 )
 
 from quill_agent.agent import graph, service, team
+from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
     ProviderTimeoutError,
@@ -134,11 +135,30 @@ def test_parallel_evidence_merges_and_resumes(
                 assert model.child_calls == 4
                 assert resumed[-1]["type"] == "done"
                 _check_done(env, resumed[-1])
+                _check_provenance(resumed)
                 assert (await client.get(path + "/paused")).json() == []
         finally:
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def _check_provenance(events: list[dict[str, Any]]) -> None:
+    """续跑不会重派助手，仍能从原登记表回溯两条已采纳的依据。"""
+    checks = [e["node"]["citations"] for e in events if "citations" in e.get("node", {})]
+    assert checks == [
+        {
+            "registered": 2,
+            "cited": 2,
+            "inline": 2,
+            "unknown": 0,
+            "retained": 2,
+            "locators": 2,
+            "evidence_scout": [1],
+            "claim_reviewer": [2],
+            "team_retained": [1, 2],
+        }
+    ]
 
 
 def _check_tree(events: list[dict[str, Any]]) -> None:
@@ -200,6 +220,7 @@ def test_single_file_and_partial_failure(
                     report["evidence_scout"] == "completed" and report["claim_reviewer"] == expected
                 )
                 assert report["registered"] == 1
+                _check_single_provenance(events, expected, fault)
                 assert (
                     "invented_quote" not in model.main_view and env.file_b_id not in model.main_view
                 )
@@ -215,12 +236,47 @@ def test_single_file_and_partial_failure(
     asyncio.run(scenario())
 
 
+def _check_single_provenance(events: list[dict[str, Any]], expected: str, fault: str) -> None:
+    check = next(e["node"] for e in events if "citations" in e.get("node", {}))
+    assert check["citations"]["evidence_scout"] == [1]
+    assert check["citations"]["claim_reviewer"] == ([1] if expected == "completed" else [])
+    if fault == "forged_parent":
+        assert check["reason"] == "unknown_citation"
+        assert check["citations"]["team_retained"] == []
+
+
 def test_unauthorized_tools_never_dispatched() -> None:
     """模型绕过声明强行提出写入、执行或再委派，都不会到达分发器。"""
     context = team.ToolContext(project_id="only")
     for name in ("run_python", "write_note", "delegate", "list_files"):
         with pytest.raises(ValueError):
             team._arguments(ToolCallRequest("id", name, "{}"), context)
+
+
+def test_repeated_sources_are_not_independent_evidence() -> None:
+    """旧断点的同一句只发一次，同一位置不同摘录仍保留，跨位置不合并。"""
+    item = {
+        "编号": "[E1]",
+        "原句": "同一摘录",
+        "文献": "甲",
+        "file_id": "a",
+        "分工": team._ROLES["evidence_scout"],
+    }
+    notes = json.dumps(
+        [
+            item,
+            {**item, "分工": team._ROLES["claim_reviewer"]},
+            {**item, "原句": "另一句"},
+            {**item, "编号": "[E2]", "文献": "乙", "file_id": "b"},
+        ]
+    )
+    data = json.loads(team._material(notes))
+    assert [s["摘录"] for s in data] == [["同一摘录", "另一句"], ["同一摘录"]]
+    assert [s["编号"] for s in data] == ["[E1]", "[E2]"]
+    registry = EvidenceRegistry()
+    for fid in ("a", "b"):
+        registry.register(file_id=fid, file_name=fid, parse_revision=1, source_locators=[])
+    assert team.origins(notes, registry) == ([1, 2], [1])
 
 
 def test_cancel_releases_both_slots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
