@@ -86,10 +86,35 @@ def bm25_rank(
     if not query_terms:
         return []
 
-    if sum(len(text) for _, text in documents) <= MAX_CACHED_CHARS:
-        postings, doc_lengths, avgdl = _cached_postings(tuple(documents))
-    else:
-        postings, doc_lengths, avgdl = _build_postings(documents)
+    table = (
+        _cached_postings(tuple(documents))
+        if sum(len(text) for _, text in documents) <= MAX_CACHED_CHARS
+        else _build_postings(documents)
+    )
+    return _rank(documents, query_terms, table, top_k, (k1, b))
+
+
+def volatile_bm25(
+    documents: Sequence[tuple[str, str]], query: str, *, top_k: int
+) -> list[tuple[str, float]]:
+    """只对本次可见快照排序，避免草稿替换阅读语料缓存或留下编辑中的副本。"""
+    terms = Counter(tokenize_bilingual(query))
+    if not terms or not documents or top_k <= 0:
+        return []
+    return _rank(
+        documents, terms, _build_postings(documents), top_k, (DEFAULT_BM25_K1, DEFAULT_BM25_B)
+    )
+
+
+def _rank(
+    documents: Sequence[tuple[str, str]],
+    query_terms: Counter[str],
+    table: tuple[dict[str, list[tuple[int, int]]], list[int], float],
+    top_k: int,
+    weights: tuple[float, float],
+) -> list[tuple[str, float]]:
+    k1, b = weights
+    postings, doc_lengths, avgdl = table
     if avgdl <= 0.0:
         return []
 
