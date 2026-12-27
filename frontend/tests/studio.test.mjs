@@ -163,7 +163,9 @@ test("抖动平滑后首尾不飘，箭头中点与拖拽弧高一致", () => {
   assert.ok(variation(smoothed) < variation(pen) * 0.46);
   assert.doesNotMatch(outline(smoothed, 3), /NaN|Infinity/);
   const mark = {
+    id: "arrow",
     kind: "arrow",
+    bend: 1 / 12,
     points: [
       [0.1, 0.2],
       [0.6, 0.2],
@@ -189,6 +191,43 @@ test("抖动平滑后首尾不飘，箭头中点与拖拽弧高一致", () => {
       paper,
     );
     assert.ok(paths.flat().every(([x, y]) => x >= 0 && y >= 0 && x <= 600 && y <= 800));
+  }
+});
+
+test("新笔迹的接缝和弯向各异，重开和平移不改变姿态，明确弧度和精确笔固定", () => {
+  const paper = { width: 600, height: 800 };
+  const mark = {
+    id: "ink.1",
+    kind: "arrow",
+    points: [
+      [0.1, 0.2],
+      [0.6, 0.2],
+    ],
+    width: 2,
+    stroke_style: "hand",
+  };
+  const ink = (change) => trace({ ...mark, ...change }, paper);
+  for (const kind of ["ellipse", "box", "line", "arrow"]) {
+    const points = ["ellipse", "box"].includes(kind)
+      ? [
+          [0.1, 0.2],
+          [0.6, 0.5],
+        ]
+      : mark.points;
+    const item = { ...mark, kind, points };
+    const first = ink(item);
+    assert.deepEqual(ink(JSON.parse(JSON.stringify(item))), first);
+    assert.notDeepEqual(ink({ ...item, id: "ink.3" }), first);
+    const moved = ink({ ...item, points: points.map(([x, y]) => [x + 0.1, y + 0.1]) }).flat();
+    first.flat().forEach(([x, y], i) => {
+      assert.ok(Math.abs(moved[i][0] - x - 60) < 1e-7);
+      assert.ok(Math.abs(moved[i][1] - y - 80) < 1e-7);
+    });
+  }
+  assert.ok(Math.abs(ink({})[0][18][1] - 176.17348654449) < 1e-7);
+  assert.ok(ink({ id: "ink.3" })[0][18][1] < 160);
+  for (const option of [{ bend: 0 }, { bend: -0.2 }, { stroke_style: "precise" }]) {
+    assert.deepEqual(ink(option), ink({ ...option, id: "ink.3" }));
   }
 });
 

@@ -45,10 +45,22 @@ export function soften(points: Point[], paper: Sheet, pen: PenStyle = "hand") {
   out[out.length - 1] = end;
   return out.length <= 2048 ? out : sample(2047, (t) => out[Math.round(t * (out.length - 1))]);
 }
-function arcLift(mark: Mark, distance: number) {
+/** 用笔迹的 ASCII 标识固定每次落笔的姿态。与 curves.py 同步按 32 位无符号数运算。 */
+function variation(id: string) {
+  let seed = 2166136261;
+  for (const ch of id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2147483648 - 1;
+  };
+}
+function arcLift(mark: Mark, distance: number, next: () => number) {
   if (mark.bend != null) return mark.bend * distance;
   if (mark.stroke_style !== "hand") return 0;
-  return mark.kind === "arrow" ? Math.min(distance * 0.113, 25) : Math.min(distance * 0.014, 2.2);
+  const sign = next() < 0 ? -1 : 1;
+  const base =
+    mark.kind === "arrow" ? Math.min(distance * 0.112, 24) : Math.min(distance * 0.014, 2);
+  return sign * base * (1 + 0.42 * next());
 }
 export function bendAt(mark: Mark, p: Point, paper: Sheet) {
   const [a, b] = mark.points.map((point) => scale(point, paper));
@@ -60,6 +72,8 @@ export function bendAt(mark: Mark, p: Point, paper: Sheet) {
 /** 和后端 curves.py 共用一个几何约定。中点控制弯曲，箭头沿落点的真实切线。 */
 export function trace(mark: Mark, paper: Sheet): Point[][] {
   const { width: w, height: h } = paper;
+  if (mark.kind === "pen") return [mark.points.map((p) => scale(p, paper))];
+  const next = variation(mark.id);
   const [a, z] = mark.points.map((p) => scale(p, paper));
   const { x, y, r, b } = bounds([a, z].map(([u, v]) => [u / w, v / h] as Point));
   const l = x * w,
@@ -71,34 +85,38 @@ export function trace(mark: Mark, paper: Sheet): Point[][] {
     rx = (u - l) / 2,
     ry = (v - t) / 2;
   const clamp = ([px, py]: Point): Point => [cap(px, 0, w), cap(py, 0, h)];
-  if (mark.kind === "pen") return [mark.points.map((p) => scale(p, paper))];
   if (mark.kind === "ellipse") {
-    const skew = Math.min(ry * 0.13, rx * 0.08, 2.8);
+    const seam = next() * Math.PI;
+    const sweep = Math.PI * (2.076 + 0.048 * next());
+    const skew = Math.min(ry * 0.15, rx * 0.085, 3.2) * next();
+    const drift = Math.min(ry * 0.12, 1.8) * next();
+    const bow = Math.min(rx * 0.025, ry * 0.08, 2.8) * next();
     return [
       sample(84, (f) => {
-        const q = (f * 2.055 - 0.61) * Math.PI;
+        const q = seam + f * sweep;
         return clamp([
-          cx + rx * Math.cos(q) * (1 + 0.012 * Math.sin(3 * q)),
-          cy + ry * Math.sin(q) - skew * Math.cos(q) + Math.min(1.5, ry * 0.12) * (f - 0.5),
+          cx + Math.cos(q) * (rx + bow * Math.sin(3 * q + seam)),
+          cy + ry * Math.sin(q) - skew * Math.cos(q) + drift * (f - 0.5),
         ]);
       }),
     ];
   }
   if (mark.kind === "box") {
-    const d = Math.min(rx * 0.52, ry * 0.52, 10),
-      e = Math.min(ry * 0.06, rx * 0.04, 1.1);
+    const d = Math.min(rx * 0.52, ry * 0.52, 10) * (1 + 0.25 * next());
+    const bow = Math.min(ry * 0.085, rx * 0.065, 2.1);
+    const nudge = () => next() * bow;
     const path: Point[] = [[l + d, t]];
     const c = (p: Point, q: Point, last: Point, count = 9) => {
       const first = path.at(-1)!;
       path.push(...sample(count, (f) => curve(first, p, q, last, f)).slice(1));
     };
-    c([cx, t + e], [cx, t - e * 2], [u - d, t]);
+    c([cx, t + nudge()], [cx, t + nudge()], [u - d, t]);
     c([u - 0.34 * d, t], [u, t + 0.42 * d], [u, t + d]);
-    c([u + e, cy], [u - e, cy], [u, v - d]);
+    c([u + nudge(), cy], [u + nudge(), cy], [u, v - d]);
     c([u, v - 0.36 * d], [u - 0.34 * d, v], [u - d, v]);
-    c([cx, v - e], [cx, v + e * 1.8], [l + d, v]);
+    c([cx, v + nudge()], [cx, v + nudge()], [l + d, v]);
     c([l + 0.4 * d, v], [l, v - 0.4 * d], [l, v - d]);
-    c([l - e, cy], [l + e, cy], [l, t + d]);
+    c([l + nudge(), cy], [l + nudge(), cy], [l, t + d]);
     c([l, t + 0.31 * d], [l + 0.4 * d, t], [l + d, t]);
     return [path.map(clamp)];
   }
@@ -106,15 +124,17 @@ export function trace(mark: Mark, paper: Sheet): Point[][] {
   if (dist < 0.05) return [[a, z]];
   const dx = (z[0] - a[0]) / dist,
     dy = (z[1] - a[1]) / dist,
-    lift = arcLift(mark, dist);
+    lift = arcLift(mark, dist, next);
   const center: Point = [(a[0] + z[0]) * 0.5 - 2 * dy * lift, (a[1] + z[1]) * 0.5 + 2 * dx * lift];
   const shaft = sample(36, (f) => clamp(mix(mix(a, center, f), mix(center, z, f), f)));
   if (mark.kind !== "arrow") return [shaft];
   const tip = Math.atan2(z[1] - shaft[34][1], z[0] - shaft[34][0]);
-  const size = Math.min(dist * 0.38, Math.min(22, 6 + mark.width * 3));
+  const hand = mark.stroke_style === "hand" && mark.bend == null;
+  const size = Math.min(dist * 0.38, 22, 6 + mark.width * 3);
   const wing = (offset: number): Point[] => {
-    const angle = tip + offset;
-    const root: Point = [z[0] - size * Math.cos(angle), z[1] - size * Math.sin(angle)];
+    const angle = tip + offset + (hand ? next() * 0.065 : 0);
+    const reach = size * (hand ? 1 + next() * 0.12 : 1);
+    const root: Point = [z[0] - reach * Math.cos(angle), z[1] - reach * Math.sin(angle)];
     const knee = mix(root, z, 0.45);
     const inset = mark.stroke_style === "hand" ? Math.sign(offset) * size * 0.085 : 0;
     const elbow: Point = [knee[0] + Math.sin(angle) * inset, knee[1] - Math.cos(angle) * inset];

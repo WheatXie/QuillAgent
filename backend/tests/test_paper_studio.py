@@ -421,7 +421,12 @@ def test_freehand_pdf_and_curve_anchors(desk: _StreamEnv) -> None:
     """预览与导出使用相同的弧度，文字下的笔画仍是可删除的对象。"""
 
     arrow = Annotation(
-        id="arrow", kind="arrow", page=1, points=[(0.1, 0.2), (0.6, 0.2)], stroke_style="hand"
+        id="arrow",
+        kind="arrow",
+        page=1,
+        points=[(0.1, 0.2), (0.6, 0.2)],
+        stroke_style="hand",
+        bend=1 / 12,
     )
     stem, wings = curves.trace(arrow, 600, 800)
     assert stem[18] == (210.0, 185.0) and wings[7] == (360.0, 160.0)
@@ -437,6 +442,33 @@ def test_freehand_pdf_and_curve_anchors(desk: _StreamEnv) -> None:
         page = pdf[0]
         assert [a.type[1] for a in page.annots()] == ["Ink"] * 3
     asyncio.run(desk.engine.dispose())
+
+
+def test_handwriting_variation() -> None:
+    """同一标记每次导出一致，未指定弧度时换笔可改变弯向与椭圆起点。"""
+    for kind in ("box", "ellipse", "line", "arrow"):
+        shape = kind in ("box", "ellipse")
+        item = Annotation(
+            id="ink.1",
+            kind=kind,
+            page=1,
+            points=[(0.1, 0.2), (0.6, 0.5 if shape else 0.2)],
+            stroke_style="hand",
+        )
+        second = item.model_copy(update={"id": "ink.3"})
+        a = curves.trace(item, 600, 800)
+        b = curves.trace(second, 600, 800)
+        assert a == curves.trace(Annotation.model_validate_json(item.model_dump_json()), 600, 800)
+        assert a != b
+        if shape:
+            assert a[0][0] != b[0][0]
+        elif kind == "arrow":
+            assert a[0][18][1] == pytest.approx(176.17348654449)
+            assert b[0][18][1] < 160
+            for fixed in ({"bend": 0}, {"bend": -0.2}, {"stroke_style": "precise"}):
+                assert curves.trace(item.model_copy(update=fixed), 600, 800) == curves.trace(
+                    second.model_copy(update=fixed), 600, 800
+                )
 
 
 def test_quote_locations_are_unique_and_multiline(tmp_path: Path) -> None:
