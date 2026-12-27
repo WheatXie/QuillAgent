@@ -499,3 +499,22 @@ def test_quote_respects_figures_words_and_columns(tmp_path: Path) -> None:
         passages.locate(scope, "", 3, 4)
     assert passages.locate(scope, "-18%").text == "-18%"
     assert passages.locate(scope, "1,230").text == "1,230"
+
+
+@pytest.mark.parametrize("caption", ["检索命中率", "A < 1 & B > 2", "两行\n批注"])
+def test_last_label_is_visible_in_export(tmp_path: Path, caption: str) -> None:
+    """文字是最终对象时，不能只写入说明而遗漏页面上实际画出的字形。"""
+    path = tmp_path / "last.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page()
+        doc.save(path)
+    mark = Annotation(id="last", kind="label", page=1, points=[(0.5, 0.5)], text=caption)
+    output = paper.annotated_copy(paper.Original(path, ""), Notes(items=[mark]))
+    with pymupdf.open(stream=output, filetype="pdf") as doc:
+        page = doc[0]
+        label = next(page.annots())
+        assert label.info["content"] == caption
+        assert "".join(label.get_text().split()) == "".join(caption.split())
+        # 蓝色文字在红色通道上有明显低值。空白或只有淡色底板不能通过。
+        pixels = page.get_pixmap(clip=label.rect, annots=True, alpha=False)
+        assert min(pixels.samples[::3]) < 150

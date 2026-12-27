@@ -113,7 +113,7 @@ def _label(page: pymupdf.Page, pt: pymupdf.Point, mark: Annotation, color: RGB) 
     width = min(max(60, min(220, len(mark.text) * _COL_SIZE + 14)), raw.width)
     length = sum(2 if ord(c) > _LATIN_MAX else 1 for c in mark.text)
     lines = min(
-        _LINE_LIMIT, max(1, mark.text.count("\n") + 1, math.ceil(length * 5.5 / (width - 4)))
+        _LINE_LIMIT, max(1, mark.text.count("\n") + 1, math.ceil(length * 5.5 / max(width - 4, 1)))
     )
     height = min(raw.height, lines * _LINE_HEIGHT + 5)
     x = max(0, min(raw.width - width, pt.x - width / 2))
@@ -123,15 +123,17 @@ def _label(page: pymupdf.Page, pt: pymupdf.Point, mark: Annotation, color: RGB) 
     # 普通 FreeText 的默认西文字体会漏画部分汉字，即使读取 /Contents 完整。
     # 让 MuPDF 的富文本排版器嵌入备用字形，用户输入只作为已转义的文字。
     caption = escape(mark.text).replace("\n", "<br/>")
+    spacing = "1.85" if lines == 1 else "1.4"
     return page.add_freetext_annot(
         box,
         "<p>" + caption + "</p>",
         fontsize=10,
         fill_color=background,
         richtext=True,
-        style="font-family:sans-serif; font-size:10pt; text-align:center; color:#"
-        + _COLORS[mark.ink]
-        + ";",
+        style=(
+            "font-family:sans-serif; font-size:10pt; text-align:center; "
+            f"line-height:{spacing}; color:#{_COLORS[mark.ink]};"
+        ),
     )
 
 
@@ -184,7 +186,10 @@ def annotated_copy(data: Original, notes: Notes) -> bytes:
             annot.set_info(
                 title="QuillAgent" if mark.author == "agent" else "Reader", content=mark.text
             )
-            if mark.kind != "label":
+            if mark.kind == "label":
+                # 设置正文后立即重建显示内容。最后一条若等到下一次访问再更新，导出的文字会被裁掉。
+                annot.update()
+            else:
                 annot.set_colors(stroke=color)
                 if mark.kind not in ("note", "highlight"):
                     annot.set_border({"width": mark.width})
