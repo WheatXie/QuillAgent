@@ -65,7 +65,7 @@
   box-sizing: border-box;
   max-width: 760px;
   margin-inline: auto;
-  /* 允许文末短章节也能对准目录和搜索共用的 30px 参考线。 */
+  /* 允许文末短章节也能对准目录的 30px 参考线。 */
   padding: 30px clamp(24px, 6cqw, 54px) max(0px, calc(100cqh - 30px)) clamp(42px, 8cqw, 66px);
   color: var(--foreground);
   font-size: clamp(15px, 2.3cqw, 17px);
@@ -103,10 +103,33 @@
   z-index: -1;
   inset: -4px -8px;
   border-radius: 5px;
-  background: color-mix(in oklab, currentColor 12%, transparent);
-  box-shadow: -3px 0 currentColor;
+  background: color-mix(in oklab, currentColor 6%, transparent);
+  box-shadow: -2px 0 currentColor;
   color: var(--accent);
   pointer-events: none;
+}
+
+.mark {
+  color: var(--md-ink, var(--accent));
+  background: color-mix(in oklab, currentColor 12%, transparent);
+}
+
+/* 原生文本范围不增加 DOM 节点。当前项用完整对比色，其他命中保留低强调。 */
+.article ::highlight(quill-md-nearby) {
+  color: var(--foreground);
+  background-color: color-mix(in oklab, var(--accent) 21%, var(--surface));
+}
+
+.article ::highlight(quill-md-current) {
+  color: var(--accent-foreground);
+  background-color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.article ::highlight(quill-md-quote) {
+  color: var(--foreground);
+  background-color: color-mix(in oklab, var(--md-ink, var(--accent)) 30%, var(--surface));
+  text-decoration: underline var(--md-ink, var(--accent));
 }
 
 .paragraph[data-heading]:not(:first-child) {

@@ -7,11 +7,20 @@ import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import {
   activeHeading,
-  findParagraphs,
   isMarkdown,
   revealMarkdownBlock,
   sourceComponents,
 } from "../src/shell/markdownSource.ts";
+
+import {
+  findOccurrences,
+  focusOccurrence,
+  focusQuote,
+  indexMarkdown,
+  occurrenceAt,
+  occurrenceRange,
+  quotedOccurrence,
+} from "../src/shell/markdownFocus.ts";
 
 // 与 Vite 一样解释这几个纯函数的内部导入，测试不启动开发服务器。
 const aliases = new Map([
@@ -114,6 +123,7 @@ test("引用按段落区分，拒绝跨文件、旧版、越界和不存在的�
   );
   const target = chips[1].target;
   assert.equal(locateRef(target, doc).blockId, blocks[3].id);
+  assert.equal(locateRef(target, doc).snippet, blocks[3].text);
   for (const invalid of [
     { fileId: "other" },
     { parseRevision: null },
@@ -182,12 +192,14 @@ test("高视口里同名标题逐一滚到参考线，搜索按正文顺序取�
     querySelectorAll: () => headings,
   };
   const headings = blocks.slice(0, 3).map((block, index) => ({
+    ...fixture([block.text]).paragraph,
     dataset: { sourceBlock: block.id },
-    textContent: block.text,
     getBoundingClientRect: () => ({ top: 75 + 30 + 80 * index - viewport.scrollTop, height: 30 }),
   }));
   assert.equal(activeHeading(viewport, headings), blocks[0].id);
-  const matches = findParagraphs(viewport, " 记录 ");
+  const hits = findOccurrences(indexMarkdown(viewport), " 记录 ");
+  assert.equal(hits.count, 2);
+  const matches = [0, 1].map((i) => occurrenceAt(hits, i).section.blockId);
   assert.deepEqual(
     matches,
     blocks.slice(1, 3).map((b) => b.id),
@@ -201,31 +213,170 @@ test("高视口里同名标题逐一滚到参考线，搜索按正文顺序取�
   assert.equal(viewport.scrollTop, 0);
 });
 
-test("超过一屏的段落按跨节点匹配词所在行定位", () => {
-  const nodes = [{ textContent: "前文" }, { textContent: "第二行 青" }, { textContent: "岚标尺" }];
-  let next = 0;
-  const paragraph = {
-    textContent: nodes.map((n) => n.textContent).join(""),
-    getBoundingClientRect: () => ({ top: 170, height: 1500 }),
-    ownerDocument: {
-      defaultView: { NodeFilter: { SHOW_TEXT: 4 } },
-      createTreeWalker: () => ({ nextNode: () => nodes[next++] }),
-      createRange: () => ({
-        setStart: (node, index) => {
-          assert.equal(node, nodes[1]);
-          assert.equal(index, 4);
-        },
-        setEnd: () => {},
-        getBoundingClientRect: () => ({ top: 1300, height: 18 }),
-      }),
+// 只替代 Node 环境没有的文本节点、Range 和布局。查找、索引、滚动、登记与清理均用正式代码。
+function fixture(parts) {
+  const registry = new Map();
+  const ownerDocument = {
+    defaultView: {
+      NodeFilter: { SHOW_TEXT: 4 },
+      CSS: { highlights: registry },
+      Highlight: class {
+        constructor(...ranges) {
+          this.ranges = ranges;
+        }
+      },
     },
+    createTreeWalker() {
+      let next = 0;
+      return { nextNode: () => nodes[next++] };
+    },
+    createRange: () => ({
+      setStart(node, offset) {
+        this.startContainer = node;
+        this.startOffset = offset;
+      },
+      setEnd(node, offset) {
+        this.endContainer = node;
+        this.endOffset = offset;
+      },
+      getBoundingClientRect() {
+        return this.startContainer.rect;
+      },
+    }),
   };
+  const nodes = parts.map((textContent) => ({
+    textContent,
+    ownerDocument,
+    rect: { top: 135, height: 18 },
+  }));
+  const paragraph = { dataset: { sourceBlock: blocks[3].id }, ownerDocument };
   const viewport = {
-    scrollTop: 50,
+    scrollTop: 0,
     clientHeight: 300,
     getBoundingClientRect: () => ({ top: 100 }),
-    querySelector: () => paragraph,
+    querySelectorAll: () => [paragraph],
   };
-  revealMarkdownBlock(viewport, blocks[3].id, "青岚标尺");
-  assert.equal(viewport.scrollTop, 1220);
+  const find = (query) => findOccurrences(indexMarkdown(viewport), query);
+  return { viewport, paragraph, nodes, registry, find };
+}
+
+test("同段两处数值按完整范围跳转，保留已可见的小标题，关闭查找保留独立引用", () => {
+  const { viewport, paragraph, nodes, registry, find } = fixture([
+    "前文 0.",
+    "261",
+    "365",
+    " 尾 0.261365",
+  ]);
+  const hits = find("0.261365");
+  assert.equal(hits.count, 2);
+  const clearQuote = focusQuote(paragraph, viewport, "前文 **0.261365**");
+  const clearFirst = focusOccurrence(viewport, hits, 0);
+  assert.equal(viewport.scrollTop, 0);
+  const [range] = registry.get("quill-md-current").ranges;
+  assert.equal(range.startContainer, nodes[0]);
+  assert.equal(range.startOffset, 3);
+  assert.equal(range.endContainer, nodes[2]);
+  assert.equal(range.endOffset, 3);
+  assert.equal(registry.get("quill-md-nearby").ranges.length, 1);
+  const clearLast = focusOccurrence(viewport, hits, 1);
+  clearFirst();
+  const [last] = registry.get("quill-md-current").ranges;
+  assert.equal(last.startContainer, nodes[3]);
+  assert.equal(last.startOffset, 3);
+  assert.equal(last.endOffset, 11);
+  clearLast();
+  assert.deepEqual([...registry.keys()], ["quill-md-quote"]);
+  clearQuote();
+  assert.equal(registry.size, 0);
+});
+
+test("超长段落完整显示跨节点、跨行短语，第二个结果独立定位", () => {
+  const { viewport, nodes, find } = fixture([
+    "前".repeat(30000),
+    "第二行 青",
+    "岚\n 标尺",
+    " 青岚 标尺",
+  ]);
+  viewport.scrollTop = 50;
+  nodes[1].rect = { top: 1300, height: 160 };
+  nodes[3].rect = { top: 800, height: 18 };
+  const hits = find(" 青岚 标尺 ");
+  assert.equal(hits.count, 2);
+  const range = occurrenceRange(occurrenceAt(hits, 0));
+  assert.equal(range.startContainer, nodes[1]);
+  assert.equal(range.startOffset, 4);
+  assert.equal(range.endContainer, nodes[2]);
+  assert.equal(range.endOffset, 5);
+  focusOccurrence(viewport, hits, 0)();
+  assert.equal(viewport.scrollTop, 1180);
+  focusOccurrence(viewport, hits, 1)();
+  assert.equal(viewport.scrollTop, 1780);
+});
+
+test("表格单元格不能合并为数字，横向溢出的表格与代码滚动到完整命中", () => {
+  const { viewport, nodes, find } = fixture(["12", "34", "代码 .*[X]/+?"]);
+  for (const node of nodes) {
+    const cell = { ownerDocument: node.ownerDocument };
+    const scroller = {
+      scrollWidth: 1800,
+      clientWidth: 240,
+      scrollLeft: 0,
+      getBoundingClientRect: () => ({ left: 20, right: 260 }),
+    };
+    node.rect = { ...node.rect, left: 920, right: 960, width: 40 };
+    node.parentElement = { closest: (selector) => (selector === "pre, table" ? scroller : cell) };
+    node.scroller = scroller;
+  }
+  assert.equal(find("1234").count, 0);
+  for (const [i, query] of ["12", "34", ".*[x]/+?"].entries()) {
+    const hits = find(query);
+    assert.equal(hits.count, 1);
+    focusOccurrence(viewport, hits, 0)();
+    assert.equal(nodes[i].scroller.scrollLeft, 800);
+  }
+});
+
+test("不猜测重复和缺失的摘录，空查询无命中，Unicode 偏移对应原文", () => {
+  const { paragraph, find } = fixture(["İ😄 总量", " 17 kg；总量 17 kg"]);
+  assert.equal(quotedOccurrence(paragraph, "总量 17 kg"), undefined);
+  assert.equal(quotedOccurrence(paragraph, "总量 11 kg"), undefined);
+  assert.equal(find(" \n ").count, 0);
+  const hit = quotedOccurrence(paragraph, "总量 17 kg；");
+  assert.equal(hit.start, 4);
+  assert.equal(hit.section.text.slice(hit.start, hit.end), "总量 17 kg；");
+});
+
+test("高频字不截断末次命中，仅为当前处及邻近位置生成高亮范围", () => {
+  const { viewport, registry, find } = fixture(["文".repeat(50000)]);
+  const hits = find("文");
+  assert.equal(hits.count, 50000);
+  const clear = focusOccurrence(viewport, hits, 49999);
+  assert.equal(registry.get("quill-md-current").ranges[0].endOffset, 50000);
+  assert.ok(registry.get("quill-md-nearby").ranges.length < 100);
+  clear();
+});
+
+test("粘贴五万字短语不受正则长度限制，引用重叠时仍需段落兜底", () => {
+  const phrase = "a".repeat(50000);
+  const { find, paragraph } = fixture(["开头", phrase, "结尾"]);
+  const hits = find(phrase);
+  assert.equal(hits.count, 1);
+  const range = occurrenceRange(occurrenceAt(hits, 0));
+  assert.equal(range.endOffset, 50000);
+  assert.equal(quotedOccurrence(paragraph, "a".repeat(49999)), undefined);
+});
+
+test("短语接近一屏时先缩小留白，避免最后一行或最右一列被截掉", () => {
+  const { viewport, nodes, find } = fixture(["宽表"]);
+  const scroller = {
+    scrollWidth: 1800,
+    clientWidth: 240,
+    scrollLeft: 0,
+    getBoundingClientRect: () => ({ left: 20, right: 260 }),
+  };
+  nodes[0].rect = { left: 420, right: 656, width: 236, top: 800, height: 290 };
+  nodes[0].parentElement = { closest: (selector) => (selector === "pre, table" ? scroller : null) };
+  focusOccurrence(viewport, find("宽表"), 0)();
+  assert.equal(scroller.scrollLeft, 398);
+  assert.equal(viewport.scrollTop, 695);
 });

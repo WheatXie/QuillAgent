@@ -40,6 +40,8 @@ export interface RefHighlight {
   fileId: string;
   blockId?: string;
   parseRevision?: number;
+  /** 仅 Markdown 原文使用。找不到唯一摘录时仍定位到已核验的段落。 */
+  snippet?: string;
   page: number;
   bbox: BBox | null;
   frame: FrameSize | null;
@@ -302,7 +304,12 @@ export function locateRef(
       block.parse_revision !== doc.parse_revision
     )
       return null;
-    return { ...pageOnly, blockId: block.id, parseRevision: doc.parse_revision };
+    return {
+      ...pageOnly,
+      blockId: block.id,
+      parseRevision: doc.parse_revision,
+      snippet: target.snippet,
+    };
   }
   const frame = frameOf(doc, target.page);
   if (!frame || block.page !== target.page) return pageOnly;

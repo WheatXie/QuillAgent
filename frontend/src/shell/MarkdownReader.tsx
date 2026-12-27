@@ -1,4 +1,12 @@
-import { memo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { ChevronDown, ChevronUp, FileText, Search, X } from "lucide-react";
@@ -6,7 +14,15 @@ import { motion, useReducedMotion } from "motion/react";
 import type { BlockOut, BlocksPayload, FileNode } from "@/api";
 import { inkColor } from "@/studio/ink";
 import { IconAction } from "./IconAction";
-import { findParagraphs, revealMarkdownBlock, sourceComponents } from "./markdownSource";
+import {
+  findOccurrences,
+  focusOccurrence,
+  focusQuote,
+  indexMarkdown,
+  occurrenceAt,
+  type Matches,
+} from "./markdownFocus";
+import { sourceComponents } from "./markdownSource";
 import { READER_MOTION } from "./readerMotion";
 import type { RefHighlight } from "./refs";
 import s from "./MarkdownReader.module.css";
@@ -21,8 +37,9 @@ interface Props {
 }
 
 interface Find {
+  sections: ReturnType<typeof indexMarkdown>;
   query: string;
-  hits: string[];
+  hits: Matches;
   index: number;
 }
 
@@ -65,13 +82,17 @@ const Article = memo(function Article({
             data-heading={block.type === "title" ? block.level : undefined}
             data-match={block.id === match || undefined}
             data-ref-highlight={marked ? block.id : undefined}
+            style={
+              marked && highlight.ink
+                ? ({ "--md-ink": inkColor(highlight.ink) } as CSSProperties)
+                : undefined
+            }
           >
             {marked && (
               <motion.span
                 key={highlight.token}
                 aria-hidden="true"
                 className={s.mark}
-                style={{ color: highlight.ink ? inkColor(highlight.ink) : "var(--accent)" }}
                 initial={reduced ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={READER_MOTION.highlightIn}
@@ -87,19 +108,75 @@ const Article = memo(function Article({
 
 export function MarkdownReader({ file, doc, failed, highlight, onViewportReady, actions }: Props) {
   const article = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [find, setFind] = useState<Find | null>(null);
-  const match = find?.hits[find.index];
+  const match = find && occurrenceAt(find.hits, find.index);
 
-  function show(query: string, index = 0, hits = findParagraphs(article.current, query)) {
-    const next = hits.length ? (index + hits.length) % hits.length : 0;
-    setFind({ query, hits, index: next });
-    if (hits[next]) revealMarkdownBlock(article.current?.parentElement ?? null, hits[next], query);
+  function open() {
+    if (input.current) {
+      input.current.focus({ preventScroll: true });
+      input.current.select();
+      return;
+    }
+    const sections = indexMarkdown(article.current);
+    setFind({ sections, query: "", hits: { count: 0, groups: [] }, index: 0 });
+  }
+
+  function search(query: string) {
+    if (!find) return;
+    setFind({ ...find, query, hits: findOccurrences(find.sections, query), index: 0 });
+  }
+
+  function move(delta: number) {
+    if (!find?.hits.count) return;
+    const index = (find.index + delta + find.hits.count) % find.hits.count;
+    setFind({ ...find, index });
   }
 
   function close() {
     setFind(null);
     article.current?.parentElement?.focus({ preventScroll: true });
   }
+
+  useEffect(() => {
+    if (!doc) return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || !article.current?.getClientRects().length)
+        return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target !== input.current &&
+        target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')
+      )
+        return;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "f"
+      ) {
+        event.preventDefault();
+        open();
+      } else if (event.key === "Escape" && input.current) {
+        event.preventDefault();
+        close();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [doc]);
+
+  useLayoutEffect(() => {
+    const host = article.current?.parentElement;
+    if (host && find) return focusOccurrence(host, find.hits, find.index);
+  }, [find]);
+
+  useLayoutEffect(() => {
+    const host = article.current?.parentElement;
+    const block = article.current?.querySelector<HTMLElement>("[data-ref-highlight]");
+    if (host && block && highlight?.snippet) return focusQuote(block, host, highlight.snippet);
+  }, [highlight, doc]);
 
   const error = file.status === "failed" || file.status === "stale";
   return (
@@ -110,38 +187,30 @@ export function MarkdownReader({ file, doc, failed, highlight, onViewportReady, 
             <label className={s.field}>
               <Search size={15} aria-hidden="true" />
               <input
+                ref={input}
                 autoFocus
                 type="text"
                 value={find.query}
                 aria-label="查找文中段落"
                 placeholder="查找文中段落"
-                onChange={(event) => show(event.target.value)}
+                onChange={(event) => search(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing) return;
-                  if (event.key === "Escape") close();
                   if (event.key === "Enter") {
                     event.preventDefault();
-                    show(find.query, find.index + (event.shiftKey ? -1 : 1), find.hits);
+                    move(event.shiftKey ? -1 : 1);
                   }
                 }}
               />
               <span aria-live="polite">
                 {find.query.trim() &&
-                  (match ? `${find.index + 1} / ${find.hits.length} 段` : "未找到")}
+                  (match ? `${find.index + 1} / ${find.hits.count} 处` : "未找到")}
               </span>
             </label>
-            <IconAction
-              label="上一处"
-              disabled={!match}
-              onClick={() => show(find.query, find.index - 1, find.hits)}
-            >
+            <IconAction label="上一处" disabled={!match} onClick={() => move(-1)}>
               <ChevronUp size={16} />
             </IconAction>
-            <IconAction
-              label="下一处"
-              disabled={!match}
-              onClick={() => show(find.query, find.index + 1, find.hits)}
-            >
+            <IconAction label="下一处" disabled={!match} onClick={() => move(1)}>
               <ChevronDown size={16} />
             </IconAction>
             <IconAction label="关闭查找" onClick={close}>
@@ -154,7 +223,7 @@ export function MarkdownReader({ file, doc, failed, highlight, onViewportReady, 
             <span className={s.name} title={file.name}>
               {file.name}
             </span>
-            <IconAction label="查找文中段落" disabled={!doc} onClick={() => show("")}>
+            <IconAction label="查找文中段落" disabled={!doc} onClick={open}>
               <Search size={16} />
             </IconAction>
           </>
@@ -168,14 +237,13 @@ export function MarkdownReader({ file, doc, failed, highlight, onViewportReady, 
           role="region"
           aria-label="Markdown 原文"
           className={s.viewport}
-          onKeyDown={(event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-              event.preventDefault();
-              show("");
-            }
-          }}
         >
-          <Article doc={doc} articleRef={article} highlight={highlight} match={match} />
+          <Article
+            doc={doc}
+            articleRef={article}
+            highlight={highlight}
+            match={match?.section.blockId}
+          />
         </div>
       ) : (
         <div role="status" className={s.state}>
