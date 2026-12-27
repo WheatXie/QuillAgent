@@ -2,17 +2,22 @@
 
 import asyncio
 from collections.abc import Sequence
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import httpx
+import pymupdf
 import pytest
+from fastapi import UploadFile
 from sqlalchemy import delete, func, select, update
 from test_agent_approval_stream import _paper_a_doc, _setup_env, _StreamEnv
 
 from quill_agent import config
 from quill_agent.db import engine as db_engine
 from quill_agent.db.models import DraftVector, File, PaperHistory, PaperLayer, utcnow
-from quill_agent.main import app
+from quill_agent.errors import ApiError
+from quill_agent.main import CHUNK_SIZE, _store_upload, app
 from quill_agent.model_providers import embeddings, settings
 from quill_agent.studio import source
 
@@ -21,6 +26,19 @@ from quill_agent.studio import source
 def desk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _StreamEnv:
     """真实迁移和真实路由，但不读用户数据。"""
     env = _setup_env(tmp_path, monkeypatch)
+    folder = env.projects_dir / env.project_id
+    folder.mkdir(exist_ok=True)
+    with pymupdf.open() as pdf:
+        for _ in range(2):
+            pdf.new_page().insert_text((50, 70), "Original page")
+        pdf.save(folder / "flash_attention.pdf")
+
+    async def legacy() -> None:
+        async with env.session_factory() as db:
+            await db.execute(update(File).where(File.id == env.file_a_id).values(content_hash=""))
+            await db.commit()
+
+    asyncio.run(legacy())
     monkeypatch.setattr(config, "DERIVED_DIR", env.derived_dir)
     monkeypatch.setattr(db_engine, "SessionFactory", env.session_factory)
     return env
@@ -232,3 +250,42 @@ def test_edit_while_embedding(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch)
         await desk.engine.dispose()
 
     asyncio.run(check())
+
+
+def test_scan_legacy_hash_and_replaced_pdf(desk: _StreamEnv) -> None:
+    """旧库缺失指纹时先登记。扫描稿保留图片，替换原件后禁止复用旧坐标。"""
+
+    async def check() -> None:
+        async with desk.session_factory() as db:
+            await db.execute(
+                update(File)
+                .where(File.id == desk.file_a_id)
+                .values(status="failed", error="无文字层")
+            )
+            await db.commit()
+        async with _client(desk) as api:
+            result = (await api.post("draft/open")).json()
+            assert len(result["source_hash"]) == 64
+            assert [item["kind"] for item in result["content"]["blocks"]] == ["figure", "figure"]
+            path = desk.projects_dir / desk.project_id / "flash_attention.pdf"
+            await asyncio.to_thread(path.write_bytes, b"replaced")
+            assert (await api.post("draft/open")).status_code == 409
+            assert (await api.post("notes/open")).status_code == 409
+        await desk.engine.dispose()
+
+    asyncio.run(check())
+
+
+def test_uploaded_bytes_have_an_identity(tmp_path: Path) -> None:
+    """上传分片的文件指纹正确，遇到未登记同名文件不覆盖。"""
+    data = b"%PDF" + b"0" * CHUNK_SIZE
+    path = tmp_path / "article.pdf"
+
+    async def check() -> None:
+        actual = await _store_upload(path, UploadFile(BytesIO(data)))
+        assert actual == (len(data), sha256(data).hexdigest())
+        with pytest.raises(ApiError):
+            await _store_upload(path, UploadFile(BytesIO(b"other")))
+
+    asyncio.run(check())
+    assert path.read_bytes() == data

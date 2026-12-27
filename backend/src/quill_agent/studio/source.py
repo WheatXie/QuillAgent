@@ -5,13 +5,15 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+import pymupdf
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import config
 from quill_agent.blocks import Block, BlocksDoc, PageMeta
 from quill_agent.db.models import Dir, File, Project
 from quill_agent.errors import ApiError, ErrorCode
-from quill_agent.parse import load_blocks
+from quill_agent.parse import load_blocks, page_meta
+from quill_agent.pdf_io import serial_pdf
 from quill_agent.reading_doc import build_reading_doc
 
 from .types import MAX_CHARS, Box, Draft, Origin, Paragraph, ParagraphKind, Point
@@ -51,6 +53,28 @@ def raw_box(block: Block, page: PageMeta | None) -> Box | None:
     a = unrotate(x, y, page["rotation"])
     z = unrotate(r, b, page["rotation"])
     return min(a[0], z[0]), min(a[1], z[1]), max(a[0], z[0]), max(a[1], z[1])
+
+
+@serial_pdf
+def page_images(file: File, path: Path) -> BlocksDoc:
+    """扫描页也允许写批注。只有页框，没有可检索的文本，更不会伪造识别结果。"""
+    try:
+        with pymupdf.open(path) as doc:
+            pages = [page_meta(doc[i], i + 1) for i in range(doc.page_count)]
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE) from exc
+    if not pages:
+        raise ApiError(ErrorCode.PARSE_INCOMPLETE)
+    return {
+        "file_id": file.id,
+        "parse_revision": file.parse_revision,
+        "engine": "pymupdf",
+        "page_count": len(pages),
+        "pages": pages,
+        "blocks": [],
+        "outline": [],
+        "elapsed_ms": 0,
+    }
 
 
 async def snapshot(file: File) -> BlocksDoc:

@@ -92,7 +92,8 @@ function OutlineItem({
 function recovery(file: FileNode, pending?: "parse" | "index") {
   if (pending === "parse") return { text: "正在提交解析任务" };
   if (file.status === "failed" || file.status === "stale") {
-    if (file.error === "无文字层") return { text: "这份 PDF 没有文字层，请换用带文本的版本。" };
+    if (file.error === "无文字层")
+      return { text: "这份 PDF 没有文字层。可在原页上批注，或在编辑稿中给页面图片补充文字。" };
     return {
       text: file.error.includes("中断") ? "上次解析中断" : "正文尚未解析",
       action: "parse" as const,

@@ -9,6 +9,7 @@ import re
 import shutil
 from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Any
@@ -641,6 +642,27 @@ async def delete_dir(dir_id: str, session: SessionDep) -> schemas.OkOut:
     return {"ok": True}
 
 
+async def _store_upload(target: Path, file: UploadFile) -> tuple[int, str]:
+    """流式计算指纹。磁盘上已有同名文件时绝不截断它。"""
+    size = 0
+    digest = sha256()
+    try:
+        out = target.open("xb")
+    except FileExistsError as exc:
+        raise ApiError(ErrorCode.FILE_NAME_TAKEN) from exc
+    try:
+        with out:
+            while chunk := await file.read(CHUNK_SIZE):
+                size += len(chunk)
+                digest.update(chunk)
+                out.write(chunk)
+    except (OSError, ValueError, asyncio.CancelledError):
+        await asyncio.to_thread(target.unlink, missing_ok=True)
+        raise
+
+    return size, digest.hexdigest()
+
+
 @app.post("/api/projects/{project_id}/files")
 async def upload_file(
     project_id: str,
@@ -660,18 +682,14 @@ async def upload_file(
     folder.mkdir(parents=True, exist_ok=True)
     name = await unique_name(session, project_id, folder_row.id if folder_row else None, name)
     target = folder / name
-    size = 0
-    with target.open("wb") as out:
-        while chunk := await file.read(CHUNK_SIZE):
-            size += len(chunk)
-            out.write(chunk)
-
+    size, digest = await _store_upload(target, file)
     row = FileRow(
         id=new_id(),
         project_id=project_id,
         dir_id=folder_row.id if folder_row else None,
         name=name,
         size_bytes=size,
+        content_hash=digest,
         status="pending",
     )
     session.add(row)

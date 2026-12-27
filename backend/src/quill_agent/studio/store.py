@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from quill_agent import schemas
 from quill_agent.db.models import File, PaperHistory, PaperLayer, utcnow
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.pdf_io import verified_hash
 
 from . import source
 from .types import CONTENT, Content, CreatedBy, Draft, HistoryItem, Kind, Notes, Snapshot
@@ -134,12 +135,17 @@ def view(row: PaperLayer) -> Snapshot:
 async def open_layer(db: AsyncSession, target: Target) -> Snapshot:
     """首次打开时建立来源快照。并发首开只保留一份，绝不重置已有改动。"""
     file = await active_file(db, target.file_id)
+    path = await source.pdf_path(db, file)
+    source_hash = await asyncio.to_thread(verified_hash, path, file.content_hash)
     if await db.get(PaperLayer, (target.file_id, target.kind)):
         return view(await layer(db, target))
-    source_hash, rev = file.content_hash, file.parse_revision
+    rev = file.parse_revision
     db.expunge(file)
     await db.rollback()
-    doc = await source.snapshot(file)
+    if target.kind == "notes" or (file.status == "failed" and file.error == "无文字层"):
+        doc = await asyncio.to_thread(source.page_images, file, path)
+    else:
+        doc = await source.snapshot(file)
     try:
         content = (
             Notes() if target.kind == "notes" else await asyncio.to_thread(source.from_pdf, doc)
@@ -148,8 +154,10 @@ async def open_layer(db: AsyncSession, target: Target) -> Snapshot:
         raise ApiError(ErrorCode.LAYER_INVALID, "文献结构暂时无法转换") from exc
     validate(content, target.kind, doc["page_count"])
     live = await active_file(db, target.file_id, lock=True)
-    if (live.content_hash, live.parse_revision) != (source_hash, rev):
+    if (live.content_hash and live.content_hash != source_hash) or live.parse_revision != rev:
         raise ApiError(ErrorCode.LAYER_CHANGED)
+    if not live.content_hash:
+        live.content_hash = source_hash
     row = PaperLayer(
         file_id=file.id,
         kind=target.kind,

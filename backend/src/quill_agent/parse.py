@@ -25,6 +25,7 @@ from .blocks import (
     title_level,
     upgrade_doc,
 )
+from .pdf_io import serial_pdf
 
 # 判定标题的线：字号不小于 13pt，且不超过两行
 TITLE_MIN_SIZE = 13
@@ -40,7 +41,7 @@ MIN_TITLE_CHARS = 2
 SENTENCE_ENDS = ("。", ".", "；", ";", "：", ":")
 
 
-def _page_meta(page: pymupdf.Page, page_no: int) -> PageMeta:
+def page_meta(page: pymupdf.Page, page_no: int) -> PageMeta:
     """一页的尺寸与朝向。rect 已按 rotation 摆正，直接取宽高。"""
     return {
         "page": page_no,
@@ -219,6 +220,7 @@ def _block_of(
     return data, size
 
 
+@serial_pdf
 def is_scanned(pdf_path: Path, *, probe_pages: int = 5, per_page: int = 50) -> bool:
     """整篇几乎没有文字层就当扫描件。
 
@@ -253,7 +255,7 @@ def _collect(
     for page_index in range(doc.page_count):
         page = doc[page_index]
         page_no = page_index + 1
-        pages.append(_page_meta(page, page_no))
+        pages.append(page_meta(page, page_no))
         # get_text("dict") 的重载把返回值写成 union，按 blocks 取用时显式收窄
         page_dict = cast(dict[str, Any], page.get_text("dict"))
         for item in page_dict["blocks"]:
@@ -270,6 +272,7 @@ def _collect(
     return pages, blocks, sizes, histogram
 
 
+@serial_pdf
 def fast_parse(
     pdf_path: Path,
     out_dir: Path,
