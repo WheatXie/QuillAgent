@@ -1,23 +1,22 @@
 /* QuillAgent 全局表面色阶、状态反馈与强调色校准（紧随 Arc foundation.css 加载）
-   原则：阅读纸面是主角，浅色以淡灰画布托起近白纸面，暗色逐层提亮不挖暗坑；
+   原则：阅读纸面是主角，浅色以近白画布托起白色纸面，暗色逐层提亮不挖暗坑；
    普通控件悬停与按压使用克制的中性明度反馈，明亮的强调色专留给主操作、当前选中与定位标记；
    始终存在一个主题重点色（默认蓝，支持蓝/绿/紫/橙），状态色保持独立。 */
 
 :root {
   color-scheme: light;
 
-  /* 浅色四层表面（对齐 Tone 94 / 98 / 94 / 90，卡片近白不刺眼，表面靠明度步进分离）：
-     画布(T94) → 卡片与浮层(T98) → 控件块(T94) → 凹槽/轨道(T90)；侧栏轨(chrome)取 T92 */
-  --background: oklch(94.8% 0.0025 255);
-  --surface-chrome: oklch(92.4% 0.0028 255);
-  --surface: oklch(98.3% 0.0012 255);
-  --surface-raised: oklch(98.6% 0.001 255);
+  /* 大面积底色接近纯白。纸张靠细边与轻投影分离，局部操作区仍有层级。 */
+  --background: #fdfdfd;
+  --surface-chrome: #f9fafb;
+  --surface: #fff;
+  --surface-raised: #fff;
   --surface-hover: color-mix(in oklab, var(--foreground) 4.5%, var(--surface));
   --surface-active: color-mix(in oklab, var(--foreground) 8%, var(--surface));
-  --surface-muted: oklch(94.8% 0.0025 255);
+  --surface-muted: #f5f6f8;
   --surface-muted-hover: color-mix(in oklab, var(--foreground) 5%, var(--surface-muted));
   --surface-muted-active: color-mix(in oklab, var(--foreground) 9%, var(--surface-muted));
-  --surface-inset: oklch(91.4% 0.0032 255);
+  --surface-inset: #eef0f3;
 
   /* 文字与半透明分隔（onSurface 14%，在任意层级表面明暗对比一致且无色偏） */
   --foreground: oklch(19.5% 0.005 255);

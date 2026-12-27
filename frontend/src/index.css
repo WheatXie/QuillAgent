@@ -3,7 +3,7 @@
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* 壳层：淡灰/深中性桌面托起三张独立工作区卡片，阅读纸面居中 */
+/* 壳层：近白/深中性桌面托起三张独立工作区卡片，阅读纸面居中 */
 .app {
   display: flex;
   height: 100dvh;
