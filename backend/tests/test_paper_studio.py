@@ -289,3 +289,51 @@ def test_uploaded_bytes_have_an_identity(tmp_path: Path) -> None:
 
     asyncio.run(check())
     assert path.read_bytes() == data
+
+
+def test_annotated_copy_and_images(desk: _StreamEnv) -> None:
+    """八种对象连同中文备注交给标准 PDF 阅读器，原文件不增添任何对象。"""
+    path = desk.projects_dir / desk.project_id / "flash_attention.pdf"
+    before = path.read_bytes()
+    marks = []
+    for n, kind in enumerate(
+        ("note", "label", "box", "ellipse", "arrow", "pen", "highlight", "line")
+    ):
+        point = [0.25, 0.16 + n * 0.08]
+        pair = [point, [0.57, point[1] + 0.05]]
+        marks.append(
+            {
+                "id": str(n),
+                "kind": kind,
+                "page": 2,
+                "points": [point] if n < 2 else pair,
+                "text": "论文依据" + str(n),
+            }
+        )
+
+    async def check() -> bytes:
+        async with _client(desk) as api:
+            await api.post("notes/open")
+            await api.put(
+                "notes", json={"version": 1, "content": {"kind": "notes", "items": marks}}
+            )
+            assert (await api.post("notes/pdf", json={"version": 1})).status_code == 409
+            delivery = await api.post("notes/pdf", json={"version": 2})
+            assert delivery.headers["content-type"] == "application/pdf"
+            image = await api.get("figure?page=1&x=0&y=0&r=0.5&b=0.5&width=240")
+            assert image.content.startswith(b"\x89PNG") and pymupdf.Pixmap(image.content).width in (
+                240,
+                241,
+            )
+            assert (await api.get("figure?page=3")).status_code == 400
+            assert (await api.get("figure?page=1&x=-0.2")).status_code == 422
+        await desk.engine.dispose()
+        return delivery.content
+
+    output = asyncio.run(check())
+    assert path.read_bytes() == before
+    with pymupdf.open(stream=output, filetype="pdf") as result:
+        page = result[1]
+        assert "Original page" in page.get_text()
+        assert [a.info["content"] for a in page.annots()] == [m["text"] for m in marks]
+        assert result.page_count == 2
