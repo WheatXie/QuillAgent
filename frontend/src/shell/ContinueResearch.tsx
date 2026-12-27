@@ -101,6 +101,9 @@ export function ContinueResearch({ sessionId, files }: Props) {
         )}
       </header>
       <p title={task.question}>{task.question}</p>
+      {task.resumable && task.limited && (
+        <p role="status">最近一步内容太长，继续时会从上次保存处重查。</p>
+      )}
       {confirm ? (
         <footer>
           <span>只丢弃这次进度？</span>
@@ -116,7 +119,7 @@ export function ContinueResearch({ sessionId, files }: Props) {
               ? task.steps
                 ? `已查 ${task.steps} 轮 · ${task.evidence} 条证据`
                 : "已保存问题"
-              : "对话、约定或文献已变化，请重新提问。"}
+              : "对话、设置或文献已变化，请重新提问。"}
           </span>
           {task.resumable && (
             <button

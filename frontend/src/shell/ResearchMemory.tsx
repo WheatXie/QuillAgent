@@ -234,7 +234,7 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
           <small>
             {draft.enabled
               ? "这条约定在本会话的单篇和全项目研究中共用。清空后保存即可移除。"
-              : "暂停会保留约定。暂停期间的研究对话不会被后续研究引用。"}
+              : "约定会保留。暂停期间的研究不会被后续引用，中断后需要重新提问。"}
           </small>
           <ResearchHistory messages={messages} />
           {error && <div role="alert">{error}</div>}

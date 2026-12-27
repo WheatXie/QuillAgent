@@ -330,6 +330,7 @@ class PausedResearch(TypedDict):
     steps: int
     evidence: int
     resumable: bool
+    limited: bool
     updated_at: str
 
 

@@ -18,7 +18,7 @@ from test_agent_approval_stream import (
     _StreamEnv,
 )
 
-from quill_agent.agent import service
+from quill_agent.agent import pauses, service
 from quill_agent.db.engine import build_engine
 from quill_agent.db.models import File, Message, ResearchPause
 from quill_agent.main import app
@@ -157,6 +157,38 @@ def test_changed_source_or_scope_never_restores_stale_evidence(
             assert events[0]["type"] == "error"
             await service.forget_research(env.session_id, task)
             assert not await service.pending_research(env.session_id)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_oversized_step_reports_last_complete_progress(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """超限时仍能用上次完整进度，下一次正常写入会清掉提示。"""
+    env = _setup_env(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            task_id = await _pause(env, monkeypatch)
+            async with env.session_factory() as db:
+                task = await db.get(ResearchPause, task_id)
+                assert task is not None
+                receipt = task.payload["receipt"]
+                step = task.payload["step"]
+            # 模拟开头拿到的旧对象，超长的第 2 轮不能让第 1 轮丢失。
+            task.payload = {"format": pauses.VERSION}
+            async with env.session_factory() as db:
+                with monkeypatch.context() as patch:
+                    patch.setattr(pauses, "MAX_BYTES", 64)
+                    await pauses.save(db, task, receipt, {**step, "step_count": 2})
+            (item,) = await service.pending_research(env.session_id)
+            assert item["resumable"] and item["limited"] and item["steps"] == item["evidence"] == 1
+            async with env.session_factory() as db:
+                await pauses.save(db, task, receipt, {**step, "step_count": 3})
+            (item,) = await service.pending_research(env.session_id)
+            assert not item["limited"] and item["steps"] == 3
         finally:
             await env.engine.dispose()
 

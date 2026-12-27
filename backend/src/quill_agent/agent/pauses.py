@@ -139,7 +139,15 @@ async def save(
     }
     # 异常大的批次不能拖垮会话持久化，保留此前的完整进度。
     if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_BYTES:
-        return
+        # 回调逐轮创建数据库会话，task 是开头的快照，不能拿它覆盖后来已经保存的步骤。
+        previous = await db.scalar(
+            select(ResearchPause.payload)
+            .where(ResearchPause.id == task.id, ResearchPause.session_id == task.session_id)
+            .with_for_update()
+        )
+        if previous is None:
+            raise ApiError(ErrorCode.RESUME_EXPIRED)
+        payload = {**previous, "limited": True}
     saved = await db.scalar(
         update(ResearchPause)
         .where(ResearchPause.id == task.id, ResearchPause.session_id == task.session_id)
@@ -179,6 +187,7 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
                 "effort": cast(schemas.AnswerEffort, row.effort),
                 "steps": step.get("step_count", 0),
                 "evidence": len(step.get("evidence_registry", {}).get("entries", [])),
+                "limited": bool(row.payload.get("limited")),
                 "resumable": row.stamp == stamps[key] and row.payload.get("format") == VERSION,
                 "updated_at": schemas.iso(row.updated_at),
             }

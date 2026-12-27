@@ -170,6 +170,7 @@ export interface PausedResearch {
   steps: number;
   evidence: number;
   resumable: boolean;
+  limited?: boolean;
   updated_at: string;
 }
 

@@ -90,6 +90,7 @@ async def _cache(db: AsyncSession, file_id: str, wanted: set[str], size: int) ->
 async def _store(db: AsyncSession, file_id: str, version: int, vectors: dict[str, bytes]) -> None:
     # 等服务回复期间用户仍可修改。重新取写锁验证版本，不把慢请求的片段写进新版本。
     await store.layer(db, store.Target(file_id, "draft"), version, write=True)
+    # 这是当前文稿的一份可再生缓存。只留一套模型、维度和当前内容，避免换模型后磁盘无界增长。
     sizes = await db.execute(
         select(DraftVector.fingerprint, func.length(DraftVector.vector)).where(
             DraftVector.file_id == file_id
