@@ -1,15 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronRight,
+  CircleCheck,
+  FlaskConical,
+  History as HistoryIcon,
+  FilePenLine,
+  RefreshCw,
+} from "lucide-react";
 import { ApiFailure, send, type BlocksPayload, type FileNode } from "@/api";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
 import type { OutlineEntry } from "@/shell/outline";
 import { PlanEditor } from "./PlanEditor";
 import { Report } from "./Report";
+import { StateLabel } from "./StateLabel";
 import {
   passageJump,
   passages,
-  stateNames,
   type Citation,
   type Experiment,
   type Overview,
@@ -37,17 +44,23 @@ function explain(error: unknown) {
 
 function History({ overview, onPick }: { overview: Overview; onPick: (id: string) => void }) {
   if (!overview.items.length)
-    return <p className={styles.hint}>这篇文献还没有实验。选择一段原文即可创建方案。</p>;
+    return (
+      <p className={styles.empty}>还没有实验记录。可在「新建方案」中选择原文，核对一项指标。</p>
+    );
   return (
     <ul className={styles.history}>
       {overview.items.map((item) => (
         <li key={item.id}>
           <button type="button" onClick={() => onPick(item.id)}>
-            <span>{item.claim}</span>
-            <small>
-              {stateNames[item.state]} · 版本 {item.revision}
-              {item.stale && " · 原文已变化"} · {new Date(item.updated_at).toLocaleString()}
-            </small>
+            <StateLabel state={item.state} />
+            <span className={styles.entry}>
+              <span>{item.claim}</span>
+              <small>
+                原文第 {item.revision} 版 · {new Date(item.updated_at).toLocaleString()}
+                {item.stale && <span className={styles.notice}> · 原文已变化</span>}
+              </small>
+            </span>
+            <ChevronRight size={15} aria-hidden />
           </button>
         </li>
       ))}
@@ -109,7 +122,7 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
       });
   }
 
-  const show = (next: Experiment) => {
+  const show = useCallback((next: Experiment) => {
     setView({ mode: "report", record: next });
     setOverview((previous) => {
       if (!previous) return null;
@@ -117,7 +130,7 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
       const entry = { id, state, claim, revision, stale, created_at, updated_at };
       return { ...previous, items: [entry, ...previous.items.filter((row) => row.id !== id)] };
     });
-  };
+  }, []);
   const refresh = () => request<Overview>("refresh", "GET", "", undefined, setOverview);
   const select = (id: string) => request<Experiment>("detail", "GET", "/" + id, undefined, show);
   const changeOpen = (next: boolean) => {
@@ -149,8 +162,7 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
         setError("");
         if (state !== "running") {
           const response = await send<Experiment>("GET", path, undefined, controller.signal);
-          if (!controller.signal.aborted && !inflight.current)
-            setView({ mode: "report", record: response });
+          if (!controller.signal.aborted && !inflight.current) show(response);
           return;
         }
       } catch (reason) {
@@ -169,7 +181,7 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, running, pending, endpoint]);
+  }, [open, running, pending, endpoint, show]);
 
   const save = (source: Citation, plan: Plan, suggest: boolean) => {
     if (view.mode !== "plan") return;
@@ -197,6 +209,16 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
     record && (!doc || record.revision !== doc.parse_revision)
       ? { ...record, stale: true }
       : record;
+  const screen = [view.mode, record?.id, record?.state, record?.fingerprint, fresh?.stale].join(
+    "/",
+  );
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open && document.activeElement === document.body)
+      content.current
+        ?.querySelector<HTMLElement>("." + styles.scroll)
+        ?.focus({ preventScroll: true });
+  }, [open, screen]);
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
@@ -205,14 +227,11 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
           复现实验
         </Button>
       </DialogTrigger>
-      <DialogContent
-        className={styles.dialog}
-        title="复现实验"
-        description="选一条定量主张，复算论文指标或核对小样本。"
-      >
+      <DialogContent className={styles.dialog} title="复现实验" description={file.name}>
         <nav aria-label="实验视图" className={styles.nav}>
           <Button
-            variant={view.mode === "plan" ? "secondary" : "ghost"}
+            variant="ghost"
+            aria-pressed={view.mode === "plan"}
             size="sm"
             disabled={!!pending}
             onClick={() => {
@@ -220,17 +239,37 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
               setError("");
             }}
           >
+            <FilePenLine size={15} aria-hidden />
             新建方案
           </Button>
           <Button
-            variant={view.mode === "history" ? "secondary" : "ghost"}
+            variant="ghost"
+            aria-pressed={view.mode === "history"}
             size="sm"
             disabled={!!pending}
             onClick={history}
           >
+            <HistoryIcon size={15} aria-hidden />
             {overview ? "实验记录 " + overview.items.length + "/" + overview.limit : "实验记录"}
           </Button>
-          <span title={file.name}>{file.name}</span>
+          {overview?.ready ? (
+            <span className={styles.ready}>
+              <CircleCheck size={14} aria-hidden />
+              离线环境就绪
+            </span>
+          ) : overview ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!!pending}
+              onClick={refresh}
+              title="重新检查本机容器"
+              aria-label="重新检查本机容器"
+            >
+              <RefreshCw size={14} aria-hidden />
+              <span className={styles.environmentLabel}>检查环境</span>
+            </Button>
+          ) : null}
         </nav>
         {error && (
           <div role="alert" className={styles.line}>
@@ -244,23 +283,30 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
             </Button>
           </div>
         )}
-        {full && (
+        {full && view.mode !== "history" && (
           <p className={styles.notice}>
             当前文献已达到记录上限。可先下载报告，再删除不需要的记录。
           </p>
         )}
-        {overview && !overview.ready && (
-          <div className={styles.line}>
-            <p className={styles.hint}>
-              离线容器暂不可用，可保存和下载。请检查 Docker 与本机镜像 {overview.image}。
-            </p>
-            <Button size="sm" variant="ghost" disabled={!!pending} onClick={refresh}>
-              重新检查
-            </Button>
-          </div>
+        {overview && !overview.ready && (view.mode === "plan" || record?.state === "review") && (
+          <p className={styles.hint}>
+            离线容器暂不可用，仍可保存和下载。请检查 Docker 与本机镜像 {overview.image}。
+          </p>
         )}
-        <div className={styles.body} key={view.mode + (record?.id ?? "") + (record?.state ?? "")}>
-          {view.mode === "history" && overview && <History overview={overview} onPick={select} />}
+        <div ref={content} className={styles.body} key={screen} tabIndex={-1} aria-busy={!!pending}>
+          {view.mode === "history" && (
+            <div className={styles.scroll} role="region" aria-label="实验记录列表" tabIndex={0}>
+              {overview ? (
+                <History overview={overview} onPick={select} />
+              ) : (
+                pending && (
+                  <p role="status" className={styles.empty}>
+                    正在读取实验记录…
+                  </p>
+                )
+              )}
+            </div>
+          )}
           {view.mode === "plan" &&
             (doc ? (
               <PlanEditor
@@ -272,7 +318,7 @@ export function ExperimentDesk({ file, blocks, onJump }: Props) {
                 onSave={save}
               />
             ) : (
-              <p className={styles.hint}>原文解析完成后可新建实验。历史记录仍可查看和下载。</p>
+              <p className={styles.empty}>原文解析完成后可新建实验。历史记录仍可查看和下载。</p>
             ))}
           {fresh && (
             <Report
