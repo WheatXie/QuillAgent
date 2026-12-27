@@ -477,3 +477,25 @@ def test_quote_locations_are_unique_and_multiline(tmp_path: Path) -> None:
         note = next(first.annots())
         assert len(note.vertices) == 8 and note.info["content"] == "仅当前样本"
         assert note.vertices[0][0] == pytest.approx(match.regions[0][0] * 460, abs=0.1)
+
+
+def test_quote_respects_figures_words_and_columns(tmp_path: Path) -> None:
+    """不截掉前缀、不串到另一栏；两个字面命中只有一个是完整的数。"""
+    path = tmp_path / "columns.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=600, height=700)
+        page.insert_text((30, 90), "184% in 2024. 84% in 2025.")
+        page.insert_text((30, 112), "Loss -18%, gain 0.84%, N=1,230")
+        page.insert_text((30, 134), "subgroup one")
+        page.insert_text((335, 134), "two groups")
+        pdf.save(path)
+    scope = passages.extract(paper.Original(path, ""), 1)
+    hit = passages.locate(scope, "84%")
+    assert hit.text == "84%" and hit.regions[0][0] > scope.lines[0].glyphs[8][2]
+    for value in ("18%", "230", "group", "one two", "2024.84%"):
+        with pytest.raises(passages.AmbiguousError):
+            passages.locate(scope, value)
+    with pytest.raises(passages.AmbiguousError):
+        passages.locate(scope, "", 3, 4)
+    assert passages.locate(scope, "-18%").text == "-18%"
+    assert passages.locate(scope, "1,230").text == "1,230"

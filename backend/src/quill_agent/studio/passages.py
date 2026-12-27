@@ -2,8 +2,11 @@
 
 import base64
 import math
+import re
 import unicodedata
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any, cast
 
 import pymupdf
@@ -69,10 +72,15 @@ def envelope(boxes: list[Box]) -> Box:
     )
 
 
-def _normalized(text: str) -> str:
-    return "".join(
-        c for c in unicodedata.normalize("NFKC", text) if not c.isspace() and c != "\u00ad"
-    )
+def _fold(char: str) -> str:
+    # 只折叠全角字符和连字。把 ² 改写成 2 会改变公式含义。
+    if unicodedata.east_asian_width(char) == "F" or "\ufb00" <= char <= "\ufb06":
+        return unicodedata.normalize("NFKC", char)
+    return char
+
+
+def _word(char: str) -> bool:
+    return char.isdecimal() or (char.isalpha() and "LATIN" in unicodedata.name(char, ""))
 
 
 def _coords(chunk: dict[str, Any], width: float, height: float) -> Box:
@@ -154,15 +162,75 @@ def visible(page: Page, box: Box | None = None) -> list[dict[str, Any]]:
     return sorted(result, key=lambda item: item["line"])
 
 
-def _mapping(rows: tuple[Line, ...]) -> tuple[str, list[tuple[int, int]]]:
-    text = []
-    positions = []
-    for row in rows:
-        for char_index, char in enumerate(row.text):
-            normalized = _normalized(char)
-            text.append(normalized)
-            positions.extend([(row.number, char_index)] * len(normalized))
+type _Index = tuple[int, int]
+
+
+def _mapping(rows: Iterable[tuple[int, str]]) -> tuple[str, list[_Index]]:
+    """保留英文单词和数值之间的空格。返回每个归一化字符对应的原始行与字。"""
+    text: list[str] = []
+    positions: list[_Index] = []
+    for number, value_text in rows:
+        space = True
+        for index, char in enumerate(value_text):
+            if char.isspace():
+                space = True
+                continue
+            if char == "\u00ad":
+                continue
+            value = _fold(char)
+            if space and text and (_word(text[-1]) or text[-1] in ".,") and _word(value[0]):
+                text.append(" ")
+                positions.append((number, index))
+            space = False
+            text.extend(value)
+            positions.extend([(number, index)] * len(value))
     return "".join(text), positions
+
+
+def _touching(first: Line, second: Line) -> bool:
+    """同一行分成多段，或相邻两行的版心重叠。不能把换栏或跨空白区当成换行。"""
+    x, y, r, b = first.box
+    u, v, right, bottom = second.box
+    height = max(b - y, bottom - v)
+    if abs(v - y) <= height * 0.35:
+        return 0 <= u - r <= (r - x) / max(1, len(first.text)) * 2
+    return -height * 0.65 <= v - b <= height * 1.5 and max(x, u) < min(r, right)
+
+
+def _continuous(rows: tuple[Line, ...]) -> bool:
+    return all(_touching(a, b) for a, b in pairwise(rows))
+
+
+def _bounded(line: str, i: int, stop: int) -> bool:
+    """匹配 84% 不能圈到 184%、-84% 或 0.84%，英文也不允许从单词中截一半。"""
+    if i and _word(line[i - 1]) and _word(line[i]):
+        return False
+    if stop < len(line) and _word(line[stop]) and _word(line[stop - 1]):
+        return False
+    if line[i].isdecimal() and re.search(r"(?:\d[.,٫٬]|[−+±-])$", line[max(0, i - 2) : i]):
+        return False
+    return not (line[stop - 1].isdecimal() and re.match(r"[.,٫٬]\d", line[stop : stop + 2]))
+
+
+def _hits(
+    rows: tuple[Line, ...], needle: str, start: int | None, end: int | None
+) -> Iterator[tuple[_Index, _Index]]:
+    text, positions = _mapping((row.number, row.text) for row in rows)
+    i = text.find(needle)
+    while i != -1:
+        first = positions[i]
+        if start and first[0] != start:
+            break
+        stop = i + len(needle)
+        last = positions[stop - 1]
+        if (
+            (not end or last[0] == end)
+            and last[0] - first[0] < MAX_LINES
+            and _bounded(text, i, stop)
+            and _continuous(rows[first[0] - rows[0].number : last[0] - rows[0].number + 1])
+        ):
+            yield first, last
+        i = text.find(needle, i + 1)
 
 
 def _quote(
@@ -206,18 +274,15 @@ def locate(
         if start is None:
             raise AmbiguousError("需要引用原句或指定 line")
         last = end or start
+        if not _continuous(page.lines[start - 1 : last]):
+            raise AmbiguousError("行之间相距过远，请按栏分别批注")
         return _quote(page.lines, shown, (start, 0), (last, len(page.lines[last - 1].text) - 1))
     rows = page.lines[start - 1 : end or start - 1 + MAX_LINES] if start else page.lines
-    haystack, positions = _mapping(rows)
-    needle = _normalized(quote)
-    index = haystack.find(needle)
-    if not needle or index < 0:
-        raise AmbiguousError("未逐字匹配，请核对原句及起始行")
-    limit = len(_normalized(rows[0].text)) if start else len(haystack)
-    repeat = haystack.find(needle, index + 1)
-    if index >= limit or 0 <= repeat < limit:
-        raise AmbiguousError("引用有多处或起始行不符，请标出 line 或给更长的原句")
-    first, last = positions[index], positions[index + len(needle) - 1]
-    if last[0] - first[0] >= MAX_LINES or (end and last[0] != end):
-        raise AmbiguousError("引用过长或结束行不对，请选 48 行以内的连续原文")
-    return _quote(page.lines, shown, first, last)
+    needle, _ = _mapping(((1, quote),))
+    candidates = _hits(rows, needle, start, end)
+    match = next(candidates, None) if needle else None
+    if not match:
+        raise AmbiguousError("未逐字匹配连续原文，请按栏摘录，保留数字、符号和完整单词")
+    if next(candidates, None):
+        raise AmbiguousError("引用有多处，请标出 line 或给更长的原句")
+    return _quote(page.lines, shown, *match)
