@@ -81,6 +81,7 @@ import {
   ZoomStepGlyph,
 } from "@/shell/ReaderGlyphs";
 import { READER_MOTION, usePressFeedback } from "@/shell/readerMotion";
+import { PDFToolbarSlots } from "./pdf-viewer-slots";
 import styles from "./pdf-viewer.module.css";
 
 export type PDFViewerPageOverlayProps = {
@@ -1401,101 +1402,106 @@ function PDFViewerToolbar({
   onZoomChange: (zoomLevel: ZoomMode | number) => void;
   zoomLevel: ZoomMode | number;
 }) {
+  const slots = React.useContext(PDFToolbarSlots);
   const showInlineRotate = showRotateControls && !compactRotate;
   const hasOverflowMenu = showDownload || showUpload || (compactRotate && showRotateControls);
 
   return (
-    <header className={styles.toolbar} role="toolbar" aria-label="阅读工具栏">
-      <div className={styles.toolbarLeft}>
-        <ToolbarIconButton
-          active={sidebarOpen}
-          disabled={controlsDisabled}
-          label="页面缩略图"
-          tooltip={sidebarOpen ? "收起缩略图" : "页面缩略图"}
-          onClick={onToggleSidebar}
-        >
-          <ThumbnailsToggleGlyph open={sidebarOpen} />
-        </ToolbarIconButton>
+    <>
+      <header className={styles.toolbar} role="toolbar" aria-label="阅读工具栏">
+        <div className={styles.toolbarLeft}>
+          <ToolbarIconButton
+            active={sidebarOpen}
+            disabled={controlsDisabled}
+            label="页面缩略图"
+            tooltip={sidebarOpen ? "收起缩略图" : "页面缩略图"}
+            onClick={onToggleSidebar}
+          >
+            <ThumbnailsToggleGlyph open={sidebarOpen} />
+          </ToolbarIconButton>
 
-        <PDFViewerPageNumberControl
-          activePage={activePage}
-          controlsDisabled={controlsDisabled}
-          numPages={numPages}
-          onPageChange={onPageChange}
-        />
-      </div>
-
-      {fileName ? (
-        <span className={styles.toolbarTitle} title={fileName}>
-          {fileName}
-        </span>
-      ) : null}
-
-      <div className={styles.toolbarRight}>
-        {showInlineRotate ? (
-          <>
-            <ToolbarIconButton
-              disabled={controlsDisabled}
-              label="逆时针旋转"
-              onClick={() => onRotate(-1)}
-            >
-              <RotateGlyph direction={-1} />
-            </ToolbarIconButton>
-            <ToolbarIconButton
-              disabled={controlsDisabled}
-              label="顺时针旋转"
-              onClick={() => onRotate(1)}
-            >
-              <RotateGlyph direction={1} />
-            </ToolbarIconButton>
-            <span className={styles.divider} aria-hidden="true" />
-          </>
-        ) : null}
-
-        <PDFViewerZoomControl
-          compact={compactZoom}
-          controlsDisabled={controlsDisabled}
-          currentZoomLevel={currentZoomLevel}
-          zoomLevel={zoomLevel}
-          onZoomChange={onZoomChange}
-        />
-
-        <span className={styles.divider} aria-hidden="true" />
-
-        <ToolbarIconButton
-          buttonRef={searchTriggerRef}
-          active={searchActive || searchHasQuery}
-          disabled={controlsDisabled}
-          label="查找文字"
-          tooltip={searchActive ? "关闭查找" : "查找文字"}
-          onClick={onToggleSearch}
-        >
-          <SearchStatusGlyph active={searchActive} hasQuery={searchHasQuery} />
-        </ToolbarIconButton>
-
-        {hasOverflowMenu ? (
-          <PDFViewerFileActionsMenu
-            compactRotate={compactRotate}
+          <PDFViewerPageNumberControl
+            activePage={activePage}
             controlsDisabled={controlsDisabled}
-            downloadDisabled={downloadDisabled}
-            isPreparingDownload={isPreparingDownload}
-            onDownload={onDownload}
-            onRotate={onRotate}
-            onUploadFile={onUploadFile}
-            showDownload={showDownload}
-            showRotateControls={showRotateControls}
-            showUpload={showUpload}
+            numPages={numPages}
+            onPageChange={onPageChange}
           />
-        ) : null}
+        </div>
 
-        {toolbarActions ? (
-          <>
-            <span className={styles.divider} aria-hidden="true" />
-            {toolbarActions}
-          </>
-        ) : null}
-      </div>
-    </header>
+        {slots.center ??
+          (fileName ? (
+            <span className={styles.toolbarTitle} title={fileName}>
+              {fileName}
+            </span>
+          ) : null)}
+
+        <div className={styles.toolbarRight}>
+          {showInlineRotate ? (
+            <>
+              <ToolbarIconButton
+                disabled={controlsDisabled}
+                label="逆时针旋转"
+                onClick={() => onRotate(-1)}
+              >
+                <RotateGlyph direction={-1} />
+              </ToolbarIconButton>
+              <ToolbarIconButton
+                disabled={controlsDisabled}
+                label="顺时针旋转"
+                onClick={() => onRotate(1)}
+              >
+                <RotateGlyph direction={1} />
+              </ToolbarIconButton>
+              <span className={styles.divider} aria-hidden="true" />
+            </>
+          ) : null}
+
+          <PDFViewerZoomControl
+            compact={compactZoom}
+            controlsDisabled={controlsDisabled}
+            currentZoomLevel={currentZoomLevel}
+            zoomLevel={zoomLevel}
+            onZoomChange={onZoomChange}
+          />
+
+          <span className={styles.divider} aria-hidden="true" />
+
+          <ToolbarIconButton
+            buttonRef={searchTriggerRef}
+            active={searchActive || searchHasQuery}
+            disabled={controlsDisabled}
+            label="查找文字"
+            tooltip={searchActive ? "关闭查找" : "查找文字"}
+            onClick={onToggleSearch}
+          >
+            <SearchStatusGlyph active={searchActive} hasQuery={searchHasQuery} />
+          </ToolbarIconButton>
+
+          {hasOverflowMenu ? (
+            <PDFViewerFileActionsMenu
+              compactRotate={compactRotate}
+              controlsDisabled={controlsDisabled}
+              downloadDisabled={downloadDisabled}
+              isPreparingDownload={isPreparingDownload}
+              onDownload={onDownload}
+              onRotate={onRotate}
+              onUploadFile={onUploadFile}
+              showDownload={showDownload}
+              showRotateControls={showRotateControls}
+              showUpload={showUpload}
+            />
+          ) : null}
+
+          {toolbarActions ? (
+            <>
+              <span className={styles.divider} aria-hidden="true" />
+              {toolbarActions}
+            </>
+          ) : null}
+        </div>
+      </header>
+      {slots.below}
+    </>
   );
 }
 function setPdfViewerRef<T>(ref: React.Ref<T> | undefined, value: T | null) {

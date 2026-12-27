@@ -121,6 +121,7 @@ function Shell() {
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
   const seq = useRef(0);
   const viewer = useRef<PDFViewerHandle>(null);
+  const revealPdf = useRef<(() => void) | null>(null);
   // 打开的文件与整棵树放 ref：发问与跳转都在异步回调里跑，不能读渲染时的旧值
   const treeRef = useRef(tree);
   const readingRef = useRef(reading);
@@ -431,6 +432,7 @@ function Shell() {
   /** 按真实块框与页旋转把落点送到阅读器；缺页框或块框无效时退回页顶 */
   const scrollInFrame = useCallback(
     (page: number, box: BBox | null, frame: FrameSize | null, rotation: number) => {
+      revealPdf.current?.();
       const view = viewer.current;
       if (!view) return;
       const clipped = box && frame ? clipBox(box, frame) : null;
@@ -896,6 +898,7 @@ function Shell() {
             reading={current}
             src={current ? api.fileUrl(current.id) : ""}
             viewerRef={viewer}
+            revealPdf={revealPdf}
             onViewportReady={viewportReady}
             highlight={highlight}
             metaHidden={metaHidden}

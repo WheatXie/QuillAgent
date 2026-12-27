@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pagePoint, translated, extendStroke } from "../src/studio/coordinates.ts";
+import { Replica } from "../src/studio/replica.ts";
+
+function sample() {
+  return { version: 1, content: { x: "一" }, busy: false };
+}
+test("保存回执只推进版本，保存中的后续改动不能被覆盖", async () => {
+  const first = Promise.withResolvers();
+  let saved = sample();
+  const writes = [];
+  const doc = new Replica({
+    read: async () => saved,
+    write: async (v, body) => {
+      writes.push([v, body.x]);
+      if (v === 1) await first.promise;
+      assert.equal(v, saved.version);
+      saved = { ...saved, version: v + 1, content: body };
+      return saved;
+    },
+  });
+  await doc.open();
+  doc.update(() => ({ x: "二" }));
+  const switching = doc.flush();
+  doc.update(() => ({ x: "三" }));
+  doc.update(() => ({ x: "四" }));
+  first.resolve();
+  assert.equal((await switching).content.x, "四");
+  assert.deepEqual(writes, [
+    [1, "二"],
+    [2, "四"],
+  ]);
+  assert.equal(doc.get().doc.version, 3);
+  assert.equal(doc.changed(), false);
+  doc.undo();
+  assert.equal(doc.get().doc.content.x, "三");
+  doc.redo();
+  assert.equal(doc.get().doc.content.x, "四");
+  await doc.flush();
+});
+test("别处写入时保留本地稿，切回不丢内容，也不强推旧版", async () => {
+  let writes = 0;
+  const doc = new Replica({
+    read: async () => sample(),
+    write: async () => {
+      writes++;
+      throw Object.assign(new Error("版本冲突"), { status: 409 });
+    },
+  });
+  await doc.open();
+  doc.update(() => ({ x: "本地未完成" }));
+  assert.equal(await doc.flush(), null);
+  await doc.open();
+  assert.equal(doc.get().doc.content.x, "本地未完成");
+  assert.equal(doc.changed(), true);
+  await doc.flush(true);
+  assert.equal(writes, 1);
+  await doc.open(true);
+  assert.equal(doc.changed(), false);
+  assert.equal(doc.get().doc.content.x, "一");
+});
+test("一个输入组撤回，多次保存失败后手动重试", async () => {
+  let fail = true;
+  const doc = new Replica({
+    read: async () => sample(),
+    write: async (version, content) => {
+      if (fail) throw new Error("断网");
+      return { ...sample(), version: version + 1, content };
+    },
+  });
+  await doc.open();
+  doc.update(() => ({ x: "abc" }), "p");
+  doc.update(() => ({ x: "abcd" }), "p");
+  await doc.flush();
+  assert.equal(doc.get().phase, "error");
+  doc.undo();
+  assert.equal(doc.get().doc.content.x, "一");
+  doc.redo();
+  fail = false;
+  assert.equal((await doc.flush(true)).content.x, "abcd");
+});
+test("不同角度和缩放下，同一落点始终映射到相同原页", () => {
+  for (const scale of [0.3, 1, 2, 4])
+    for (const [deg, x, y] of [
+      [0, 0.25, 0.5],
+      [90, 0.5, 0.25],
+      [180, 0.75, 0.5],
+      [270, 0.5, 0.75],
+      [-90, 0.5, 0.75],
+    ]) {
+      const w = (deg % 180 ? 800 : 600) * scale,
+        h = (deg % 180 ? 600 : 800) * scale;
+      assert.deepEqual(
+        pagePoint(30 + x * w, 10 + y * h, { left: 30, top: 10, width: w, height: h }, deg),
+        [0.25, 0.5],
+      );
+    }
+  assert.deepEqual(
+    translated(
+      [
+        [0.25, 0.25],
+        [0.5, 0.5],
+      ],
+      [0, 0],
+      [1, 1],
+    ),
+    [
+      [0.75, 0.75],
+      [1, 1],
+    ],
+  );
+  const stroke = extendStroke(
+    Array.from({ length: 2048 }, (_, i) => [i / 2048, 0]),
+    [1, 0],
+  );
+  assert.ok(stroke.length <= 2048);
+  assert.deepEqual(stroke.at(-1), [1, 0]);
+});
+
+import {
+  alter,
+  blank,
+  insert,
+  move,
+  sequence,
+  preset,
+  figureUrl,
+} from "../src/studio/manuscript.ts";
+
+test("标题编号跟着排序走，原文出处只跟段落走", () => {
+  const origin = { page: 2, block_id: "paper", box: [0.4, 0.2, 0.6, 0.5] };
+  const a = blank("heading", "实验", origin),
+    b = { ...blank("heading", "参数"), level: 2 },
+    c = blank("heading", "结论");
+  const draft = { blocks: [a, c], layout: { header: "研究", footer: "稿件" } };
+  const inserted = insert(draft, a.id, b);
+  const changed = alter(move(inserted, c.id, -1), a.id, { text: "对比方案" });
+  const numbers = sequence(changed.blocks, true);
+  assert.deepEqual(
+    changed.blocks.map((item) => numbers[item.id]),
+    ["1 ", "2 ", "2.1 "],
+  );
+  assert.equal(changed.blocks[0].origin, origin);
+  assert.equal(a.text, "实验");
+  assert.equal(preset("plain", draft.layout).header, "研究");
+  assert.match(figureUrl("a/b", origin), /a%2Fb.*x=0.4.*page=2/);
+  assert.equal(move(draft, a.id, -1), draft);
+});

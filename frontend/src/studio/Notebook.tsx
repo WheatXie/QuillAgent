@@ -1,0 +1,263 @@
+import { useState, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Circle,
+  CornerDownLeft,
+  Highlighter,
+  MessageSquareText,
+  Minus,
+  MousePointer2,
+  PenLine,
+  RectangleHorizontal,
+  Redo2,
+  Trash2,
+  Type,
+  Undo2,
+  X,
+  List,
+  Ellipsis,
+} from "lucide-react";
+import { Action, Option, Popup, Swatches } from "./Tools";
+import { Revision, SaveNotice } from "./Revision";
+import { inkColor, type Ink } from "./ink";
+import type { Pen } from "./InkSurface";
+import type { Notebook } from "./useNotebook";
+import type { Mark } from "./protocol";
+import s from "./Notebook.module.css";
+
+const tools = [
+  { id: "select", label: "选择与移动", Icon: MousePointer2 },
+  { id: "note", label: "添加批注", Icon: MessageSquareText },
+  { id: "highlight", label: "高亮", Icon: Highlighter },
+  { id: "pen", label: "自由画笔", Icon: PenLine },
+  { id: "ellipse", label: "圈画", Icon: Circle },
+  { id: "arrow", label: "箭头", Icon: ArrowUpRight },
+  { id: "box", label: "方框", Icon: RectangleHorizontal },
+  { id: "line", label: "直线", Icon: Minus },
+  { id: "label", label: "行内文字", Icon: Type },
+  { id: "erase", label: "删除标记", Icon: Trash2 },
+] as const;
+const nameFor = (kind: Pen) => tools.find((tool) => tool.id === kind)?.label;
+function Color({
+  ink,
+  width,
+  apply,
+}: {
+  ink: Ink;
+  width: number;
+  apply: (ink: Ink, width: number) => void;
+}) {
+  return (
+    <Popup
+      label="颜色与笔宽"
+      trigger={
+        <>
+          <span className={s.ink} style={{ color: inkColor(ink) }} />
+          <ChevronDown className={s.down} />
+        </>
+      }
+    >
+      <Swatches ink={ink} onChange={(tone) => apply(tone, width)} />
+      <div className={s.weights} role="group" aria-label="笔宽">
+        {[1, 2, 4, 7].map((w) => (
+          <button
+            type="button"
+            key={w}
+            aria-label={w + " 磅"}
+            aria-pressed={w === width}
+            onClick={() => apply(ink, w)}
+          >
+            <span style={{ height: w }} />
+          </button>
+        ))}
+      </div>
+    </Popup>
+  );
+}
+
+export function NotebookBar({
+  book,
+  title,
+  go,
+  actions,
+}: {
+  book: Notebook;
+  title: string;
+  go: (mark: Mark) => void;
+  actions?: ReactNode;
+}) {
+  const { surface, setTool, apply, working, reset } = book;
+  const { tool, marks, disabled } = surface;
+  const { doc, state } = working;
+  return (
+    <>
+      <div className={s.bar} role="toolbar" aria-label="批注工具">
+        <div className={s.left}>
+          {tools.map(({ id, label, Icon }, i) => (
+            <div className={i >= 6 ? s.extra : i >= 3 ? s.medium : s.base} key={id}>
+              <Action
+                label={label}
+                current={tool === id}
+                disabled={disabled}
+                onClick={() => setTool(id)}
+              >
+                <Icon />
+              </Action>
+            </div>
+          ))}
+          <div className={s.more}>
+            <Popup label="更多画笔" disabled={disabled} trigger={<Ellipsis />}>
+              {tools.slice(3).map(({ id, label, Icon }) => (
+                <Option key={id} current={tool === id} onClick={() => setTool(id)}>
+                  <Icon />
+                  {label}
+                </Option>
+              ))}
+            </Popup>
+          </div>
+          <Color ink={surface.ink} width={surface.width} apply={apply} />
+        </div>
+        <div className={s.right}>
+          <Action
+            label="撤销"
+            onClick={() => {
+              reset();
+              doc.undo();
+            }}
+            disabled={disabled || !state.undo}
+          >
+            <Undo2 />
+          </Action>
+          <Action
+            label="重做"
+            onClick={() => {
+              reset();
+              doc.redo();
+            }}
+            disabled={disabled || !state.redo}
+          >
+            <Redo2 />
+          </Action>
+          <Popup label={"全部批注 · " + marks.length} align="end" trigger={<List />}>
+            <div className={s.catalog}>
+              <h4>全部批注 · {marks.length}</h4>
+              {!marks.length ? (
+                <p>选一种工具，在原文上点按或拖动。</p>
+              ) : (
+                marks
+                  .toSorted((a, b) => a.page - b.page || a.points[0][1] - b.points[0][1])
+                  .map((mark) => (
+                    <Option
+                      key={mark.id}
+                      onClick={() => {
+                        go(mark);
+                        surface.inspect(mark);
+                      }}
+                    >
+                      <i style={{ background: inkColor(mark.ink) }} />
+                      <span>
+                        第 {mark.page} 页 · {mark.author === "agent" ? "助手" : "手动"}
+                        <strong>{mark.text || nameFor(mark.kind)}</strong>
+                      </span>
+                    </Option>
+                  ))
+              )}
+            </div>
+          </Popup>
+          <Revision working={working} title={title} reset={reset} />
+          {actions}
+        </div>
+      </div>
+      <SaveNotice working={working} title={title} reset={reset} />
+    </>
+  );
+}
+
+function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
+  const { surface, apply } = book;
+  const [text, setText] = useState(mark.text);
+  const [before, setBefore] = useState(mark.text);
+  const reduced = useReducedMotion();
+  const must = mark.kind === "note" || mark.kind === "label";
+  const valid = !must || !!text.trim();
+  const exists = surface.marks.some((item) => item.id === mark.id);
+  if (before !== mark.text) {
+    setBefore(mark.text);
+    setText(mark.text);
+  }
+  function close() {
+    surface.inspect(null);
+  }
+  function save() {
+    if (!valid) return;
+    if (!exists || text !== mark.text) surface.draw({ ...mark, text: text.trim() });
+    close();
+  }
+  return (
+    <motion.section
+      aria-label="批注内容"
+      className={s.comment}
+      initial={reduced ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 400, damping: 32 }}
+    >
+      <div className={s.head}>
+        <i style={{ background: inkColor(mark.ink) }} />第 {mark.page} 页 ·{" "}
+        {mark.author === "agent" ? "助手批注" : nameFor(mark.kind)}
+        <Action label="收起批注" onClick={() => (valid && exists ? save() : close())}>
+          <X />
+        </Action>
+      </div>
+      <textarea
+        aria-label="批注文字"
+        rows={3}
+        maxLength={2000}
+        value={text}
+        autoFocus={!exists}
+        placeholder={must ? "写下这段话…" : "给标记附上一句话…"}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          e.stopPropagation();
+          if (e.key === "Escape") close();
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save();
+        }}
+      />
+      <div className={s.foot}>
+        <Swatches ink={mark.ink} onChange={(tone) => apply(tone, mark.width)} />
+        {exists && (
+          <Action label="删除批注" onClick={() => surface.remove(mark.id)}>
+            <Trash2 />
+          </Action>
+        )}
+        <button type="button" className={s.done} onClick={save} disabled={!valid}>
+          {!exists ? "添加" : text === mark.text ? "收起" : "完成"}
+          {text === mark.text ? <Check size={13} /> : <CornerDownLeft size={13} />}
+        </button>
+      </div>
+    </motion.section>
+  );
+}
+
+export function NoteDetail({ book }: { book: Notebook }) {
+  const { chosen, surface } = book;
+  if (surface.disabled) return null;
+  if (chosen) return <Comment key={chosen.id} mark={chosen} book={book} />;
+  if (surface.tool === "select") return null;
+  const tip =
+    surface.tool === "note" || surface.tool === "label"
+      ? "点一下落笔"
+      : surface.tool === "erase"
+        ? "点击移除"
+        : "拖动绘制";
+  return (
+    <button type="button" onClick={book.reset} className={s.hint} aria-label="结束绘制">
+      <span style={{ color: inkColor(surface.ink) }}>{nameFor(surface.tool)}</span>
+      {tip}
+      <X size={13} />
+    </button>
+  );
+}

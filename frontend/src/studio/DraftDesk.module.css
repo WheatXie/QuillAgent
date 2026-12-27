@@ -1,0 +1,328 @@
+.desk {
+  container: draft / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.primary,
+.bar,
+.group,
+.source {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+}
+.primary,
+.bar {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px 10px;
+  min-height: 46px;
+  gap: 10px;
+  justify-content: space-between;
+}
+.bar {
+  padding-block: 5px;
+  min-height: 40px;
+}
+.filename,
+.tip,
+.message,
+.caption {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.filename {
+  flex: 1;
+  font-weight: 520;
+}
+.tip {
+  margin-left: 8px;
+}
+.message {
+  padding-block: 64px;
+}
+.caption {
+  padding-block: 17px;
+}
+.group {
+  min-width: 0;
+}
+.group button:has(.kind),
+.group button:has(span) {
+  padding-inline: 6px;
+}
+.kind {
+  font-size: 13px;
+}
+.source > button {
+  font-size: 12px;
+  padding: 0 6px;
+}
+.headings {
+  width: min(260px, 80vw);
+}
+.headings button {
+  display: flex;
+  width: 100%;
+}
+.headings span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scroller {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 22px clamp(12px, 4cqi, 42px) 6px;
+  background: var(--reader-bed);
+  overscroll-behavior: contain;
+  scroll-padding-block: 32px;
+}
+.sheet {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-height: calc(100% - 35px);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: min(12%, var(--page-top)) min(var(--page-right), 10cqi) min(12%, var(--page-bottom))
+    min(var(--page-left), 11cqi);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 4px rgb(22 33 61 / 5%);
+  --selection: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.sheet header,
+.sheet footer {
+  font-size: 10pt;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.sheet header {
+  position: relative;
+  margin-top: -6%;
+  margin-bottom: 6%;
+}
+.sheet footer {
+  margin-bottom: -6%;
+  margin-top: 6%;
+}
+.block {
+  position: relative;
+  display: block;
+  cursor: text;
+  white-space: pre-wrap;
+  margin: 0 calc(-1 * min(9px, 1.5cqi)) var(--page-gap);
+  padding: 2px min(9px, 1.5cqi);
+  border-radius: 4px;
+  outline: none;
+  transition: background-color 110ms;
+}
+.block::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -6px;
+  width: 2.5px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0;
+  transform-origin: 50% 30%;
+  transform: scaleY(0.3);
+  transition:
+    opacity 140ms,
+    transform 200ms cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.block[data-current="true"]::before,
+.block:focus-visible::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+@media (hover: hover) {
+  .block:hover {
+    background: var(--surface-hover);
+  }
+}
+.block[data-current="true"],
+.block:focus-visible {
+  background: var(--selection);
+}
+.sheet[data-readonly="true"] .block {
+  cursor: default;
+}
+.block[data-kind="title"],
+.block[data-kind="heading"] {
+  line-height: 1.34;
+  font-weight: 700;
+}
+.block[data-kind="title"] {
+  font-size: 1.72em;
+  text-align: center;
+  margin-bottom: 1em;
+}
+.block[data-kind="heading"] {
+  font-size: 1.05em;
+  margin-block: 1.1em 0.56em;
+}
+.block[data-kind="heading"][data-level="1"] {
+  font-size: 1.36em;
+}
+.block[data-kind="heading"][data-level="2"] {
+  font-size: 1.16em;
+}
+.block[data-kind="quote"] {
+  margin: 1em 1.5em;
+  border-left: 1.5pt solid var(--border);
+  border-radius: 0;
+  padding-left: 1em;
+}
+.block:is(
+  [data-kind="caption"],
+  [data-kind="footnote"],
+  [data-kind="reference"],
+  [data-kind="figure"]
+) {
+  font-size: 0.86em;
+  line-height: 1.45;
+}
+.block:is([data-kind="formula"], [data-kind="caption"], [data-kind="figure"]) {
+  text-align: center;
+  margin-block: 0.8em;
+}
+.block[data-kind="text"] {
+  text-align: justify;
+  text-indent: var(--page-indent);
+}
+.block[data-kind="figure"] img {
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  object-fit: contain;
+  margin: 0 auto 8px;
+}
+.block[data-kind="table"] .line {
+  overflow: auto;
+}
+.block[data-kind="table"] table {
+  border-block: 1.2pt solid currentColor;
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 0.92em;
+  margin: 0.8em 0;
+}
+.block th {
+  border-bottom: 0.65pt solid var(--text-secondary);
+}
+.block td,
+.block th {
+  padding: 0.35em 0.5em;
+  vertical-align: top;
+  min-width: 3.5em;
+}
+.block textarea {
+  display: block;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  margin: 0;
+  resize: none;
+  min-width: 0;
+  width: 100%;
+  min-height: 1lh;
+  overflow: hidden;
+  field-sizing: content;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-indent: inherit;
+  text-align: inherit;
+  background: none;
+  caret-color: var(--accent);
+  border-radius: 0;
+  box-shadow: none;
+}
+.line:has(.number) {
+  display: flex;
+  align-items: baseline;
+}
+.number {
+  flex: none;
+  white-space: pre;
+}
+.empty {
+  font-size: 0.87em;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.pagebreak {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin: 1.2em 0;
+  cursor: pointer;
+}
+.pagebreak:before,
+.pagebreak:after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border);
+}
+@container draft (max-width:620px) {
+  .source {
+    display: none;
+  }
+  .group {
+    gap: 0;
+  }
+  .primary,
+  .bar {
+    padding-inline: 7px;
+    gap: 3px;
+  }
+  .scroller {
+    padding: 12px 10px 3px;
+  }
+  .sheet {
+    padding-inline: min(var(--page-left), 6.5cqi) min(var(--page-right), 6.5cqi);
+  }
+}
+@container draft (max-width:490px) {
+  .filename,
+  .tip {
+    display: none;
+  }
+  .primary,
+  .bar {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .block::before,
+  .block {
+    transition: none;
+  }
+}

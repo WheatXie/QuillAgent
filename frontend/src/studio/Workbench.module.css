@@ -1,0 +1,43 @@
+.root,
+.viewer {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  height: 100%;
+}
+.root {
+  container: reader / inline-size;
+}
+.root[data-mode="draft"] .viewer {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.exportNote,
+.error {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+  max-width: 200px;
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+.error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

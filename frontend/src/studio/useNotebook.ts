@@ -1,0 +1,54 @@
+import { useState } from "react";
+import type { Ink } from "./ink";
+import type { InkState, Pen } from "./InkSurface";
+import type { Working } from "./document";
+import type { Mark, Notes } from "./protocol";
+export function useNotebook(working: Working<Notes>) {
+  const { state, doc } = working;
+  const [tool, choose] = useState<Pen>("select");
+  const [ink, color] = useState<Ink>("azure");
+  const [width, setWidth] = useState(2);
+  const [selected, pick] = useState<string | null>(null);
+  const [pending, setPending] = useState<Mark | null>(null);
+  const marks = state.doc?.content.items ?? [];
+  const chosen = pending ?? marks.find((item) => item.id === selected);
+  function inspect(mark: Mark | null) {
+    pick(mark?.id ?? null);
+    setPending(mark && !marks.some((item) => item.id === mark.id) ? mark : null);
+    if (mark) {
+      choose("select");
+      color(mark.ink);
+      setWidth(mark.width);
+    }
+  }
+  function draw(mark: Mark, group?: string) {
+    doc.update((notes) => {
+      const match = notes.items.some((item) => item.id === mark.id);
+      return {
+        ...notes,
+        items: match
+          ? notes.items.map((item) => (item.id === mark.id ? mark : item))
+          : [...notes.items, mark],
+      };
+    }, group);
+  }
+  function apply(tone: Ink, weight: number) {
+    color(tone);
+    setWidth(weight);
+    if (pending) setPending({ ...pending, ink: tone, width: weight });
+    else if (chosen) draw({ ...chosen, ink: tone, width: weight });
+  }
+  function remove(id: string) {
+    if (marks.some((item) => item.id === id))
+      doc.update((notes) => ({ ...notes, items: notes.items.filter((item) => item.id !== id) }));
+    inspect(null);
+  }
+  function setTool(pen: Pen) {
+    inspect(null);
+    choose(pen);
+  }
+  const disabled = !state.doc || state.doc.busy || state.phase === "loading";
+  const surface: InkState = { marks, tool, ink, width, selected, disabled, draw, inspect, remove };
+  return { working, surface, chosen, setTool, apply, reset: () => setTool("select") };
+}
+export type Notebook = ReturnType<typeof useNotebook>;

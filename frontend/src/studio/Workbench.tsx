@@ -1,0 +1,105 @@
+import { useImperativeHandle, useState, type RefObject, type ReactNode } from "react";
+import type { FileNode } from "@/api";
+import type { PDFViewerHandle, PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
+import { PDFToolbarSlots } from "@/components/extend/pdf-viewer-slots";
+import { useDocument } from "./document";
+import { Modes } from "./Tools";
+import type { Mode, Notes, Draft, Origin } from "./protocol";
+import { InkSurface } from "./InkSurface";
+import { NotebookBar, NoteDetail } from "./Notebook";
+import { useNotebook } from "./useNotebook";
+import { ExportButton } from "./ExportButton";
+import { DraftDesk } from "./DraftDesk";
+import s from "./Workbench.module.css";
+
+interface Props {
+  file: FileNode;
+  viewer: RefObject<PDFViewerHandle | null>;
+  reveal: RefObject<(() => void) | null>;
+  children: (
+    overlay: (p: PDFViewerPageOverlayProps) => ReactNode,
+    onActivePageChange: (page: number) => void,
+  ) => ReactNode;
+}
+
+/** 按文件挂载。切换到可编辑稿时原阅读器留在原位，目录和引用仍可唤回。 */
+export function Workbench({ file, viewer, reveal, children }: Props) {
+  const [mode, setMode] = useState<Mode>("read");
+  const [page, setPage] = useState(1);
+  const notes = useDocument<Notes>(file.id, "notes", mode === "notes");
+  const draft = useDocument<Draft>(file.id, "draft", mode === "draft");
+  const book = useNotebook(notes);
+  const modes = <Modes mode={mode} change={setMode} />;
+  useImperativeHandle(reveal, () => () => setMode((v) => (v === "draft" ? "read" : v)), []);
+  function go(target: number, top: number) {
+    viewer.current?.scrollToPageArea(
+      target,
+      { top: top * 100 },
+      {
+        behavior: window.matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth",
+      },
+    );
+  }
+  function locate(origin: Origin) {
+    setMode("read");
+    go(origin.page, origin.box?.[1] ?? 0);
+  }
+  return (
+    <div
+      className={s.root}
+      data-mode={mode}
+      data-page={page}
+      onKeyDown={(event) => {
+        if (
+          mode === "read" ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          !event.currentTarget.contains(event.target as Node)
+        )
+          return;
+        const el = event.target as HTMLElement;
+        if (el.closest('input,textarea,select,[contenteditable="true"]')) return;
+        if (event.key === "Escape" && mode === "notes") book.reset();
+        if (event.metaKey || event.ctrlKey) {
+          const key = event.key.toLowerCase();
+          const doc = mode === "draft" ? draft.doc : notes.doc;
+          if (key === "z" || key === "y" || key === "s") {
+            event.preventDefault();
+            if (key === "s") void doc.flush();
+            else {
+              if (mode === "notes") book.reset();
+              if (key === "y" || event.shiftKey) doc.redo();
+              else doc.undo();
+            }
+          }
+        }
+      }}
+    >
+      <div className={s.viewer} inert={mode === "draft"}>
+        <PDFToolbarSlots.Provider
+          value={{
+            center: modes,
+            below:
+              mode === "notes" ? (
+                <NotebookBar
+                  book={book}
+                  title={file.name}
+                  go={(m) => go(m.page, m.points[0][1])}
+                  actions={<ExportButton working={notes} title={file.name} />}
+                />
+              ) : null,
+          }}
+        >
+          {children(
+            (p) => (mode === "notes" ? <InkSurface state={book.surface} page={p} /> : null),
+            setPage,
+          )}
+        </PDFToolbarSlots.Provider>
+      </div>
+      {mode === "notes" && <NoteDetail book={book} />}
+      {mode === "draft" && (
+        <DraftDesk working={draft} title={file.name} modes={modes} locate={locate} page={page} />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,82 @@
+.card {
+  width: min(325px, 82vw);
+  font-size: 13px;
+}
+.card form {
+  display: flex;
+  align-items: center;
+  margin: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.card input,
+.card form button,
+.row button {
+  font: inherit;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  height: 29px;
+  border-radius: 7px;
+}
+.card input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.card form:focus-within {
+  border-color: var(--accent);
+}
+.card form button {
+  display: grid;
+  place-content: center;
+  width: 30px;
+}
+.card button {
+  cursor: pointer;
+}
+.card button:disabled {
+  color: var(--text-secondary);
+  opacity: 0.5;
+  cursor: default;
+}
+.card button:focus-visible {
+  outline: 2px solid var(--focus-outline);
+}
+.row {
+  padding: 3px 4px;
+  display: flex;
+  gap: 3px;
+  font-size: 12px;
+}
+.row button {
+  flex: auto;
+  color: var(--text-secondary);
+}
+.row button:hover,
+.card form button:enabled:hover {
+  background: var(--surface-hover);
+}
+.row button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.card p {
+  margin: 5px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.card > button {
+  display: flex;
+  width: 100%;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.card small {
+  color: var(--accent-strong);
+  margin-right: 8px;
+}
