@@ -46,7 +46,7 @@ export function useNotebook(working: Working<Notes>) {
   function stroke(next: "hand" | "precise") {
     setStyle(next);
     if (!chosen || chosen.points.length < 2) return;
-    const changed = { ...chosen, stroke_style: next, bend: null };
+    const changed = { ...chosen, stroke_style: next };
     if (saved) draw(changed);
     else setPending(changed);
   }

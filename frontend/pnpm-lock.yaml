@@ -101,6 +101,9 @@ importers:
       pele:
         specifier: ^1.13.0
         version: 1.13.0
+      perfect-freehand:
+        specifier: 1.2.0
+        version: 1.2.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2734,6 +2737,9 @@ packages:
   pele@1.13.0:
     resolution: {integrity: sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw==}
     engines: {node: '>=20'}
+
+  perfect-freehand@1.2.0:
+    resolution: {integrity: sha512-h/0ikF1M3phW7CwpZ5MMvKnfpHficWoOEyr//KVNTxV4F6deRK1eYMtHyBKEAKFK0aXIEUK9oBvlF6PNXMDsAw==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -6272,6 +6278,8 @@ snapshots:
       '@napi-rs/canvas': 1.1.0
 
   pele@1.13.0: {}
+
+  perfect-freehand@1.2.0: {}
 
   picocolors@1.1.1: {}
 

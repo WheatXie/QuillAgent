@@ -49,7 +49,7 @@ export function viable(mark: Mark, width: number, height: number) {
     return Math.min(w, h) > 1 && Math.max(w, h) > 3;
   return Math.hypot(w, h) > 3;
 }
-export function extendStroke(before: Point[], pt: Point): Point[] {
+export function extendStroke<T>(before: T[], pt: T): T[] {
   // 超长笔迹均匀抽稀，继续采集，不会在第 2048 点截断。
   const reduced = before.length >= 2048 ? before.filter((_, i) => i % 2 === 0) : before;
   return [...reduced, pt];

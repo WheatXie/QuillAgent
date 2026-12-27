@@ -1,5 +1,6 @@
 import type { Mark, Point } from "./protocol";
 import { bounds } from "./coordinates.ts";
+export { outline, soften } from "./freehand.ts";
 export type PenStyle = NonNullable<Mark["stroke_style"]>;
 export type Sheet = { width: number; height: number };
 const cap = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
@@ -14,36 +15,6 @@ const curve = (a: Point, b: Point, c: Point, d: Point, t: number) =>
   mix(mix(mix(a, b, t), mix(b, c, t), t), mix(mix(b, c, t), mix(c, d, t), t), t);
 function sample(count: number, fn: (t: number) => Point): Point[] {
   return Array.from({ length: count + 1 }, (_, i) => fn(i / count));
-}
-/** 相对纸张的采样距离。先跳过过近的点，再用保端点的二次曲线消掉折角。 */
-export function soften(points: Point[], paper: Sheet, pen: PenStyle = "hand") {
-  if (points.length < 3) return points;
-  const knots: Point[] = [points[0]];
-  const min = pen === "hand" ? 1.7 : 0.55;
-  for (const p of points.slice(1, -1)) {
-    if (length(scale(knots.at(-1)!, paper), scale(p, paper)) >= min) knots.push(p);
-  }
-  const end = points.at(-1)!;
-  if (length(scale(knots.at(-1)!, paper), scale(end, paper)) < min * 0.5 && knots.length > 1)
-    knots.pop();
-  knots.push(end);
-  if (knots.length === 2) return knots;
-  const out = [knots[0]];
-  let prev = knots[0];
-  for (let i = 1; i < knots.length - 1; i++) {
-    const b = knots[i];
-    const next = i === knots.length - 2 ? end : mix(b, knots[i + 1], 0.5);
-    const len =
-      length(scale(prev, paper), scale(b, paper)) + length(scale(b, paper), scale(next, paper));
-    const count = cap(Math.ceil(len / 2), 2, 18);
-    for (let k = 1; k <= count; k++) {
-      const t = k / count;
-      out.push(mix(mix(prev, b, t), mix(b, next, t), t));
-    }
-    prev = next;
-  }
-  out[out.length - 1] = end;
-  return out.length <= 2048 ? out : sample(2047, (t) => out[Math.round(t * (out.length - 1))]);
 }
 /** 用笔迹的 ASCII 标识固定每次落笔的姿态。与 curves.py 同步按 32 位无符号数运算。 */
 function variation(id: string) {
@@ -144,51 +115,4 @@ export function trace(mark: Mark, paper: Sheet): Point[][] {
 }
 export function pathData(pts: Point[]) {
   return pts.length ? "M" + pts.map(str).join(" L") : "";
-}
-
-/** 以路径长度控制收笔，不依赖设备事件频率。线条中段略饱满，左右轮廓用圆帽闭合。 */
-export function outline(points: Point[], width: number) {
-  if (points.length < 3) return "";
-  const distances = [0];
-  for (let i = 1; i < points.length; i++)
-    distances.push(distances[i - 1] + length(points[i], points[i - 1]));
-  const total = distances.at(-1)!;
-  if (total < width * 1.4) return "";
-  const left: Point[] = [],
-    right: Point[] = [];
-  for (let i = 0; i < points.length; i++) {
-    const [x, y] = points[i],
-      a = points[Math.max(i - 1, 0)],
-      b = points[Math.min(i + 1, points.length - 1)];
-    const d = Math.max(0.001, length(a, b));
-    const tx = (b[0] - a[0]) / d,
-      ty = (b[1] - a[1]) / d;
-    const fraction = distances[i] / total;
-    const taper =
-      1 -
-      0.28 * Math.exp(-distances[i] / (width * 2.8)) -
-      0.52 * Math.exp(-(total - distances[i]) / (width * 3.1));
-    const radius =
-      width *
-      0.5 *
-      taper *
-      (1 + 0.09 * Math.sin(fraction * Math.PI * 2) * Math.sin(fraction * Math.PI) + 0.07 * ty * tx);
-    left.push([x - ty * radius, y + tx * radius]);
-    right.push([x + ty * radius, y - tx * radius]);
-  }
-  const arc = (p: Point, q: Point) => {
-    const r = length(p, q) * 0.501;
-    return " A" + r + " " + r + " 0 0 0 " + str(q);
-  };
-  return (
-    pathData(left) +
-    arc(left.at(-1)!, right.at(-1)!) +
-    right
-      .reverse()
-      .slice(1)
-      .map((p) => " L" + str(p))
-      .join("") +
-    arc(right.at(-1)!, left[0]) +
-    " Z"
-  );
 }

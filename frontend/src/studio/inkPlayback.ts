@@ -31,6 +31,53 @@ function line(element: InkElement): Stroke {
   };
 }
 
+let maskIndex = 0;
+
+/** 只在当前笔下生成一个局部遮罩，沿透明中心线显露最终的压感轮廓。 */
+function brush(path: SVGGeometryElement) {
+  const width = Number(path.dataset.nib);
+  const face = path.nextElementSibling;
+  const svg = path.ownerSVGElement;
+  if (!width || !svg || !(face instanceof SVGPathElement)) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const mask = document.createElementNS(ns, "mask");
+  const track = document.createElementNS(ns, "path");
+  const bounds = path.getBBox();
+  const pad = width * 2;
+  mask.id = "ink-progress-" + ++maskIndex;
+  mask.setAttribute("maskUnits", "userSpaceOnUse");
+  mask.setAttribute("x", String(bounds.x - pad));
+  mask.setAttribute("y", String(bounds.y - pad));
+  mask.setAttribute("width", String(bounds.width + pad * 2));
+  mask.setAttribute("height", String(bounds.height + pad * 2));
+  track.setAttribute("d", path.getAttribute("d")!);
+  track.setAttribute("stroke", "white");
+  track.setAttribute("fill", "none");
+  track.setAttribute("stroke-width", String(width * 2.25));
+  track.setAttribute("stroke-linecap", "round");
+  track.setAttribute("stroke-linejoin", "round");
+  mask.append(track);
+  const detach = () => {
+    face.removeAttribute("mask");
+    mask.remove();
+  };
+  return {
+    track,
+    reveal(p: number) {
+      face.style.visibility = "visible";
+      if (p >= 1) detach();
+      else if (!mask.parentNode) {
+        svg.append(mask);
+        face.setAttribute("mask", "url(#" + mask.id + ")");
+      }
+    },
+    clear() {
+      detach();
+      face.style.removeProperty("visibility");
+    },
+  };
+}
+
 /** 取真实曲线与当前缩放、旋转矩阵。每帧沿已采样的笔画行走，避免反复测量页面。 */
 function vector(path: SVGGeometryElement): Stroke | null {
   const matrix = path.getScreenCTM();
@@ -40,18 +87,19 @@ function vector(path: SVGGeometryElement): Stroke | null {
   const samples = Array.from({ length: count + 1 }, (_, i) =>
     path.getPointAtLength((length * i) / count).matrixTransform(matrix),
   );
-  // 自由笔由透明骨架和变宽轮廓组成，先沿骨架走，再交还最终的轮廓。
-  const skeleton = path.getAttribute("stroke") === "transparent";
+  const nib = brush(path);
+  const track = nib?.track ?? path;
   const travel = length * Math.hypot(matrix.a, matrix.b);
-  const size = getComputedStyle(path).vectorEffect === "non-scaling-stroke" ? travel : length;
+  const size =
+    !nib && getComputedStyle(path).vectorEffect === "non-scaling-stroke" ? travel : length;
   return {
     entry: samples[0],
     length: travel,
     advance(p) {
-      path.style.visibility = "visible";
-      if (skeleton) path.style.stroke = "currentColor";
-      path.style.strokeDasharray = String(size + 1);
-      path.style.strokeDashoffset = String((1 - p) * (size + 1));
+      track.style.visibility = "visible";
+      track.style.strokeDasharray = String(size + 1);
+      track.style.strokeDashoffset = String((1 - p) * (size + 1));
+      nib?.reveal(p);
       const a = Math.min(count - 1, Math.floor(p * count));
       const t = p * count - a;
       return {
@@ -61,8 +109,8 @@ function vector(path: SVGGeometryElement): Stroke | null {
     },
     restore() {
       for (const key of ["visibility", "stroke-dasharray", "stroke-dashoffset"])
-        path.style.removeProperty(key);
-      if (skeleton) path.style.removeProperty("stroke");
+        track.style.removeProperty(key);
+      nib?.clear();
     },
   };
 }

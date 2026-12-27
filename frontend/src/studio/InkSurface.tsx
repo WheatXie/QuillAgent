@@ -1,19 +1,12 @@
-import { memo, useRef, useState, type PointerEvent as Pointer } from "react";
+import { Fragment, memo, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { PDFViewerPageOverlayProps } from "@/components/extend/pdf-viewer";
 import { uniqueId, type Mark, type MarkKind, type Point } from "./protocol";
 import { PassageHint } from "./PassageHint";
 import { paperColor, type Ink } from "./ink";
-import {
-  shiftedDiagram,
-  replaceMarks,
-  bounds,
-  pagePoint,
-  translated,
-  viable,
-  extendStroke,
-} from "./coordinates";
-import { trace, outline, soften, pathData, bendAt, type PenStyle } from "./nib";
+import { shiftedDiagram, replaceMarks, bounds, pagePoint, translated, viable } from "./coordinates";
+import { trace, pathData, bendAt, type PenStyle, type Sheet } from "./nib";
+import { outline, pressureAt, recordSample, smoothStroke } from "./freehand";
 import s from "./InkSurface.module.css";
 
 export type Pen = MarkKind | "select" | "erase";
@@ -34,6 +27,7 @@ export interface InkState {
 
 type Drag = {
   pointer: number;
+  lastTime: number;
   start: Point;
   original: Mark;
   moving?: Mark[];
@@ -41,6 +35,11 @@ type Drag = {
   action: "bend" | "draw" | "move" | "resize" | "pick";
   moved: boolean;
 };
+
+function prepared({ current, action }: Drag, paper: Sheet): Mark {
+  if (action !== "draw" || current.kind !== "pen") return current;
+  return { ...current, ...smoothStroke(current, paper, current.stroke_style) };
+}
 
 const Artwork = memo(function Artwork({
   width,
@@ -67,12 +66,16 @@ const Artwork = memo(function Artwork({
   const box = { x: x * width, y: y * height, width: (r - x) * width, height: (b - y) * height };
   const hand = mark.stroke_style === "hand";
   const fill = mark.kind === "highlight";
-  const lines =
-    line || mark.kind === "pen" || (hand && (mark.kind === "box" || mark.kind === "ellipse"))
-      ? trace(mark, { width, height })
-      : [];
-  const bend = line ? lines[0][Math.floor(lines[0].length / 2)] : null;
-  const nib = hand && mark.kind === "pen" ? outline(lines[0], mark.width) : "";
+  const lines = useMemo(() => {
+    if (!line && mark.kind !== "pen" && !(hand && (mark.kind === "box" || mark.kind === "ellipse")))
+      return [];
+    return trace(mark, { width, height }).map((points) => ({
+      d: pathData(points),
+      midpoint: points[Math.floor(points.length / 2)],
+      nib: hand ? outline(points, mark.width, mark.pressures) : "",
+    }));
+  }, [mark, line, hand, width, height]);
+  const bend = line ? lines[0].midpoint : null;
   const size = Math.min(34, Math.max(20, 21 * scale));
   return (
     <div className={s.artwork} style={{ color }}>
@@ -130,10 +133,16 @@ const Artwork = memo(function Artwork({
             strokeLinejoin="round"
             fill="none"
           >
-            {lines.map((points, i) => (
-              <path key={i} d={pathData(points)} stroke={nib ? "transparent" : "currentColor"} />
+            {lines.map(({ d, nib }, i) => (
+              <Fragment key={i}>
+                <path
+                  d={d}
+                  data-nib={nib ? mark.width : undefined}
+                  stroke={nib ? "transparent" : "currentColor"}
+                />
+                {nib && <path d={nib} fill="currentColor" stroke="none" />}
+              </Fragment>
             ))}
-            {nib && <path d={nib} fill="currentColor" stroke="none" />}
             {!hand && mark.kind === "ellipse" && (
               <ellipse
                 cx={((x + r) * width) / 2}
@@ -160,8 +169,8 @@ const Artwork = memo(function Artwork({
               data-mark={mark.id}
               strokeWidth={Math.max(12, w + 8)}
             >
-              {lines.map((points, i) => (
-                <path key={i} d={pathData(points)} />
+              {lines.map(({ d }, i) => (
+                <path key={i} d={d} />
               ))}
               {!hand && mark.kind === "ellipse" && (
                 <ellipse
@@ -255,7 +264,8 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       original = {
         kind: tool,
         id: uniqueId(),
-        points: text ? [origin] : [origin, origin],
+        points: text || tool === "pen" ? [origin] : [origin, origin],
+        ...(tool === "pen" && state.style === "hand" && { pressures: [pressureAt(e.nativeEvent)] }),
         text: "",
         page: pageNumber,
         width: state.width,
@@ -269,6 +279,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
       pointer: e.pointerId,
+      lastTime: e.timeStamp,
       start: origin,
       current: original,
       original,
@@ -307,20 +318,19 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       setPreview(d.current);
       return;
     } else if (d.original.kind === "pen") {
-      coords = d.current.points;
       const rect = target.getBoundingClientRect();
-      const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
-      for (const evt of events)
-        coords = extendStroke(coords, pagePoint(evt.clientX, evt.clientY, rect, rotation));
-      if (Math.hypot(coords.at(-1)![0] - p[0], coords.at(-1)![1] - p[1]) > 0.00001)
-        coords = extendStroke(coords, p);
+      const trail = { ...d.current };
+      for (const evt of e.nativeEvent.getCoalescedEvents?.() ?? []) {
+        const pt = pagePoint(evt.clientX, evt.clientY, rect, rotation);
+        d.lastTime = recordSample(trail, pt, evt, d.lastTime, paper);
+      }
+      d.lastTime = recordSample(trail, p, e.nativeEvent, d.lastTime, paper);
+      d.current = trail;
+      setPreview(prepared(d, paper));
+      return;
     } else coords = [d.original.points[0], p];
     d.current = { ...d.original, points: coords };
-    setPreview(
-      d.action === "draw" && d.current.kind === "pen"
-        ? { ...d.current, points: soften(coords, paper, state.style) }
-        : d.current,
-    );
+    setPreview(d.current);
   }
   function cancel() {
     drag.current = null;
@@ -331,10 +341,7 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
     const d = drag.current;
     if (!d || e.pointerId !== d.pointer) return;
     move(e);
-    const mark =
-      d.action === "draw" && d.current.kind === "pen"
-        ? { ...d.current, points: soften(d.current.points, paper, state.style) }
-        : d.current;
+    const mark = prepared(d, paper);
     cancel();
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
