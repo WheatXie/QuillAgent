@@ -142,8 +142,8 @@ export function useAssistant() {
       const proposal = await send<Proposal>(
         "POST",
         url + "plan",
-        { ...run.server, ...task },
-        AbortSignal.any([run.abort.signal, AbortSignal.timeout(95000)]),
+        { ...run.server, ...task, illustration },
+        AbortSignal.any([run.abort.signal, AbortSignal.timeout(illustration ? 165000 : 95000)]),
       );
       if (current.current !== run) return;
       if (!proposal.content || !proposal.steps.length) {

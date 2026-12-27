@@ -3,8 +3,9 @@
 from typing import Annotated, Literal, Self
 from uuid import uuid4
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from . import pen_path
 from .types import (
     PAIR_SIZE,
     Annotation,
@@ -93,8 +94,32 @@ class Illustration(Record):
     size: float = Field(default=0.30, ge=0.10, le=0.72)
     facing: Literal["left", "right"] = "left"
     expression: Literal["curious", "sleepy", "wink"] = "curious"
-    ink: Ink = "midnight"
-    accent: Ink = "coral"
+    ink: Ink
+    accent: Ink
+
+    @model_validator(mode="before")
+    @classmethod
+    def palette(cls, value: object) -> object:
+        """主色由作者决定。只点名一种颜色时，细节亦用它；不强加第二种颜色。"""
+        if not isinstance(value, dict):
+            return value
+        source = dict(value)
+        strokes = source.get("strokes")
+        if "ink" not in source and isinstance(strokes, list):
+            for stroke in strokes:
+                if isinstance(stroke, dict) and stroke.get("ink"):
+                    source["ink"] = stroke["ink"]
+                    break
+        if "ink" not in source:
+            raise ValueError("请为本幅画选主色 ink，使用六位 #RRGGBB")
+        source.setdefault("accent", source["ink"])
+        return source
+
+    @field_validator("strokes", mode="before")
+    @classmethod
+    def expand(cls, value: object) -> object:
+        """支持多笔共用同一种墨色和粗细。"""
+        return pen_path.expand(value)
 
     @model_validator(mode="after")
     def source(self) -> Self:
@@ -160,8 +185,11 @@ class Typeset(Record):
 
 
 type Edit = Replace | Insert | FormatBlock | Typeset
-type Illustrate = MarkText | Draw | Illustration | Diagram | Reply
-type Operation = Annotated[Edit | Illustrate, Field(discriminator="op")]
+# 直接列出各动作。嵌套命名联合会把一笔错误展开成所有动作的报错，模型收不到真正的原因。
+type Operation = Annotated[
+    Replace | Insert | FormatBlock | Typeset | MarkText | Draw | Illustration | Diagram | Reply,
+    Field(discriminator="op"),
+]
 
 
 class Plan(Record):
@@ -194,6 +222,7 @@ class Request(Job):
     page: int = Field(ge=1)
     selected: Key | None = None
     vision: bool = False
+    illustration: bool = False
 
 
 class Confirm(Job):

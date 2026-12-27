@@ -26,6 +26,7 @@ router = APIRouter(prefix="/api/files/{file_id}/studio/{kind}/assistant")
 type SessionDep = Annotated[AsyncSession, Depends(get_session)]
 _IN_FLIGHT: dict[str, asyncio.Task[Review]] = {}
 _PLAN_SECONDS = 85
+_ART_SECONDS = 150
 _LEASE = timedelta(seconds=120)
 _REVIEW = timedelta(minutes=10)
 
@@ -78,6 +79,8 @@ async def start(file_id: str, kind: Kind, body: Version, db: SessionDep) -> Job:
 
 
 async def _read(db: AsyncSession, row: PaperLayer, target: Target, body: Request) -> _Source:
+    if target.kind == "draft" and body.illustration:
+        raise ApiError(ErrorCode.LAYER_INVALID, "手绘只在批注层开放")
     if target.kind == "draft" and body.vision:
         raise ApiError(ErrorCode.LAYER_INVALID, "编辑模式只读取当前稿件文字")
     if not body.instruction.strip():
@@ -89,6 +92,10 @@ async def _read(db: AsyncSession, row: PaperLayer, target: Target, body: Request
         await paper.original(db, target.file_id),
         skills.choose(library, target.kind, body.instruction),
     )
+    if body.illustration:
+        context.space.illustration = True
+        # 从进入构图开始计时。强制关闭后即使客户端没能通知服务端，也不会长期锁页。
+        row.lease_until = utcnow() + timedelta(seconds=_ART_SECONDS + 20)
     row.proposal = {"working": True}
     await db.commit()
     return context
@@ -110,7 +117,7 @@ async def _wait(source: _Source, body: Request) -> Review:
     task = asyncio.create_task(_prepare(source, body))
     _IN_FLIGHT[body.lease] = task
     try:
-        async with asyncio.timeout(_PLAN_SECONDS):
+        async with asyncio.timeout(_ART_SECONDS if body.illustration else _PLAN_SECONDS):
             return await task
     except TimeoutError as exc:
         raise ApiError(ErrorCode.PROVIDER_TIMEOUT, "这次操作耗时较长，请缩小范围") from exc

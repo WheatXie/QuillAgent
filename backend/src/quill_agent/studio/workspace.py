@@ -89,6 +89,7 @@ class Workspace:
     page_count: int
     selected: str | None
     page: passages.Page | None = None
+    illustration: bool = False
     _excerpts: dict[str, list[str]] = field(default_factory=dict, init=False)
     _shown: dict[int, str] = field(default_factory=dict, init=False)
 
