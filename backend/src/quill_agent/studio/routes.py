@@ -9,12 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from quill_agent.db.engine import get_session
 from quill_agent.db.models import PaperLayer
 
-from . import lookup, paper, publishing, store
+from . import assistant, lookup, paper, publishing, store
 from .store import Target
 from .types import Content, HistoryItem, Kind, Notes, Save, SearchRequest, Snapshot, Version
 
 router = APIRouter()
 router.include_router(paper.router)
+router.include_router(assistant.router)
 layers = APIRouter(prefix="/api/files/{file_id}/studio")
 type SessionDep = Annotated[AsyncSession, Depends(get_session)]
 

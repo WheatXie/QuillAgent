@@ -165,12 +165,19 @@ def _mapping(rows: tuple[Line, ...]) -> tuple[str, list[tuple[int, int]]]:
     return "".join(text), positions
 
 
-def _quote(lines: tuple[Line, ...], first: tuple[int, int], last: tuple[int, int]) -> Passage:
+def _quote(
+    lines: tuple[Line, ...],
+    shown: dict[int, str] | None,
+    first: tuple[int, int],
+    last: tuple[int, int],
+) -> Passage:
     boxes: list[Box] = []
     pieces = []
     for row in lines[first[0] - 1 : last[0]]:
         a = first[1] if row.number == first[0] else 0
         b = last[1] + 1 if row.number == last[0] else len(row.text)
+        if shown is not None and len(shown.get(row.number, "")) < b:
+            raise AmbiguousError("引用超出已读范围，请缩短原句或选择可见行")
         piece = row.text[a:b]
         if not piece.strip():
             continue
@@ -179,8 +186,16 @@ def _quote(lines: tuple[Line, ...], first: tuple[int, int], last: tuple[int, int
     return Passage("\n".join(pieces), boxes)
 
 
-def locate(page: Page, quote: str, start: int | None = None, end: int | None = None) -> Passage:
+def locate(
+    page: Page,
+    quote: str,
+    start: int | None = None,
+    end: int | None = None,
+    *,
+    shown: dict[int, str] | None = None,
+) -> Passage:
     """没给起始行就全页唯一匹配。给了起始行，仍要逐字匹配。"""
+
     if start is not None and not 1 <= start <= len(page.lines):
         raise AmbiguousError("起始行不在本页，请使用给出的 line")
     if end is not None and (
@@ -191,7 +206,7 @@ def locate(page: Page, quote: str, start: int | None = None, end: int | None = N
         if start is None:
             raise AmbiguousError("需要引用原句或指定 line")
         last = end or start
-        return _quote(page.lines, (start, 0), (last, len(page.lines[last - 1].text) - 1))
+        return _quote(page.lines, shown, (start, 0), (last, len(page.lines[last - 1].text) - 1))
     rows = page.lines[start - 1 : end or start - 1 + MAX_LINES] if start else page.lines
     haystack, positions = _mapping(rows)
     needle = _normalized(quote)
@@ -205,4 +220,4 @@ def locate(page: Page, quote: str, start: int | None = None, end: int | None = N
     first, last = positions[index], positions[index + len(needle) - 1]
     if last[0] - first[0] >= MAX_LINES or (end and last[0] != end):
         raise AmbiguousError("引用过长或结束行不对，请选 48 行以内的连续原文")
-    return _quote(page.lines, first, last)
+    return _quote(page.lines, shown, first, last)

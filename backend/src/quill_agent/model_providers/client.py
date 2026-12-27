@@ -143,6 +143,7 @@ class ToolChatMessage(TypedDict, total=False):
 
     role: Required[Literal["system", "user", "assistant", "tool"]]
     content: str | None
+    image_png_base64: str
     tool_calls: list[ToolCallPayload]
     tool_call_id: str
     name: str
@@ -405,7 +406,21 @@ def _sdk_tool_messages(messages: Sequence[ToolChatMessage]) -> list[ChatCompleti
         if role == "system":
             params.append({"role": "system", "content": content or ""})
         elif role == "user":
-            params.append({"role": "user", "content": content or ""})
+            if image := message.get("image_png_base64"):
+                params.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": content or ""},
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": "data:image/png;base64," + image},
+                            },
+                        ],
+                    }
+                )
+            else:
+                params.append({"role": "user", "content": content or ""})
         elif role == "tool":
             params.append(
                 {

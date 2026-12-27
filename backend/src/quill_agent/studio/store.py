@@ -54,7 +54,9 @@ async def layer(
 ) -> PaperLayer:
     """原件未变时允许沿用旧稿，重解析不会以新的块编号覆盖历史出处。"""
     file = await active_file(db, target.file_id, lock=write)
-    stored = await db.get(PaperLayer, (file.id, target.kind), populate_existing=True)
+    stored = await db.get(
+        PaperLayer, (file.id, target.kind), populate_existing=True, with_for_update=write
+    )
     if not stored:
         raise ApiError(ErrorCode.LAYER_MISSING)
     if stored.source_hash != file.content_hash:
