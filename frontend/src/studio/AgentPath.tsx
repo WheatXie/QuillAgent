@@ -1,6 +1,12 @@
-import { useEffect, useEffectEvent, type RefObject } from "react";
-import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { type Proposal, stepElement } from "./assistant";
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+} from "motion/react";
+import { actionNames, type Proposal, type ProposalStep, stepElement } from "./assistant";
 import { inkPlayback } from "./inkPlayback";
 import s from "./AgentStage.module.css";
 
@@ -8,21 +14,57 @@ function frame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
+// 从编辑稿的真实文字测量落点。替换后沿用原偏移，避免同一句出现多次时指到别处。
+function textRange(target: Element, step: ProposalStep, offset?: number) {
+  const text = target.querySelector("[data-text]")?.firstChild;
+  if (!(text instanceof Text)) return;
+  const range = document.createRange();
+  if (step.operation === "replace") {
+    const value = offset === undefined ? step.before : step.after;
+    const at = offset ?? text.data.indexOf(value);
+    if (at < 0 || text.data.slice(at, at + value.length) !== value) return;
+    range.setStart(text, at);
+    range.setEnd(text, at + value.length);
+  } else {
+    range.selectNodeContents(text);
+  }
+  return range;
+}
+
+function locate(root: HTMLElement | null, step: ProposalStep, final = false) {
+  const target = stepElement(root, step, final);
+  if (step.operation !== "layout" || !target) return target;
+  if (step.after.startsWith("footer "))
+    return target.querySelector("footer") ?? target.lastElementChild;
+  return target.querySelector("header") ?? target.firstElementChild;
+}
+
 interface Props {
   root: RefObject<HTMLElement | null>;
   plan: Proposal;
+  current: number;
   land: (index: number, arriving?: boolean) => void;
   inspect: (index: number) => void;
 }
 
 /** 指针只指向已核对的目标。找不到 DOM 落点时省略这一段移动。 */
-export function AgentPath({ root, plan, land, inspect }: Props) {
+export function AgentPath({ root, plan, current, land, inspect }: Props) {
+  const cursor = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0),
     y = useMotionValue(0),
     turn = useMotionValue(0);
   const opacity = useMotionValue(0),
     scale = useMotionValue(1);
   const reduced = useReducedMotion();
+  useMotionValueEvent(x, "change", (value) => {
+    const flip = String(value > innerWidth - 116);
+    if (cursor.current && cursor.current.dataset.flip !== flip) cursor.current.dataset.flip = flip;
+  });
+  useMotionValueEvent(y, "change", (value) => {
+    const above = String(value > innerHeight - 60);
+    if (cursor.current && cursor.current.dataset.above !== above)
+      cursor.current.dataset.above = above;
+  });
   const show = useEffectEvent(land);
   const finish = useEffectEvent(inspect);
   useEffect(() => {
@@ -92,14 +134,16 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
       for (const [i, step] of plan.steps.entries()) {
         if (signal.aborted) return;
         show(i, true);
-        const target = stepElement(root.current, step);
+        const target = locate(root.current, step);
         if (!target) {
           opacity.set(0);
           show(i);
           await frame();
           continue;
         }
-        const mark = target.getBoundingClientRect();
+        const original = textRange(target, step);
+        const offset = original?.startOffset;
+        const mark = original?.getBoundingClientRect() ?? target.getBoundingClientRect();
         const bounds = root.current?.getBoundingClientRect();
         if (
           !bounds ||
@@ -112,32 +156,49 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
         }
         await frame();
         if (signal.aborted) return;
-        const rect = target.getBoundingClientRect();
+        const lines = original?.getClientRects();
+        const insert = step.operation === "insert_after";
+        const rect = lines?.[insert ? lines.length - 1 : 0] ?? target.getBoundingClientRect();
         const drawing = inkPlayback(root.current, step);
         if (drawing) {
           await trace(i, drawing);
           await glide(155, (v) => opacity.set(i === plan.steps.length - 1 ? 1 - v : 1));
           continue;
         }
-        const tx = rect.left + Math.min(24, rect.width * 0.25);
+        const tx = insert
+          ? rect.right
+          : rect.left + (original ? 1 : Math.min(24, rect.width * 0.25));
         const ty = rect.top + Math.min(24, rect.height * 0.68);
+        if (tx < 0 || tx > innerWidth || ty < 0 || ty > innerHeight) {
+          opacity.set(0);
+          show(i);
+          await frame();
+          continue;
+        }
         await approach(tx, ty);
         if (signal.aborted) return;
         await glide(114, (v) => scale.set(1 - 0.2 * v));
         if (signal.aborted) return;
+        if (original && step.operation === "replace" && CSS.highlights)
+          CSS.highlights.set("quill-agent-edit", new Highlight(original));
         show(i);
         await frame();
         if (signal.aborted) return;
-        const end = stepElement(root.current, step, true)?.getBoundingClientRect();
-        const span = end ? Math.min(end.width * 0.82, 400) : 0;
-        const dest = end && step.operation !== "layout" ? end.left + span : tx;
-        const dy = end && step.operation === "insert_after" ? end.top + 16 : ty;
+        const changed = locate(root.current, step, true);
+        const next = changed && textRange(changed, step, offset);
+        if (next && CSS.highlights) CSS.highlights.set("quill-agent-edit", new Highlight(next));
+        const endLines = next?.getClientRects();
+        const end = endLines?.[endLines.length - 1];
+        const dest = end ? Math.min(innerWidth - 4, end.right) : tx;
+        const dy = end ? Math.min(innerHeight - 8, end.top + end.height * 0.68) : ty;
+        const span = Math.hypot(dest - tx, dy - ty);
         await glide(400 + Math.min(span * 0.8, 230), (v) => {
           scale.set(0.8 + 0.2 * Math.min(v * 3, 1) + Math.sin(v * Math.PI) * 0.08);
           x.set(tx + (dest - tx) * v);
           y.set(ty + (dy - ty) * v + Math.sin(v * Math.PI) * 4);
         });
         await glide(195, (v) => opacity.set(i === plan.steps.length - 1 ? 1 - v : 1));
+        CSS.highlights?.delete("quill-agent-edit");
       }
       if (!signal.aborted) finish(0);
     }
@@ -147,10 +208,11 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
     return () => {
       abort.abort();
       animation?.stop();
+      CSS.highlights?.delete("quill-agent-edit");
     };
   }, [plan, reduced, root, x, y, turn, scale, opacity]);
   return (
-    <motion.div className={s.cursor} aria-hidden style={{ x, y, opacity }}>
+    <motion.div ref={cursor} className={s.cursor} aria-hidden style={{ x, y, opacity }}>
       <motion.svg
         viewBox="0 0 30 34"
         style={{ rotate: turn, scale, transformOrigin: "3px 3px" }}
@@ -160,12 +222,11 @@ export function AgentPath({ root, plan, land, inspect }: Props) {
         <path
           d="M3.5 2.8Q1 1.5 1.7 4.6l6 24.8q.85 3.1 2.6.35l5.65-10.2q.5-.9 1.6-1.2l9.2-1.8q3.15-.75.55-2.3Z"
           fill="currentColor"
-          stroke="white"
           strokeWidth="2"
           strokeLinejoin="round"
         />
       </motion.svg>
-      <span>Agent</span>
+      <span>{actionNames[plan.steps[current].operation]}</span>
     </motion.div>
   );
 }

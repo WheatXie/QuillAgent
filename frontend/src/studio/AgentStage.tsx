@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useEffectEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, ChevronLeft, ChevronRight, Square, Eye, X, CircleAlert } from "lucide-react";
 import { AgentField } from "./AgentField";
 import { AgentPath } from "./AgentPath";
@@ -156,8 +156,8 @@ export function AgentStage({
   const dock = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const { phase, proposal, current, expires } = state;
-  const reviewing = phase === "review" || phase === "accepting";
-  const working = phase !== "review" && phase !== "message";
+  const reviewing = phase === "review";
+  const working = phase === "base" || phase === "planning" || phase === "playing";
   const expire = useEffectEvent(desk.expire);
   useLayoutEffect(() => {
     const node = panel.current;
@@ -171,21 +171,22 @@ export function AgentStage({
     return () => clearTimeout(timeout);
   }, [expires]);
   useLayoutEffect(() => {
-    if (!reviewing || !proposal || !dock.current) return;
     const card = dock.current;
+    if (!card) return;
+    if (!card.contains(document.activeElement))
+      card.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
+    if (!reviewing || !proposal) return;
     const step = proposal.steps[current];
     const target =
       stepElement(root.current, step, !state.compare) ?? stepElement(root.current, step);
     if (!target) return;
     function position() {
-      if (!target) return;
+      if (!target || !card) return;
       target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       const rect = target.getBoundingClientRect();
       card.dataset.side = rect.left + rect.width / 2 > innerWidth * 0.52 ? "left" : "right";
     }
     position();
-    if (phase === "review" && !card.contains(document.activeElement))
-      card.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
     target.setAttribute("data-agent-focus", "true");
     window.addEventListener("resize", position);
     return () => {
@@ -205,13 +206,23 @@ export function AgentStage({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (working && e.key === "Tab") {
+          e.preventDefault();
+          dock.current?.querySelector("button")?.focus({ preventScroll: true });
+        }
         if ((e.ctrlKey || e.metaKey) && ["s", "z", "y"].includes(e.key.toLowerCase()))
           e.preventDefault();
       }}
     >
-      {working && <AgentField />}
+      <AnimatePresence>{working && <AgentField />}</AnimatePresence>
       {phase === "playing" && proposal && (
-        <AgentPath root={root} plan={proposal} land={desk.land} inspect={desk.inspect} />
+        <AgentPath
+          root={root}
+          plan={proposal}
+          current={current}
+          land={desk.land}
+          inspect={desk.inspect}
+        />
       )}
       <motion.div
         ref={dock}
@@ -243,19 +254,29 @@ export function AgentStage({
             <div role="status" className={s.status}>
               <strong>{status[phase]}</strong>
               <span>
-                {proposal
-                  ? actionNames[proposal.steps[current].operation] +
-                    " · " +
-                    (current + 1) +
-                    " / " +
-                    proposal.steps.length
-                  : state.title + " · 暂时由助手操作"}
+                {phase === "accepting"
+                  ? state.title
+                  : proposal
+                    ? actionNames[proposal.steps[current].operation] +
+                      " · " +
+                      (current + 1) +
+                      " / " +
+                      proposal.steps.length
+                    : state.title + " · 暂时由助手操作"}
               </span>
             </div>
-            <button type="button" className={s.stop} onClick={desk.close}>
-              <Square size={11} fill="currentColor" />
-              停止
-            </button>
+            {working && (
+              <button
+                type="button"
+                className={s.stop}
+                onClick={desk.close}
+                aria-keyshortcuts="Escape"
+              >
+                <Square size={11} fill="currentColor" />
+                停止
+                <kbd aria-hidden>Esc</kbd>
+              </button>
+            )}
           </>
         )}
       </motion.div>
