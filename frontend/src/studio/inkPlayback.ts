@@ -1,15 +1,6 @@
-import type { ProposalStep } from "./assistant";
+import type { Proposal, ProposalStep } from "./assistant";
+import { canJoin, drawable, maxPens, type Drawing, type Stroke } from "./inkSchedule.ts";
 
-interface Point {
-  x: number;
-  y: number;
-}
-interface Stroke {
-  entry: Point;
-  length: number;
-  advance: (ratio: number) => Point;
-  restore: () => void;
-}
 type InkElement = HTMLElement | SVGElement;
 
 function line(element: InkElement): Stroke {
@@ -18,6 +9,7 @@ function line(element: InkElement): Stroke {
   const entry = { x: rect.left, y: rect.top + rect.height * (under ? 0.75 : 0.55) };
   return {
     entry,
+    exit: { x: rect.right, y: entry.y },
     length: Math.max(rect.width, 60),
     advance(progress) {
       element.style.visibility = "visible";
@@ -94,11 +86,12 @@ function vector(path: SVGGeometryElement): Stroke | null {
     !nib && getComputedStyle(path).vectorEffect === "non-scaling-stroke" ? travel : length;
   return {
     entry: samples[0],
+    exit: samples[count],
     length: travel,
     advance(p) {
       track.style.visibility = "visible";
       track.style.strokeDasharray = String(size + 1);
-      track.style.strokeDashoffset = String((1 - p) * (size + 1));
+      track.style.strokeDashoffset = String(size + 1 - p * size);
       nib?.reveal(p);
       const a = Math.min(count - 1, Math.floor(p * count));
       const t = p * count - a;
@@ -115,14 +108,10 @@ function vector(path: SVGGeometryElement): Stroke | null {
   };
 }
 
-export function inkPlayback(root: HTMLElement | null, step: ProposalStep) {
-  if (!root || !step.page || step.operation === "reply") return null;
+function inkPlayback(pending: Map<string, InkElement[]>, step: ProposalStep) {
   const strokes: Stroke[] = [];
   for (const id of step.ids) {
-    const elements = root.querySelectorAll<InkElement>(
-      '[data-pending="true"] [data-mark="' + CSS.escape(id) + '"]',
-    );
-    for (const el of elements) {
+    for (const el of pending.get(id) ?? []) {
       if (el instanceof SVGGElement) {
         for (const item of el.querySelectorAll<SVGGeometryElement>("path, rect, ellipse")) {
           if (item.getAttribute("stroke") === "none") continue;
@@ -136,4 +125,60 @@ export function inkPlayback(root: HTMLElement | null, step: ProposalStep) {
   }
   if (!strokes.length) return null;
   return { strokes, clear: () => strokes.forEach((stroke) => stroke.restore()) };
+}
+
+/** 只将相邻、独立、同页的新图放在一起。若有一个目标尚未挂载，保持原始次序。 */
+export function inkBatch(root: HTMLElement | null, plan: Proposal, start: number) {
+  const step = plan.steps[start];
+  if (!root || !step.page || step.operation === "reply") return [];
+  const pending = new Map<string, InkElement[]>();
+  for (const el of root.querySelectorAll<InkElement>('[data-pending="true"] [data-mark]')) {
+    const id = el.dataset.mark!;
+    const items = pending.get(id);
+    if (items) items.push(el);
+    else pending.set(id, [el]);
+  }
+  const first = inkPlayback(pending, step);
+  if (!first) return [];
+  const batch = [first];
+  if (!drawable(plan.steps[start]) || plan.content?.kind !== "notes" || !plan.steps[start + 1])
+    return batch;
+  const bounds = root.getBoundingClientRect();
+  const view = {
+    left: Math.max(0, bounds.left) + 8,
+    right: Math.min(innerWidth, bounds.right) - 8,
+    top: Math.max(0, bounds.top) + 56,
+    bottom: Math.min(innerHeight, bounds.bottom) - 96,
+  };
+  const members = new Map(plan.content.items.map((mark) => [mark.id, mark.group_id]));
+  const running: Drawing[] = [];
+  for (const step of plan.steps.slice(start, start + maxPens)) {
+    if (!step.page || !drawable(step) || !step.ids.length) break;
+    const keys = new Set<string>();
+    const area = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const id of step.ids) {
+      const items = pending.get(id);
+      if (!items || !members.has(id)) return batch;
+      const group = members.get(id);
+      keys.add(id);
+      if (group) keys.add(group);
+      for (const item of items) {
+        const box = item.getBoundingClientRect();
+        if (!box.width && !box.height) return batch;
+        area.left = Math.min(area.left, box.left);
+        area.right = Math.max(area.right, box.right);
+        area.top = Math.min(area.top, box.top);
+        area.bottom = Math.max(area.bottom, box.bottom);
+      }
+    }
+    const candidate = { area, keys, page: step.page };
+    if (!canJoin(running, candidate, view)) break;
+    if (running.length) {
+      const next = inkPlayback(pending, step);
+      if (!next) break;
+      batch.push(next);
+    }
+    running.push(candidate);
+  }
+  return batch;
 }

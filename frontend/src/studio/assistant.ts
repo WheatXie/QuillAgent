@@ -56,6 +56,7 @@ export interface Stage {
   proposal?: Proposal;
   count: number;
   current: number;
+  parallel?: number;
   original?: Content;
   compare?: boolean;
   expires?: number;

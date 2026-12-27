@@ -155,7 +155,7 @@ export function AgentStage({
   const panel = useRef<HTMLDialogElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
-  const { phase, proposal, current, expires } = state;
+  const { phase, proposal, current, expires, parallel = 1 } = state;
   const reviewing = phase === "review";
   const working = phase === "base" || phase === "planning" || phase === "playing";
   const expire = useEffectEvent(desk.expire);
@@ -206,9 +206,18 @@ export function AgentStage({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (working && e.key === "Tab") {
+        if (working && e.key === "Tab" && dock.current) {
           e.preventDefault();
-          dock.current?.querySelector("button")?.focus({ preventScroll: true });
+          const actions = Array.from(
+            dock.current.querySelectorAll<HTMLButtonElement>("button:enabled"),
+          );
+          const i = actions.findIndex((button) => button === document.activeElement);
+          const next = (i + (e.shiftKey ? -1 : 1) + actions.length) % actions.length;
+          actions[next]?.focus({ preventScroll: true });
+        }
+        if (phase === "playing" && e.key === "End") {
+          e.preventDefault();
+          desk.inspect(0);
         }
         if ((e.ctrlKey || e.metaKey) && ["s", "z", "y"].includes(e.key.toLowerCase()))
           e.preventDefault();
@@ -220,6 +229,7 @@ export function AgentStage({
           root={root}
           plan={proposal}
           current={current}
+          parallel={parallel}
           land={desk.land}
           inspect={desk.inspect}
         />
@@ -257,11 +267,20 @@ export function AgentStage({
                 {phase === "accepting"
                   ? state.title
                   : proposal
-                    ? actionNames[proposal.steps[current].operation] +
-                      " · " +
-                      (current + 1) +
-                      " / " +
-                      proposal.steps.length
+                    ? parallel > 1
+                      ? "同时绘制 " +
+                        parallel +
+                        " 处 · " +
+                        (current + 1) +
+                        "–" +
+                        (current + parallel) +
+                        " / " +
+                        proposal.steps.length
+                      : actionNames[proposal.steps[current].operation] +
+                        " · " +
+                        (current + 1) +
+                        " / " +
+                        proposal.steps.length
                     : state.title + " · 暂时由助手操作"}
               </span>
             </div>
@@ -275,6 +294,18 @@ export function AgentStage({
                 <Square size={11} fill="currentColor" />
                 停止
                 <kbd aria-hidden>Esc</kbd>
+              </button>
+            )}
+            {phase === "playing" && (
+              <button
+                type="button"
+                className={s.skip}
+                onClick={() => desk.inspect(0)}
+                aria-keyshortcuts="End"
+                title="跳至审阅（End）"
+              >
+                跳至审阅
+                <ChevronRight size={15} />
               </button>
             )}
           </>

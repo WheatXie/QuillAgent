@@ -1,14 +1,19 @@
-import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useMotionValueEvent,
-  useReducedMotion,
-} from "motion/react";
+import { useEffect, useEffectEvent, useState, type RefObject } from "react";
+import { animate, motionValue, useReducedMotion } from "motion/react";
 import { actionNames, type Proposal, type ProposalStep, stepElement } from "./assistant";
-import { inkPlayback } from "./inkPlayback";
-import s from "./AgentStage.module.css";
+import { inkBatch } from "./inkPlayback";
+import { drawable, maxPens, scheduleStrokes, timeForBatch } from "./inkSchedule";
+import { AgentCursor, type CursorMotion } from "./AgentCursor";
+
+function createCursor(): CursorMotion {
+  return {
+    x: motionValue(0),
+    y: motionValue(0),
+    turn: motionValue(0),
+    opacity: motionValue(0),
+    scale: motionValue(1),
+  };
+}
 
 function frame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -43,28 +48,16 @@ interface Props {
   root: RefObject<HTMLElement | null>;
   plan: Proposal;
   current: number;
-  land: (index: number, arriving?: boolean) => void;
+  parallel: number;
+  land: (index: number, arriving?: boolean, parallel?: number) => void;
   inspect: (index: number) => void;
 }
 
 /** 指针只指向已核对的目标。找不到 DOM 落点时省略这一段移动。 */
-export function AgentPath({ root, plan, current, land, inspect }: Props) {
-  const cursor = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0),
-    y = useMotionValue(0),
-    turn = useMotionValue(0);
-  const opacity = useMotionValue(0),
-    scale = useMotionValue(1);
+export function AgentPath({ root, plan, current, parallel, land, inspect }: Props) {
+  const [pens] = useState(() => Array.from({ length: maxPens }, createCursor));
+  const { x, y, turn, scale, opacity } = pens[0];
   const reduced = useReducedMotion();
-  useMotionValueEvent(x, "change", (value) => {
-    const flip = String(value > innerWidth - 116);
-    if (cursor.current && cursor.current.dataset.flip !== flip) cursor.current.dataset.flip = flip;
-  });
-  useMotionValueEvent(y, "change", (value) => {
-    const above = String(value > innerHeight - 60);
-    if (cursor.current && cursor.current.dataset.above !== above)
-      cursor.current.dataset.above = above;
-  });
   const show = useEffectEvent(land);
   const finish = useEffectEvent(inspect);
   useEffect(() => {
@@ -81,12 +74,12 @@ export function AgentPath({ root, plan, current, land, inspect }: Props) {
       animation = handle;
       await handle;
     };
-    async function approach(tx: number, ty: number, nearby = false) {
+    async function approach(tx: number, ty: number) {
       const sx = x.get(),
         sy = y.get();
       const d = Math.hypot(tx - sx, ty - sy);
-      const bend = Math.min(d * 0.16, nearby ? 20 : 60);
-      await glide(nearby ? Math.min(220, 56 + d * 0.48) : Math.min(690, 335 + d * 0.45), (v) => {
+      const bend = Math.min(d * 0.16, 60);
+      await glide(Math.min(690, 335 + d * 0.45), (v) => {
         const arc = Math.sin(v * Math.PI);
         x.set(sx + (tx - sx) * v + Math.sign(ty - sy) * arc * bend * 0.46);
         y.set(sy + (ty - sy) * v - arc * bend);
@@ -94,31 +87,37 @@ export function AgentPath({ root, plan, current, land, inspect }: Props) {
         turn.set(Math.sign(tx - sx) * 11 * arc);
       });
     }
-    async function trace(index: number, drawing: NonNullable<ReturnType<typeof inkPlayback>>) {
-      signal.addEventListener("abort", drawing.clear, { once: true });
+    async function trace(index: number, batch: ReturnType<typeof inkBatch>, limit: number) {
+      const clear = () => batch.forEach((drawing) => drawing.clear());
+      signal.addEventListener("abort", clear, { once: true });
       try {
-        const tempo = Math.min(1, 6 / drawing.strokes.length);
-        for (const [part, stroke] of drawing.strokes.entries()) {
-          if (signal.aborted) return;
-          await approach(stroke.entry.x, stroke.entry.y, part > 0);
-          if (!part) await glide(100, (v) => scale.set(1 - 0.16 * v));
-          await glide(
-            Math.max(60, Math.min(720, 95 + stroke.length * 1.48) * tempo),
-            (p) => {
-              const pos = stroke.advance(p);
-              x.set(pos.x);
-              y.set(pos.y);
-              scale.set(0.84 + 0.15 * p);
-            },
-            true,
-          );
+        const tracks = batch.map((drawing) => scheduleStrokes(drawing.strokes, limit));
+        const duration = Math.max(...tracks.map((track) => track.duration));
+        if (batch.length > 1) show(index, true, batch.length);
+        await glide(
+          duration,
+          (p) => {
+            if (signal.aborted) return;
+            tracks.forEach((track, lane) => {
+              const pos = track.at(p * duration);
+              const pen = pens[lane];
+              pen.x.set(pos.x);
+              pen.y.set(pos.y);
+              pen.scale.set(pos.scale);
+              pen.turn.set(pos.turn);
+              pen.opacity.set(pos.opacity);
+            });
+          },
+          true,
+        );
+        if (!signal.aborted) {
+          show(index + batch.length - 1);
+          await frame();
         }
-        if (signal.aborted) return;
-        show(index);
-        await frame();
+        return duration;
       } finally {
-        drawing.clear();
-        signal.removeEventListener("abort", drawing.clear);
+        clear();
+        signal.removeEventListener("abort", clear);
       }
     }
     async function play() {
@@ -131,7 +130,9 @@ export function AgentPath({ root, plan, current, land, inspect }: Props) {
       const host = root.current?.getBoundingClientRect();
       x.set(host ? host.right - 45 : innerWidth * 0.77);
       y.set(host ? host.top + 72 : innerHeight * 0.22);
-      for (const [i, step] of plan.steps.entries()) {
+      let spent = 0;
+      for (let i = 0; i < plan.steps.length; i++) {
+        const step = plan.steps[i];
         if (signal.aborted) return;
         show(i, true);
         const target = locate(root.current, step);
@@ -159,10 +160,13 @@ export function AgentPath({ root, plan, current, land, inspect }: Props) {
         const lines = original?.getClientRects();
         const insert = step.operation === "insert_after";
         const rect = lines?.[insert ? lines.length - 1 : 0] ?? target.getBoundingClientRect();
-        const drawing = inkPlayback(root.current, step);
-        if (drawing) {
-          await trace(i, drawing);
-          await glide(155, (v) => opacity.set(i === plan.steps.length - 1 ? 1 - v : 1));
+        const batch = inkBatch(root.current, plan, i);
+        if (batch.length) {
+          const left = plan.steps.slice(i).filter(drawable).length;
+          const limit = drawable(step) ? timeForBatch(left, batch.length, spent) : 1900;
+          const duration = await trace(i, batch, limit);
+          if (drawable(step)) spent += duration;
+          i += batch.length - 1;
           continue;
         }
         const tx = insert
@@ -210,23 +214,14 @@ export function AgentPath({ root, plan, current, land, inspect }: Props) {
       animation?.stop();
       CSS.highlights?.delete("quill-agent-edit");
     };
-  }, [plan, reduced, root, x, y, turn, scale, opacity]);
+  }, [plan, reduced, root, x, y, turn, scale, opacity, pens]);
   return (
-    <motion.div ref={cursor} className={s.cursor} aria-hidden style={{ x, y, opacity }}>
-      <motion.svg
-        viewBox="0 0 30 34"
-        style={{ rotate: turn, scale, transformOrigin: "3px 3px" }}
-        width={28}
-        height={32}
-      >
-        <path
-          d="M3.5 2.8Q1 1.5 1.7 4.6l6 24.8q.85 3.1 2.6.35l5.65-10.2q.5-.9 1.6-1.2l9.2-1.8q3.15-.75.55-2.3Z"
-          fill="currentColor"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-      </motion.svg>
-      <span>{actionNames[plan.steps[current].operation]}</span>
-    </motion.div>
+    <>
+      {pens.slice(0, parallel).map((pen, lane) => {
+        const action = plan.steps[current + lane]?.operation;
+        const label = parallel > 1 || !action || action === "illustrate" ? "" : actionNames[action];
+        return <AgentCursor key={lane} pen={pen} lane={lane} label={label} />;
+      })}
+    </>
   );
 }

@@ -71,6 +71,12 @@
   height: 1px;
   pointer-events: none;
 }
+.cursor[data-lane="1"] {
+  color: color-mix(in oklab, var(--ink-jade) 75%, var(--accent));
+}
+.cursor[data-lane="2"] {
+  color: color-mix(in oklab, var(--ink-iris) 80%, var(--accent));
+}
 .cursor > svg {
   position: absolute;
   left: -2px;
@@ -176,6 +182,15 @@
 }
 .stage .stop svg {
   color: var(--danger);
+}
+.stage .skip {
+  color: var(--accent-strong);
+  padding-inline: 6px;
+  min-height: 38px;
+  gap: 1px;
+}
+.stage .skip:hover {
+  background: var(--accent-subtle);
 }
 .stage .stop:hover,
 .stage .plain:hover,
@@ -359,6 +374,18 @@
   }
   .stage button:not(:disabled):active {
     transform: none;
+  }
+}
+@media (max-width: 480px) {
+  .dock:has(.skip) {
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  .dock:has(.skip) :is(.indicator, .stop kbd) {
+    display: none;
+  }
+  .stage .skip {
+    min-height: 44px;
   }
 }
 @media (max-width: 420px) {
