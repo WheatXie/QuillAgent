@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
+from quill_agent.agent import pauses
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -33,7 +34,7 @@ from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
-from quill_agent.db.models import Message, Project, Session, new_id, utcnow
+from quill_agent.db.models import Message, Project, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
     CHAT_TIMEOUT,
@@ -413,6 +414,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     user_refs: Sequence[schemas.MessageRef] | None = None,
     assistant_refs: Sequence[schemas.MessageRef] | None = None,
     research_context: schemas.ResearchContext | None = None,
+    pause_id: str | None = None,
 ) -> TurnResult:
     """把一轮的两条消息和会话状态放在一个事务里提交。"""
     now = utcnow()
@@ -440,6 +442,8 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
         if first_turn:
             row.title = _title_of(content)
         row.updated_at = assistant.created_at
+        if pause_id is not None:
+            await pauses.consume(db, session_id, pause_id)
         db.add_all([user, assistant])
         await db.commit()
         return TurnResult(session=row, user=user, assistant=assistant)
@@ -1223,7 +1227,8 @@ class _AgentRunContext:
     initial_input: dict[str, Any]
     first_turn: bool
     user_refs: list[schemas.MessageRef]
-    memory: MemoryPlan
+    receipt: schemas.ResearchContext
+    pause: ResearchPause | None
 
 
 async def _resolve_agent_scope(
@@ -1231,7 +1236,8 @@ async def _resolve_agent_scope(
     file_id: str | None,
     qa_scope: schemas.ChatScope,
     question: str,
-) -> tuple[str, str | None, MemoryPlan, bool]:
+    choice: pauses.Continuation,
+) -> tuple[str, str | None, MemoryPlan, bool, ResearchPause | None]:
     """检查文献归属，在同一个短事务内挑选该范围的历史。"""
     async with SessionFactory() as db:
         session_row = await db.get(Session, session_id)
@@ -1251,8 +1257,8 @@ async def _resolve_agent_scope(
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
             file_name = file_row.name
         memory, first_turn = await read_memory(db, session_row, file_id, question)
-        await db.rollback()
-        return project_id, file_name, memory, first_turn
+        task = await pauses.begin(db, session_row, question, file_id, choice)
+        return project_id, file_name, memory, first_turn, task
 
 
 async def _prepare_agent_run(
@@ -1260,16 +1266,18 @@ async def _prepare_agent_run(
     content: str,
     *,
     settings: ModelSettings,
-    file_id: str | None,
-    qa_scope: schemas.ChatScope,
+    scoped_file_id: str | None,
+    choice: pauses.Continuation,
 ) -> _AgentRunContext:
     """校验范围、读取近期历史与设置，构造研究 Agent 状态图与初始输入。"""
-    scoped_file_id = file_id if qa_scope == "file" else None
-    project_id, file_name, memory, first_turn = await _resolve_agent_scope(
-        session_id, scoped_file_id, qa_scope, content
+    qa_scope: schemas.ChatScope = "file" if scoped_file_id else "project"
+    project_id, file_name, memory, first_turn, task = await _resolve_agent_scope(
+        session_id, scoped_file_id, qa_scope, content, choice
     )
     # 选择器只收问题片段，在读取历史的事务结束后调用。
-    memory = await select_history(memory, content, settings)
+    restored = task.payload if task and choice.resume_id and "step" in task.payload else None
+    if restored is None:
+        memory = await select_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
@@ -1292,13 +1300,21 @@ async def _prepare_agent_run(
     initial["answer_instruction"] = settings.answer_instruction
     initial["expanded_context"] = settings.expanded_context
     initial["recalled_questions"] = [turn.question for turn in memory.recalled]
+    receipt = memory.receipt()
+    if restored is not None:
+        receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
+        initial["completed_step"] = restored["step"]
+        initial["recalled_questions"] = restored["recalled"]
+    if choice.resume_id:
+        receipt["resumed_steps"] = int((restored or {}).get("step", {}).get("step_count", 0))
     return _AgentRunContext(
         graph=graph,
         thread_id=f"{session_id}:{new_id()}",
         initial_input=dict(initial),
         first_turn=first_turn,
         user_refs=user_refs,
-        memory=memory,
+        receipt=receipt,
+        pause=task,
     )
 
 
@@ -1338,7 +1354,7 @@ async def _emit_agent_final(
     _log_agent_usage(session_id, final_event.get("usage"))
     reply = str(final_event.get("answer", ""))
     refs = cast(list[schemas.MessageRef], list(final_event.get("refs") or []))
-    receipt = ctx.memory.receipt()
+    receipt = ctx.receipt.copy()
     receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
     receipt["steps"] = int(final_event.get("steps", 0))
     trace = cast(list[dict[str, Any]], final_event.get("tool_trace") or [])
@@ -1360,6 +1376,7 @@ async def _emit_agent_final(
         user_refs=ctx.user_refs,
         assistant_refs=refs,
         research_context=receipt,
+        pause_id=ctx.pause.id if ctx.pause else None,
     )
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
@@ -1382,6 +1399,12 @@ async def _run_agent_segment(
     outcome: _SegmentResult,
 ) -> AsyncGenerator[dict[str, object]]:
     """执行单段研究 Agent 流，透传过程事件并处理审批暂停或上游报错。"""
+
+    async def save_step(state: Mapping[str, Any]) -> None:
+        if ctx.pause:
+            async with SessionFactory() as db:
+                await pauses.save(db, ctx.pause, ctx.receipt, state)
+
     run_gen = cast(
         AsyncGenerator[dict[str, Any]],
         stream_agent_run(
@@ -1389,6 +1412,7 @@ async def _run_agent_segment(
             thread_id=ctx.thread_id,
             initial_input=initial_input,
             resume_decision=resume_decision,
+            save_step=save_step,
         ),
     )
     async with aclosing(run_gen) as run_stream:
@@ -1453,20 +1477,23 @@ async def _agent_stream_events(
     content: str,
     *,
     settings: ModelSettings,
-    file_id: str | None,
-    qa_scope: schemas.ChatScope,
+    scoped_file_id: str | None,
+    choice: pauses.Continuation,
 ) -> AsyncGenerator[dict[str, object]]:
     """研究 Agent 流式回合：准备状态图、驱动工具与审批事件并最终落库。"""
-    ctx = await _prepare_agent_run(
-        session_id,
-        content,
-        settings=settings,
-        file_id=file_id,
-        qa_scope=qa_scope,
-    )
-    async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
-        async for event in stream:
-            yield event
+    try:
+        ctx = await _prepare_agent_run(
+            session_id,
+            content,
+            settings=settings,
+            scoped_file_id=scoped_file_id,
+            choice=choice,
+        )
+        async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
+            async for event in stream:
+                yield event
+    except ApiError as exc:
+        yield {"type": "error", "message": exc.message}
 
 
 async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为独立可选维度
@@ -1478,6 +1505,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     file_id: str | None = None,
     scope: schemas.ChatScope | None = None,
     mode: schemas.ChatMode | None = None,
+    resume_id: str | None = None,
 ) -> AsyncGenerator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
 
@@ -1490,6 +1518,9 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     if lock.locked():
         raise ApiError(ErrorCode.SESSION_BUSY)
     qa_scope = _resolve_qa_scope(file_id, scope)
+    if resume_id is not None and (mode != "agent" or qa_scope is None):
+        yield {"type": "error", "message": ApiError(ErrorCode.RESUME_EXPIRED).message}
+        return
     async with lock:
         settings = _turn_settings(model, effort)
         if qa_scope is not None:
@@ -1498,8 +1529,8 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                     session_id,
                     content,
                     settings=settings,
-                    file_id=file_id,
-                    qa_scope=qa_scope,
+                    scoped_file_id=file_id if qa_scope == "file" else None,
+                    choice=pauses.Continuation(effort, resume_id),
                 )
                 if mode == "agent"
                 else _stream_qa_events(
@@ -1529,3 +1560,21 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
         ) as stream:
             async for event in stream:
                 yield event
+
+
+async def pending_research(session_id: str) -> list[schemas.PausedResearch]:
+    """正在运行的进度不展示为已暂停。"""
+    if _lock_for(session_id).locked():
+        return []
+    async with SessionFactory() as db:
+        return await pauses.pending(db, session_id)
+
+
+async def forget_research(session_id: str, task_id: str) -> None:
+    """仅允许丢弃未运行的进度，既有对话保留。"""
+    lock = _lock_for(session_id)
+    if lock.locked():
+        raise ApiError(ErrorCode.SESSION_BUSY)
+    async with lock, SessionFactory() as db:
+        await pauses.consume(db, session_id, task_id)
+        await db.commit()

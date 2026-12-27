@@ -228,3 +228,22 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     session: Mapped[Session] = relationship(back_populates="messages")
+
+
+class ResearchPause(Base):
+    """研究回合最近一个完整工具批次。只用于未结束任务，提交回答时同事务删除。"""
+
+    __tablename__ = "research_pauses"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
+    file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"), nullable=True
+    )
+    question: Mapped[str] = mapped_column(Text)
+    effort: Mapped[str] = mapped_column(String(16))
+    stamp: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

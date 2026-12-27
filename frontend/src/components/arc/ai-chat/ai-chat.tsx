@@ -18,6 +18,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { ResumeChat } from "./continuation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   AnimatePresence,
@@ -250,7 +251,7 @@ export type ChatStreamEvent =
 /** Streams one reply for the messages on screen. */
 export type ChatRespond = (
   messages: AiChatMessage[],
-  options: { signal: AbortSignal; model: ChatModel },
+  options: { signal: AbortSignal; model: ChatModel; resumeId?: string },
 ) => AsyncIterable<ChatStreamEvent>;
 
 /** Props for {@link AiChat}. */
@@ -301,6 +302,8 @@ export interface AiChatProps {
   onActivityChange?: (activity: AiChatActivity) => void;
   /** 新提问创建时取一份上下文，随回合保存，重试沿用，不跟随当前页面变化 */
   captureMeta?: () => unknown;
+  /** 断点只传给这次生成。编辑或重新提问时不复用已经消耗掉的进度编号。 */
+  pausedContent?: ReactNode;
   /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
   chatId?: string;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
@@ -2623,6 +2626,7 @@ export function AiChat({
   onApprovalDecision,
   onActivityChange,
   captureMeta,
+  pausedContent,
   chatId,
   className,
 }: AiChatProps) {
@@ -2917,7 +2921,7 @@ export function AiChat({
     }
   }
 
-  async function beginStream(chatId: string, turnId: string, versionId: string) {
+  async function beginStream(chatId: string, turnId: string, versionId: string, resumeId?: string) {
     const active: ActiveStream = {
       controller: new AbortController(),
       chatId,
@@ -2955,6 +2959,7 @@ export function AiChat({
       for await (const event of responder(history, {
         signal,
         model: currentModel,
+        resumeId,
       })) {
         if (signal.aborted) return;
 
@@ -3182,7 +3187,12 @@ export function AiChat({
     scrollTo.current();
   }
 
-  function send(text: string, files: ChatAttachment[] = attachments, silent = false) {
+  function send(
+    text: string,
+    files: ChatAttachment[] = attachments,
+    silent = false,
+    paused?: { meta: unknown; id: string },
+  ) {
     const prompt = text.trim();
     if (!prompt && !files.length) return;
     if (!silent) stopAutoplay();
@@ -3200,7 +3210,7 @@ export function AiChat({
             id: versionId,
             prompt,
             attachments: files.length ? files : undefined,
-            meta: captureMeta?.(),
+            meta: paused?.meta ?? captureMeta?.(),
             reply: newReply(nextId("reply"), modelId),
             next: null,
           },
@@ -3222,10 +3232,10 @@ export function AiChat({
       setAttachments([]);
     }
     scrollToBottom();
-    void beginStream(chatId, turnId, versionId);
+    void beginStream(chatId, turnId, versionId, paused?.id);
   }
 
-  function retryVersion(turnId: string, prompt?: string) {
+  function retryVersion(turnId: string, prompt?: string, paused?: { meta: unknown; id: string }) {
     stopAutoplay();
     if (stream) stopReply();
     const chatId = activeRef.current;
@@ -3244,7 +3254,7 @@ export function AiChat({
             id: versionId,
             prompt: prompt ?? current.prompt,
             attachments: current.attachments,
-            meta: current.meta,
+            meta: paused?.meta ?? current.meta,
             reply: newReply(nextId("reply"), modelId),
             next: null,
           },
@@ -3253,7 +3263,20 @@ export function AiChat({
     );
 
     scrollToBottom();
-    void beginStream(chatId, turnId, versionId);
+    void beginStream(chatId, turnId, versionId, paused?.id);
+  }
+
+  function resumeStudy(prompt: string, meta: unknown, id: string) {
+    if (streamRef.current) return;
+    const last = turns.at(-1);
+    if (
+      last?.version.prompt === prompt &&
+      ["stopped", "error"].includes(last.version.reply.status)
+    ) {
+      retryVersion(last.turn.id, prompt, { meta, id });
+    } else {
+      send(prompt, [], true, { meta, id });
+    }
   }
 
   const actions: ChatActions = {
@@ -3351,9 +3374,15 @@ export function AiChat({
   );
 
   const sendRef = useRef({ send });
+  const resumeRef = useRef<typeof resumeStudy | null>(null);
   useLayoutEffect(() => {
     sendRef.current = { send };
+    resumeRef.current = resumeStudy;
   });
+  const resumeFrom = useCallback(
+    (prompt: string, meta: unknown, id: string) => resumeRef.current?.(prompt, meta, id),
+    [],
+  );
 
   function saveScroll() {
     const scroller = scrollerRef.current;
@@ -3737,6 +3766,9 @@ export function AiChat({
       </div>
 
       <div className={styles.composerDock}>
+        {!stream && pausedContent && (
+          <ResumeChat.Provider value={resumeFrom}>{pausedContent}</ResumeChat.Provider>
+        )}
         <Composer
           value={input}
           busy={busy}

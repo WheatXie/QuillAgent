@@ -162,7 +162,19 @@ export interface MemorySettings {
   strategy?: "local" | "model";
 }
 
+export interface PausedResearch {
+  id: string;
+  question: string;
+  file_id: string | null;
+  effort: "fast" | "balanced" | "deep";
+  steps: number;
+  evidence: number;
+  resumable: boolean;
+  updated_at: string;
+}
+
 export interface ResearchContext {
+  resumed_steps?: number;
   selection?: "model" | "fallback";
   selection_ms?: number;
   selection_tokens?: number;
@@ -438,6 +450,7 @@ async function send<T>(
 
 /** 流式回合请求载荷 */
 export interface StreamTurnInput {
+  resume_id?: string;
   content: string;
   effort?: "fast" | "balanced" | "deep";
   show_reasoning?: boolean;
@@ -454,6 +467,7 @@ async function* streamTurnRequest(
 ): AsyncGenerator<StreamEvent> {
   const payloadBody: Record<string, unknown> = { content: input.content };
   if (input.effort) payloadBody.effort = input.effort;
+  if (input.resume_id) payloadBody.resume_id = input.resume_id;
   if (input.show_reasoning !== undefined) payloadBody.show_reasoning = input.show_reasoning;
   if (input.model) payloadBody.model = input.model;
   if (input.file_id) payloadBody.file_id = input.file_id;
@@ -596,6 +610,11 @@ export const api = {
   /** 首问前也可以先写研究约定，与空会话一起创建。 */
   createSession: (projectId: string, memory?: MemorySettings) =>
     send<Session>("POST", `/api/projects/${projectId}/sessions`, memory),
+
+  paused: (sid: string, signal?: AbortSignal) =>
+    send<PausedResearch[]>("GET", `/api/sessions/${sid}/paused`, undefined, signal),
+  discardPause: (sid: string, id: string) =>
+    send<{ ok: boolean }>("DELETE", `/api/sessions/${sid}/paused/${id}`),
 
   saveMemory: (sessionId: string, memory: MemorySettings) =>
     send<Session>("PUT", `/api/sessions/${sessionId}/memory`, memory),

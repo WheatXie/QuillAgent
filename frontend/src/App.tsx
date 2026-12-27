@@ -200,7 +200,13 @@ function Shell() {
       if (!text) return;
       // 发问那一刻的范围、文件与模式随这一轮定格：换文件、切模式或重试都只认这份快照
       const meta = last?.meta as
-        { fileId?: string | null; scope?: ChatScope; mode?: ChatMode } | undefined;
+        | {
+            fileId?: string | null;
+            scope?: ChatScope;
+            mode?: ChatMode;
+            savedEffort?: typeof effort;
+          }
+        | undefined;
       const snapshotScope = meta?.scope ?? chatScopeRef.current;
       const snapshotMode = meta?.mode ?? chatModeRef.current;
       const paperId =
@@ -236,7 +242,8 @@ function Shell() {
           sessionId,
           {
             content: text,
-            effort: preference.effort,
+            effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
+            resume_id: options.resumeId,
             show_reasoning: preference.thinking,
             model: options.model.id,
             ...(paperId ? { file_id: paperId } : {}),

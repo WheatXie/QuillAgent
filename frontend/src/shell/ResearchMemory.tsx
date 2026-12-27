@@ -30,6 +30,8 @@ function ResearchHistory({ messages }: { messages: Message[] }) {
   const used = new Set(refs.flatMap((ref) => ref.evidence_ids ?? [])).size;
   const questions = [...receipt.recalled_ids, ...receipt.recent_ids];
   const stats = [
+    receipt.resumed_steps !== undefined &&
+      (receipt.resumed_steps ? `接续了 ${receipt.resumed_steps} 轮工具结果` : "从原问题恢复"),
     receipt.used_brief && "已用研究约定",
     receipt.selection &&
       `${receipt.selection === "model" ? "模型筛选" : "已回到本地筛选"} ${((receipt.selection_ms ?? 0) / 1000).toFixed(1)} 秒${receipt.selection_tokens ? ` · ${receipt.selection_tokens} tokens` : ""}`,

@@ -1,0 +1,192 @@
+"""断点只保存完整的研究步骤。模型连接、思考流、待审批请求和授权永不重放。"""
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from hashlib import sha256
+from typing import Any, cast
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from quill_agent import schemas
+from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
+from quill_agent.errors import ApiError, ErrorCode
+
+MAX_PAUSES = 5
+MAX_BYTES = 3 * 1024 * 1024
+VERSION = 1
+
+# 明确列出可落盘的状态。审批与 reasoning 只能存在于当前连接。
+_FIELDS = (
+    "messages",
+    "evidence_registry",
+    "tool_trace",
+    "step_count",
+    "compressed_count",
+    "read_signature",
+    "identical_batches",
+    "usage",
+    "force_final",
+)
+
+
+@dataclass(frozen=True)
+class Continuation:
+    """客户端只能选择已有进度，不能提交工具消息或证据表。"""
+
+    effort: schemas.AnswerEffort
+    resume_id: str | None = None
+
+
+async def _stamp(db: AsyncSession, session: Session, file_id: str | None) -> str:
+    """单篇只核对这篇。全项目对全部活跃来源取版本指纹，换文献后要求重查。"""
+    query = (
+        select(File.id, File.name, File.content_hash, File.parse_revision, File.status)
+        .where(File.project_id == session.project_id, File.deleted_at.is_(None))
+        .order_by(File.id)
+    )
+    if file_id:
+        query = query.where(File.id == file_id)
+    sources = [list(row) for row in await db.execute(query)]
+    last_id = await db.scalar(
+        select(Message.id)
+        .where(Message.session_id == session.id)
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(1)
+    )
+    scope = [session.project_id, schemas.memory_out(session), last_id, sources]
+    return sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
+
+
+async def begin(
+    db: AsyncSession,
+    session: Session,
+    question: str,
+    file_id: str | None,
+    choice: Continuation,
+) -> ResearchPause | None:
+    """新回合先放入问题。继续时轮换 id，过期的第二次点击没有机会提交答案。"""
+    if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
+        return None
+    stamp = await _stamp(db, session, file_id)
+    if choice.resume_id:
+        row = await db.get(ResearchPause, choice.resume_id)
+        if (
+            row is None
+            or row.session_id != session.id
+            or row.question != question
+            or row.file_id != file_id
+            or row.stamp != stamp
+            or row.effort != choice.effort
+            or row.payload.get("format") != VERSION
+        ):
+            raise ApiError(ErrorCode.RESUME_EXPIRED)
+        next_id = new_id()
+        claimed = await db.scalar(
+            update(ResearchPause)
+            .where(ResearchPause.id == row.id, ResearchPause.session_id == session.id)
+            .values(id=next_id, updated_at=utcnow())
+            .returning(ResearchPause.id)
+            .execution_options(synchronize_session=False)
+        )
+        if not claimed:
+            raise ApiError(ErrorCode.RESUME_EXPIRED)
+        current = await db.get(ResearchPause, next_id)
+        await db.commit()
+        return current
+
+    # 每个会话最多保留最近五个未完成任务，成功回答不占名额。
+    old = (
+        select(ResearchPause.id)
+        .where(ResearchPause.session_id == session.id)
+        .order_by(ResearchPause.updated_at.desc(), ResearchPause.id.desc())
+        .offset(MAX_PAUSES - 1)
+    )
+    await db.execute(delete(ResearchPause).where(ResearchPause.id.in_(old)))
+    row = ResearchPause(
+        session_id=session.id,
+        question=question,
+        file_id=file_id,
+        stamp=stamp,
+        effort=choice.effort,
+        payload={"format": VERSION},
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def save(
+    db: AsyncSession,
+    task: ResearchPause,
+    receipt: schemas.ResearchContext,
+    state: Mapping[str, Any],
+) -> None:
+    """仅写本轮工具请求和已配对的完整结果。系统提示词与已完成的旧回答不做副本。"""
+    step = {k: state[k] for k in _FIELDS if k in state}
+    messages = step.get("messages", [])
+    cut = max((i + 1 for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
+    step["messages"] = messages[cut:]
+    payload: dict[str, Any] = {
+        "format": VERSION,
+        "receipt": receipt,
+        "step": step,
+        "recalled": state.get("recalled_questions", []),
+    }
+    # 异常大的批次不能拖垮会话持久化，保留此前的完整进度。
+    if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_BYTES:
+        return
+    saved = await db.scalar(
+        update(ResearchPause)
+        .where(ResearchPause.id == task.id, ResearchPause.session_id == task.session_id)
+        .values(payload=payload, updated_at=utcnow())
+        .returning(ResearchPause.id)
+    )
+    if not saved:
+        raise ApiError(ErrorCode.RESUME_EXPIRED)
+    await db.commit()
+
+
+async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResearch]:
+    """每一组来源只核对一次，存储中的工具参数不通过这个接口下发。"""
+    session = await db.get(Session, session_id)
+    if not session:
+        raise ApiError(ErrorCode.SESSION_MISSING)
+    rows = await db.scalars(
+        select(ResearchPause)
+        .where(ResearchPause.session_id == session_id)
+        .order_by(ResearchPause.updated_at.desc())
+        .limit(MAX_PAUSES)
+    )
+    result: list[schemas.PausedResearch] = []
+    stamps: dict[str | None, str] = {}
+    for row in rows:
+        if row.file_id not in stamps:
+            stamps[row.file_id] = await _stamp(db, session, row.file_id)
+        step = row.payload.get("step", {})
+        result.append(
+            {
+                "id": row.id,
+                "question": row.question,
+                "file_id": row.file_id,
+                "effort": cast(schemas.AnswerEffort, row.effort),
+                "steps": step.get("step_count", 0),
+                "evidence": len(step.get("evidence_registry", {}).get("entries", [])),
+                "resumable": row.stamp == stamps[row.file_id]
+                and row.payload.get("format") == VERSION,
+                "updated_at": schemas.iso(row.updated_at),
+            }
+        )
+    return result
+
+
+async def consume(db: AsyncSession, session_id: str, task_id: str) -> None:
+    """调用方事务同时提交两条完整消息和断点删除，失败时一起回滚。"""
+    removed = await db.scalar(
+        delete(ResearchPause)
+        .where(ResearchPause.session_id == session_id, ResearchPause.id == task_id)
+        .returning(ResearchPause.id)
+    )
+    if not removed:
+        raise ApiError(ErrorCode.RESUME_EXPIRED)

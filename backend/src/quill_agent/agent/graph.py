@@ -11,7 +11,7 @@
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
 
@@ -139,6 +139,7 @@ class AgentState(TypedDict, total=False):
     compressed_count: int
     read_signature: str
     identical_batches: int
+    completed_step: dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -531,6 +532,14 @@ def _prepare_context_node(state: AgentState) -> AgentState:
         *history_messages,
         {"role": "user", "content": question},
     ]
+    if completed := state.get("completed_step"):
+        # 仅接回完整的工具对。系统、问题、范围、上下文按当前有效版本重建。
+        restored = cast(AgentState, dict(completed))
+        restored["messages"] = [*messages, *restored.get("messages", [])]
+        restored["completed_step"] = {}
+        restored["pending_tool_calls"] = []
+        restored["approved_decisions"] = []
+        return restored
     return {
         "messages": messages,
         "pending_tool_calls": [],
@@ -957,31 +966,44 @@ def _interrupt_events(raw_interrupts: object) -> list[dict[str, Any]]:
     return events
 
 
+def _stream_input(
+    initial: Mapping[str, Any] | None,
+    decision: bool | Mapping[str, Any] | None,
+) -> Command[Any] | dict[str, Any]:
+    if decision is not None:
+        return Command(resume=decision)
+    if initial is not None:
+        return dict(initial)
+    raise ValueError("initial_input 与 resume_decision 至少提供一个。")
+
+
 async def stream_agent_run(
     graph: ResearchGraph,
     *,
     thread_id: str,
     initial_input: Mapping[str, Any] | None = None,
     resume_decision: bool | Mapping[str, Any] | None = None,
+    save_step: Callable[[Mapping[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """流式运行或恢复研究 Agent 状态图，统一产出 custom、approval_required 与 final 事件。"""
-    if resume_decision is not None:
-        payload: Any = Command(resume=resume_decision)
-    elif initial_input is not None:
-        payload = dict(initial_input)
-    else:
-        raise ValueError("initial_input 与 resume_decision 至少提供一个。")
+    payload = _stream_input(initial_input, resume_decision)
 
     config = {"configurable": {"thread_id": thread_id}}
+    save_next = False
     async for chunk in graph.astream(
         payload,
         config=cast(Any, config),
-        stream_mode=["custom", "updates"],
+        stream_mode=["custom", "updates", "values"],
     ):
         if not isinstance(chunk, tuple) or len(chunk) != _STREAM_CHUNK_TUPLE_LEN:
             continue
         mode, data = chunk
-        if mode == "custom" and isinstance(data, Mapping):
+        if mode == "updates" and isinstance(data, Mapping) and "observe" in data:
+            save_next = True
+        elif mode == "values" and save_next and save_step and isinstance(data, Mapping):
+            save_next = False
+            await save_step(cast(Mapping[str, Any], data))
+        elif mode == "custom" and isinstance(data, Mapping):
             yield dict(cast(Mapping[str, Any], data))
         elif mode == "updates" and isinstance(data, Mapping) and "__interrupt__" in data:
             for event in _interrupt_events(data["__interrupt__"]):

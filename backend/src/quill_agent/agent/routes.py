@@ -63,6 +63,19 @@ async def update_memory(
     return schemas.session_out(await service.update_memory(db, session_id, form))
 
 
+@router.get("/sessions/{session_id}/paused")
+async def list_paused(session_id: str) -> list[schemas.PausedResearch]:
+    """读取近期中断的研究进度。"""
+    return await service.pending_research(session_id)
+
+
+@router.delete("/sessions/{session_id}/paused/{task_id}")
+async def forget_paused(session_id: str, task_id: str) -> dict[str, bool]:
+    """丢弃指定进度。"""
+    await service.forget_research(session_id, task_id)
+    return {"ok": True}
+
+
 @router.get("/sessions/{session_id}/messages")
 async def list_messages(session_id: str, db: SessionDep) -> list[schemas.MessageOut]:
     """会话的完整消息历史，按时间正序，UI 一次拉全。"""
@@ -100,6 +113,7 @@ async def create_stream_turn(
                 form.content,
                 model=form.model,
                 effort=form.effort,
+                resume_id=form.resume_id,
                 file_id=form.file_id,
                 scope=form.scope,
                 mode=form.mode,

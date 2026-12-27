@@ -1,0 +1,74 @@
+.resume {
+  margin: 0 2px 8px;
+  padding: 6px 9px 9px 11px;
+  background: color-mix(in oklab, var(--accent) 5%, var(--surface));
+  color: var(--foreground);
+  border-radius: 14px 14px 12px 5px;
+  font-size: 0.8125rem;
+}
+.resume header,
+.resume footer,
+.resume button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.resume header,
+.resume footer {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.resume header svg {
+  flex: none;
+}
+.resume header span,
+.resume footer span {
+  flex: 1;
+  min-width: 0;
+}
+.resume header span,
+.resume p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resume select {
+  width: 52px;
+  font-size: 11px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.resume p {
+  margin: 3px 0 6px;
+  font-weight: 550;
+}
+.resume button,
+.retry {
+  padding: 5px 6px;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.resume button:hover,
+.retry:hover {
+  background: var(--surface-hover);
+}
+.resume .primary {
+  padding: 5px 9px;
+  color: var(--accent-strong);
+  font-weight: 600;
+  background: var(--accent-subtle);
+}
+.resume .primary:hover {
+  background: var(--accent-subtle-hover);
+}
+.resume .discard {
+  color: var(--destructive, #bb2443);
+}
+.retry {
+  font-size: 12px;
+  color: var(--text-secondary);
+}

@@ -264,6 +264,7 @@ class ResearchContext(TypedDict):
     selection: NotRequired[Literal["model", "fallback"]]
     selection_ms: NotRequired[int]
     selection_tokens: NotRequired[int]
+    resumed_steps: NotRequired[int]
 
 
 class SessionOut(TypedDict):
@@ -317,6 +318,19 @@ class TurnOut(TypedDict):
     assistant: MessageOut
 
 
+class PausedResearch(TypedDict):
+    """只把继续研究需要的元数据交给 UI。"""
+
+    id: str
+    question: str
+    file_id: str | None
+    effort: AnswerEffort
+    steps: int
+    evidence: int
+    resumable: bool
+    updated_at: str
+
+
 class StreamTurn(CreateTurn):
     """流式回合的请求体：内容照旧，可以临时换一个模型。
 
@@ -326,6 +340,7 @@ class StreamTurn(CreateTurn):
 
     model: str | None = None
     effort: AnswerEffort = "balanced"
+    resume_id: str | None = Field(default=None, min_length=1, max_length=32)
     show_reasoning: bool = True
 
 

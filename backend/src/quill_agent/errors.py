@@ -31,6 +31,7 @@ class ErrorCode(IntEnum):
     APPROVAL_RESOLVED = 40908
     INDEX_BUSY = 40909
     INDEX_SUPERSEDED = 40910
+    RESUME_EXPIRED = 40911
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -64,6 +65,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.FILE_NAME_TAKEN: "文件名重复",
     ErrorCode.PARSE_BUSY: "这份文件正在解析",
     ErrorCode.PARSE_INCOMPLETE: "解析还没完成",
+    ErrorCode.RESUME_EXPIRED: "进度已使用或研究范围发生变化，请回到会话重新发起研究",
     ErrorCode.SESSION_BUSY: "上一轮还在生成",
     ErrorCode.APPROVAL_RESOLVED: "该审批请求已处理",
     ErrorCode.INDEX_BUSY: "这份文件正在建立检索索引",

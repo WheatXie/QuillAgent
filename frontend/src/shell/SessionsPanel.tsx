@@ -14,6 +14,7 @@ import {
 } from "@/components/arc/ai-chat/ai-chat";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ChatContextBar } from "./ChatContextBar";
+import { ContinueResearch } from "./ContinueResearch";
 import { ResearchMemory } from "./ResearchMemory";
 import { refChips, type RefTarget } from "./refs";
 import { RefList } from "./RefList";
@@ -246,6 +247,16 @@ export function SessionsPanel({
             scope: snapshotRef.current.scope,
             mode: snapshotRef.current.mode,
           })}
+          pausedContent={
+            session &&
+            chatMode === "agent" && (
+              <ContinueResearch
+                key={session.id + JSON.stringify(session.memory)}
+                sessionId={session.id}
+                files={files}
+              />
+            )
+          }
           renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
           onModelChange={(next) => onModel(next.id)}
           preferences={preferences}
