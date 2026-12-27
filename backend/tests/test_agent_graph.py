@@ -542,7 +542,8 @@ def test_approval_interrupt_and_approve_resume(
             )
 
             assert first_events[-1]["type"] == "approval_required"
-            assert first_events[-1]["approval_id"] == "apr_py_1"
+            approval_id = first_events[-1]["approval_id"]
+            assert approval_id.startswith("apr_") and first_events[-1]["call_id"] == "py_1"
             assert first_events[-1]["tool"] == "run_python"
             assert executed_calls == [], "审批暂停期间绝不能提前执行沙箱"
 
@@ -558,7 +559,7 @@ def test_approval_interrupt_and_approve_resume(
             assert resolved == [
                 {
                     "type": "approval_resolved",
-                    "approval_id": "apr_py_1",
+                    "approval_id": approval_id,
                     "call_id": "py_1",
                     "tool": "run_python",
                     "approved": True,
@@ -628,7 +629,10 @@ def test_approval_reject_graceful_degradation(
             )
 
             assert first_events[-1]["type"] == "approval_required"
-            assert first_events[-1]["approval_id"] == "apr_note_1"
+            assert (
+                first_events[-1]["approval_id"].startswith("apr_")
+                and first_events[-1]["call_id"] == "note_1"
+            )
             assert first_events[-1]["tool"] == "write_note"
             assert "reading_summary" in first_events[-1]["reason"]
 

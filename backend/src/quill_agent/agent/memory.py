@@ -227,12 +227,29 @@ def plan_memory(
     return MemoryPlan(True, settings["brief"].strip(), recent, local, candidates)
 
 
+def _selected_revision(answer: Message) -> int | None:
+    """旧单篇记录只在有版本引用时参与接续，无法核实的原对话仍可查看。"""
+    if answer.research_context and "file_revision" in answer.research_context:
+        return answer.research_context["file_revision"]
+    return next(
+        (ref["parse_revision"] for ref in answer.refs if ref.get("parse_revision") is not None),
+        None,
+    )
+
+
 def _in_scope(
     user: Message, answer: Message, file_id: str | None, revisions: Mapping[str, int]
 ) -> bool:
     previous = next((ref.get("file_id") for ref in user.refs if ref.get("kind") == "file"), None)
     context = answer.research_context
-    if previous != file_id or (context and not context["enabled"]):
+    if (
+        previous != file_id
+        or (context and not context["enabled"])
+        or (
+            file_id
+            and (file_id not in revisions or _selected_revision(answer) != revisions[file_id])
+        )
+    ):
         return False
     # 旧版普通聊天和无引文的项目问答都是空 refs，无法确认范围时跳过。
     if not previous and not context and not answer.refs:

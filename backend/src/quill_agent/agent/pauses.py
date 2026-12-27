@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from typing import Any, cast
 
@@ -43,6 +43,25 @@ class Continuation:
     team: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class RunScope:
+    """仅本轮使用的审批依据。关闭记忆时不创建持久断点。"""
+
+    session_id: str
+    file_id: str | None
+    question: str
+    stamp: str
+    pause: ResearchPause | None = None
+
+
+def _resumable(task: ResearchPause, stamp: str) -> bool:
+    return (
+        task.stamp == stamp
+        and task.payload.get("format") == VERSION
+        and not task.payload.get("action_unconfirmed")
+    )
+
+
 async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_digest: str) -> str:
     """单篇只核对这篇。全项目对全部活跃来源取版本指纹，换文献后要求重查。"""
     query = (
@@ -71,11 +90,12 @@ async def begin(
     question: str,
     file_id: str | None,
     choice: Continuation,
-) -> ResearchPause | None:
+) -> RunScope:
     """新回合先放入问题。继续时轮换 id，过期的第二次点击没有机会提交答案。"""
-    if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
-        return None
     stamp = await _stamp(db, session, file_id, choice.skill_digest)
+    scope = RunScope(session.id, file_id, question, stamp)
+    if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
+        return scope
     if choice.resume_id:
         row = await db.get(ResearchPause, choice.resume_id)
         if (
@@ -83,9 +103,8 @@ async def begin(
             or row.session_id != session.id
             or row.question != question
             or row.file_id != file_id
-            or row.stamp != stamp
             or row.effort != choice.effort
-            or row.payload.get("format") != VERSION
+            or not _resumable(row, stamp)
         ):
             raise ApiError(ErrorCode.RESUME_EXPIRED)
         next_id = new_id()
@@ -100,7 +119,7 @@ async def begin(
             raise ApiError(ErrorCode.RESUME_EXPIRED)
         current = await db.get(ResearchPause, next_id)
         await db.commit()
-        return current
+        return replace(scope, pause=current)
 
     # 每个会话最多保留最近五个未完成任务，成功回答不占名额。
     old = (
@@ -120,7 +139,31 @@ async def begin(
     )
     db.add(row)
     await db.commit()
-    return row
+    return replace(scope, pause=row)
+
+
+async def prepare_action(db: AsyncSession, scope: RunScope) -> None:
+    """审批可能等很久。执行前再核对来源，并阻止崩溃后退回写入前的断点。"""
+    session = await db.get(Session, scope.session_id)
+    if session is None:
+        raise ApiError(ErrorCode.RESUME_EXPIRED)
+    library = await skills.library_for(db, session.project_id)
+    digest = skills.choose(library, "research", scope.question).digest
+    if scope.stamp != await _stamp(db, session, scope.file_id, digest):
+        raise ApiError(ErrorCode.RESUME_EXPIRED)
+    task = scope.pause
+    if not task:
+        return
+    current = await db.scalar(
+        select(ResearchPause)
+        .where(ResearchPause.id == task.id, ResearchPause.session_id == task.session_id)
+        .with_for_update()
+    )
+    if current is None:
+        raise ApiError(ErrorCode.RESUME_EXPIRED)
+    # 同批可能有多项操作。仅完整保存整批结果后才撤销标记，超限回退也须保留。
+    current.payload = {**current.payload, "action_unconfirmed": True}
+    await db.commit()
 
 
 async def save(
@@ -134,6 +177,11 @@ async def save(
     messages = step.get("messages", [])
     cut = max((i + 1 for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
     step["messages"] = messages[cut:]
+    if "tool_trace" in step:
+        step["tool_trace"] = [
+            {key: value for key, value in call.items() if key != "approval_id"}
+            for call in step["tool_trace"]
+        ]
     payload: dict[str, Any] = {
         "format": VERSION,
         **({"team": True} if task.payload.get("team") else {}),
@@ -192,12 +240,14 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
                 "steps": step.get("step_count", 0),
                 "evidence": len(step.get("evidence_registry", {}).get("entries", [])),
                 "limited": bool(row.payload.get("limited")),
-                "resumable": row.stamp == stamps[key] and row.payload.get("format") == VERSION,
+                "resumable": _resumable(row, stamps[key]),
                 "updated_at": schemas.iso(row.updated_at),
             }
         )
         if row.payload.get("team"):
             result[-1]["team"] = True
+        if row.payload.get("action_unconfirmed"):
+            result[-1]["action_unconfirmed"] = True
     return result
 
 

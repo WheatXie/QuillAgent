@@ -267,6 +267,7 @@ class ResearchContext(TypedDict):
 
     enabled: bool
     used_brief: bool
+    file_revision: NotRequired[int]
     recent_ids: list[str]
     recalled_ids: list[str]
     history_chars: int
@@ -348,6 +349,7 @@ class PausedResearch(TypedDict):
     evidence: int
     resumable: bool
     limited: bool
+    action_unconfirmed: NotRequired[bool]
     updated_at: str
     team: NotRequired[bool]
 

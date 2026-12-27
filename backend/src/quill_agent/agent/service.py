@@ -22,6 +22,7 @@ from quill_agent.agent import pauses, tracing
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
+    CheckpointHooks,
     ResearchGraph,
     build_research_graph,
     stream_agent_run,
@@ -34,7 +35,7 @@ from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
-from quill_agent.db.models import Message, Project, ResearchPause, Session, new_id, utcnow
+from quill_agent.db.models import Message, Project, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.markdown_source import is_markdown, paragraph_label
 from quill_agent.model_providers.client import (
@@ -1305,7 +1306,21 @@ class _AgentRunContext:
     first_turn: bool
     user_refs: list[schemas.MessageRef]
     receipt: schemas.ResearchContext
-    pause: ResearchPause | None
+    scope: pauses.RunScope
+
+    def checkpoints(self) -> CheckpointHooks:
+        """断点随会话记忆开关启用。执行审批操作前始终核对来源。"""
+
+        async def save_step(state: Mapping[str, Any]) -> None:
+            if task := self.scope.pause:
+                async with SessionFactory() as db:
+                    await pauses.save(db, task, self.receipt, state)
+
+        async def before_action() -> None:
+            async with SessionFactory() as db:
+                await pauses.prepare_action(db, self.scope)
+
+        return CheckpointHooks(save_step, before_action)
 
 
 async def _resolve_agent_scope(
@@ -1314,14 +1329,14 @@ async def _resolve_agent_scope(
     qa_scope: schemas.ChatScope,
     question: str,
     choice: pauses.Continuation,
-) -> tuple[str, str | None, MemoryPlan, bool, ResearchPause | None, skills.Selection]:
+) -> tuple[str, FileRow | None, MemoryPlan, bool, pauses.RunScope, skills.Selection]:
     """检查文献归属，在同一个短事务内挑选该范围的历史。"""
     async with SessionFactory() as db:
         session_row = await db.get(Session, session_id)
         if session_row is None:
             raise ApiError(ErrorCode.SESSION_MISSING)
         project_id = session_row.project_id
-        file_name: str | None = None
+        file_row: FileRow | None = None
         if qa_scope == "file":
             if not file_id:
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
@@ -1332,13 +1347,12 @@ async def _resolve_agent_scope(
                 or file_row.project_id != project_id
             ):
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
-            file_name = file_row.name
         memory, first_turn = await read_memory(db, session_row, file_id, question)
         selected = skills.choose(await skills.library_for(db, project_id), "research", question)
-        task = await pauses.begin(
+        scope = await pauses.begin(
             db, session_row, question, file_id, replace(choice, skill_digest=selected.digest)
         )
-        return project_id, file_name, memory, first_turn, task, selected
+        return project_id, file_row, memory, first_turn, scope, selected
 
 
 async def _select_agent_history(
@@ -1365,14 +1379,14 @@ async def _prepare_agent_run(
 ) -> _AgentRunContext:
     """校验范围、读取近期历史与设置，构造研究 Agent 状态图与初始输入。"""
     qa_scope: schemas.ChatScope = "file" if scoped_file_id else "project"
-    project_id, file_name, memory, first_turn, task, selected = await _resolve_agent_scope(
+    project_id, paper, memory, first_turn, scope, selected = await _resolve_agent_scope(
         session_id, scoped_file_id, qa_scope, content, choice
     )
-    if task:
+    if scope.pause:
         tracing.pause_available()
     # 选择器只收问题片段，在读取历史的事务结束后调用。
-    restored = task.payload if task and choice.resume_id and "step" in task.payload else None
-    if restored is None:
+    restored = scope.pause.payload if scope.pause and choice.resume_id else {}
+    if "step" not in restored:
         memory = await _select_agent_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
@@ -1383,40 +1397,41 @@ async def _prepare_agent_run(
         derived_dir=DERIVED_DIR,
         retriever_factory=_build_retriever,
     )
-    graph = _build_agent_graph(tool_ctx, settings)
     cfg = AgentRunConfig(
         project_id=project_id,
         session_id=session_id,
         scope=qa_scope,
         file_id=scoped_file_id,
-        file_name=file_name,
+        file_name=paper.name if paper else None,
     )
     initial = cfg.build_initial_state(content, memory.messages())
     # 接续遵循原研究的选择，客户端不能临时扩大委派范围。
-    initial["team"] = bool(task.payload.get("team")) if choice.resume_id and task else choice.team
+    initial["team"] = bool(restored.get("team")) if choice.resume_id else choice.team
     initial["brief"] = memory.brief
     initial["answer_instruction"] = settings.answer_instruction + selected.prompt
     initial["expanded_context"] = settings.expanded_context
     initial["recalled_questions"] = [turn.question for turn in memory.recalled]
     receipt = memory.receipt()
-    if restored is not None:
+    if "step" in restored:
         receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
         initial["completed_step"] = restored["step"]
         initial["recalled_questions"] = restored["recalled"]
+    if paper:
+        receipt["file_revision"] = paper.parse_revision
     if selected.names:
         receipt["skills"] = list(selected.names)
     if selected.skipped:
         receipt["skipped_skills"] = list(selected.skipped)
     if choice.resume_id:
-        receipt["resumed_steps"] = int((restored or {}).get("step", {}).get("step_count", 0))
+        receipt["resumed_steps"] = int(restored.get("step", {}).get("step_count", 0))
     return _AgentRunContext(
-        graph=graph,
+        graph=_build_agent_graph(tool_ctx, settings),
         thread_id=f"{session_id}:{new_id()}",
         initial_input=dict(initial),
         first_turn=first_turn,
         user_refs=user_refs,
         receipt=receipt,
-        pause=task,
+        scope=scope,
     )
 
 
@@ -1484,7 +1499,7 @@ async def _emit_agent_final(
         user_refs=ctx.user_refs,
         assistant_refs=refs,
         research_context=receipt,
-        pause_id=ctx.pause.id if ctx.pause else None,
+        pause_id=ctx.scope.pause.id if ctx.scope.pause else None,
     )
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
@@ -1508,11 +1523,6 @@ async def _run_agent_segment(
 ) -> AsyncGenerator[dict[str, object]]:
     """执行单段研究 Agent 流，透传过程事件并处理审批暂停或上游报错。"""
 
-    async def save_step(state: Mapping[str, Any]) -> None:
-        if ctx.pause:
-            async with SessionFactory() as db:
-                await pauses.save(db, ctx.pause, ctx.receipt, state)
-
     run_gen = cast(
         AsyncGenerator[dict[str, Any]],
         stream_agent_run(
@@ -1520,7 +1530,7 @@ async def _run_agent_segment(
             thread_id=ctx.thread_id,
             initial_input=initial_input,
             resume_decision=resume_decision,
-            save_step=save_step,
+            checkpoints=ctx.checkpoints(),
         ),
     )
     async with aclosing(run_gen) as run_stream:

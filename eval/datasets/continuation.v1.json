@@ -1,0 +1,58 @@
+[
+  {
+    "id": "history",
+    "question": "再看看这篇",
+    "arrange": "在 A 的第 2 版问两轮，只列出文件，不附引用。先更新 B，再把 A 换成第 3 版。",
+    "expect": "更新 B 时仍能接话。更新 A 后，旧问答不再进入模型。原聊天保留。",
+    "test": "test_agent_memory.py::test_uncited_file_turn_depends_on_the_selected_revision"
+  },
+  {
+    "id": "team",
+    "question": "对照两篇文章的实验数据。",
+    "arrange": "两名只读助手各从一篇文章取证。主助手回答前模拟超时，手动继续。",
+    "expect": "主助手的工具轮次为 0，仍显示 2 条协作证据。接续后助手调用总数保持 4，原文位置分属两篇。",
+    "test": "test_research_team.py::test_parallel_evidence_merges_and_resumes"
+  },
+  {
+    "id": "reopen",
+    "question": "FlashAttention 在哪种内存分块？",
+    "arrange": "全项目检索 1 次，下一步申请写笔记时停止。关闭数据库连接，用新连接和新图继续。",
+    "expect": "保留 1 条证据。接续只调用主模型 1 次，不写未批准的笔记。旧进度不能再用。",
+    "test": "test_research_pauses.py::test_continue_after_reopening_returns_existing_citation_only_once"
+  },
+  {
+    "id": "late-click",
+    "question": "将已核对的结论写入笔记。",
+    "arrange": "断开旧稿审批。接续后模型复用 draft 工具编号，正文改为新稿。提交旧窗口的同意。",
+    "expect": "旧审批失效，仍需单独审阅新稿。拒绝新稿后磁盘没有笔记。",
+    "test": "test_continuation_actions.py::test_old_approval_cannot_authorize_another_note"
+  },
+  {
+    "id": "manual-edit",
+    "question": "将已核对的结论写入笔记。",
+    "arrange": "批准写入。看到成功立即停止，将 draft.md 手动改成“人工修订”，再继续。",
+    "expect": "断点已有 1 轮。恢复后只收尾，没有再次写入，也没有覆盖人工修订。",
+    "test": "test_continuation_actions.py::test_stop_on_completed_note_retains_tool_result"
+  },
+  {
+    "id": "interruption",
+    "question": "将已核对的结论写入笔记。",
+    "arrange": "笔记已落盘，在结果保存时模拟中断，或把断点大小上限临时降到 64 字节。",
+    "expect": "提示先核对结果，不能从写入前的进度重试。丢弃进度不会删掉笔记。",
+    "test": "test_continuation_actions.py::test_pause_cannot_rewind_past_unconfirmed_write"
+  },
+  {
+    "id": "changed-source",
+    "question": "将已核对的结论写入笔记。",
+    "arrange": "全项目审批等待期间更新 A，再点同意。分别开启和关闭记忆。",
+    "expect": "两种情况下都拦截旧稿，均没有写入。关闭记忆时不创建断点。",
+    "test": "test_continuation_actions.py::test_source_changed_while_waiting_for_approval"
+  },
+  {
+    "id": "single-source",
+    "question": "将已核对的结论写入笔记。",
+    "arrange": "限定在单篇 A，等待审批期间只更新 B，再点同意。",
+    "expect": "A 的提议仍有效，写入成功，回答提交后进度已清除。",
+    "test": "test_continuation_actions.py::test_single_file_approval_ignores_unrelated_reparse"
+  }
+]

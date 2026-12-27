@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { CornerDownRight, Play, Trash2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { api, type FileNode, type PausedResearch } from "@/api";
+import { pausedStatus } from "./pausedStatus";
 import styles from "./ContinueResearch.module.css";
 
 interface Props {
@@ -91,7 +92,7 @@ export function ContinueResearch({ sessionId, files }: Props) {
             ))}
           </select>
         )}
-        {!confirm && (
+        {!confirm && !task.action_unconfirmed && (
           <button
             type="button"
             title="丢弃进度"
@@ -108,7 +109,9 @@ export function ContinueResearch({ sessionId, files }: Props) {
       )}
       {confirm ? (
         <footer>
-          <span>只丢弃这次进度？</span>
+          <span>
+            {task.action_unconfirmed ? "丢弃进度？已执行的操作会保留。" : "只丢弃这次进度？"}
+          </span>
           <button onClick={() => setConfirm(false)}>取消</button>
           <button className={styles.discard} onClick={() => void discard()}>
             丢弃
@@ -116,13 +119,12 @@ export function ContinueResearch({ sessionId, files }: Props) {
         </footer>
       ) : (
         <footer>
-          <span>
-            {task.resumable
-              ? task.steps
-                ? `已查 ${task.steps} 轮 · ${task.evidence} 条证据`
-                : "已保存问题"
-              : "对话、设置或文献已变化，请重新提问。"}
-          </span>
+          <span>{pausedStatus(task)}</span>
+          {task.action_unconfirmed && (
+            <button className={styles.discard} onClick={() => setConfirm(true)}>
+              丢弃进度
+            </button>
+          )}
           {task.resumable && (
             <button
               className={styles.primary}

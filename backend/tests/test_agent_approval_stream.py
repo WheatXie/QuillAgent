@@ -535,7 +535,7 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
                     )
                 )
                 approval_id = await _wait_for_pending_approval(env.session_id)
-                assert approval_id == "apr_py_1"
+                assert approval_id.startswith("apr_")
                 assert executed_tools == [], "审批通过前绝不能提前执行工具"
 
                 decide_resp = await client.post(
@@ -560,7 +560,8 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
                 "text",
                 "done",
             ]
-            assert events[1]["approval_id"] == "apr_py_1" and events[2]["approved"] is True
+            assert events[1]["approval_id"] == events[2]["approval_id"] == approval_id
+            assert events[1]["call_id"] == "py_1" and events[2]["approved"] is True
             assert events[3]["name"] == "run_python" and events[4]["ok"] is True
             assert "2.8" in events[4]["output"] and "2.8" in events[-1]["assistant"]["content"]
             assert executed_tools == ["run_python"]
@@ -594,7 +595,7 @@ def test_agent_mode_approval_reject_skips_note_write_and_degrades_gracefully(
                     )
                 )
                 approval_id = await _wait_for_pending_approval(env.session_id)
-                assert approval_id == "apr_note_1"
+                assert approval_id.startswith("apr_")
 
                 decide_resp = await client.post(
                     f"/api/sessions/{env.session_id}/approvals/{approval_id}",
@@ -614,6 +615,7 @@ def test_agent_mode_approval_reject_skips_note_write_and_degrades_gracefully(
 
             resolved = next(e for e in events if e["type"] == "approval_resolved")
             tool_result = next(e for e in events if e["type"] == "tool_result")
+            assert resolved["approval_id"] == approval_id and resolved["call_id"] == "note_1"
             assert resolved["approved"] is False
             assert tool_result["ok"] is False and tool_result["error"] == "user_rejected"
             assert events[-1]["type"] == "done"

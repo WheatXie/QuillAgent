@@ -66,6 +66,7 @@
   background: var(--accent-subtle-hover);
 }
 .resume .discard {
+  flex: none;
   color: var(--destructive, #bb2443);
 }
 .retry {

@@ -171,6 +171,7 @@ export interface PausedResearch {
   evidence: number;
   resumable: boolean;
   limited?: boolean;
+  action_unconfirmed?: boolean;
   team?: boolean;
   updated_at: string;
 }
@@ -178,6 +179,7 @@ export interface PausedResearch {
 type HelperResult = "completed" | "failed" | "timeout" | "unverified" | "empty";
 
 export interface ResearchContext {
+  file_revision?: number;
   team?: {
     evidence_scout: HelperResult;
     claim_reviewer: HelperResult;

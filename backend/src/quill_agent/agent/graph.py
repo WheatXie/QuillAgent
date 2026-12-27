@@ -15,11 +15,13 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
+from uuid import uuid4
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import get_runtime
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
@@ -93,6 +95,14 @@ _JSON_SIMPLE_ESCAPES: dict[str, str] = {
 
 AgentScope = Literal["file", "project"]
 type ResearchGraph = CompiledStateGraph[Any, Any, Any, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckpointHooks:
+    """连接级的断点读写回调，不随图状态序列化。"""
+
+    save_step: Callable[[Mapping[str, Any]], Awaitable[None]]
+    before_action: Callable[[], Awaitable[None]]
 
 
 class ModelCaller(Protocol):
@@ -691,7 +701,11 @@ async def _think_node(
                 while call_id in used_ids:
                     call_id += "_"
             used_ids.add(call_id)
-            pending.append({"id": call_id, "name": call.name, "arguments": call.arguments})
+            request = {"id": call_id, "name": call.name, "arguments": call.arguments}
+            if call.name in APPROVAL_REQUIRED_TOOLS:
+                # 放在 interrupt 之前的独立节点。当前审批重入时不变，跨连接重提则换号。
+                request["approval_id"] = f"apr_{uuid4().hex}"
+            pending.append(request)
             payloads.append(
                 {
                     "id": call_id,
@@ -732,7 +746,7 @@ def _policy_gate_node(state: AgentState) -> AgentState:
         parsed_args = _safe_parse_json_object(raw_args)
 
         if name in APPROVAL_REQUIRED_TOOLS:
-            approval_id = f"apr_{call_id}"
+            approval_id = call["approval_id"]
             reason = _approval_reason(name, parsed_args)
             resume_val = interrupt(
                 {
@@ -844,6 +858,8 @@ async def _execute_single_decision(
         }
         return trace, msg
 
+    if name in APPROVAL_REQUIRED_TOOLS and (hooks := get_runtime(CheckpointHooks).context):
+        await hooks.before_action()
     _emit_custom(
         {
             "type": "tool_call",
@@ -1055,7 +1071,7 @@ def build_research_graph(
                 step.status, step.reason = "skipped", "no_change"
             return observed
 
-    builder = StateGraph(AgentState)
+    builder = StateGraph(AgentState, context_schema=CheckpointHooks)
     builder.add_node("prepare_context", _prepare_context_node)
     builder.add_node("collaborate", collaborate)
     builder.add_node("think", think)
@@ -1108,42 +1124,66 @@ def _stream_input(
     raise ValueError("initial_input 与 resume_decision 至少提供一个。")
 
 
+@dataclass(slots=True)
+class _ToolEvents:
+    """批中结果在下一项开始时送出，最后一项等整批写入断点后才送出。"""
+
+    pending: dict[str, Any] | None = None
+
+    def release(self, event: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """只缓冲一个结果，保持事件的先后顺序。"""
+        ready = [self.pending] if self.pending else []
+        self.pending = None
+        if event and event.get("type") == "tool_result":
+            self.pending = event
+        elif event:
+            ready.append(event)
+        return ready
+
+
 async def stream_agent_run(
     graph: ResearchGraph,
     *,
     thread_id: str,
     initial_input: Mapping[str, Any] | None = None,
     resume_decision: bool | Mapping[str, Any] | None = None,
-    save_step: Callable[[Mapping[str, Any]], Awaitable[None]] | None = None,
+    checkpoints: CheckpointHooks | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """流式运行或恢复研究 Agent 状态图，统一产出 custom、approval_required 与 final 事件。"""
     payload = _stream_input(initial_input, resume_decision)
 
     config = {"configurable": {"thread_id": thread_id}}
     save_next = False
+    results = _ToolEvents()
     async for chunk in graph.astream(
         payload,
         config=cast(Any, config),
+        context=checkpoints,
         stream_mode=["custom", "updates", "values"],
     ):
         if not isinstance(chunk, tuple) or len(chunk) != _STREAM_CHUNK_TUPLE_LEN:
             continue
         mode, data = chunk
+        ready: list[dict[str, Any]] = []
         if (
             mode == "updates"
             and isinstance(data, Mapping)
             and ("observe" in data or "collaborate" in data)
         ):
             save_next = True
-        elif mode == "values" and save_next and save_step and isinstance(data, Mapping):
+        elif mode == "values" and save_next and checkpoints and isinstance(data, Mapping):
             save_next = False
-            await save_step(cast(Mapping[str, Any], data))
+            await checkpoints.save_step(cast(Mapping[str, Any], data))
+            ready = results.release()
         elif mode == "custom" and isinstance(data, Mapping):
-            yield dict(cast(Mapping[str, Any], data))
+            custom = dict(cast(Mapping[str, Any], data))
+            ready = results.release(custom) if checkpoints else [custom]
         elif mode == "updates" and isinstance(data, Mapping) and "__interrupt__" in data:
             for event in _interrupt_events(data["__interrupt__"]):
                 yield event
             return
+        for event in ready:
+            yield event
 
     snapshot = await graph.aget_state(cast(Any, config))
     values = cast(Mapping[str, Any], snapshot.values)

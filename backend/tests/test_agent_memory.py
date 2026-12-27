@@ -283,7 +283,12 @@ def test_recent_two_rounds_scope_isolation_and_old_refs_removed(
         ids = await _seed(
             env,
             [
-                _turn_data("文件A问题一 [E1]", "文件A回答一 E2", file_id=env.file_a_id),
+                _turn_data(
+                    "文件A问题一 [E1]",
+                    "文件A回答一 E2",
+                    file_id=env.file_a_id,
+                    context={"enabled": True, "file_revision": 2},
+                ),
                 _turn_data("项目问题一", "项目回答一"),
                 _turn_data("文件B问题一", "文件B回答一", file_id=env.file_b_id),
                 _turn_data(
@@ -293,6 +298,7 @@ def test_recent_two_rounds_scope_isolation_and_old_refs_removed(
                     refs=[_evidence_ref(env.file_a_id, 2)],
                 ),
                 _turn_data("项目问题二", "项目回答二"),
+                _turn_data("版本未知的问题", "无法核实的旧回答", file_id=env.file_a_id),
             ],
         )
         transport = httpx.ASGITransport(app=app)
@@ -404,6 +410,39 @@ def test_reparse_and_soft_delete_drop_stale_citations(
             dumped = json.dumps(model.sent[2][1:], ensure_ascii=False)
             assert all(x not in dumped for x in ("A 的旧回答", "B 的旧回答"))
             assert "检查一" in dumped and "检查二" in dumped
+
+    _run(env, scenario)
+
+
+def test_uncited_file_turn_depends_on_the_selected_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """单篇只列出文件而没有最终引用，别篇更新仍能接话，本篇重解析则忘记旧结论。"""
+    env, model = _setup(tmp_path, monkeypatch, ["旧版说明", "旧版提醒", "新版说明"])
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+
+            async def ask(question: str) -> dict[str, Any]:
+                return await _turn(
+                    client, env.session_id, question, scope="file", file_id=env.file_a_id
+                )
+
+            first = await ask("对这篇文章写下说明")
+            assert not first["assistant"]["refs"]
+            assert first["assistant"]["research_context"]["file_revision"] == 2
+            await _update_file(env, env.file_b_id, parse_revision=4)
+            await ask("上次写了什么？")
+            assert "旧版说明" in _pairs(model.sent[1])
+            await _update_file(env, env.file_a_id, parse_revision=3)
+            current = fixtures._paper_a_doc(env.file_a_id)
+            current["parse_revision"] = current["blocks"][0]["parse_revision"] = 3
+            fixtures._write_blocks(env.derived_dir, env.file_a_id, current)
+            fresh = await ask("再看看这篇")
+            assert _pairs(model.sent[2]) == []
+            assert fresh["assistant"]["research_context"]["recent_ids"] == []
+            assert fresh["assistant"]["research_context"]["file_revision"] == 3
 
     _run(env, scenario)
 
