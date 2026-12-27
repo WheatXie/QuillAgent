@@ -10,7 +10,15 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from quill_agent.agent.memory import PastTurn, plan_memory
+from quill_agent.agent.memory import (
+    HISTORY_ROUNDS,
+    RECALL_CHARS,
+    RECENT_ROUNDS,
+    PastTurn,
+    _excerpt,
+    _recall,
+    plan_memory,
+)
 
 RECENT = ("列一下论文的章节。", "给第二节换个通俗的标题。")
 DEFAULT_CASES = Path(__file__).parent / "datasets" / "memory-check.v1.json"
@@ -30,11 +38,18 @@ def _compare(case: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"{case['id']} 含不存在的标注位置")
     recent = _turns([*older, *RECENT])
     memory = plan_memory(case["query"], recent, {"enabled": True, "brief": ""})
+    # 对照组只去掉是否需要回指的判断，沿用相同的候选、截断与排序。
+    candidates = [
+        PastTurn(t.message_id, _excerpt(t.question, RECALL_CHARS), "")
+        for t in recent[RECENT_ROUNDS:HISTORY_ROUNDS]
+    ]
+    raw = _recall(candidates, case["query"])
     chosen = [int(turn.message_id) for turn in memory.recalled]
     return {
         "id": case["id"],
         "expected": sorted(expected),
         "last_five": [int(turn.message_id) for turn in recent[len(RECENT) : 5]],
+        "lexical": [int(t.message_id) for t in raw],
         "memory": chosen,
     }
 
@@ -74,6 +89,7 @@ def measure(cases: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return {
         "questions": len(rows),
         "last_five": _summary(rows, "last_five"),
+        "lexical": _summary(rows, "lexical"),
         "memory": _summary(rows, "memory"),
         "stress_chars": {
             "last_five": sum(len(t.question) + len(t.answer) for t in stress[:5]),

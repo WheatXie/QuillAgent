@@ -1,0 +1,413 @@
+[
+  {
+    "id": "p01",
+    "older": [
+      "Transformer 的 scaled dot-product attention 为什么要除以根号 d_k？",
+      "多头注意力把每个头的结果拼起来后，输出投影到底起什么作用？",
+      "正弦位置编码怎么让模型分辨相对位置和绝对位置？",
+      "Pre-LN 和 Post-LN 训练稳定性差这么多，梯度流向上的原因是什么？",
+      "encoder 的 feed-forward hidden size 为什么通常设成模型维度的 4 倍？",
+      "decoder 里 masked self-attention 的因果掩码矩阵具体怎么构造？",
+      "label smoothing 在 Transformer 翻译任务里为什么能改善 BLEU？"
+    ],
+    "query": "不少大模型把 Transformer 的 LayerNorm 换成 RMSNorm，去掉均值中心化以后为什么训练还能稳住？",
+    "expected": []
+  },
+  {
+    "id": "p02",
+    "older": [
+      "ResNet 里 34 层 plain network 的训练误差反而高于 18 层，作者怎么解释？",
+      "bottleneck block 的 1×1、3×3、1×1 三层卷积分别承担什么作用？",
+      "为什么 ResNet 的 basic block 用两个 3×3，而深层网络改用 bottleneck？",
+      "CIFAR-10 实验里把 shortcut 换成 dropout 或 1×1 卷积，结果各有什么变化？",
+      "identity shortcut 在输入输出维度不一致时，为什么通常用 1×1 卷积投影救急？",
+      "pre-activation ResNet 把 BN 和 ReLU 挪到卷积前面，改善了哪类问题？",
+      "ResNet-50 和 ResNet-101 在 ImageNet 上的参数量和精度差多少？",
+      "DenseNet 的特征拼接和 ResNet 的逐元素相加，各有什么信息流特点？"
+    ],
+    "query": "那前面聊到的那种‘维度不匹配才补一下’的捷径分支，实际会放在哪些 stage？每个残差块都要有吗？",
+    "expected": [4]
+  },
+  {
+    "id": "p03",
+    "older": [
+      "VAE 的 ELBO 是怎么从 log p(x) 拆成重建项和 KL 项的？",
+      "后验 q(z|x) 用对角高斯时，KL 项为什么可以逐维相加？",
+      "β 调大以后重建变糊，是潜变量容量被压小了吗？",
+      "重参数化写成 μ 加 σ 乘 ε 以后，梯度具体怎么流过采样？",
+      "我前面说只看 MNIST 的重建误差，现在更关心 CIFAR-10 上的 FID，这两个指标为什么会打架？",
+      "free bits 给每个维度保底 KL，实际会不会反而浪费容量？",
+      "VAE 的 prior 从标准高斯换成混合高斯，对生成多样性有什么影响？",
+      "NVAE 用很多残差块堆深层 encoder，训练怎么避免后验坍缩？"
+    ],
+    "query": "那按我后来改成的那个数据集和指标，要是重构看着更清楚但数值反而变差，我该信哪一个？",
+    "expected": [4]
+  },
+  {
+    "id": "p04",
+    "older": [
+      "RAG 的 retriever 和 generator 是分开训练，还是可以端到端一起微调？",
+      "DPR 的 in-batch negatives 为什么可能把语义正确但没标正的段落当负例？",
+      "我这边要做的是中文招股书和年报问答，表格和数字特别多，这种语料最该防哪些检索错误？",
+      "BM25 的 k1 和 b 分别怎么控制词频饱和与文档长度归一化？",
+      "BGE 这类中文 embedding 遇到长段落，要不要切成三五百字再编码？",
+      "RRF 融合多路召回时只看排名、不看原始分数，会不会丢掉某一路的置信度？",
+      "HyDE 先写假想答案再检索，在实时更新的资讯上会有什么风险？",
+      "线上延迟卡得紧，如果只让 reranker 看前 20 条，会牺牲多少召回？"
+    ],
+    "query": "那按前面那类语料和后来收紧的重排预算，这类数字密集的问题到底该优先保召回，还是保重排准确率？",
+    "expected": [2, 7]
+  },
+  {
+    "id": "p05",
+    "older": [
+      "LSTM 的 input、forget、output 三个门里，哪个门对长依赖最关键？",
+      "为什么普通 RNN 的 BPTT 容易梯度爆炸，而 LSTM 的 cell state 能缓解？",
+      "LSTM 的 cell state 更新为什么主要靠逐元素加法保留记忆？",
+      "GRU 把遗忘门和输入门合成更新门，实际效果和 LSTM 差多少？",
+      "我实验里序列长度到 200 步时 LSTM 还是记不住开头，除了调 forget bias 还能试什么？",
+      "LSTM 的 hidden size 从 256 提到 512，参数增加大概集中在哪里？",
+      "peephole connection 让门也能看到 cell state，为什么后来不常用？",
+      "双向 LSTM 在实时流式输入上为什么不能直接替代单向版本？"
+    ],
+    "query": "在我前面卡住的那个长度设定下，除了调 forget bias，layer norm 和 gradient clipping 该先上哪个？",
+    "expected": [4]
+  },
+  {
+    "id": "p06",
+    "older": [
+      "图像分类里随机裁剪加水平翻转为什么默认搭配使用？",
+      "top-1 和 top-5 accuracy 什么时候会给出相反的模型排序？",
+      "ViT 的 patch size 从 16 改成 8，token 数和计算量分别怎样变化？",
+      "CutMix 和 Mixup 在细粒度分类上哪个更容易伤害小目标？",
+      "类别不均衡时用 focal loss，为什么有时反而不如重采样？",
+      "Grad-CAM 的热图分辨率为什么受最后一层卷积特征图大小限制？",
+      "把 ImageNet 预训练的 backbone 冻结前几层，什么时候会拖累域内精度？"
+    ],
+    "query": "用 CLIP 做零样本图像分类时，提示词从‘a photo of a dog’改成‘a photo of a {class}’到底能带来多大提升？",
+    "expected": []
+  },
+  {
+    "id": "p07",
+    "older": [
+      "论文做消融时只跑单 seed，却声称 0.3 个点提升显著，这通常要补什么检验？",
+      "控制变量实验里把模型 A 加深、模型 B 加宽来比公平吗？",
+      "同样 FLOPs 下比 accuracy 和同样参数量下比，结论可能怎样翻转？",
+      "把早停条件设得不一样，对两个模型的对比公平性有什么影响？",
+      "我复现表 3 时按论文设置跑了 5 个 seed，结果方差比原文大很多，该先查哪几项？",
+      "消融里逐项删模块，相互作用很强的两个模块为什么会出现非加和效果？",
+      "交叉验证和固定测试集各跑五次，报告的误差棒含义有什么区别？",
+      "显著性检验里 paired t-test 和 Wilcoxon signed-rank 分别适合什么情形？"
+    ],
+    "query": "那我前面复现实验碰到的那个波动，是不是得把 learning rate 搜索也算进误差来源？",
+    "expected": [4]
+  },
+  {
+    "id": "p08",
+    "older": [
+      "Transformer 的 self-attention 在长序列上 O(n²) 的复杂度具体卡在哪些矩阵上？",
+      "Longformer 的滑动窗口注意力是怎么把复杂度降回线性的？",
+      "FlashAttention 不显式存完整的 n×n 注意力矩阵，为什么还能保证结果精确？",
+      "multi-query attention 共享 key 和 value 的头，推理时主要省的是显存还是延迟？",
+      "相对位置编码和旋转位置编码 RoPE，在长度外推上各自有什么短板？",
+      "decoder-only 模型的 KV cache 为什么随 batch 和上下文长度线性增长？",
+      "sliding window attention 堆多层后感受野真的能覆盖全序列吗？"
+    ],
+    "query": "那前面说的那种不落地完整 n×n 矩阵、靠分块在片上反复算的注意力实现，序列再长一点时瓶颈会转到哪里？",
+    "expected": [2]
+  },
+  {
+    "id": "p09",
+    "older": [
+      "ResNet 的 bottleneck 为什么在 3×3 周围放 1×1 而不是直接堆 3×3？",
+      "ResNet-D 把 7×7 stem 换成三层 3×3，分辨率下采样延后到底帮了多少？",
+      "SE-ResNet 在残差分支上加通道注意力，为什么最后乘回特征时 scale 很关键？",
+      "stochastic depth 在训练时随机丢掉整个残差分支，推理时为何不需要缩放？",
+      "ResNet 用 zero-initialized last BN in each residual block 为什么有助于训练初期接近恒等？",
+      "ResNet-18 和 ResNet-34 在小数据集上微调，哪个更容易过拟合？",
+      "把 ResNet 的 ReLU 换成 GELU 或 SiLU，精度提升通常可信吗？",
+      "ConvNeXt 借鉴 Transformer 的大 kernel 和 LayerNorm，是不是说明 ResNet 结构本身不行？"
+    ],
+    "query": "ResNet 在 ImageNet 上做迁移学习时，BN 层到底该冻结还是继续更新 running stats？",
+    "expected": []
+  },
+  {
+    "id": "p10",
+    "older": [
+      "VAE 的 KL 项权重设为 1 时，为什么 posterior collapse 在大模型 decoder 下更常见？",
+      "离散 latent 的 VQ-VAE 用 straight-through estimator，梯度是怎么传回 codebook 的？",
+      "我现在改做分子结构生成，序列是 SMILES，这种离散数据用 VAE 时 decoder 应该自回归吗？",
+      "Gumbel-Softmax 做离散采样，温度退火太快会出什么问题？",
+      "codebook 里的向量长期没有样本命中，EMA 更新比梯度更新更能缓解吗？",
+      "我后面只关心生成样本的新颖性而不重复已有分子，用 reconstruction accuracy 评估够不够？",
+      "condition VAE 把属性作为输入拼接，会不会忽略 latent 导致直接 copy？",
+      "free bits 和 KL warmup 同时用会不会互相抵消？"
+    ],
+    "query": "那按前面定的数据形式，再加上后来只在意的那项评估目标，codebook 使用率和重建损失还要盯吗？",
+    "expected": [2, 5]
+  },
+  {
+    "id": "p11",
+    "older": [
+      "RAG 的 generator 总是照抄检索片段，是上下文太长还是训练目标导致的？",
+      "Lost in the Middle 里相关信息放开头或结尾都比放中间好，这个现象和位置编码有关吗？",
+      "Self-RAG 让模型自己决定要不要检索，需要额外标注哪些 token？",
+      "我准备用 bge-m3 做 embedding，chunk 设 512 token、overlap 64，top-30 召回再 rerank，这个组合合理吗？",
+      "chunk 太小会不会把表格跨行内容切碎？",
+      "Query rewriting 把口语问题扩写成多关键词，什么时候会改变原意？",
+      "引用溯源要精确到句子，生成时该限制模型只能抽取还是让它自己组织？",
+      "多轮对话里的 follow-up 问题，检索 query 应该保留前文哪些信息？"
+    ],
+    "query": "那我前面定下的那组分块和召回设定，如果把最终送进生成器的条数减到 10，最先会在哪类问题上漏？",
+    "expected": [3]
+  },
+  {
+    "id": "p12",
+    "older": [
+      "LSTM 的 cell state 更新里加法和乘法分别起什么作用？",
+      "LSTM 和 GRU 参数量在 hidden size 相同时差多少？",
+      "LSTM 训练时 gradient clipping 一般按全局范数裁，还是逐参数裁？",
+      "sequence-to-sequence 用 LSTM 时，把源句倒序输入为什么早期能提升翻译？",
+      "LSTM 的 dropout 放在层间和 recurrent connection 上，正则效果为什么不同？",
+      "多层 LSTM 的残差连接加在 hidden state 上，会改变门控的记忆行为吗？"
+    ],
+    "query": "现在做超长序列建模，LSTM 相比 Transformer 还有什么现实优势？",
+    "expected": []
+  },
+  {
+    "id": "p13",
+    "older": [
+      "ImageNet 上 ResNet 和 ViT 的精度差在充足预训练数据下为什么缩小？",
+      "细粒度分类里 bilinear pooling 对纹理特征的增益为什么比普通全局池化明显？",
+      "长尾视觉分类用 class-balanced loss，为什么有时候会牺牲头部类精度？",
+      "我本来想做 1000 类 ImageNet，后来改成 200 类鸟类细粒度数据，label smoothing 还合适吗？",
+      "随机擦除和 Cutout 在细粒度分类上为什么有时反而不如简单中心裁剪？",
+      "t-SNE 图上类内距离大就一定是特征学得不好吗？",
+      "ArcFace 这类 margin loss 在闭集分类上比 cross-entropy 多带来什么？",
+      "mAP 和 top-1 在细粒度检索式分类里各自反映什么？"
+    ],
+    "query": "那按我后来换成的那个数据规模和任务，mixup 要不要先关掉？",
+    "expected": [3]
+  },
+  {
+    "id": "p14",
+    "older": [
+      "论文里比较模型压缩方法时，FLOPs 降了但实际 latency 没降，通常卡在哪里？",
+      "结构化剪枝和非结构化剪枝，在通用 GPU 上谁更容易兑现稀疏率带来的加速？",
+      "我这次比较的是部署到树莓派上的图像模型，最在意的是端到端延迟，不是云端吞吐，这个前提选哪种剪枝更合适？",
+      "剪枝后 finetune 学习率设太小会怎样？",
+      "知识蒸馏的温度 T 调大，软标签信息量和梯度会怎么变？",
+      "PTQ 校准集只取 32 张，会不会让激活范围估计偏差很大？",
+      "我把评估口径改了：最终只看掉点不超过 1% 时模型体积能压多少，不再单看 FLOPs，这样衡量合理吗？",
+      "NAS 搜出来的结构在目标硬件上测延迟，代理指标和实测差很多怎么办？"
+    ],
+    "query": "那按前面定的部署场景和后来划的那条精度底线，80% 稀疏率的非结构化方案还值得拿来比吗？",
+    "expected": [2, 6]
+  },
+  {
+    "id": "p15",
+    "older": [
+      "Transformer 的 attention 里除以根号 d_k 如果改成除以 d_k，梯度会怎样？",
+      "multi-head 的 head 数增加但总维度固定，表达能力和计算量怎么变？",
+      "ALiBi 直接用距离线性偏置，为什么在训练长度外推上比正弦编码稳？",
+      "我打算复现 Whisper 那类语音 encoder，前面先做卷积把帧率降下来再进 Transformer，这种结构有什么坑？",
+      "CTC 和 attention encoder-decoder 在语音识别对齐上各有什么代价？",
+      "encoder-decoder 和 decoder-only 在机器翻译上各自的数据效率怎样？",
+      "训练时 attention dropout 和 residual dropout 分别放在哪？",
+      "tokenizer 的 BPE 词表扩到 64k，对中文序列长度和 embedding 参数量有什么影响？"
+    ],
+    "query": "前面说的那个先降帧率再进 Transformer 的语音模型，位置编码该加在卷积前还是下采样后？",
+    "expected": [3]
+  },
+  {
+    "id": "p16",
+    "older": [
+      "ResNet 的 basic block 为什么用两个 3×3 卷积，而不是直接用一个 5×5？",
+      "ResNet 的预激活版本为什么有时比原始版本更容易优化？",
+      "ResNet 的感受野随深度是线性增长还是指数增长？",
+      "ImageNet-21k 预训练的 ResNet 迁到医学影像，为什么不一定优于 ImageNet-1k 权重？",
+      "ResNet 的零初始化残差分支为什么能让极深网络起步更稳？",
+      "我们线上只能跑 CPU，输入也锁死 224×224，不能靠提分辨率补精度，这种限制下还值得考虑更大的 ResNet 吗？",
+      "ResNet-50 的 bottleneck 为什么参数比 ResNet-34 少却更深？",
+      "ResNet 最后用 global average pooling 替代全连接，对输入尺寸变化有什么好处？"
+    ],
+    "query": "那在前面定下的部署条件里，与其把 ResNet-18 整体加宽，不如直接换 ResNet-34 吗？",
+    "expected": [5]
+  },
+  {
+    "id": "p17",
+    "older": [
+      "VAE 的重建损失用 MSE 和高斯似然是一回事吗？",
+      "KL 项从 0 warmup 到 1 时，latent 的有效维度是怎样逐步长出来的？",
+      "β 小于 1 时，为什么容易提高重建但牺牲先验匹配？",
+      "diffusion 的前向加噪过程为什么不用学，而 VAE 的 encoder 要学？",
+      "VAE decoder 用 PixelCNN 自回归建模输出，和后验坍缩有什么关系？",
+      "latent 维度从 16 提到 256，重建好了但采样变差可能是什么原因？",
+      "hierarchical VAE 的多层 latent 真的比单层更容易优化吗？"
+    ],
+    "query": "VAE 和 diffusion 比，生成质量差的核心原因是后验太简单，还是目标函数下界太松？",
+    "expected": []
+  },
+  {
+    "id": "p18",
+    "older": [
+      "RAG-Fusion 生成多个改写 query 后怎么合并排名？",
+      "BM25 的 IDF 在语料很小时为什么不稳定？",
+      "dense retriever 的 embedding 维度从 768 降到 256，召回损失通常大吗？",
+      "ColBERT 的 late interaction 为什么比单向量检索贵？",
+      "表格被切块后跨度大，RAG 该怎么保留表头结构？",
+      "GraphRAG 构建实体关系图谱的成本主要在哪些阶段？",
+      "生成阶段引用编号和段落对不上，是 prompt 还是后处理的问题？"
+    ],
+    "query": "RAG 评测里，如果检索 recall@5 已经 95%，生成答案仍然出错，一般该查哪几类问题？",
+    "expected": []
+  },
+  {
+    "id": "p19",
+    "older": [
+      "LSTM 的 forget gate 初始偏置为 1 时，早期记忆保留会变长吗？",
+      "GRU 的 reset gate 和 update gate 分别对应 LSTM 的哪些门？",
+      "我这个场景是麦克风实时流式语音识别，不能等整句结束，所以只考虑单向模型，这个前提对吗？",
+      "CTC 的 blank 标签在连续相同字符间起什么作用？",
+      "LSTM 的 peephole connection 对序列建模的提升为什么在 ASR 里不常见？",
+      "LayerNorm LSTM 是把归一化加在门计算前还是隐藏状态上？",
+      "端侧模型只有 2MB 内存预算，LSTM hidden size 和层数应该先压哪个？",
+      "beam search 的 beam 宽从 5 加到 10，CER 能改善多少？"
+    ],
+    "query": "那前面说的那个实时前提，再加上后来给的容量上限，LSTM 该砍层数还是瘦 hidden size 更合适？",
+    "expected": [2, 6]
+  },
+  {
+    "id": "p20",
+    "older": [
+      "视觉分类的自监督预训练用 SimCLR 和 MoCo，负样本数量对表示质量影响多大？",
+      "Mixup 在医学影像分类中为什么可能造出临床上不存在的纹理？",
+      "长尾分类的 logit adjustment 为什么能在不重训 backbone 时改善尾部？",
+      "Vision Transformer 在小数据集上从头训练为什么不如 CNN？",
+      "test-time augmentation 对分类 accuracy 的提升为什么在分布偏移时更大？",
+      "类别增量学习里 forgetting 的根源是分类头偏置还是特征漂移？",
+      "知识蒸馏用 temperature=4 的软标签，对细粒度视觉分类尤其有用吗？"
+    ],
+    "query": "小样本图像分类用原型网络时，support set 每类只有 1 张，欧氏距离和余弦距离哪个更稳？",
+    "expected": []
+  },
+  {
+    "id": "p21",
+    "older": [
+      "论文比较两种优化器时，一个用 cosine schedule 一个用 constant，算公平对比吗？",
+      "held-out validation set 上选超参后再报告 test，为什么会偏乐观？",
+      "同一批样本上做五次不同初始化，均值的标准误该怎么算？",
+      "A/B 测试里只看平均值不看置信区间，最小可检测效应会被高估吗？",
+      "我手上这个对比只有 3 个数据集的结果，论文却按 8 个数据集写结论，审稿时我该质疑什么？",
+      "消融实验里去掉一个模块后 accuracy 掉了 0.2，但方差是 0.5，这还能说模块有效吗？",
+      "把同一模型的多个 checkpoint 当作独立重复，会低估还是高估方差？",
+      "跨数据集平均 accuracy 前，要不要先按数据集难度做归一化？"
+    ],
+    "query": "那前面说的那种外推过头的情况，审稿意见里先抓方差，还是直接要求补数据集？",
+    "expected": [4]
+  },
+  {
+    "id": "p22",
+    "older": [
+      "Transformer 的 attention 熵在训练中变低，说明模型在死记硬背吗？",
+      "encoder 最后一层的 [CLS] 表示为什么有时不适合做句子相似度？",
+      "decoder-only 的下一个 token 预测里，teacher forcing 和推理暴露偏差怎么缓解？",
+      "Transformer 的 residual stream 被 LayerNorm 反复归一化，为什么还能积累信息？",
+      "训练时把 dropout 只放在 attention weights 上，和放在 feed-forward 里效果差多少？",
+      "tokenizer 的 byte-level BPE 对中文和代码混合文本有什么优缺点？",
+      "KV cache 量化到 int8 为什么比权重量化更容易掉精度？",
+      "speculative decoding 用小模型草稿再大模型验证，理论上为什么不损输出分布？"
+    ],
+    "query": "现在 decoder-only Transformer 做长上下文外推，RoPE 的 base 从 10000 调到 500000 主要改变了什么？",
+    "expected": []
+  },
+  {
+    "id": "p23",
+    "older": [
+      "ResNet 的 v1 和 v2 结构在 CIFAR 上训练，哪个更容易收敛？",
+      "ResNet 的 stem 对 32×32 小图通常改成 3×3 stride 1，为什么不能照搬 ImageNet 的 7×7？",
+      "ResNet-50 的 bottleneck 里通道加宽倍数从 4 改到 2 对精度和延迟有什么影响？",
+      "把 ResNet 的 3×3 卷积换成 depthwise separable，ImageNet top-1 掉点通常在哪类纹理上更明显？",
+      "我 batch size 只有 16，ResNet-50 的 BatchNorm 统计量抖动大，换 GroupNorm 值不值得？",
+      "ResNet 里 mixup 和 label smoothing 一起用，会不会把训练目标过度平滑？",
+      "ResNet-50 从 scratch 训 90 epoch 和 pretrained finetune 100 epoch，怎样比才公平？",
+      "gradient checkpointing 让 ResNet 显存降了但 throughput 降多少？"
+    ],
+    "query": "那在我前面那个 BN 不稳的设定里，换成 GN 后 weight decay 还要照旧吗？",
+    "expected": [4]
+  },
+  {
+    "id": "p24",
+    "older": [
+      "VAE 的 amortized inference 用 encoder 一次算出后验参数，和逐个样本优化变分参数差多少？",
+      "importance weighted VAE 的 IWAE bound 取 k=64 为什么比单样本 ELBO 更紧？",
+      "VAE 的 KL collapse 在 text generation 里为什么尤其严重？",
+      "Normalizing Flow 作为 VAE posterior 为什么能提高表达力，但训练成本高在哪？",
+      "VAE 用 Bernoulli decoder 和 Gaussian decoder 对二值图像、灰度图像分别怎么选？",
+      "VAE 的 manifold 上插值不平滑，是先验选错了还是 decoder 过拟合？",
+      "discrete latent VAE 的 gradient estimator 方差大，REINFORCE 和 Gumbel 各有什么问题？",
+      "VAE 的 latent traversal 为什么有的维度动起来没语义？"
+    ],
+    "query": "VAE 为什么不能像 GAN 那样直接拿判别器 loss 来提升清晰度？",
+    "expected": []
+  },
+  {
+    "id": "p25",
+    "older": [
+      "RAG 的 chunk 重叠比例设成 10% 和 25%，对召回完整段落有什么影响？",
+      "RAG 的检索片段超过生成模型上下文长度时，是截断还是 MapReduce 摘要更好？",
+      "BM25 对法律条文编号这种精确词项权重很高，但用户口语描述时会不会失效？",
+      "我做的企业制度问答里，员工常问‘年假怎么算’这种口语问题，制度原文却是按工龄分档，检索最怕错配哪档？",
+      "query rewriting 把‘年假怎么算’扩写成带工龄的关键词，会不会把问题改窄？",
+      "我们企业制度库准备按条款切块，并在每块前面拼上章节路径，这个做法有什么风险？",
+      "多轮追问时把上一轮 user query 拼进去检索，指代搞清楚了吗？",
+      "HyDE 假想文档在制度问答里会不会引入不存在的规则？"
+    ],
+    "query": "那按我前面定下的分块方案，送进 reranker 前还要不要把那个上下文标记重复拼一遍？",
+    "expected": [5]
+  },
+  {
+    "id": "p26",
+    "older": [
+      "LSTM 的 forget gate 为什么常用 sigmoid 而不是 tanh？",
+      "LSTM 里的 cell state 和 hidden state 数值范围为什么不同？",
+      "truncated BPTT 的 k 取 20 和 50，对长程依赖的学习有什么影响？",
+      "在 batch-first 的 LSTM 里，pack_padded_sequence 为什么能避免 padding 污染 hidden state？",
+      "我把输入序列补齐到 128 后直接送 LSTM，没有 pack，效果比变长训练差不少，是不是都在 padding 里浪费了计算？",
+      "packed sequence 的 sorting 和 unsorting 会额外增加多少延迟？",
+      "双向 LSTM 输出维度翻倍，接分类头前 concat 还是 sum 更好？",
+      "LSTM 加 attention pooling 和不加，句子分类差多少？"
+    ],
+    "query": "那在我前面那个没 pack 就被 padding 拖累的设置里，只把 loss mask 掉还会影响 hidden state 吗？",
+    "expected": [4]
+  },
+  {
+    "id": "p27",
+    "older": [
+      "ImageNet 分类模型从 224 微调到更大分辨率，位置编码需要插值吗？",
+      "视觉分类中 global average pooling 和 attention pooling 何时差异大？",
+      "Cutout 的遮挡块尺寸如何影响 CNN 的鲁棒性？",
+      "类别增量学习里对 past classes 做知识蒸馏有哪些形式？",
+      "半监督图像分类 FixMatch 中弱增强和强增强为什么必须配对？",
+      "医学影像二分类里 AUC 比 accuracy 更常用的前提是什么？",
+      "模型预测置信度很高但错了，是校准问题还是分布外检测问题？"
+    ],
+    "query": "视觉分类模型把图片分辨率从 224 提到 384，top-1 提升为什么在细粒度任务上更明显？",
+    "expected": []
+  },
+  {
+    "id": "p28",
+    "older": [
+      "论文里同一模型跑 3 次 seed 报 mean±std，标准差的样本分母用 n 还是 n−1 要写明吗？",
+      "p 值小于 0.05 但效应量很小，论文还该说实用显著吗？",
+      "validation set 很小的时候，多次调参再看 best epoch，测试集为什么会泄漏？",
+      "我手头对比 A 和 B 两个模型，在 20 个数据子集上各测了一次，A 平均高 0.4 个点，但 B 在 7 个子集上赢，该报配对检验吗？",
+      "非参数 bootstrap 给 accuracy 做置信区间，重采样应该按样本还是按类别分层？",
+      "multiple comparisons 不校正会把 family-wise error 抬高多少？",
+      "baseline 数字直接抄原论文，而不是同一环境重跑，算不算不公平？",
+      "消融实验表的每行来自不同 run，能直接比较行间差值吗？"
+    ],
+    "query": "那我前面那组 A/B 结果该用配对检验，还是只看均值差就够了？",
+    "expected": [3]
+  }
+]

@@ -525,3 +525,20 @@ def test_deep_effort_and_hidden_reasoning_stay_local_to_one_turn(  # noqa: PLR09
             assert "关键依据与适用条件" not in json.dumps(history, ensure_ascii=False)
 
     _run(env, scenario)
+
+
+def test_older_recall_needs_a_reference_not_just_the_same_topic():
+    """相同术语不足以带回旧问，显式回指可带回，近期问答始终保留。"""
+    turns = [
+        PastTurn("new", "读摘要", "摘要"),
+        PastTurn("recent", "读引言", "引言"),
+        PastTurn("old", "ImageNet 的分类精度", "历史回答"),
+    ]
+    independent = plan_memory(
+        "ImageNet 数据集是怎样标注的？", turns, {"enabled": True, "brief": ""}
+    )
+    followup = plan_memory("之前的 ImageNet 分类精度呢？", turns, {"enabled": True, "brief": ""})
+    assert not independent.recalled
+    assert independent.recent == followup.recent and len(independent.recent) == 2
+    assert [t.message_id for t in followup.recalled] == ["old"]
+    assert followup.recalled[0].answer == ""

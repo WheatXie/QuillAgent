@@ -122,6 +122,25 @@ def _is_signal(terms: set[str]) -> bool:
     return len(terms) >= MIN_BIGRAM_MATCHES or any(t.isascii() for t in terms)
 
 
+# 只判断是否有必要翻到两轮之前，不指定论文、算法或问法的主题。
+_REFERENCE = re.compile(
+    r"之前|先前|上次|前面|前[几两一]轮|刚才|最早|开头|最初|当时|原来|回到|回头|问过|说过|提过|提到过|"
+    r"沿用|接着|继续|改口|改成|改为|更正|改一下|先不[说谈]|"
+    r"那[个种次篇条组项套段张些份里块两几]|这[个种次套组些两]|它[的们呢还在和]|"
+    r"\b(?:earlier|previous(?:ly)?|last time|we discussed|mentioned|that (?:one|paper|method))\b",
+    re.IGNORECASE,
+)
+# 两个并列术语可独立成为追问，第二个型号不应被中文短语的长度上限截掉。
+_FRAGMENT = re.compile(
+    r"[a-zA-Z][a-zA-Z0-9_.+/-]*(?:\s+(?:[a-zA-Z0-9_.+/-]+|[\u4e00-\u9fff]{1,8}))?[?？]?"
+)
+
+
+def needs_older_context(question: str) -> bool:
+    """明确回指，或只给了一个术语和简短限定。"""
+    return bool(_REFERENCE.search(question) or _FRAGMENT.fullmatch(question.strip()))
+
+
 def _recall(older: Sequence[PastTurn], question: str) -> tuple[PastTurn, ...]:
     """稀有共词优先。同分先取新的，重复提问只保留一次。"""
     query = _terms(_CORRECTION.sub(" ", question))
@@ -163,6 +182,8 @@ def plan_memory(
         )
         for t in reversed(turns[:RECENT_ROUNDS])
     )
+    if not needs_older_context(question):
+        return MemoryPlan(True, settings["brief"].strip(), recent)
     older = [
         PastTurn(t.message_id, _excerpt(t.question, RECALL_CHARS), "")
         for t in turns[RECENT_ROUNDS:HISTORY_ROUNDS]
