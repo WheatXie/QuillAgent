@@ -226,6 +226,11 @@ class MemorySettings(BaseModel):
 
     enabled: bool
     brief: str = Field(max_length=400)
+    strategy: Literal["local", "model"] = "local"
+
+    def stored(self) -> dict[str, object]:
+        """默认策略保持旧版 JSON 形状。"""
+        return {**self.model_dump(exclude_defaults=True), "brief": self.brief.strip()}
 
 
 class MemoryOut(TypedDict):
@@ -233,6 +238,7 @@ class MemoryOut(TypedDict):
 
     enabled: bool
     brief: str
+    strategy: NotRequired[Literal["local", "model"]]
 
 
 def memory_out(row: Session) -> MemoryOut:
@@ -255,6 +261,9 @@ class ResearchContext(TypedDict):
     reads: NotRequired[int]
     registered: NotRequired[int]
     tool_errors: NotRequired[int]
+    selection: NotRequired[Literal["model", "fallback"]]
+    selection_ms: NotRequired[int]
+    selection_tokens: NotRequired[int]
 
 
 class SessionOut(TypedDict):

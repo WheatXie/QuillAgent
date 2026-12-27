@@ -25,6 +25,7 @@ from quill_agent.agent.graph import (
     stream_agent_run,
 )
 from quill_agent.agent.memory import MemoryPlan, read_memory
+from quill_agent.agent.memory_selector import select_history
 from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
 from quill_agent.agent.tools import ToolContext
 from quill_agent.blocks import Block, BlocksDoc
@@ -231,7 +232,7 @@ async def create_session(
         raise ApiError(ErrorCode.PROJECT_MISSING)
     row = Session(id=new_id(), project_id=project_id, title="新会话")
     if form is not None:
-        row.memory = {"enabled": form.enabled, "brief": form.brief.strip()}
+        row.memory = form.stored()
     db.add(row)
     await db.commit()
     return row
@@ -242,7 +243,7 @@ async def update_memory(db: AsyncSession, session_id: str, form: schemas.MemoryS
     session = await db.get(Session, session_id)
     if session is None:
         raise ApiError(ErrorCode.SESSION_MISSING)
-    session.memory = {"enabled": form.enabled, "brief": form.brief.strip()}
+    session.memory = form.stored()
     await db.commit()
     return session
 
@@ -1229,6 +1230,8 @@ async def _prepare_agent_run(
     project_id, file_name, memory, first_turn = await _resolve_agent_scope(
         session_id, scoped_file_id, qa_scope, content
     )
+    # 选择器只收问题片段，在读取历史的事务结束后调用。
+    memory = await select_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
@@ -1307,6 +1310,8 @@ async def _emit_agent_final(
         t.get("ok") is False and t.get("approved") is not False for t in trace
     )
     receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
+    if receipt["total_tokens"] is not None:
+        receipt["total_tokens"] += receipt.get("selection_tokens", 0)
     yield {"type": "text", "delta": reply}
     result = await _write_turn(
         session_id,

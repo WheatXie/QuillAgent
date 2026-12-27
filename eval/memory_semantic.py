@@ -20,7 +20,7 @@ from quill_agent.retrieval.hybrid import cosine_similarity
 BASE = Path(__file__).parent
 OUTPUT = BASE / "report" / "context"
 LIMIT = 2
-SPLITS = ("check", "holdout", "paper")
+SPLITS = ("check", "holdout", "paper", "field", "blind")
 
 
 async def scores_for(cases: list[dict[str, Any]]) -> dict[str, Any]:

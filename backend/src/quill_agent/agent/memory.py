@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,7 @@ from quill_agent.db.models import File, Message, Session
 HISTORY_ROUNDS = 40
 RECENT_ROUNDS = 2
 RECALL_LIMIT = 2
+SELECTOR_LIMIT = 12
 MIN_BIGRAM_MATCHES = 2
 QUESTION_CHARS = 400
 ANSWER_CHARS = 700
@@ -26,7 +28,10 @@ RECALL_CHARS = 240
 _OLD_REF = re.compile(r"\[[eE]\d+\]|(?<!\w)E\d+(?!\w)")
 # 只丢弃明确被更正的前半句。「是不是」与「不仅是」仍参与正常检索。
 _CORRECTION = re.compile(r"(?:^|[，,。；;])\s*(?:先不[谈说]|不是)[^。；;，,？?]+[，,；;]")
-_MODEL_NUMBER = re.compile(r"\b\d{2,}\b")
+_MODEL_NUMBER = re.compile(r"(?<![a-zA-Z0-9.])(?:\d+\.\d+|\d{2,})(?:%|％)?(?![a-zA-Z0-9.])")
+_PARAMETER_CHANGE = re.compile(
+    r"^(?:那|再|还|之前).{0,24}?从\s*\d+(?:\.\d+)?(?:[%％])?\s*(?:再|继续)?(?:降|增|调|改|提|换|升|减|加|缩)(?:为|到|至|成)"
+)
 _GENERIC = frozenset(
     [
         "这篇",
@@ -79,6 +84,10 @@ class MemoryPlan:
     brief: str = ""
     recent: tuple[PastTurn, ...] = ()
     recalled: tuple[PastTurn, ...] = ()
+    candidates: tuple[PastTurn, ...] = ()
+    selection: Literal["model", "fallback"] | None = None
+    selection_ms: int = 0
+    selection_tokens: int | None = None
 
     def messages(self) -> list[dict[str, str]]:
         """近期问答保持一来一回，禁止孤立地重放一条答案。"""
@@ -90,7 +99,7 @@ class MemoryPlan:
 
     def receipt(self) -> schemas.ResearchContext:
         """不重复存储偏好、旧问答和工具原文。"""
-        return {
+        receipt: schemas.ResearchContext = {
             "enabled": self.enabled,
             "used_brief": bool(self.brief),
             "recent_ids": [turn.message_id for turn in self.recent],
@@ -102,6 +111,12 @@ class MemoryPlan:
             "steps": 0,
             "total_tokens": None,
         }
+        if self.selection:
+            receipt["selection"] = self.selection
+            receipt["selection_ms"] = self.selection_ms
+            if self.selection_tokens is not None:
+                receipt["selection_tokens"] = self.selection_tokens
+        return receipt
 
 
 def _excerpt(text: str, limit: int) -> str:
@@ -114,7 +129,9 @@ def _excerpt(text: str, limit: int) -> str:
 
 
 def _terms(text: str) -> set[str]:
-    return (set(extract_terms(text)) - _GENERIC) | set(_MODEL_NUMBER.findall(text))
+    return (set(extract_terms(text)) - _GENERIC) | {
+        number.replace("％", "%") for number in _MODEL_NUMBER.findall(text)
+    }
 
 
 def _is_signal(terms: set[str]) -> bool:
@@ -125,8 +142,9 @@ def _is_signal(terms: set[str]) -> bool:
 # 只判断是否有必要翻到两轮之前，不指定论文、算法或问法的主题。
 _REFERENCE = re.compile(
     r"之前|先前|上次|前面|前[几两一]轮|刚才|最早|开头|最初|当时|原来|回到|回头|问过|说过|提过|提到过|"
-    r"沿用|接着|继续|改口|改成|改为|更正|改一下|先不[说谈]|"
-    r"那[个种次篇条组项套段张些份里块两几]|这[个种次套组些两]|它[的们呢还在和]|"
+    r"沿用|接着|改口|更正|改一下|先不[说谈]|还是同一|照旧|不变的话|"
+    r"那[个种次篇条组项套段张些份里块两几]|"
+    r"^(?:那|在|对|就|把|关于)?(?:这[个种次套组些两]|它[的们呢还在和]|继续|改成|改为)|"
     r"\b(?:earlier|previous(?:ly)?|last time|we discussed|mentioned|that (?:one|paper|method))\b",
     re.IGNORECASE,
 )
@@ -138,7 +156,10 @@ _FRAGMENT = re.compile(
 
 def needs_older_context(question: str) -> bool:
     """明确回指，或只给了一个术语和简短限定。"""
-    return bool(_REFERENCE.search(question) or _FRAGMENT.fullmatch(question.strip()))
+    text = question.strip()
+    return bool(
+        _REFERENCE.search(text) or _FRAGMENT.fullmatch(text) or _PARAMETER_CHANGE.search(text)
+    )
 
 
 def _recall(older: Sequence[PastTurn], question: str) -> tuple[PastTurn, ...]:
@@ -151,7 +172,9 @@ def _recall(older: Sequence[PastTurn], question: str) -> tuple[PastTurn, ...]:
     ranked: list[tuple[float, int]] = []
     for pos, terms in enumerate(documents):
         common = terms & query
-        if not _is_signal(common):
+        if not _is_signal(common) or (
+            len(common) == 1 and all(t[0].isdigit() and frequency[t] > 1 for t in common)
+        ):
             continue
         score = sum(math.log1p(len(older) / frequency[t]) for t in sorted(common))
         ranked.append((score / math.sqrt(len(terms)), pos))
@@ -182,13 +205,26 @@ def plan_memory(
         )
         for t in reversed(turns[:RECENT_ROUNDS])
     )
-    if not needs_older_context(question):
+    relevant = needs_older_context(question)
+    model = settings.get("strategy") == "model"
+    if not relevant and not model:
         return MemoryPlan(True, settings["brief"].strip(), recent)
     older = [
         PastTurn(t.message_id, _excerpt(t.question, RECALL_CHARS), "")
         for t in turns[RECENT_ROUNDS:HISTORY_ROUNDS]
     ]
-    return MemoryPlan(True, settings["brief"].strip(), recent, _recall(older, question))
+    local = _recall(older, question) if relevant else ()
+    # 保留本地找到的远距离线索，剩余位置留给较新的问题。只输出有内容的提问。
+    candidates: tuple[PastTurn, ...] = ()
+    if model:
+        chosen = {item.message_id for item in local}
+        for item in older:
+            if len(chosen) == SELECTOR_LIMIT:
+                break
+            if item.question:
+                chosen.add(item.message_id)
+        candidates = tuple(t for t in reversed(older) if t.message_id in chosen)
+    return MemoryPlan(True, settings["brief"].strip(), recent, local, candidates)
 
 
 def _in_scope(

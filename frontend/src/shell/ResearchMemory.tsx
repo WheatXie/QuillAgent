@@ -31,6 +31,8 @@ function ResearchHistory({ messages }: { messages: Message[] }) {
   const questions = [...receipt.recalled_ids, ...receipt.recent_ids];
   const stats = [
     receipt.used_brief && "已用研究约定",
+    receipt.selection &&
+      `${receipt.selection === "model" ? "模型筛选" : "已回到本地筛选"} ${((receipt.selection_ms ?? 0) / 1000).toFixed(1)} 秒${receipt.selection_tokens ? ` · ${receipt.selection_tokens} tokens` : ""}`,
     `记忆 ${receipt.history_chars.toLocaleString()} 字符`,
     receipt.compressed_count > 0 && `压缩工具结果 ${receipt.compressed_count} 次`,
     receipt.total_tokens && `全程 ${receipt.total_tokens.toLocaleString()}\u00a0tokens`,
@@ -94,7 +96,10 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reduced = useReducedMotion();
-  const changed = draft.enabled !== saved.enabled || draft.brief.trim() !== saved.brief;
+  const changed =
+    draft.enabled !== saved.enabled ||
+    draft.brief.trim() !== saved.brief ||
+    (draft.strategy ?? "local") !== (saved.strategy ?? "local");
 
   function changeOpen(next: boolean) {
     if (busy) return;
@@ -110,7 +115,7 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
     setBusy(true);
     setError("");
     try {
-      await onSave({ enabled: draft.enabled, brief: draft.brief.trim() });
+      await onSave({ ...draft, brief: draft.brief.trim() });
       setOpen(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "保存失败，请重试");
@@ -181,6 +186,30 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
               />
             </span>
           </button>
+          {draft.enabled && (
+            <fieldset className={styles.strategy} disabled={busy}>
+              <legend>如何找回较早的提问</legend>
+              <div className={styles.options}>
+                {(["local", "model"] as const).map((strategy) => (
+                  <label key={strategy}>
+                    <input
+                      type="radio"
+                      name="memory-strategy"
+                      value={strategy}
+                      checked={(draft.strategy ?? "local") === strategy}
+                      onChange={() => setDraft({ ...draft, strategy })}
+                    />
+                    {strategy === "local" ? "本地匹配" : "模型筛选"}
+                  </label>
+                ))}
+              </div>
+              <small>
+                {draft.strategy === "model"
+                  ? "额外发给当前模型本轮问题和最多 12 条旧提问片段，不含旧答案。最多等 10 秒，失败时改用本地匹配。"
+                  : "按关键词和数值找回最多两条相关提问，无需额外请求。"}
+              </small>
+            </fieldset>
+          )}
           <label className={styles.brief}>
             <span>
               研究约定{" "}

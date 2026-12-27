@@ -159,9 +159,13 @@ export function pageMeta(doc: BlocksPayload, page: number): PageMeta | null {
 export interface MemorySettings {
   enabled: boolean;
   brief: string;
+  strategy?: "local" | "model";
 }
 
 export interface ResearchContext {
+  selection?: "model" | "fallback";
+  selection_ms?: number;
+  selection_tokens?: number;
   searches?: number;
   reads?: number;
   registered?: number;

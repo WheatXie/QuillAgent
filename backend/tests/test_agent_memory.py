@@ -14,13 +14,15 @@ import pytest
 import test_agent_approval_stream as fixtures
 from sqlalchemy import update
 
+from quill_agent import schemas
+from quill_agent.agent import memory_selector
 from quill_agent.agent.memory import PastTurn, plan_memory
 from quill_agent.db import engine as db_engine
 from quill_agent.db.models import File as FileRow
 from quill_agent.db.models import Message, new_id, utcnow
 from quill_agent.errors import ErrorCode
 from quill_agent.main import app
-from quill_agent.model_providers.client import ToolCallRequest, ToolCompletion
+from quill_agent.model_providers.client import Completion, ToolCallRequest, ToolCompletion
 
 USAGE = fixtures.USAGE
 
@@ -543,3 +545,71 @@ def test_older_recall_needs_a_reference_not_just_the_same_topic():
     assert independent.recent == followup.recent and len(independent.recent) == 2
     assert [t.message_id for t in followup.recalled] == ["old"]
     assert followup.recalled[0].answer == ""
+
+
+def test_independent_question_and_decimal_reference() -> None:
+    """完整问题中的指示词与真正依赖旧设定的小数追问需要不同处理。"""
+    recent = [PastTurn(str(i), "阅读摘要", "答") for i in range(2)]
+    old = [
+        PastTurn("distractor", "温度保持 1.02。", ""),
+        PastTurn("source", "实验用的是温度 0.02。", ""),
+    ]
+    settings: schemas.MemoryOut = {"enabled": True, "brief": ""}
+    independent = plan_memory("温度变化对这个实验设计有什么影响？", recent + old, settings)
+    assert not independent.recalled
+    query = "那从 0.02 再降到 0.01 呢？"
+    plan = plan_memory(query, recent + old, settings)
+    assert [t.message_id for t in plan.recalled] == ["source"]
+    ambiguous = [*recent, *old, PastTurn("another", "优化器的学习率取 0.02", "")]
+    assert not plan_memory(query, ambiguous, settings).recalled
+
+
+def test_opt_in_selector_uses_only_scoped_questions_and_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """额外请求不含旧答案和约定。非法编号、超时都回到本地，关闭后不再访问选择器。"""
+    env, model = _setup(tmp_path, monkeypatch, ["一", "二", "三", "四"])
+    calls: list[dict[str, Any]] = []
+
+    async def select(_: object, messages: list[dict[str, Any]], **_kwargs: Any) -> Completion:
+        calls.append(json.loads(messages[-1]["content"]))
+        if len(calls) == 3:
+            raise TimeoutError
+        return Completion("[0]" if len(calls) == 1 else "[-1]", USAGE)
+
+    monkeypatch.setattr(memory_selector, "complete", select)
+
+    async def scenario() -> None:
+        ids = await _seed(
+            env,
+            [
+                _turn_data("多头注意力 [E8]", "OLD_PRIVATE"),
+                _turn_data("AlphaTest 吞吐", "旧回答"),
+                _turn_data("别的文件", "无关", file_id="outside"),
+                _turn_data("暂停时问的", "无关", context={"enabled": False}),
+                _turn_data("最近一问", "答"),
+                _turn_data("最近二问", "答"),
+            ],
+        )
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            path = f"/api/sessions/{env.session_id}/memory"
+            data = {"enabled": True, "strategy": "model", "brief": "研究约定保密"}
+            assert (await client.put(path, json=data)).json()["memory"] == data
+            first = await _turn(client, env.session_id, "怎么分头？")
+            receipt = first["assistant"]["research_context"]
+            assert receipt["selection"] == "model" and receipt["recalled_ids"] == [ids[0][0]]
+            assert receipt["selection_tokens"] == USAGE["total_tokens"]
+            assert calls == [{"query": "怎么分头？", "older": ["多头注意力", "AlphaTest 吞吐"]}]
+            assert "OLD_PRIVATE" not in str(model.sent[0])
+            for _ in range(2):
+                reply = await _turn(client, env.session_id, "之前的 AlphaTest 呢？")
+                usage = reply["assistant"]["research_context"]
+                assert usage["selection"] == "fallback"
+                assert ids[1][0] in usage["recalled_ids"]
+            await client.put(path, json={**data, "enabled": False})
+            disabled = await _turn(client, env.session_id, "再试")
+            assert "selection" not in disabled["assistant"]["research_context"]
+            assert len(calls) == 3
+
+    _run(env, scenario)
