@@ -6,6 +6,7 @@ from typing import Literal, NotRequired, TypedDict, cast
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from quill_agent.agent.numeric_evidence import QuantityCounts
 from quill_agent.db.models import Session, TraceRow, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 
@@ -62,6 +63,7 @@ class Citations(TypedDict):
     evidence_scout: list[int]
     claim_reviewer: list[int]
     team_retained: list[int]
+    quantities: NotRequired[QuantityCounts]
 
 
 class Node(Timing):

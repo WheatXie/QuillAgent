@@ -399,6 +399,7 @@ export interface CitationAudit {
   evidence_scout: number[];
   claim_reviewer: number[];
   team_retained: number[];
+  quantities?: { checked: number; missing: number; sources: number[] };
 }
 
 export interface RunNode extends RunTiming {

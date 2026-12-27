@@ -13,6 +13,7 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
 from uuid import uuid4
@@ -25,7 +26,7 @@ from langgraph.runtime import get_runtime
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
-from quill_agent.agent import retrieval, team, tracing
+from quill_agent.agent import numeric_evidence, retrieval, team, tracing
 from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import (
     EXPANDED_NEIGHBOR_CHARS,
@@ -533,6 +534,22 @@ def _resolve_answer(
     return reply, [], []
 
 
+def _audit_quantities(
+    step: tracing.Step, answer: str, registry: EvidenceRegistry, sources: set[str]
+) -> None:
+    """核对定位原文，避开截短的显示摘要。诊断异常既不进入日志也不改变答复。"""
+    if not step.citations or not 0 < len(sources) <= numeric_evidence.MAX_CITED:
+        return
+    with suppress(Exception):
+        excerpts = {
+            eid: (loc["quote"] for loc in entry.source_locators)
+            for eid in sources
+            if (entry := registry.get(eid))
+        }
+        if counts := numeric_evidence.summarize(answer, excerpts):
+            step.citations["quantities"] = counts
+
+
 def _audit_answer(
     step: tracing.Step,
     parsed: _ParsedFinal,
@@ -569,6 +586,8 @@ def _audit_answer(
         step.status, step.reason = "failed", "missing_locator"
     elif retained - inline:
         step.reason = "missing_inline"
+    if step.status == "completed" and inline <= retained:
+        _audit_quantities(step, parsed.answer, registry, inline)
 
 
 def _verify_final_answer(

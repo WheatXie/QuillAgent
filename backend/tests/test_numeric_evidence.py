@@ -2,7 +2,7 @@
 
 import pytest
 
-from quill_agent.agent.numeric_evidence import Verdict, audit, check
+from quill_agent.agent.numeric_evidence import Verdict, audit, check, summarize
 
 
 def test_scope_and_attribution() -> None:
@@ -41,6 +41,17 @@ def test_citation_after_sentence() -> None:
         ("3 个百分点", "3%", "review"),
         ("− 0.5%", "0.5%", "review"),
         ("2,048 B", "2 KiB", "match"),
+        ("12,800 samples", "12800 examples", "match"),
+        ("128 个样本", "1,128 samples", "review"),
+        ("−15.3 ℃", "-15.30 degrees Celsius", "match"),
+        ("15 摄氏度", "15 °F", "review"),
+        ("[平均 8 ms](https://example.org/9ms.csv)", "8 ms", "match"),
+        ("[见报告](figures/512MB.png)", "20 ms", "skip"),
+        ("4 ms", "The file 4ms.csv reports 6 ms.", "review"),
+        ("2.5 ms", "See https://example.org/?delay=2.5ms for results", "review"),
+        ("据此推算耗时 50 ms", "20 ms", "skip"),
+        ("We calculated a mean of 50 ms", "20 ms", "skip"),
+        ("文中报告平均为 50 ms", "20 ms", "review"),
         ("1 MB / s", "8 Mbps", "match"),
         ("1 GB", "1 GiB", "review"),
         ("2.5 ± 0.3 ms", "2.0 ± 0.3 ms", "review"),
@@ -54,3 +65,31 @@ def test_citation_after_sentence() -> None:
 def test_quantity(answer: str, excerpt: str, expected: Verdict) -> None:
     """单位、符号和范围须完全等值，未明确量纲则不检查。"""
     assert check(f"{answer} [E1]", {"E1": excerpt}) == expected
+
+
+def test_derived_scope() -> None:
+    """保留自算前的两个观察量，忽略显式推算出的均值。"""
+    data = {"E1": ["10 ms", "14 ms"]}
+    text = "耗时 10 ms 和 14 ms，自行计算平均为 12 ms [E1]。"
+    assert summarize(text, data) == {"checked": 2, "missing": 0, "sources": []}
+    assert summarize("10 ms [E1]", {"E1": ["10", "ms"]}) == {
+        "checked": 1,
+        "missing": 1,
+        "sources": [1],
+    }
+
+
+def test_summary_budget() -> None:
+    """截断、空摘录、来源不全或超预算都不生成未命中的假象。"""
+    text = "1 s [E1]"
+    for excerpts in ([], [""], ["省略…"], ["1"] * 65, ["x" * 33000]):
+        assert summarize(text, {"E1": excerpts}) is None
+    assert summarize(text + "[E2]", {"E1": ["2 s"]}) is None
+    assert summarize("1 s " * 65 + "[E1]", {"E1": ["2 s"]}) is None
+    assert summarize(text + "x" * 8192, {"E1": ["2 s"]}) is None
+    refs = {f"E{i}": ["2 s"] for i in range(1, 6)}
+    assert summarize("1 s " + "".join(f"[{k}]" for k in refs), refs) == {
+        "checked": 1,
+        "missing": 1,
+        "sources": [],
+    }

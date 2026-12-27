@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import cast
 
 from quill_agent.agent import trace_store
+from quill_agent.agent.numeric_evidence import MAX_CHECKED, MAX_SOURCE_IDS, QuantityCounts
 from quill_agent.agent.trace_store import Detail, Factory, Kind, Mode, Node, Run, Status, Timing
 from quill_agent.db.models import new_id
 from quill_agent.errors import ApiError, ErrorCode
@@ -85,19 +86,42 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
-def _safe_counts(values: trace_store.Citations) -> bool:
-    """不透传新增字段或任意字符串，即使未来有其他调用点填入核验数据。"""
-    if values.keys() != trace_store.Citations.__required_keys__:
+def _safe_quantities(raw: object, registered: int) -> bool:
+    if not isinstance(raw, dict) or raw.keys() != QuantityCounts.__required_keys__:
         return False
-    for name, value in values.items():
+    checked, missing, ids = raw["checked"], raw["missing"], raw["sources"]
+    return (
+        type(checked) is int
+        and type(missing) is int
+        and 0 <= missing <= checked <= MAX_CHECKED
+        and checked > 0
+        and isinstance(ids, list)
+        and len(ids) <= MAX_SOURCE_IDS
+        and (not ids or missing > 0)
+        and type(registered) is int
+        and all(type(i) is int and 0 < i <= registered for i in ids)
+    )
+
+
+def _safe_counts(
+    values: trace_store.Citations, *, quantities: bool
+) -> trace_store.Citations | None:
+    """不透传新增字段或任意字符串，即使未来有其他调用点填入核验数据。"""
+    safe = values.copy()
+    counts = safe.pop("quantities", None)
+    if safe.keys() != trace_store.Citations.__required_keys__:
+        return None
+    for name, value in safe.items():
         if name in _SOURCE_FIELDS:
             if not isinstance(value, list) or len(value) > _MAX_SOURCES:
-                return False
+                return None
             if not all(type(i) is int and i > 0 for i in value):
-                return False
+                return None
         elif type(value) is not int or value < 0:
-            return False
-    return True
+            return None
+    if quantities and counts and _safe_quantities(counts, safe["registered"]):
+        safe["quantities"] = counts
+    return safe
 
 
 def _start() -> Timing:
@@ -216,8 +240,10 @@ class _Trace:
             "duration_ms": self._duration(node_id),
             "ended_at": _now(),
         }
-        if node["kind"] == "verification" and step.citations and _safe_counts(step.citations):
-            updated["citations"] = step.citations
+        if node["kind"] == "verification" and step.citations:
+            allow = self.mode == "agent" and step.status == "completed"
+            if citations := _safe_counts(step.citations, quantities=allow):
+                updated["citations"] = citations
         self._publish(updated)
 
     def finish(self, step: Step) -> None:

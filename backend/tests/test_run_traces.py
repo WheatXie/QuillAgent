@@ -21,7 +21,7 @@ from test_agent_approval_stream import (
 )
 from test_agent_stream import _fake_stream
 
-from quill_agent.agent import graph, service, trace_store, tracing
+from quill_agent.agent import graph, numeric_evidence, service, trace_store, tracing
 from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.db.models import Message, TraceRow
 from quill_agent.main import app
@@ -60,6 +60,52 @@ def test_citation_failure_distinctions(
     assert step.reason == expected and step.citations
     assert step.citations["unknown"] == unknown and step.citations["retained"] == 0
     assert SECRET not in json.dumps(step.citations, ensure_ascii=False)
+
+
+def test_quantity_locator_and_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """对照完整定位文字而非前 160 字。附加核对失败时完全保留原回答和引文。"""
+    registry = EvidenceRegistry()
+    for i, quote in enumerate(("x " * 160 + "6123.47 ms", "7213.16 ms")):
+        registry.register(
+            file_id=SECRET,
+            file_name=SECRET,
+            parse_revision=1,
+            source_locators=[
+                {
+                    "file_id": SECRET,
+                    "file_hash": SECRET,
+                    "block_id": str(i),
+                    "parse_revision": 1,
+                    "page": 1,
+                    "line_start": None,
+                    "line_end": None,
+                    "quote": quote,
+                }
+            ],
+        )
+    text = "A 耗时 6123.47 ms [E1]。B 耗时 8920.41 ms [E2]。"
+    step = tracing.Step()
+    baseline = graph._verify_final_answer(text, registry, [])
+    assert graph._verify_final_answer(text, registry, [], step=step) == baseline
+    assert baseline[0] == text and step.status == "completed" and not step.reason
+    assert step.citations and step.citations["quantities"] == {
+        "checked": 2,
+        "missing": 1,
+        "sources": [2],
+    }
+    clean = tracing._safe_counts(step.citations, quantities=False)
+    assert clean and "quantities" not in clean
+    extra: Any = {**step.citations["quantities"], "value": SECRET}
+    assert tracing._safe_counts({**step.citations, "quantities": extra}, quantities=True) == clean
+    assert not tracing._safe_quantities({"checked": 1, "missing": 1, "sources": [3]}, 2)
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr(numeric_evidence, "summarize", fail)
+    fallback = tracing.Step()
+    assert graph._verify_final_answer(text, registry, [], step=fallback) == baseline
+    assert fallback.citations == clean and fallback.status == "completed"
 
 
 def _client() -> httpx.AsyncClient:
@@ -131,6 +177,39 @@ def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.Monkey
                 assert (await client.delete(url)).json() == {"ok": True}
                 assert (await client.get(url)).status_code == 404
                 assert await _count(env, Message) == 2
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_quantities_in_trace_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """真实合成索引、研究 SSE 和 SQLite 快照一致。未出现的量值不影响消息回执。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _multitool_model()
+    text = "合成耗时 7169.405 ms [E1]。"
+    model._steps[-1] = ToolCompletion(text=text, reasoning=SECRET, tool_calls=(), usage=None)
+    _patch_agent_model(monkeypatch, model)
+    path = f"/api/sessions/{env.session_id}"
+
+    async def scenario() -> None:
+        try:
+            async with _client() as client:
+                reply = await client.post(path + "/turns/stream?trace=true", json=FORM)
+                events = _parse_sse_text(reply.text)
+                assert events[-1]["type"] == "done" and text in str(events[-1]["assistant"])
+                assert "quantities" not in events[-1]["assistant"]
+                run_id = events[-2]["run"]["run_id"]
+                detail = (await client.get(path + "/runs/" + run_id)).json()
+                _assert_tree(events, detail)
+                audit = next(n for n in detail["nodes"] if n["kind"] == "verification")
+                assert audit["status"] == "completed" and audit["reason"] is None
+                assert audit["citations"]["quantities"] == {
+                    "checked": 1,
+                    "missing": 1,
+                    "sources": [1],
+                }
+                assert "7169.405" not in json.dumps(detail)
         finally:
             await env.engine.dispose()
 

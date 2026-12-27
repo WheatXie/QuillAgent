@@ -1,4 +1,4 @@
-import type { ResearchRun, RunDetail, RunNode, RunStatus, TraceEvent } from "@/api";
+import type { CitationAudit, ResearchRun, RunDetail, RunNode, RunStatus, TraceEvent } from "@/api";
 import type { ToolCallData, ToolCallStatus } from "@/components/arc/tool-call/tool-call";
 
 export type TimedCall = ToolCallData & { observedAt?: number };
@@ -105,10 +105,31 @@ export interface RunStep {
   duration: number | null;
   tokens: number | null;
   citationSummary?: string;
+  quantitySummary?: string;
+}
+
+function quantitiesOf(audit: CitationAudit) {
+  if (!audit.quantities) return;
+  const { checked, missing, sources } = audit.quantities;
+  if (
+    !Number.isSafeInteger(checked) ||
+    checked <= 0 ||
+    checked > 64 ||
+    !Number.isSafeInteger(missing) ||
+    missing < 0 ||
+    missing > checked
+  )
+    return;
+  const known =
+    missing > 0 &&
+    Array.isArray(sources) &&
+    sources.length <= 4 &&
+    sources.every((n) => Number.isSafeInteger(n) && n > 0 && n <= audit.registered);
+  return { checked, missing, sources: known ? [...new Set(sources)] : [] };
 }
 
 // 展示与导出共用同一个白名单，不带出未知字段、模型给的字符串或文件标识。
-function citationsOf(node: RunNode) {
+function citationsOf(node: RunNode, mode: ResearchRun["mode"]): CitationAudit | undefined {
   if (node.kind !== "verification" || !node.citations) return;
   const { registered, cited, inline, unknown, retained, locators } = node.citations;
   const counts = { registered, cited, inline, unknown, retained, locators };
@@ -117,16 +138,18 @@ function citationsOf(node: RunNode) {
     Array.isArray(items)
       ? items.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= registered).slice(0, 4)
       : [];
+  const quantities =
+    mode === "agent" && node.status === "completed" ? quantitiesOf(node.citations) : undefined;
   return {
     ...counts,
+    ...(quantities && { quantities }),
     evidence_scout: ids(node.citations.evidence_scout),
     claim_reviewer: ids(node.citations.claim_reviewer),
     team_retained: ids(node.citations.team_retained),
   };
 }
 
-function citationSummary(node: RunNode) {
-  const check = citationsOf(node);
+function citationSummary(check?: CitationAudit) {
   if (!check) return;
   const ids = (numbers: number[]) => numbers.map((n) => "E" + n).join("、");
   return [
@@ -142,6 +165,16 @@ function citationSummary(node: RunNode) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+function quantitySummary(check: CitationAudit["quantities"]) {
+  if (!check) return;
+  const { checked, missing, sources } = check;
+  const related = sources.length
+    ? "（相关引文 " + sources.map((n) => "E" + n).join("、") + "）"
+    : "";
+  const result = missing ? "所引摘录中未找到 " + missing + " 个" + related : "均在所引摘录中找到";
+  return "逐句核对 " + checked + " 个数值，" + result + "。数值相同不能证明说法正确。";
 }
 
 export function elapsed(row: ResearchRun | RunNode, now: number | null) {
@@ -191,6 +224,7 @@ export function recordedSteps(detail: RunDetail, now: number | null): RunStep[] 
   const nodes = detail.nodes.filter((node) => node.kind !== "run").map((n) => settled(detail, n));
   const byId = new Map(nodes.map((node) => [node.node_id, node]));
   return nodes.map((node) => {
+    const citations = citationsOf(node, detail.mode);
     const parents: string[] = [];
     let parent = node.parent_id;
     while (parent && byId.has(parent) && parent !== node.node_id && !parents.includes(parent)) {
@@ -207,7 +241,8 @@ export function recordedSteps(detail: RunDetail, now: number | null): RunStep[] 
       start: offset(detail, node),
       duration: elapsed(node, detail.status === "running" ? now : null),
       tokens: node.tokens,
-      citationSummary: citationSummary(node),
+      citationSummary: citationSummary(citations),
+      quantitySummary: quantitySummary(citations?.quantities),
     };
   });
 }
@@ -345,7 +380,7 @@ export function diagnostic(detail: RunDetail, now: number | null = null) {
       start_ms: offset(detail, node),
       ...timing(settled(detail, node)),
       tokens: Number.isFinite(node.tokens) ? node.tokens : null,
-      citations: citationsOf(node),
+      citations: citationsOf(node, detail.mode),
     })),
   };
 }

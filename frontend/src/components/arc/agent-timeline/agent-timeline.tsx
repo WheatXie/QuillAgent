@@ -212,6 +212,7 @@ export function AgentTimeline({
             {focus.tokens != null && " · " + focus.tokens + " tokens"}
           </span>
           {focus.citationSummary && <span>{focus.citationSummary}</span>}
+          {selected?.quantitySummary && <span>{selected.quantitySummary}</span>}
         </div>
       )}
     </div>

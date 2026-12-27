@@ -1,20 +1,32 @@
-"""离线逐句核对明示量值是否见于所引摘录。不判断事实、因果或指标归属。"""
+"""逐句核对明示量值是否见于所引摘录。不判断事实、因果或指标归属。"""
 
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Literal
+from typing import Literal, TypedDict
 
 type Verdict = Literal["skip", "match", "review"]
 type _Key = tuple[str, Fraction]
+
+# 产品诊断预算。保留完整摘录或整次省略，不用被截短的内容宣称未找到。
+MAX_CITED = 16
+MAX_CHECKED = 64
+MAX_SOURCE_IDS = 4
+_ANSWER_LIMIT = 8192
+_EXCERPT_LIMIT = 64
+_TEXT_LIMIT = 32768
 
 # 每个量纲各用一个整数基准。百分比与百分点分开，容量按 bit，时间按 ns。
 _SCALES = {
     "percent": {1: "%|percent|per cent"},
     "points": {1: "个百分点|百分点|percentage point|percentage points|pp|PP"},
+    "samples": {1: "sample|samples|example|examples|样本|个样本|条样本|样例|个样例|条样例"},
+    # 温差和绝对温度的换算不同，仅合并同一温标的写法。
+    "celsius": {1: "°C|° C|摄氏度|degree Celsius|degrees Celsius"},
+    "fahrenheit": {1: "°F|° F|华氏度|degree Fahrenheit|degrees Fahrenheit"},
     "time": {
         1: "ns|纳秒|nanosecond|nanoseconds",
         1_000: "μs|us|微秒|microsecond|microseconds",
@@ -42,7 +54,14 @@ _SCALES = {
     "frequency": {1: "Hz|赫兹", 1000: "kHz|KHz|千赫兹", 10**6: "MHz", 10**9: "GHz"},
     "frames": {1: "fps|FPS|frames/s|帧/秒"},
     "tokens": {1: "token/s|tokens/s|tokens per second"},
-    "length": {1: "nm|纳米", 1000: "μm|微米", 10**6: "mm|毫米", 10**7: "cm|厘米", 10**9: "m|米"},
+    "length": {
+        1: "nm|纳米",
+        1000: "μm|微米",
+        10**6: "mm|毫米",
+        10**7: "cm|厘米",
+        10**9: "m|米",
+        10**12: "km|千米|公里",
+    },
     "power": {1: "mW|毫瓦", 1000: "W|瓦|瓦特", 10**6: "kW|千瓦"},
     "mass": {1: "mg|毫克", 1000: "g|克", 10**6: "kg|千克|公斤"},
     "sound": {1: "dB|分贝"},
@@ -64,6 +83,18 @@ _QUANTITY = re.compile(
 )
 _MARK = r"\[\s*[Ee]\d+(?:\s*[,、]\s*[Ee]\d+)*\s*\]"
 _REFERENCES = re.compile(rf"{_MARK}(?:[\s,、]*{_MARK})*")
+_LINK_OR_FILE = re.compile(
+    r"(?<=\]\()[^()\n]*\)|(?:https?://|www\.|file://)[^\s<>\[\]()，。；！？]+"
+    r"|(?<![a-z0-9_./%-])[a-z0-9_./%-]+\.[a-z]{2,8}(?![a-z0-9])",
+    re.IGNORECASE | re.ASCII,
+)
+_DERIVED = re.compile(
+    r"(?:自行|自己|据此|由此|另行|我(?:们)?)(?:推算|计算|估算|推得|算得|得出)"
+    r"|(?:按|据|由)[^，、。；\n]{1,32}(?:可算出|可计算|可推得|推算出)"
+    r"|\b(?:(?:we|I)\s+(?:calculated?|computed?|derived?|estimated?)"
+    r"|(?:our|my|own)\s+(?:calculation|estimate|derivation))\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +109,17 @@ class Finding:
     matched: tuple[str, ...]
 
 
+class QuantityCounts(TypedDict):
+    """允许写入核验步骤的量值统计。sources 仅含未命中量值涉及的已知编号。"""
+
+    checked: int
+    missing: int
+    sources: list[int]
+
+
 def _normalize(text: str) -> str:
+    # 保留 Markdown 的可见文字。先去掉目标和文件名，避免其中的点号打断句子。
+    text = _LINK_OR_FILE.sub(" ", text)
     # 全角逗号是分句标点。先保留此区别，再折叠全角数字与微符号。
     text = re.sub(r"(?<=\d)[\u2009\u202f\u00a0](?=\d{3}(?!\d))", ",", text)
     text = unicodedata.normalize("NFKC", text.replace("，", "、"))
@@ -120,7 +161,13 @@ def _scopes(sentence: str) -> Iterator[tuple[str, tuple[str, ...]]]:
     cuts = [m.start() for m in refs[1:]] if prefix else [m.end() for m in refs[:-1]]
     for start, stop, ref in zip([0, *cuts], [*cuts, len(sentence)], refs, strict=True):
         ids = tuple(dict.fromkeys(re.findall(r"E\d+", ref[0].upper())))
-        yield sentence[start:stop], ids
+        part = sentence[start:stop]
+        # 原始观测仍可核对。明确自算的派生量不应要求摘录中逐字给出。
+        if marker := _DERIVED.search(part):
+            part = part[: marker.start()].rstrip()
+            if part.endswith("("):
+                continue
+        yield part, ids
 
 
 def _sentences(text: str) -> Iterator[str]:
@@ -137,11 +184,12 @@ def _sentences(text: str) -> Iterator[str]:
     yield from filter(None, rows)
 
 
-def audit(answer: str, evidence: Mapping[str, str]) -> tuple[Finding, ...]:
+def audit(answer: str, evidence: Mapping[str, str | Iterable[str]]) -> tuple[Finding, ...]:
     """按摘录逐条索引，不拼接不同来源的数字与单位，也不跨句借用编号。"""
     hits: dict[_Key, list[str]] = defaultdict(list)
-    for source, excerpt in evidence.items():
-        for key in {key for _, key in _values(_normalize(excerpt))}:
+    for source, texts in evidence.items():
+        excerpts = (texts,) if isinstance(texts, str) else texts
+        for key in {key for text in excerpts for _, key in _values(_normalize(text))}:
             hits[key].append(source)
     checks = []
     for number, row in enumerate(_sentences(_normalize(answer)), 1):
@@ -159,3 +207,44 @@ def check(answer: str, evidence: Mapping[str, str]) -> Verdict:
     if not rows:
         return "skip"
     return "match" if all(row.matched for row in rows) else "review"
+
+
+def _bounded(evidence: Mapping[str, Iterable[str]]) -> dict[str, list[str]]:
+    complete: dict[str, list[str]] = {}
+    count = size = 0
+    for source, excerpts in evidence.items():
+        if not re.fullmatch(r"E[1-9][0-9]{0,4}", source):
+            return {}
+        complete[source] = []
+        for text in excerpts:
+            count += 1
+            size += len(text)
+            if count > _EXCERPT_LIMIT or size > _TEXT_LIMIT:
+                return {}
+            if not text.strip() or text.rstrip().endswith(("…", "...", "[已截断]")):
+                return {}
+            complete[source].append(text)
+        if not complete[source]:
+            return {}
+    return complete
+
+
+def summarize(answer: str, evidence: Mapping[str, Iterable[str]]) -> QuantityCounts | None:
+    """仅供研究运行详情。没有完整、可归属、预算内的核对结果时不生成计数。"""
+    if len(answer) > _ANSWER_LIMIT or not 0 < len(evidence) <= MAX_CITED:
+        return None
+    quotes = _bounded(evidence)
+    if not quotes or answer.rstrip().endswith(("…", "...", "[已截断]")):
+        return None
+    checks = audit(answer, quotes)
+    if not checks or len(checks) > MAX_CHECKED:
+        return None
+    if any(eid not in quotes for row in checks for eid in row.cited):
+        return None
+    missing = [row for row in checks if not row.matched]
+    sources = sorted({int(eid[1:]) for row in missing for eid in row.cited})
+    return {
+        "checked": len(checks),
+        "missing": len(missing),
+        "sources": sources if len(sources) <= MAX_SOURCE_IDS else [],
+    }

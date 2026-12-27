@@ -230,6 +230,7 @@ test("核验详情跟踪两支提供的编号，导出不保留未知字段或�
   const detail = { ...run, nodes: [node("v", "verification", 5, 2, run.run_id, { citations })] };
   const [row] = recordedSteps(detail, null);
   assert.match(row.citationSummary, /找依据 E1、E2 · 查局限 E2 · 采纳助手证据 E2/);
+  assert.equal(row.quantitySummary, undefined);
   const exported = diagnostic(detail);
   assert.doesNotMatch(JSON.stringify(exported), /secret|777/);
   assert.equal(exported.steps[0].citations.retained, 1);
@@ -237,6 +238,46 @@ test("核验详情跟踪两支提供的编号，导出不保留未知字段或�
   assert.match(explainStatus("skipped", "insufficient_evidence"), /证据不足/);
   assert.match(explainStatus("failed", "unknown_citation"), /未登记/);
   assert.match(explainStatus("failed", "missing_citation"), /未引用/);
+});
+
+test("逐句核对只进入研究核验详情和脱敏摘要，不能改变状态或显示实际数值", () => {
+  function fixture(quantities, mode = "agent", status = "completed") {
+    const citations = {
+      registered: 3,
+      cited: 2,
+      inline: 2,
+      unknown: 0,
+      retained: 2,
+      locators: 2,
+      quantities,
+    };
+    const v = node("v", "verification", 5, 2, run.run_id, { citations, status });
+    return { ...run, mode, nodes: [v] };
+  }
+  const raw = { checked: 3, missing: 1, sources: [3], quote: "secret", value: 7719.364 };
+  const detail = fixture(raw);
+  const [step] = recordedSteps(detail, null);
+  assert.equal(step.status, "completed");
+  assert.match(step.quantitySummary, /核对 3 个数值.*未找到 1 个.*E3.*不能证明说法正确/);
+  const clean = diagnostic(detail);
+  assert.deepEqual(clean.steps[0].citations.quantities, { checked: 3, missing: 1, sources: [3] });
+  assert.doesNotMatch(JSON.stringify([step, clean]), /secret|7719/);
+  const hit = fixture({ ...raw, missing: 0 });
+  assert.match(recordedSteps(hit, null)[0].quantitySummary, /均在所引摘录中找到/);
+  assert.deepEqual(diagnostic(hit).steps[0].citations.quantities.sources, []);
+  const badIds = fixture({ ...raw, sources: [1, "secret", 4444] });
+  assert.deepEqual(diagnostic(badIds).steps[0].citations.quantities.sources, []);
+  for (const other of [
+    fixture(raw, "chat"),
+    fixture(raw, "rag"),
+    fixture(raw, "agent", "failed"),
+    fixture({ ...raw, missing: 4 }),
+    fixture({ ...raw, checked: 777 }),
+    fixture({ ...raw, checked: true }),
+  ]) {
+    assert.equal(recordedSteps(other, null)[0].quantitySummary, undefined);
+    assert.equal(diagnostic(other).steps[0].citations.quantities, undefined);
+  }
 });
 
 test("旧 SSE、新增 trace 和工具事件混合分片可读，只有显式协作才扩展请求", async (t) => {
