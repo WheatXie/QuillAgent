@@ -59,7 +59,7 @@ export function extendStroke(before: Point[], pt: Point): Point[] {
 export function catalog(marks: Mark[]) {
   const groups = new Map<string, Mark[]>();
   for (const item of marks) {
-    const key = item.group_id ? "g/" + item.group_id : "m/" + item.id;
+    const key = item.group_id ? "g/" + item.page + "/" + item.group_id : "m/" + item.id;
     const list = groups.get(key);
     if (list) list.push(item);
     else groups.set(key, [item]);

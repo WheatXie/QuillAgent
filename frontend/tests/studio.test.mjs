@@ -239,6 +239,10 @@ test("整张图按一项列出，靠边时保持箭头和文字的间距，原�
       ["定位 → 复核", 3],
     ],
   );
+  const nextPage = { ...items[3], page: 2, id: "copy" };
+  const separate = catalog([...items, nextPage]);
+  assert.equal(separate.length, 3);
+  assert.equal(separate[2].anchor, nextPage);
   assert.equal(shiftedDiagram(items, items[1], [0.5, 0.3], [0.6, 0.8]), null);
   const changes = shiftedDiagram(items, items[2], [0, 0], [1, 1]);
   const moved = replaceMarks(items, changes);

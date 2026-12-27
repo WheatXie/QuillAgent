@@ -80,6 +80,8 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
   const url = "/api/projects/" + project.id + "/skills";
   const [library, setLibrary] = useState<Library | null>(null);
   const [edit, setEdit] = useState<Editor | null>(() => unfinished.get(project.id) ?? null);
+  const [savedSeq, setSavedSeq] = useState(0);
+  const [clean, setClean] = useState(false);
   const [working, setWorking] = useState(false);
   const [retry, setRetry] = useState(0);
   const [notice, setNotice] = useState("");
@@ -101,6 +103,7 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
     return () => controller.abort();
   }, [url, retry]);
   function update(next: Editor | null) {
+    setClean(false);
     setEdit(next);
     if (next) unfinished.set(project.id, next);
     else unfinished.delete(project.id);
@@ -131,14 +134,29 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
       );
     }
   }
-  async function save(items: Skill[]) {
+  async function save(items: Skill[], submitted?: Skill) {
     if (!library || working || outdated) return;
     setWorking(true);
     try {
       const data = await send<Library>("PUT", url, { version: library.version, items });
       setLibrary(data);
-      update(null);
-      scroller.current?.scrollTo({ top: 0 });
+      const saved = submitted && data.items.find((item) => item.name === submitted.name);
+      if (saved) {
+        unfinished.delete(project.id);
+        setEdit({
+          version: data.version,
+          current: saved,
+          name: saved.name,
+          keywords: saved.triggers.join("，"),
+        });
+        setNotice("");
+        setRemove(false);
+        setClean(true);
+        setSavedSeq((seq) => seq + 1);
+      } else {
+        update(null);
+        if (edit) scroller.current?.scrollTo({ top: 0 });
+      }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "保存失败，请稍后再试");
       if (err instanceof ApiFailure && err.status === 409) setRetry((n) => n + 1);
@@ -148,6 +166,10 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
   }
   function commit() {
     if (!edit || !library) return;
+    if (clean) {
+      update(null);
+      return;
+    }
     const next = cleanSkill(edit.current, edit.keywords);
     const other = library.items.filter((x) => x.name !== edit.name);
     const message = checkSkill(next, other);
@@ -158,7 +180,7 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
     const items = edit.name
       ? library.items.map((x) => (x.name === edit.name ? next : x))
       : [...other, next];
-    void save(items);
+    void save(items, next);
   }
   const tip = outdated ? "项目指引已在别处更改。请先导出这份草稿，再返回查看新版本。" : notice;
   return (
@@ -185,8 +207,8 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
                 <div className={s.heading}>
                   <button
                     type="button"
-                    aria-label="放弃草稿并返回"
-                    title="放弃草稿并返回"
+                    aria-label={clean ? "返回列表" : "放弃草稿并返回"}
+                    title={clean ? "返回列表" : "放弃草稿并返回"}
                     disabled={working}
                     onClick={() => update(null)}
                   >
@@ -418,14 +440,16 @@ export function ProjectSkills({ project }: { project: { id: string; name: string
               </button>
             ))}
           <span />
-          <button disabled={working} onClick={() => update(null)}>
-            {outdated ? "返回" : "放弃"}
-          </button>
+          {!clean && (
+            <button disabled={working} onClick={() => update(null)}>
+              {outdated ? "返回" : "放弃"}
+            </button>
+          )}
           {!outdated && (
             <SettingsSaveButton
-              label="保存指引"
+              label={clean ? "完成" : "保存指引"}
               disabled={working}
-              savedSeq={0}
+              savedSeq={clean ? savedSeq : 0}
               loading={working}
               onClick={commit}
             />

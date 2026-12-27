@@ -14,7 +14,8 @@ export function useNotebook(working: Working<Notes>) {
   const [selected, pick] = useState<string | null>(null);
   const [pending, setPending] = useState<Mark | null>(null);
   const marks = state.doc?.content.items ?? [];
-  const chosen = pending ?? marks.find((item) => item.id === selected);
+  const saved = marks.find((item) => item.id === selected);
+  const chosen = saved ?? pending;
   function inspect(mark: Mark | null) {
     pick(mark?.id ?? null);
     setPending(mark && !marks.some((item) => item.id === mark.id) ? mark : null);
@@ -39,12 +40,15 @@ export function useNotebook(working: Working<Notes>) {
   function apply(tone: Ink, weight: number) {
     color(tone);
     setWidth(weight);
-    if (pending) setPending({ ...pending, ink: tone, width: weight });
+    if (!saved && pending) setPending({ ...pending, ink: tone, width: weight });
     else if (chosen) draw({ ...chosen, ink: tone, width: weight });
   }
   function stroke(next: "hand" | "precise") {
     setStyle(next);
-    if (chosen && chosen.points.length > 1) draw({ ...chosen, stroke_style: next, bend: null });
+    if (!chosen || chosen.points.length < 2) return;
+    const changed = { ...chosen, stroke_style: next, bend: null };
+    if (saved) draw(changed);
+    else setPending(changed);
   }
   function drawTogether(all: Mark[]) {
     doc.update((notes) => ({ ...notes, items: replaceMarks(notes.items, all) }));

@@ -157,7 +157,7 @@ export function AgentStage({
   const reduce = useReducedMotion();
   const { phase, proposal, current, expires } = state;
   const reviewing = phase === "review" || phase === "accepting";
-  const working = !reviewing && phase !== "message";
+  const working = phase !== "review" && phase !== "message";
   const expire = useEffectEvent(desk.expire);
   useLayoutEffect(() => {
     const node = panel.current;
@@ -184,7 +184,7 @@ export function AgentStage({
       card.dataset.side = rect.left + rect.width / 2 > innerWidth * 0.52 ? "left" : "right";
     }
     position();
-    if (phase === "review")
+    if (phase === "review" && !card.contains(document.activeElement))
       card.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
     target.setAttribute("data-agent-focus", "true");
     window.addEventListener("resize", position);
