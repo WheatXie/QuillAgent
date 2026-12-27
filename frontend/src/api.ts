@@ -430,6 +430,8 @@ async function send<T>(
 /** 流式回合请求载荷 */
 export interface StreamTurnInput {
   content: string;
+  effort?: "fast" | "balanced" | "deep";
+  show_reasoning?: boolean;
   model?: string;
   file_id?: string;
   scope?: ChatScope;
@@ -442,6 +444,8 @@ async function* streamTurnRequest(
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const payloadBody: Record<string, unknown> = { content: input.content };
+  if (input.effort) payloadBody.effort = input.effort;
+  if (input.show_reasoning !== undefined) payloadBody.show_reasoning = input.show_reasoning;
   if (input.model) payloadBody.model = input.model;
   if (input.file_id) payloadBody.file_id = input.file_id;
   if (input.scope) payloadBody.scope = input.scope;

@@ -1,6 +1,7 @@
 /** 会话数据：项目内的会话列表、当前会话的消息、发一轮与失败重试；切会话时旧请求作废 */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type MemorySettings, type Message, type Session } from "@/api";
+import { api, type MemorySettings, type Message, type Session, type Turn } from "@/api";
+import { position, rememberPosition } from "./workspacePosition";
 
 /** 一轮还没落库的提问，用来在失败后保留原文并给重试 */
 export interface TurnAttempt {
@@ -39,7 +40,8 @@ export function useSessions(
 
   useEffect(() => {
     selectedRef.current = selectedId;
-  }, [selectedId]);
+    if (projectId && projectId === listFor && selectedId) rememberPosition(selectedId, projectId);
+  }, [selectedId, projectId, listFor]);
 
   useEffect(() => {
     errorRef.current = onError;
@@ -55,10 +57,11 @@ export function useSessions(
         if (controller.signal.aborted) return;
         setSessions(rows);
         setListFor(projectId);
-        // 进会话页默认接着最近一次会话，没有选中过才自动选
-        setSelectedId((current) =>
-          current && rows.some((row) => row.id === current) ? current : (rows[0]?.id ?? null),
-        );
+        const previous = position(projectId);
+        setSelectedId((current) => {
+          const match = rows.find((row) => row.id === (current ?? previous));
+          return match?.id ?? rows[0]?.id ?? null;
+        });
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) errorRef.current(error, "读取会话失败");
@@ -68,7 +71,7 @@ export function useSessions(
 
   // 切会话时旧请求还在路上，返回后只允许写当前这一份
   useEffect(() => {
-    if (!selectedId) return;
+    if (!selectedId || loaded?.sessionId === selectedId) return;
     const controller = new AbortController();
     api
       .listMessages(selectedId, controller.signal)
@@ -82,7 +85,7 @@ export function useSessions(
         errorRef.current(error, "读取消息失败");
       });
     return () => controller.abort();
-  }, [selectedId]);
+  }, [selectedId, loaded?.sessionId]);
 
   const reset = useCallback(() => {
     setSessions([]);
@@ -96,16 +99,22 @@ export function useSessions(
     setSelectedId(sessionId);
   }, []);
 
+  /** 创建接口已经确认它是新会话。直接登记空消息，首轮失败后重试仍能沿用这个 ID。 */
+  function adopt(session: Session) {
+    if (projectRef.current !== session.project_id) return;
+    setSessions((prev) => [session, ...prev.filter((row) => row.id !== session.id)]);
+    setListFor(session.project_id);
+    setSelectedId(session.id);
+    setLoaded({ sessionId: session.id, rows: [] });
+  }
+
   async function create() {
-    if (!projectId || creating) return;
+    if (!projectId || creating || listFor !== projectId) return;
     const pid = projectId;
     setCreating(true);
     try {
       const session = await api.createSession(pid);
-      if (projectRef.current !== pid) return;
-      setSessions((prev) => [session, ...prev.filter((row) => row.id !== session.id)]);
-      setListFor(pid);
-      setSelectedId(session.id);
+      adopt(session);
     } catch (error) {
       if (projectRef.current === pid) errorRef.current(error, "新建会话失败");
     } finally {
@@ -130,15 +139,7 @@ export function useSessions(
           delete next[sid];
           return next;
         });
-        setSessions((prev) => [turn.session, ...prev.filter((row) => row.id !== sid)]);
-        setLoaded((prev) => {
-          if (!prev || prev.sessionId !== sid) return prev;
-          const rows = [...prev.rows];
-          for (const row of [turn.user, turn.assistant]) {
-            if (!rows.some((message) => message.id === row.id)) rows.push(row);
-          }
-          return { sessionId: sid, rows };
-        });
+        finishTurn(turn);
       })
       .catch((error: unknown) => {
         if (projectRef.current !== pid) return;
@@ -163,39 +164,33 @@ export function useSessions(
       ? await api.saveMemory(selectedId, memory)
       : await api.createSession(projectId, memory);
     if (projectRef.current !== projectId) return;
+    if (!selectedId && !selectedRef.current) {
+      adopt(saved);
+      return;
+    }
     setSessions((rows) =>
       selectedId
-        ? rows.map((row) => (row.id === saved.id ? saved : row))
+        ? rows.map((row) => (row.id === saved.id ? { ...row, memory: saved.memory } : row))
         : [saved, ...rows.filter((row) => row.id !== saved.id)],
     );
-    if (!selectedId && !selectedRef.current) setSelectedId(saved.id);
   }
 
-  /**
-   * 一轮流式写完，把会话与消息一起对齐。
-   * 首轮没有选中会话，落库后到这一刻才把会话挂上去；换文件与切面板都不改这一轮。
-   */
-  const finishTurn = useCallback((sessionId: string) => {
-    const pid = projectRef.current;
-    if (!pid) return;
-    void (async () => {
-      try {
-        const [rows, messages] = await Promise.all([
-          api.listSessions(pid),
-          api.listMessages(sessionId),
-        ]);
-        if (projectRef.current !== pid) return;
-        setSessions(rows);
-        setListFor(pid);
-        // 用户已经切到别的会话时不抢回来，只把列表补上
-        const active = selectedRef.current;
-        if (active && active !== sessionId) return;
-        setSelectedId(sessionId);
-        setLoaded({ sessionId, rows: messages });
-      } catch {
-        // 对齐失败不打断界面，下一次切会话会再拉
-      }
-    })();
+  /** done 在事务提交后携带完整回执。只追加本轮，两条旧请求不必再读整份历史。 */
+  const finishTurn = useCallback((turn: Turn) => {
+    const { session, user, assistant } = turn;
+    if (session.project_id !== projectRef.current) return;
+    setSessions((rows) => {
+      const current = rows.find((row) => row.id === session.id);
+      const memory = current?.memory ?? session.memory;
+      return [{ ...session, memory }, ...rows.filter((row) => row.id !== session.id)];
+    });
+    setLoaded((prev) => {
+      if (prev?.sessionId !== session.id) return prev;
+      const added = [user, assistant].filter(
+        (item) => !prev.rows.some((row) => row.id === item.id),
+      );
+      return added.length ? { ...prev, rows: [...prev.rows, ...added] } : prev;
+    });
   }, []);
 
   const selected = sessions.find((row) => row.id === selectedId) ?? null;
@@ -213,6 +208,7 @@ export function useSessions(
     messageLoading: Boolean(selectedId && loaded?.sessionId !== selectedId),
     sending: attempt?.status === "sending",
     select,
+    adopt,
     create,
     send,
     retry,

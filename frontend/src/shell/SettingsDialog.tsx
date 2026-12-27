@@ -53,9 +53,9 @@ function navBoundsOf(section: SectionId) {
   return { top, bottom: top + NAV_IND_HEIGHT };
 }
 
-/** 思考强度的三档，顺序就是滑轨上的位置 */
+/** 回答详略，顺序对应滑轨上的位置 */
 const EFFORTS = [
-  { value: "fast", label: "快答" },
+  { value: "fast", label: "简短" },
   { value: "balanced", label: "标准" },
   { value: "deep", label: "深入" },
 ] as const;
@@ -599,7 +599,7 @@ export function SettingsDialog({
                       <div className="settingsGroup">
                         <div className="settingRow settingRowWide">
                           <Slider
-                            label="思考强度"
+                            label="回答详略"
                             value={Math.max(
                               0,
                               EFFORTS.findIndex((item) => item.value === effort),
@@ -617,11 +617,13 @@ export function SettingsDialog({
 
                         <div className="settingRow">
                           <div className="settingRowText">
-                            <span className="settingLabel">深度思考</span>
-                            <span className="settingHint">先推理再作答，耗时更长。</span>
+                            <span className="settingLabel">显示思考内容</span>
+                            <span className="settingHint">
+                              模型返回思考内容时可展开查看。关闭后仍按原模型运行。
+                            </span>
                           </div>
                           <SegmentedControl
-                            label="深度思考"
+                            label="显示思考内容"
                             value={thinking ? "on" : "off"}
                             onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
                             options={[
@@ -632,7 +634,9 @@ export function SettingsDialog({
                         </div>
                       </div>
 
-                      <p className="settingsFootnote">偏好改动立即生效，无需额外保存。</p>
+                      <p className="settingsFootnote">
+                        从下一条提问开始生效，本次打开应用期间保留。
+                      </p>
                     </div>
                   </div>
                 ) : section === "appearance" ? (

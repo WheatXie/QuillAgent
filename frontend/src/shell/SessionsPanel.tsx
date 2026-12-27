@@ -43,6 +43,7 @@ export interface SessionsPanelProps {
   onSelect: (id: string) => void;
   onCreate: () => void;
   onModel: (id: string) => void;
+  preferences: { effort: ChatEffort; thinking: boolean };
   onPrefs: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
   onOpenSettings: () => void;
   /** 点引用条目，交给外层核对文件与位置再跳 */
@@ -128,6 +129,7 @@ export function SessionsPanel({
   onSelect,
   onCreate,
   onModel,
+  preferences,
   onPrefs,
   onOpenSettings,
   onRefSelect,
@@ -225,6 +227,7 @@ export function SessionsPanel({
         className={styles.chatSurface}
         models={models}
         defaultModel={modelId}
+        selectedModel={modelId}
         respond={respond}
         onApprovalDecision={onApprovalDecision}
         onActivityChange={handleActivityChange}
@@ -243,6 +246,7 @@ export function SessionsPanel({
         })}
         renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
         onModelChange={(next) => onModel(next.id)}
+        preferences={preferences}
         onPrefsChange={onPrefs}
         onNewChat={onCreate}
         onSelectChat={onSelect}

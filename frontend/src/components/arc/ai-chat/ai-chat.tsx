@@ -86,14 +86,14 @@ export interface ChatMarkProps {
 export type ChatMark = ComponentType<ChatMarkProps>;
 
 /** One model in the header menu. */
-/** 思考强度：同一模型下的作答深度。 */
+/** 同一模型下的回答详略。 */
 export type ChatEffort = "fast" | "balanced" | "deep";
 
 /** 三档的中文名，菜单与设置页共用。 */
 const EFFORT_LABEL: Record<ChatEffort, string> = {
-  fast: "快速",
+  fast: "简短",
   balanced: "标准",
-  deep: "深度",
+  deep: "深入",
 };
 
 export interface ChatModel {
@@ -258,6 +258,7 @@ export interface AiChatProps {
   models?: ChatModel[];
   /** Id of the model selected first. Defaults to the first model. */
   defaultModel?: string;
+  selectedModel?: string;
   /** The open conversation, alternating user and assistant messages. A trailing user message is answered when the card first scrolls into view. */
   initialMessages?: AiChatMessage[];
   /** Title of the open conversation. Defaults to one taken from its first message. */
@@ -278,11 +279,12 @@ export interface AiChatProps {
   onModelChange?: (model: ChatModel) => void;
   /** Called by the New chat button and menu item. */
   onNewChat?: () => void;
-  /** 默认思考强度，默认 balanced。 */
+  /** 默认回答详略。 */
   defaultEffort?: ChatEffort;
-  /** 默认是否先思考，默认开。 */
+  /** 默认是否展示上游返回的思考内容。 */
   defaultThinking?: boolean;
-  /** 思考开关或强度变了就回调，调用方把它带进请求。 */
+  /** 设置页和输入栏可以共用同一份偏好，独立使用时由组件维护。 */
+  preferences?: { effort: ChatEffort; thinking: boolean };
   onPrefsChange?: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
   /** 打开模型设置。给了才在标题栏右侧出齿轮 */
   onOpenSettings?: () => void;
@@ -718,7 +720,7 @@ function ModelPicker({
         >
           {effort && onEffortPick ? (
             <>
-              <DropdownMenu.Label className={styles.menuLabel}>思考强度</DropdownMenu.Label>
+              <DropdownMenu.Label className={styles.menuLabel}>回答详略</DropdownMenu.Label>
               <DropdownMenu.RadioGroup
                 value={effort}
                 onValueChange={(next) => onEffortPick(next as ChatEffort)}
@@ -1457,13 +1459,13 @@ function Composer({
           />
         ) : null}
 
-        <Tooltip content={thinking ? "深度思考已开启" : "深度思考已关闭"}>
+        <Tooltip content={thinking ? "隐藏模型返回的思考内容" : "显示模型返回的思考内容"}>
           <button
             type="button"
             className={styles.thinkPill}
             data-active={thinking || undefined}
             aria-pressed={thinking}
-            aria-label={`深度思考：${thinking ? "开" : "关"}`}
+            aria-label="显示思考内容"
             onClick={onThinking}
           >
             <Brain size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -2600,8 +2602,10 @@ export function AiChat({
   title: titleProp,
   history,
   defaultModel,
+  selectedModel,
   defaultEffort,
   defaultThinking,
+  preferences,
   autoPlay,
   onFeedback,
   onModelChange,
@@ -2621,17 +2625,17 @@ export function AiChat({
   const simulated = !respond;
   const responder = useMemo(() => respond ?? createSampleResponder(), [respond]);
 
-  const [modelId, setModelId] = useState(() => defaultModel ?? models[0]?.id ?? "");
-  const [effort, setEffort] = useState<ChatEffort>(defaultEffort ?? "balanced");
-  const [thinking, setThinking] = useState(defaultThinking ?? true);
-  // 偏好交给调用方带进请求：这里只在它变化时回调，不做别的
-  const prefs = useRef<AiChatProps["onPrefsChange"]>(undefined);
-  useEffect(() => {
-    prefs.current = onPrefsChange;
-  }, [onPrefsChange]);
-  useEffect(() => {
-    prefs.current?.({ effort, thinking });
-  }, [effort, thinking]);
+  const [localModel, setModelId] = useState(() => defaultModel ?? models[0]?.id ?? "");
+  const modelId = selectedModel ?? localModel;
+  const [localPrefs, setLocalPrefs] = useState({
+    effort: defaultEffort ?? "balanced",
+    thinking: defaultThinking ?? true,
+  });
+  const { effort, thinking } = preferences ?? localPrefs;
+  function changePrefs(next: typeof localPrefs) {
+    if (!preferences) setLocalPrefs(next);
+    onPrefsChange?.(next);
+  }
   const model = models.find((item) => item.id === modelId) ?? models[0];
   const resolveModel = useCallback(
     (id: string) =>
@@ -3745,9 +3749,9 @@ export function AiChat({
             announce(`${next.name} selected. New replies use it.`);
           }}
           effort={effort}
-          onEffortPick={setEffort}
+          onEffortPick={(next) => changePrefs({ effort: next, thinking })}
           thinking={thinking}
-          onThinking={() => setThinking((value) => !value)}
+          onThinking={() => changePrefs({ effort, thinking: !thinking })}
           onChange={(value) => {
             stopAutoplay();
             setInput(value);

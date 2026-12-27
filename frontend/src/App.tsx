@@ -39,15 +39,7 @@ import { buildOutline, outlineBox, outlineRows, type OutlineEntry } from "@/shel
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
 import { noticeOf } from "@/shell/failureNotice";
 import { useSessions } from "@/shell/useSessions";
-
-/** 思考强度与思考开关只进提示：换了上游模型也不该改变它们的语义 */
-function withPrefs(text: string, effort: ChatEffort, thinking: boolean): string {
-  const parts = [text];
-  if (effort === "fast") parts.push("（先给结论，越短越好。）");
-  if (effort === "deep") parts.push("（把推理步骤写清楚，再给结论。）");
-  if (!thinking) parts.push("（不用写思考过程，直接回答。）");
-  return parts.join("\n\n");
-}
+import { position, rememberPosition } from "@/shell/workspacePosition";
 
 /** 引用拉产物失败时给一句话：删掉、没解析完，与其它失效分开 */
 function refFailureTitle(error: unknown): string {
@@ -223,17 +215,25 @@ function Shell() {
         return;
       }
       const scope = sessionsRef.current;
+      if (scope.listLoading || scope.messageLoading || scope.creating) {
+        yield { type: "error", message: "会话还在加载，请稍后重试。" };
+        return;
+      }
+      const preference = prefs.current;
       let sessionId = scope.selected?.id ?? null;
       try {
         if (!sessionId) {
           const created = await api.createSession(projectId);
           sessionId = created.id;
-          scope.select(created.id);
+          if (options.signal.aborted || activeProject.current !== projectId) return;
+          scope.adopt(created);
         }
         const stream = api.streamTurn(
           sessionId,
           {
-            content: withPrefs(text, prefs.current.effort, prefs.current.thinking),
+            content: text,
+            effort: preference.effort,
+            show_reasoning: preference.thinking,
             model: options.model.id,
             ...(paperId ? { file_id: paperId } : {}),
             ...(turnScope ? { scope: turnScope } : {}),
@@ -242,6 +242,8 @@ function Shell() {
           options.signal,
         );
         for await (const event of stream) {
+          if (event.type === "approval_resolved")
+            approvalSessionsRef.current.delete(event.approval_id);
           if (
             event.type === "reasoning" ||
             event.type === "text" ||
@@ -260,14 +262,21 @@ function Shell() {
             // 引用跟着这条回答走；文件名只在跨文件时才补，与此刻打开哪一篇无关
             const chips = refChips(event.assistant.refs, treeRef.current.files, paperId);
             if (chips.length) yield { type: "refs", refs: chips };
-            scope.finishTurn(sessionId);
+            scope.finishTurn(event);
+            return;
           }
         }
+        if (!options.signal.aborted)
+          yield { type: "error", message: "连接中断，未收到保存回执。请先查看会话记录再重试。" };
       } catch (error) {
         if (options.signal.aborted) return;
         const notice = noticeOf(error, "回答失败");
         // 有具体说明就用说明，业务码自带的那句常与说明重复
         yield { type: "error", message: notice?.description || notice?.title || "回答失败" };
+      } finally {
+        for (const [id, sid] of approvalSessionsRef.current) {
+          if (sid === sessionId) approvalSessionsRef.current.delete(id);
+        }
       }
     },
     [project?.id],
@@ -293,6 +302,7 @@ function Shell() {
 
   const activateProject = useCallback((next: Project) => {
     activeProject.current = next.id;
+    rememberPosition(next.id);
     treeRequest.current += 1;
     setProject(next);
     setTree({ dirs: [], files: [] });
@@ -313,7 +323,8 @@ function Shell() {
       .then(async (list) => {
         if (activeProject.current) return;
         setProjects(list);
-        const last = list[0];
+        const previous = position();
+        const last = list.find((item) => item.id === previous) ?? list[0];
         if (!last) return;
         activateProject(last);
         await loadTree(last.id);
@@ -834,6 +845,7 @@ function Shell() {
                   onCreate={() => void sessions.create()}
                   onRefSelect={(target) => void jumpToRef(target)}
                   onModel={setModelId}
+                  preferences={{ effort, thinking }}
                   onPrefs={(next) => {
                     setEffort(next.effort);
                     setThinking(next.thinking);
