@@ -249,7 +249,7 @@ export function DraftDesk({ working, title, modes, locate, page, preview, assist
             <Redo2 />
           </Action>
           <Revision working={working} title={title} reset={() => select(null)} />
-          <ExportButton working={working} title={title} />
+          <ExportButton working={working} title={title} disabled={busy} />
         </div>
       </div>
       <div className={s.bar} role="toolbar" aria-label="编辑工具">

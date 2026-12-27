@@ -1,6 +1,15 @@
-import { useState } from "react";
-import { Download, FileCode2, FileText, FileDown, LoaderCircle, FilePenLine } from "lucide-react";
-import { failureOf } from "@/api";
+import { useRef, useState } from "react";
+import {
+  Download,
+  FileSearch,
+  FileCode2,
+  FileText,
+  FileDown,
+  LoaderCircle,
+  FilePenLine,
+} from "lucide-react";
+import { exportCopy, type ExportFormat } from "./proof";
+import { ProofDialog } from "./ProofDialog";
 import type { Content } from "./protocol";
 import { saveBlob, type Working } from "./document";
 import { Popup, Option } from "./Tools";
@@ -9,32 +18,28 @@ import s from "./Workbench.module.css";
 export function ExportButton<T extends Content>({
   working,
   title,
+  disabled = false,
 }: {
   working: Working<T>;
   title: string;
+  disabled?: boolean;
 }) {
   const { state, doc, path } = working;
   const [busy, setBusy] = useState(false);
   const [opened, setOpen] = useState(false);
   const [error, setError] = useState("");
   const notes = state.doc?.content.kind === "notes";
-  async function download(format: "pdf" | "md" | "html") {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [preview, setPreview] = useState(false);
+  const stem = title.replace(/\.pdf$/i, "");
+  const name = stem + (notes ? " · 批注." : " · 编辑稿.");
+  async function download(format: ExportFormat) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const saved = await doc.flush();
-      if (!saved) return;
-      const response = await fetch(path + (notes ? "/pdf" : "/export/" + format), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: saved.version }),
-      });
-      if (!response.ok) throw await failureOf(response);
-      saveBlob(
-        await response.blob(),
-        title.replace(/\.pdf$/i, "") + (notes ? " · 批注." : " · 编辑稿.") + format,
-      );
+      const copy = await exportCopy(doc, path, format);
+      saveBlob(copy.blob, name + format);
     } catch (e) {
       setError(e instanceof Error ? e.message : "导出失败，请重试");
       setOpen(true);
@@ -43,43 +48,66 @@ export function ExportButton<T extends Content>({
     }
   }
   return (
-    <Popup
-      trigger={busy ? <LoaderCircle className={s.spin} /> : <Download />}
-      label={busy ? "正在导出" : "导出副本"}
-      align="end"
-      open={opened}
-      disabled={!state.doc || busy}
-      onOpenChange={setOpen}
-    >
-      {error && (
-        <p role="alert" className={s.error}>
-          {error}
-        </p>
-      )}
-      {notes ? (
-        <Option onClick={() => void download("pdf")}>
-          <FilePenLine />
-          带批注的 PDF
-        </Option>
-      ) : (
-        <>
+    <>
+      <Popup
+        triggerRef={trigger}
+        trigger={busy ? <LoaderCircle className={s.spin} /> : <Download />}
+        label={busy ? "正在导出" : "导出副本"}
+        align="end"
+        open={opened}
+        disabled={!state.doc || busy || disabled}
+        onOpenChange={setOpen}
+      >
+        {error && (
+          <p role="alert" className={s.error}>
+            {error}
+          </p>
+        )}
+        {notes ? (
           <Option onClick={() => void download("pdf")}>
-            <FileDown />
-            排版 PDF
+            <FilePenLine />
+            带批注的 PDF
           </Option>
-          <Option onClick={() => void download("html")}>
-            <FileCode2 />
-            独立 HTML
-          </Option>
-          <Option onClick={() => void download("md")}>
-            <FileText />
-            Markdown
-          </Option>
-        </>
+        ) : (
+          <>
+            <Option
+              onClick={() => {
+                setError("");
+                setPreview(true);
+              }}
+            >
+              <FileSearch />
+              分页预览
+            </Option>
+            <Option onClick={() => void download("pdf")}>
+              <FileDown />
+              排版 PDF
+            </Option>
+            <Option onClick={() => void download("html")}>
+              <FileCode2 />
+              独立 HTML
+            </Option>
+            <Option onClick={() => void download("md")}>
+              <FileText />
+              Markdown
+            </Option>
+          </>
+        )}
+        <small className={s.exportNote}>
+          {notes ? "保留原件，批注随副本打开。" : "预览和导出前会先保存修改。公式保留源码。"}
+        </small>
+      </Popup>
+      {!notes && (
+        <ProofDialog
+          key={path}
+          working={working}
+          title={stem}
+          name={name + "pdf"}
+          open={preview}
+          close={() => setPreview(false)}
+          trigger={trigger}
+        />
       )}
-      <small className={s.exportNote}>
-        {notes ? "保留原件，批注随副本打开。" : "使用最近保存的稿件。公式保留源码。"}
-      </small>
-    </Popup>
+    </>
   );
 }

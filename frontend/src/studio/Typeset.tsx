@@ -182,7 +182,7 @@ export function Typeset({
             />
           </label>
         </div>
-        <p>编辑时连续排版。导出 PDF 时分页，楷体和自定义字距建议用 HTML 打印。</p>
+        <p>在「导出副本」中预览分页。楷体和自定义字距建议用 HTML 打印。</p>
       </div>
     </Popup>
   );

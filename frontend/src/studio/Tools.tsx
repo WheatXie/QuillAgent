@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ChevronDown, BookOpen, PenTool, FilePenLine, Check, Pipette } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
@@ -85,6 +85,7 @@ export function Action({
   );
 }
 export function Popup({
+  triggerRef,
   label,
   trigger,
   children,
@@ -95,6 +96,7 @@ export function Popup({
 }: {
   label: string;
   trigger: ReactNode;
+  triggerRef?: Ref<HTMLButtonElement>;
   children: ReactNode;
   disabled?: boolean;
   onOpenChange?: (value: boolean) => void;
@@ -104,6 +106,7 @@ export function Popup({
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         className={s.action}
