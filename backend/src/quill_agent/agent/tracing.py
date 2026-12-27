@@ -1,0 +1,366 @@
+"""流式问答诊断。只传固定字段，业务事件背压与写库分开，中途可查本进程状态。"""
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from contextlib import aclosing, asynccontextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import cast
+
+from quill_agent.agent import trace_store
+from quill_agent.agent.trace_store import Detail, Factory, Kind, Mode, Node, Run, Status, Timing
+from quill_agent.db.models import new_id
+from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.client import (
+    ProviderAuthError,
+    ProviderConfigError,
+    ProviderError,
+    ProviderTimeoutError,
+    TokenUsage,
+)
+
+type Event = dict[str, object]
+
+_SAVE_WINDOW = 0.04
+_SAVE_TIMEOUT = 0.30
+_TOOLS = frozenset({"list_files", "read_file", "search_project", "run_python", "write_note"})
+_NAMES = {
+    "agent": frozenset({"evidence_scout", "claim_reviewer"}),
+    "model": frozenset({"history", "rewrite"}),
+    "approval": _TOOLS,
+    "tool": _TOOLS,
+}
+_REASONS = frozenset(
+    {
+        "provider_timeout",
+        "provider_rejected",
+        "provider_unavailable",
+        "invalid_request",
+        "stream_error",
+        "tool_error",
+        "over_limit",
+        "user_rejected",
+        "no_change",
+        "unverified",
+        "cancelled",
+        "disconnected",
+    }
+)
+logger = logging.getLogger(__name__)
+
+
+def _reason(exc: BaseException) -> str:
+    if isinstance(exc, (ProviderTimeoutError, TimeoutError)):
+        return "provider_timeout"
+    if isinstance(exc, (ProviderAuthError, ProviderConfigError)):
+        return "provider_rejected"
+    if isinstance(exc, ProviderError):
+        return "provider_unavailable"
+    if isinstance(exc, ApiError):
+        return "invalid_request"
+    return "stream_error"
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def _start() -> Timing:
+    return {
+        "status": "running",
+        "started_at": _now(),
+        "ended_at": None,
+        "duration_ms": 0,
+        "reason": None,
+    }
+
+
+@dataclass(slots=True)
+class Step:
+    """工具、模型和子助手能写的输出只有分类、短码和数值。"""
+
+    status: Status = "completed"
+    reason: str | None = None
+    tokens: int | None = None
+
+    def usage(self, usage: TokenUsage | None) -> None:
+        """只取用量中的总数，不记录上游的其他字段。"""
+        self.tokens = usage.get("total_tokens") if usage else None
+
+
+class _Trace:
+    """生命周期与正在消费的一条 SSE 连接一致。"""
+
+    def __init__(self, session_id: str, mode: Mode, emit: bool) -> None:
+        self.id = new_id()
+        self.session_id = session_id
+        self.mode: Mode = mode
+        self.emit = emit
+        self.truncated = False
+        self.paused = False
+        self.cancel_requested = False
+        self.detached = False
+        self.assistant_id: str | None = None
+        self.failure: str | None = None
+        self.model_id: str | None = None
+        self.nodes: dict[str, Node] = {}
+        self.starts: dict[str, float] = {}
+        self.dirty = asyncio.Event()
+        self.ended = asyncio.Event()
+        self.resume = asyncio.Event()
+        # 每个节点至多两次变更；业务事件每次只预取一项，等下游确认后再读。
+        self.events: asyncio.Queue[Event | None] = asyncio.Queue()
+        self.producer: asyncio.Task[None] | None = None
+        self.begin("run", "", None)
+
+    def _duration(self, node_id: str) -> int:
+        return round((time.monotonic() - self.starts[node_id]) * 1000)
+
+    def summary(self) -> Run:
+        root = self.nodes[self.id]
+        return {
+            "run_id": self.id,
+            "session_id": self.session_id,
+            "mode": self.mode,
+            "assistant_id": self.assistant_id,
+            "truncated": self.truncated,
+            "started_at": root["started_at"],
+            "ended_at": root["ended_at"],
+            "duration_ms": root["duration_ms"] if root["ended_at"] else self._duration(self.id),
+            "status": root["status"],
+            "reason": root["reason"],
+        }
+
+    def snapshot(self) -> list[Node]:
+        return [
+            node if node["ended_at"] else {**node, "duration_ms": self._duration(node["node_id"])}
+            for node in self.nodes.values()
+        ]
+
+    def _publish(self, node: Node) -> None:
+        self.nodes[node["node_id"]] = node
+        self.dirty.set()
+        if self.emit:
+            self.events.put_nowait({"type": "trace", "run": self.summary(), "node": node})
+
+    def begin(self, kind: Kind, name: str, parent: str | None) -> str | None:
+        if self.ended.is_set() or len(self.nodes) >= trace_store.NODE_LIMIT:
+            self.truncated = True
+            return None
+        node_id = self.id if kind == "run" else new_id()
+        if kind == "model" and parent is None:
+            self.model_id = node_id
+        if kind in {"approval", "tool", "compression", "verification"} and not parent:
+            parent = self.model_id
+        label = name if name in _NAMES.get(kind, ()) else "unknown" if name else kind
+        self.starts[node_id] = time.monotonic()
+        self._publish(
+            {
+                **_start(),
+                "node_id": node_id,
+                "parent_id": None if kind == "run" else parent or self.id,
+                "kind": kind,
+                "name": label,
+                "tokens": None,
+            }
+        )
+        return node_id
+
+    def end(self, node_id: str, step: Step) -> None:
+        node = self.nodes[node_id]
+        if node["ended_at"]:
+            return
+        tokens = step.tokens
+        updated: Node = {
+            **node,
+            "status": step.status,
+            "reason": step.reason if step.reason in _REASONS else None,
+            "tokens": tokens if type(tokens) is int and 0 <= tokens <= 10**10 else None,
+            "duration_ms": self._duration(node_id),
+            "ended_at": _now(),
+        }
+        self._publish(updated)
+
+    def finish(self, step: Step) -> None:
+        if self.ended.is_set():
+            return
+        for node_id in reversed(self.nodes):
+            self.end(node_id, step)
+        self.ended.set()
+
+    def stop(self, _task: asyncio.Task[None]) -> None:
+        # 也覆盖首帧刚发出、生产者协程尚未来得及进入 try 的竞态。
+        if not self.ended.is_set():
+            why: Status = "cancelled" if self.cancel_requested else "disconnected"
+            self.finish(Step("paused" if self.paused else why, why))
+        self.events.put_nowait(None)
+
+    def _terminal(self, event: Event) -> None:
+        if event["type"] == "done":
+            assistant = cast(Mapping[str, object], event["assistant"])
+            self.assistant_id = cast(str, assistant["id"])
+            self.finish(Step())
+        else:
+            self.finish(Step("failed", self.failure or "stream_error"))
+        self.events.put_nowait(event)
+
+    async def produce(self, source: AsyncGenerator[Event]) -> None:
+        token = _context.set((self, None))
+        try:
+            async with aclosing(source) as stream:
+                async for event in stream:
+                    if event["type"] in {"done", "error"}:
+                        self._terminal(event)
+                        return
+                    self.events.put_nowait(event)
+                    await self.resume.wait()
+                    self.resume.clear()
+            self._terminal({"type": "error", "message": "回答未完成"})
+        except Exception as exc:  # noqa: BLE001  流已建立，保留失败位置，不把异常原文发给客户端
+            self.failure = _reason(exc)
+            self._terminal({"type": "error", "message": "回答未完成，请重试"})
+        finally:
+            _context.reset(token)
+
+    async def persist(self, factory: Factory) -> None:
+        # 令牌不触发写入；短时密集节点合并到同一快照，终态立即唤醒。
+        prune = True
+        warned = False
+        try:
+            while True:
+                await self.dirty.wait()
+                self.dirty.clear()
+                last = self.ended.is_set()
+                try:
+                    async with asyncio.timeout(_SAVE_TIMEOUT):
+                        await trace_store.save(
+                            factory,
+                            self.summary(),
+                            self.snapshot(),
+                            prune=prune,
+                            active=tuple(_active),
+                        )
+                    prune = False
+                except Exception:  # noqa: BLE001  诊断故障隔离，异常可能带参数或本机路径
+                    if not warned:
+                        logger.warning("运行记录暂时无法保存 run_id=%s", self.id)
+                        warned = True
+                if last:
+                    return
+                try:
+                    async with asyncio.timeout(_SAVE_WINDOW):
+                        await self.ended.wait()
+                except TimeoutError:
+                    pass
+        finally:
+            _active.pop(self.id, None)
+
+
+# 与同会话锁一致：单进程、本机使用。任务上下文隔离并行助手，禁止混写。
+_active: dict[str, _Trace] = {}
+_context: ContextVar[tuple[_Trace, str | None] | None] = ContextVar("trace", default=None)
+
+
+@asynccontextmanager
+async def span(kind: Kind, name: str = "") -> AsyncIterator[Step]:
+    """显式边界；无流上下文（如同步调用、单测）不创建节点。"""
+    step = Step()
+    context = _context.get()
+    if context is None:
+        yield step
+        return
+    trace, parent = context
+    node_id = trace.begin(kind, name, parent)
+    if node_id is None:
+        yield step
+        return
+    token = _context.set((trace, node_id))
+    try:
+        yield step
+    except (asyncio.CancelledError, GeneratorExit):
+        if trace.cancel_requested or trace.detached:
+            step.status = "cancelled" if trace.cancel_requested else "disconnected"
+            step.reason = step.status
+        else:
+            # 子助手超时仅中止本支，不能标成用户断线。
+            step.status, step.reason = "failed", "provider_timeout"
+        raise
+    except Exception as exc:
+        step.status = "failed"
+        step.reason = _reason(exc)
+        if parent is None and kind != "agent":
+            trace.failure = step.reason
+        raise
+    finally:
+        _context.reset(token)
+        trace.end(node_id, step)
+
+
+def pause_available() -> None:
+    """只记录已有断点，不复制断点里的任何内容。"""
+    if context := _context.get():
+        context[0].paused = True
+
+
+async def observe(
+    factory: Factory, session_id: str, mode: Mode, source: AsyncGenerator[Event], emit: bool
+) -> AsyncGenerator[Event]:
+    """生产者等待模型或审批期间独立转发增量节点，旧客户端只接收原协议。"""
+    trace = _Trace(session_id, mode, emit)
+    _active[trace.id] = trace
+    writer = asyncio.create_task(trace.persist(factory))
+    trace.producer = asyncio.create_task(trace.produce(source))
+    trace.producer.add_done_callback(trace.stop)
+    try:
+        while (event := await trace.events.get()) is not None:
+            yield event
+            if event["type"] != "trace":
+                trace.resume.set()
+    finally:
+        if not trace.producer.done() and not trace.ended.is_set():
+            trace.detached = True
+            trace.producer.cancel()
+        await asyncio.shield(writer)
+
+
+def cancel(session_id: str, run_id: str) -> None:
+    """主动取消与客户端静默断连分开归因。"""
+    trace = _active.get(run_id)
+    if not trace or trace.session_id != session_id or trace.ended.is_set():
+        raise ApiError(ErrorCode.RUN_MISSING)
+    trace.cancel_requested = True
+    if trace.producer:
+        trace.producer.cancel()
+
+
+async def list_runs(factory: Factory, session_id: str) -> list[Run]:
+    """合并进行中的最新状态，持久化滞后时仍能看见卡在哪一步。"""
+    # 查询期间写任务可能刚好收尾。保留这些对象，以免将其旧快照误判成服务重启。
+    active = {key: run for key, run in _active.items() if run.session_id == session_id}
+    snapshots = await trace_store.summaries(factory, session_id)
+    runs = {item["run_id"]: item for item in snapshots}
+    for trace in (active | _active).values():
+        if trace.session_id == session_id:
+            runs[trace.id] = trace.summary()
+    return sorted(runs.values(), key=lambda run: run["started_at"], reverse=True)[
+        : trace_store.SESSION_LIMIT
+    ]
+
+
+async def get_run(factory: Factory, session_id: str, run_id: str) -> Detail:
+    """读取一条本机会话运行的安全快照。"""
+    trace = _active.get(run_id)
+    if trace and trace.session_id == session_id:
+        return {**trace.summary(), "nodes": trace.snapshot()}
+    return await trace_store.detail(factory, session_id, run_id)
+
+
+async def delete_run(factory: Factory, session_id: str, run_id: str) -> None:
+    """避免删除后被尚未结束的写入覆盖。"""
+    trace = _active.get(run_id)
+    if trace and trace.session_id == session_id:
+        raise ApiError(ErrorCode.SESSION_BUSY)
+    await trace_store.remove(factory, session_id, run_id)

@@ -21,6 +21,7 @@ class ErrorCode(IntEnum):
     NOTHING_TO_RESTORE = 40406
     APPROVAL_MISSING = 40407
     LAYER_MISSING = 40408
+    RUN_MISSING = 40409
 
     # 409 当前状态不允许
     PROJECT_EXISTS = 40901
@@ -59,6 +60,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SETTINGS_INVALID: "模型设置不合法",
     ErrorCode.PROVIDER_BAD_REQUEST: "模型服务不接受这个请求",
     ErrorCode.LAYER_MISSING: "找不到这份稿件或历史版本",
+    ErrorCode.RUN_MISSING: "运行记录不存在或已清除",
     ErrorCode.LAYER_INVALID: "内容格式不匹配",
     ErrorCode.LAYER_CONFLICT: "其他窗口已改动，请先保留本地改动再载入新版本",
     ErrorCode.PROPOSAL_EXPIRED: "这次提议已停止或过期，请重新发起",

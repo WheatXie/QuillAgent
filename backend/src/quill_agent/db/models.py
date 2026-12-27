@@ -240,6 +240,23 @@ class Message(Base):
     session: Mapped[Session] = relationship(back_populates="messages")
 
 
+class TraceRow(Base):
+    """每次运行一条有界快照，列表只读摘要。与对话、断点分开清理。"""
+
+    __tablename__ = "run_traces"
+    __table_args__ = (
+        Index("ix_run_traces_session_started", "session_id", "started_at"),
+        Index("ix_run_traces_started", "started_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON)
+    nodes: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
 class ResearchPause(Base):
     """研究回合最近一个完整工具批次。只用于未结束任务，提交回答时同事务删除。"""
 
