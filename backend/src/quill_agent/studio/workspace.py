@@ -54,20 +54,24 @@ def _focus(notes: Notes, page: passages.Page, selected: str | None) -> dict[str,
 def _annotate(notes: Notes, action: op.Operation, canvas: Canvas, shown: dict[int, str]) -> op.Step:
     if isinstance(action, op.MarkText):
         marks = canvas.annotate(action, shown)
+        description = action.text
         if any(m.page == canvas.page.number and m.regions == marks[0].regions for m in notes.items):
             raise op.RevisionError("原句已有批注，请避免叠加。要补充说明请选中该条后回复")
     elif isinstance(action, op.Diagram):
         marks = canvas.diagram(action)
+        description = " → ".join(action.steps)
+    elif isinstance(action, op.Illustration):
+        marks, description = canvas.illustrate(action)
     elif isinstance(action, op.Draw):
         marks = canvas.draw(action)
+        description = action.text
     else:
         raise op.RevisionError("只能为当前页批注或绘图")
     for mark in marks:
-        if len(marks) > 1:
+        if len(marks) > 1 or isinstance(action, op.Illustration):
             mark.group_id = marks[0].id
         notes.items.append(mark)
         canvas.reserve(mark)
-    description = " → ".join(action.steps) if isinstance(action, op.Diagram) else action.text
     return op.Step(
         operation=action.op,
         ids=[m.id for m in marks],

@@ -9,7 +9,7 @@ from quill_agent import skills
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, settings
 
-from .operations import Plan, Review, RevisionError
+from .operations import NoIllustrationRoomError, Plan, Review, RevisionError
 from .passages import AmbiguousError
 from .types import Draft, Record
 from .workspace import Workspace
@@ -24,7 +24,10 @@ _NOTES = """当前只批注原页。请求“批注、注释、标注重点”�
 {"op":"annotate","line":3,"quote":"逐字摘录","text":"鼠标停在原句上看到的解释","style":"highlight","ink":"azure"}。line 是首行编号。短语必须在该行开始，跨行也逐字摘录。保留完整数字、正负号和单词，跨栏分开标注。也可以只传 line 和可选的 through 选中整行。style 可用 highlight、underline、circle 或 callout。callout 另加 caption（边注短标题，建议 6 字，最多 22 字），应用自行找留白、画引线。没有文字层时不能用 annotate。
 {"op":"reply","id":"用户选中的批注 ID","text":"对该标记的回答"}。当用户选中圈画时，根据 selected.area 找出圈内或邻近的文字。仅回复已有选中标记。
 {"op":"diagram","steps":["输入","处理","输出"],"ink":"jade"} 用于步骤或因果关系，2 到 5 项，每项 1 到 10 字。应用自动避开正文，除非有要求，不必重复画同一关系。
-{"op":"draw","shape":"arrow","points":[[0.65,0.55],[0.4,0.3]],"bend":0.1,"ink":"iris"} 用于其余绘画。坐标为原页左上起算的宽高比例，x 向右、y 向下，0 到 1。arrow、line 接起止点，box、ellipse 接两个对角点，pen 接 2 到 60 个有节奏的关键点。用弧线连接关系，bend 是弧高比例（-0.4 到 0.4），留出箭头的空间，不跨过文字。note 气泡、label 小字接一个点并有 text，label 指的是中心点。找不到合适留白请改用原句批注。颜色可选 azure、jade、iris、rose、ochre、sea。"""
+画猫、小鸟等手绘插画时用一次 illustrate，不能用基础图形拼凑或用贴图、文字代替。
+{"op":"illustrate","motif":"cat","center":[0.76,0.72],"size":0.30,"expression":"curious","facing":"left"}。motif 可选 cat（坐猫）或 bird（栖枝小鸟）。可省略所有风格与位置字段。expression 可选 curious、wink、sleepy，facing 可选 left、right。主色 ink 默认 midnight，细节 accent 默认 coral。center 是原页中心落点的宽高比例，size 是插画长边占原页短边的比例，0.10 至 0.72。应用自动避开原文，放不下时说明需要更多留白。
+其他物体不要传 motif，改用 strokes 自绘轮廓和细节。例 {"op":"illustrate","strokes":[{"path":[10,80,12,38,42,14,85,10,80,55,42,79,10,80],"ink":"jade","width":1.2},{"path":[8,85,26,59,44,47,63,33],"width":0.7}]}。每笔 path 在同一 0 至 100 的局部坐标系，先写起点 x,y，之后每段追加六个数表示两个控制点和终点，x 向右、y 向下。按真实笔顺从整体轮廓画到细节。至多 40 笔，每笔 1 到 16 段，全图至多 96 段。不得写 SVG 或网址。
+{"op":"draw","shape":"arrow","points":[[0.65,0.55],[0.4,0.3]],"bend":0.1,"ink":"iris"} 用于原页标记或连线。坐标为原页左上起算的宽高比例，x 向右、y 向下，0 到 1。arrow、line 接起止点，box、ellipse 接两个对角点，pen 接 2 到 60 个有节奏的关键点。用弧线连接关系，bend 是弧高比例（-0.4 到 0.4），留出箭头的空间，不跨过文字。note 气泡、label 小字接一个点并有 text，label 指的是中心点。颜色可选 midnight、coral、azure、jade、iris、rose、ochre、sea。"""
 _DRAFT = """只操作可编辑副本，先看 selected 对应段落。要找其它段落，可用 draft_lookup 查当前版本原词或关键词，最多两轮。只能改已读段落，一个原句只能替换一次，省略未修改字段。保留事实、数字、单位、引文和逻辑关系。
 {"op":"replace","id":"段落 ID","old":"精确且唯一的原句","text":"替换后的句子"}
 {"op":"insert_after","id":"前段 ID","text":"新段落","kind":"text"}
@@ -43,7 +46,7 @@ def _tools(draft: bool) -> list[client.ToolDefinition]:
     names = (
         ["replace", "insert_after", "format", "layout"]
         if draft
-        else ["annotate", "reply", "diagram", "draw"]
+        else ["annotate", "reply", "diagram", "draw", "illustrate"]
     )
     actions = {
         "type": "array",
@@ -105,7 +108,11 @@ def _parse(text: str) -> Plan:
 
 def _try_plan(space: Workspace, raw: str) -> Review:
     plan = _parse(raw)
-    doc, steps = space.propose(plan)
+    try:
+        doc, steps = space.propose(plan)
+    except NoIllustrationRoomError as exc:
+        # 重试可能令模型降级为绕开留白检查的图形，直接说明本页限制。
+        return Review(proposal_id="", summary=str(exc), steps=[], content=None)
     return Review(proposal_id="", summary=plan.summary, steps=steps, content=doc if steps else None)
 
 

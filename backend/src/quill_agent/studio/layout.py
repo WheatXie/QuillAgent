@@ -7,8 +7,8 @@ from itertools import pairwise
 from typing import cast
 from uuid import uuid4
 
-from . import curves
-from .operations import Diagram, Draw, MarkText, RevisionError
+from . import curves, illustration
+from .operations import Diagram, Draw, Illustration, MarkText, RevisionError
 from .passages import Page, Passage, locate
 from .types import PAIR_SIZE, Annotation, Box, Ink, Mark, Point
 
@@ -256,6 +256,16 @@ class Canvas:
             if len(mark.text) > _MAX_LABEL or not self._vacant(frame):
                 mark.kind = "note"
         return [mark]
+
+    def illustrate(self, action: Illustration) -> tuple[list[Annotation], str]:
+        """线稿统一排版，生成顺序与笔尖移动顺序相同的手写轨迹。"""
+        strokes, description = illustration.compose(action, (self.w, self.h), self.blocked)
+        marks = [
+            self.mark("pen", stroke.points, stroke.ink, width=stroke.width) for stroke in strokes
+        ]
+        # 保护线稿中的留白，后续动作也不能把说明或另一张图塞入轮廓内。
+        self.blocked.append(_bounds([pt for stroke in strokes for pt in stroke.points]))
+        return marks, description
 
     def diagram(self, action: Diagram) -> list[Annotation]:
         """以能否放进留白为准选择横向或纵向布局。空间不够时降级成一条说明。"""

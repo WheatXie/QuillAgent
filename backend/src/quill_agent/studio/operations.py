@@ -1,11 +1,12 @@
 """助手给出可验证的小操作，文稿仍由应用按已读版本修改。"""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import uuid4
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .types import (
+    PAIR_SIZE,
     Annotation,
     Content,
     Draft,
@@ -58,6 +59,51 @@ class Draw(Record):
     ink: Ink = "azure"
     bend: float | None = Field(default=None, ge=-0.4, le=0.4)
     text: str = Field(default="", max_length=500)
+
+
+type Coordinate = Annotated[float, Field(ge=0, le=100, strict=True)]
+_CUBIC = 6
+_MAX_CURVES = 96
+
+
+class PenCurve(Record):
+    """一笔只接局部起点和连续的三次贝塞尔段，不接受路径字符串。"""
+
+    path: list[Coordinate] = Field(min_length=8, max_length=98)
+    width: float = Field(default=1.1, ge=0.42, le=3.0)
+    ink: Ink | None = None
+
+    @model_validator(mode="after")
+    def segments(self) -> Self:
+        """每段提供两处控制点和终点，下一段从上一段的终点继续。"""
+        if (len(self.path) - 2) % _CUBIC:
+            raise ValueError("path 用起点两个数，之后每段追加六个数")
+        if len(set(zip(self.path[::2], self.path[1::2], strict=True))) < PAIR_SIZE:
+            raise ValueError("每一笔都要有长度")
+        return self
+
+
+class Illustration(Record):
+    """一组有序的自由笔迹。本地线稿与自主曲线共用落笔和避让规则。"""
+
+    op: Literal["illustrate"]
+    motif: Literal["cat", "bird"] | None = None
+    strokes: list[PenCurve] = Field(default_factory=list, max_length=40)
+    center: Point | None = None
+    size: float = Field(default=0.30, ge=0.10, le=0.72)
+    facing: Literal["left", "right"] = "left"
+    expression: Literal["curious", "sleepy", "wink"] = "curious"
+    ink: Ink = "midnight"
+    accent: Ink = "coral"
+
+    @model_validator(mode="after")
+    def source(self) -> Self:
+        """限制单动作复杂度，未知对象必须有作者提供的真实曲线。"""
+        if bool(self.motif) == bool(self.strokes):
+            raise ValueError("motif 和 strokes 请仅提供一种")
+        if sum((len(item.path) - 2) // _CUBIC for item in self.strokes) > _MAX_CURVES:
+            raise ValueError("一幅插画最多使用 96 个曲线段")
+        return self
 
 
 class Diagram(Record):
@@ -114,7 +160,7 @@ class Typeset(Record):
 
 
 type Edit = Replace | Insert | FormatBlock | Typeset
-type Illustrate = MarkText | Draw | Diagram | Reply
+type Illustrate = MarkText | Draw | Illustration | Diagram | Reply
 type Operation = Annotated[Edit | Illustrate, Field(discriminator="op")]
 
 
@@ -172,6 +218,10 @@ class Review(Record):
 
 class RevisionError(ValueError):
     """记录可向模型解释的校验错误。"""
+
+
+class NoIllustrationRoomError(RevisionError):
+    """页面没有可用留白，改写曲线路径也无法解决。"""
 
 
 def _layout(draft: Draft, action: Typeset) -> Step:
