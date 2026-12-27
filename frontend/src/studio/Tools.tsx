@@ -144,6 +144,8 @@ const names: Record<Ink, string> = {
   ochre: "橙",
   rose: "玫红",
   sea: "青",
+  midnight: "深蓝",
+  coral: "浅粉",
 };
 export function Swatches({ ink, onChange }: { ink: Ink; onChange: (next: Ink) => void }) {
   return (

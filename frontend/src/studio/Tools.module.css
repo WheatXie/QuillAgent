@@ -136,9 +136,13 @@
 }
 .swatches {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 2px;
+}
+.swatches button {
+  min-width: 26px;
 }
 .swatches button span {
   width: 17px;

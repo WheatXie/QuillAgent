@@ -31,6 +31,8 @@ _COLORS: dict[Ink, str] = {
     "ochre": "94460a",
     "rose": "aa3460",
     "sea": "00657b",
+    "midnight": "152747",
+    "coral": "ff91a5",
 }
 _COL_SIZE = 10
 _LATIN_MAX = 255

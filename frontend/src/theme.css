@@ -225,12 +225,16 @@ body {
   --paper-ochre: #94460a;
   --paper-rose: #aa3460;
   --paper-sea: #00657b;
+  --paper-midnight: #152747;
+  --paper-coral: #ff91a5;
   --ink-azure: var(--paper-azure);
   --ink-jade: var(--paper-jade);
   --ink-iris: var(--paper-iris);
   --ink-ochre: var(--paper-ochre);
   --ink-rose: var(--paper-rose);
   --ink-sea: var(--paper-sea);
+  --ink-midnight: var(--paper-midnight);
+  --ink-coral: var(--paper-coral);
 }
 :root[data-theme="dark"] {
   --ink-azure: #91c3ff;
@@ -239,4 +243,6 @@ body {
   --ink-ochre: #ffbc82;
   --ink-rose: #ffa2c0;
   --ink-sea: #69d9ef;
+  --ink-midnight: #8b9dbf;
+  --ink-coral: #ffb6c4;
 }

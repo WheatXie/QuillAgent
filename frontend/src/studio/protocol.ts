@@ -12,6 +12,7 @@ export interface Mark {
   kind: MarkKind;
   page: number;
   points: Point[];
+  pressures?: number[] | null;
   ink: Ink;
   width: number;
   text: string;

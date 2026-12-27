@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 type Kind = Literal["notes", "draft"]
-type Ink = Literal["azure", "jade", "iris", "ochre", "rose", "sea"]
+type Ink = Literal["azure", "jade", "iris", "ochre", "rose", "sea", "midnight", "coral"]
 type Unit = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 type Point = tuple[Unit, Unit]
 type Box = tuple[Unit, Unit, Unit, Unit]
@@ -45,6 +45,7 @@ class Annotation(Record):
     kind: Mark
     page: int = Field(ge=1)
     points: list[Point] = Field(min_length=1, max_length=2048)
+    pressures: list[Unit] | None = Field(default=None, max_length=2048)
     ink: Ink = "azure"
     text: str = Field(default="", max_length=2000)
     width: float = Field(default=2, ge=0.5, le=12)
@@ -55,6 +56,15 @@ class Annotation(Record):
     regions: list[Box] = Field(default_factory=list, max_length=48)
     # 连线的弧高占两端直线距离的比例，符号选择弯曲方向。旧稿仍用直线。
     bend: float | None = Field(default=None, ge=-0.4, le=0.4, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def valid_pressure(self) -> Self:
+        """每个笔迹点至多一份压力。旧稿和匀宽笔迹可省略。"""
+        if self.pressures is not None and (
+            self.kind != "pen" or len(self.points) != len(self.pressures)
+        ):
+            raise ValueError("压力须与笔迹采样点一一对应")
+        return self
 
     @model_validator(mode="after")
     def valid_regions(self) -> Self:

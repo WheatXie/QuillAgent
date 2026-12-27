@@ -6,7 +6,15 @@ export interface Job {
 }
 export interface ProposalStep {
   operation:
-    "reply" | "annotate" | "diagram" | "draw" | "layout" | "replace" | "insert_after" | "format";
+    | "reply"
+    | "annotate"
+    | "diagram"
+    | "draw"
+    | "illustrate"
+    | "layout"
+    | "replace"
+    | "insert_after"
+    | "format";
   ids: string[];
   page?: number | null;
   before: string;
@@ -28,6 +36,7 @@ export const actionNames: Record<ProposalStep["operation"], string> = {
   annotate: "标注原文",
   diagram: "绘制关系图",
   draw: "添加图示",
+  illustrate: "手绘插画",
   layout: "调整版式",
   replace: "修改原句",
   insert_after: "插入段落",
