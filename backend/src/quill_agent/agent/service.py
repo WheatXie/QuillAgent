@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses
+from quill_agent.agent import pauses, tracing
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -405,6 +405,7 @@ async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> Co
         raise _provider_api_error(exc) from exc
 
 
+@tracing.span("save")
 async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     session_id: str,
     content: str,
@@ -603,7 +604,9 @@ async def _ask_structured_prompt(
         {"role": "system", "content": ANSWER_SYSTEM + settings.answer_instruction},
         {"role": "user", "content": prompt},
     ]
-    completion: Completion = await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
+    async with tracing.span("model") as call:
+        completion: Completion = await complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
+        call.usage(completion.usage)
     _log_usage(session_id, completion.usage)
     return _parse_answer(completion.text)
 
@@ -781,6 +784,7 @@ async def _resolve_project_target(session_id: str) -> _HybridTarget:
         )
 
 
+@tracing.span("retrieval")
 async def _run_hybrid_search(
     target: _HybridTarget,
     query: str,
@@ -833,9 +837,14 @@ async def _hybrid_reply(
 
     prompt = _hybrid_answer_prompt(question, result.hits, file_names)
     payload = await _ask_structured_prompt(session_id, settings, prompt)
-    return _validated_hybrid_reply(payload, result.hits, single_file_id=target.file_id)
+    async with tracing.span("verification") as step:
+        reply = _validated_hybrid_reply(payload, result.hits, single_file_id=target.file_id)
+        if reply[0] == UNVERIFIED_REPLY:
+            step.status, step.reason = "failed", "unverified"
+        return reply
 
 
+@tracing.span("retrieval")
 async def _load_project_block_candidates(
     project_id: str,
     question: str,
@@ -949,7 +958,11 @@ async def _project_blocks_fallback_reply(
         return NO_EVIDENCE_REPLY, []
     prompt = _project_fallback_prompt(question, candidates)
     payload = await _ask_structured_prompt(session_id, settings, prompt)
-    return _validated_project_fallback_reply(payload, candidates)
+    async with tracing.span("verification") as step:
+        reply = _validated_project_fallback_reply(payload, candidates)
+        if reply[0] == UNVERIFIED_REPLY:
+            step.status, step.reason = "failed", "unverified"
+        return reply
 
 
 async def _dispatch_hybrid_reply(
@@ -979,15 +992,19 @@ async def _paper_reply(
 
     本轮所有检索与引用都基于传进来的同一份快照，候选不会跨文件。
     """
-    result = retrieval.retrieve(doc["blocks"], question)
+    async with tracing.span("retrieval"):
+        result = retrieval.retrieve(doc["blocks"], question)
     rewritten = False
     if not result.valid_terms:
         # 触发规则：原问题在这篇文献里一个有效词都命中不了（典型是中文问英文论文）
-        rewrite = await retrieval.rewrite_query(settings, question)
+        async with tracing.span("model", "rewrite") as call:
+            rewrite = await retrieval.rewrite_query(settings, question)
+            call.usage(rewrite.usage)
         _log_usage(session_id, rewrite.usage)
         rewritten = True
         if rewrite.terms:
-            result = retrieval.retrieve(doc["blocks"], question, extra_terms=rewrite.terms)
+            async with tracing.span("retrieval"):
+                result = retrieval.retrieve(doc["blocks"], question, extra_terms=rewrite.terms)
 
     ranked = ",".join(f"{item.block['id']}:{item.score:.2f}" for item in result.candidates)
     logger.info(
@@ -1002,12 +1019,16 @@ async def _paper_reply(
         return NO_EVIDENCE_REPLY, []
 
     payload = await _ask_structured(session_id, settings, question, result.candidates)
-    return _validated_reply(
-        payload,
-        result.candidates,
-        file_id=doc["file_id"],
-        parse_revision=doc["parse_revision"],
-    )
+    async with tracing.span("verification") as step:
+        reply = _validated_reply(
+            payload,
+            result.candidates,
+            file_id=doc["file_id"],
+            parse_revision=doc["parse_revision"],
+        )
+        if reply[0] == UNVERIFIED_REPLY:
+            step.status, step.reason = "failed", "unverified"
+        return reply
 
 
 async def _ensure_paper(session_id: str, file_id: str) -> None:
@@ -1154,13 +1175,18 @@ async def _plain_events(
     usage: TokenUsage | None = None
     events = stream_complete(settings, messages, timeout_seconds=CHAT_TIMEOUT)
     try:
-        async for event in events:
-            if event["type"] == "usage":
-                usage = event["usage"]
-                continue
-            if event["type"] == "text":
-                parts.append(event["delta"])
-            yield {"type": event["type"], "delta": event["delta"]}
+        async with tracing.span("model") as call:
+            async for event in events:
+                if event["type"] == "usage":
+                    usage = event["usage"]
+                    call.usage(usage)
+                    continue
+                if event["type"] == "text":
+                    parts.append(event["delta"])
+                yield {"type": event["type"], "delta": event["delta"]}
+            reply = "".join(parts).strip()
+            if not reply:
+                call.status, call.reason = "failed", "stream_error"
     except ProviderError as exc:
         yield {"type": "error", "message": str(exc)}
         return
@@ -1169,7 +1195,6 @@ async def _plain_events(
         await events.aclose()
 
     _log_usage(session_id, usage)
-    reply = "".join(parts).strip()
     if not reply:
         yield {"type": "error", "message": "模型没有返回内容"}
         return
@@ -1264,6 +1289,20 @@ async def _resolve_agent_scope(
         return project_id, file_name, memory, first_turn, task, selected
 
 
+async def _select_agent_history(
+    memory: MemoryPlan, content: str, settings: ModelSettings
+) -> MemoryPlan:
+    if not memory.enabled or not memory.candidates:
+        return memory
+    async with tracing.span("model", "history") as call:
+        memory = await select_history(memory, content, settings)
+        call.tokens = memory.selection_tokens
+        if memory.selection == "fallback":
+            call.status, call.reason = "failed", "provider_unavailable"
+        return memory
+
+
+@tracing.span("prepare")
 async def _prepare_agent_run(
     session_id: str,
     content: str,
@@ -1277,10 +1316,12 @@ async def _prepare_agent_run(
     project_id, file_name, memory, first_turn, task, selected = await _resolve_agent_scope(
         session_id, scoped_file_id, qa_scope, content, choice
     )
+    if task:
+        tracing.pause_available()
     # 选择器只收问题片段，在读取历史的事务结束后调用。
     restored = task.payload if task and choice.resume_id and "step" in task.payload else None
     if restored is None:
-        memory = await select_history(memory, content, settings)
+        memory = await _select_agent_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
@@ -1299,6 +1340,8 @@ async def _prepare_agent_run(
         file_name=file_name,
     )
     initial = cfg.build_initial_state(content, memory.messages())
+    # 接续遵循原研究的选择，客户端不能临时扩大委派范围。
+    initial["team"] = bool(task.payload.get("team")) if choice.resume_id and task else choice.team
     initial["brief"] = memory.brief
     initial["answer_instruction"] = settings.answer_instruction + selected.prompt
     initial["expanded_context"] = settings.expanded_context
@@ -1371,6 +1414,12 @@ async def _emit_agent_final(
     receipt["tool_errors"] = sum(
         t.get("ok") is False and t.get("approved") is not False for t in trace
     )
+    if team := cast(schemas.TeamReport | None, final_event.get("team_report")):
+        receipt["team"] = team
+        receipt["registered"] += team["registered"]
+        receipt["searches"] += team["searches"]
+        receipt["reads"] += team["reads"]
+        receipt["tool_errors"] += team["tool_errors"]
     receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
     if receipt["total_tokens"] is not None:
         receipt["total_tokens"] += receipt.get("selection_tokens", 0)
@@ -1430,8 +1479,12 @@ async def _run_agent_segment(
                     yield event
                 elif ev_type == "approval_required":
                     with _pending_approval(session_id, str(event.get("approval_id", ""))) as future:
-                        yield event
-                        outcome.next_resume = {"approved": await future}
+                        async with tracing.span("approval", str(event.get("tool", ""))) as step:
+                            yield event
+                            approved = await future
+                            if not approved:
+                                step.status, step.reason = "rejected", "user_rejected"
+                            outcome.next_resume = {"approved": approved}
                     return
                 elif ev_type == "final":
                     outcome.final_event = event
@@ -1513,6 +1566,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     scope: schemas.ChatScope | None = None,
     mode: schemas.ChatMode | None = None,
     resume_id: str | None = None,
+    team: bool = False,
 ) -> AsyncGenerator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
 
@@ -1537,7 +1591,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                     content,
                     settings=settings,
                     scoped_file_id=file_id if qa_scope == "file" else None,
-                    choice=pauses.Continuation(effort, resume_id),
+                    choice=pauses.Continuation(effort, resume_id, team=team),
                 )
                 if mode == "agent"
                 else _stream_qa_events(

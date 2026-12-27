@@ -28,6 +28,8 @@ _FIELDS = (
     "identical_batches",
     "usage",
     "force_final",
+    "team_report",
+    "team_notes",
 )
 
 
@@ -38,6 +40,7 @@ class Continuation:
     effort: schemas.AnswerEffort
     resume_id: str | None = None
     skill_digest: str = ""
+    team: bool = False
 
 
 async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_digest: str) -> str:
@@ -113,7 +116,7 @@ async def begin(
         file_id=file_id,
         stamp=stamp,
         effort=choice.effort,
-        payload={"format": VERSION},
+        payload={"format": VERSION, **({"team": True} if choice.team else {})},
     )
     db.add(row)
     await db.commit()
@@ -133,6 +136,7 @@ async def save(
     step["messages"] = messages[cut:]
     payload: dict[str, Any] = {
         "format": VERSION,
+        **({"team": True} if task.payload.get("team") else {}),
         "receipt": receipt,
         "step": step,
         "recalled": state.get("recalled_questions", []),
@@ -192,6 +196,8 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
                 "updated_at": schemas.iso(row.updated_at),
             }
         )
+        if row.payload.get("team"):
+            result[-1]["team"] = True
     return result
 
 

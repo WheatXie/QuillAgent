@@ -246,6 +246,22 @@ def memory_out(row: Session) -> MemoryOut:
     return cast(MemoryOut, row.memory or {"enabled": True, "brief": ""})
 
 
+TeamStatus = Literal["completed", "failed", "timeout", "unverified", "empty"]
+
+
+class TeamReport(TypedDict):
+    """协作核对回执，只保留各分支结果与总量。"""
+
+    evidence_scout: TeamStatus
+    claim_reviewer: TeamStatus
+    registered: int
+    calls: int
+    tokens: int | None
+    searches: int
+    reads: int
+    tool_errors: int
+
+
 class ResearchContext(TypedDict):
     """研究回合的使用记录。仅保存消息 ID 和用量，原文仍只在历史中存一份。"""
 
@@ -257,6 +273,7 @@ class ResearchContext(TypedDict):
     compressed_count: int
     steps: int
     total_tokens: int | None
+    team: NotRequired[TeamReport]
     searches: NotRequired[int]
     reads: NotRequired[int]
     registered: NotRequired[int]
@@ -332,6 +349,7 @@ class PausedResearch(TypedDict):
     resumable: bool
     limited: bool
     updated_at: str
+    team: NotRequired[bool]
 
 
 class StreamTurn(CreateTurn):
@@ -345,6 +363,7 @@ class StreamTurn(CreateTurn):
     effort: AnswerEffort = "balanced"
     resume_id: str | None = Field(default=None, min_length=1, max_length=32)
     show_reasoning: bool = True
+    team: bool = Field(default=False, strict=True)
 
 
 class ApprovalDecision(BaseModel):

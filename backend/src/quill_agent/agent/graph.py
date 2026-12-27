@@ -1,13 +1,14 @@
-"""Stage 3 研究 Agent 6 节点 LangGraph 状态图、审批中断恢复、防伪引用核验与上下文压缩。
+"""研究 Agent 状态图、可选协作核对、审批中断恢复、防伪引用核验与上下文压缩。
 
 拓扑：
-    START -> prepare_context -> think -> (条件路由) -> policy_gate -> run_tools -> observe -> think
-                                  └─ 无工具调用时 -> finalize -> END
+    START -> prepare_context -> [collaborate] -> think -> policy_gate -> run_tools -> observe -> think
+                                                  └─ 无工具调用时 -> finalize -> END
 
 所有状态字段均为纯 JSON 可序列化类型，支持 LangGraph MemorySaver / 持久化 Checkpointer
 在 `policy_gate` 处通过 `interrupt()` 安全暂停，并在外部传入人工审批结果后精确恢复执行。
 """
 
+import asyncio
 import json
 import re
 import time
@@ -22,7 +23,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
-from quill_agent.agent import retrieval
+from quill_agent.agent import retrieval, team, tracing
 from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import (
     EXPANDED_NEIGHBOR_CHARS,
@@ -109,7 +110,7 @@ class ModelCaller(Protocol):
 
 
 class AgentState(TypedDict, total=False):
-    """6 节点研究 Agent 状态定义，全部字段均可被 LangGraph Checkpointer 序列化。"""
+    """研究 Agent 状态定义，全部字段均可被 LangGraph Checkpointer 序列化。"""
 
     project_id: str
     session_id: str
@@ -140,6 +141,9 @@ class AgentState(TypedDict, total=False):
     read_signature: str
     identical_batches: int
     completed_step: dict[str, Any]
+    team: bool
+    team_report: schemas.TeamReport
+    team_notes: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -569,6 +573,8 @@ def _model_view(state: AgentState) -> list[ToolChatMessage]:
         limited = limit_tools(marked)
         # 极端预算下不保留可能指向已截断段落的链接。
         call_messages = limited if limited == marked else limit_tools(messages)
+    if report := state.get("team_report"):
+        team.attach_notes(call_messages, report, state.get("team_notes", "[]"))
     if state.get("force_final"):
         call_messages.append({"role": "user", "content": AGENT_FORCE_FINAL_INSTRUCTION})
     elif state.get("identical_batches", 0) > 1:
@@ -593,9 +599,11 @@ async def _think_node(
     step_count = int(state.get("step_count", 0))
 
     call_messages = _model_view(state)
-    completion = await caller(
-        settings, call_messages, tools=None if force_final else TOOL_DEFINITIONS
-    )
+    async with tracing.span("model") as call_step:
+        completion = await caller(
+            settings, call_messages, tools=None if force_final else TOOL_DEFINITIONS
+        )
+        call_step.usage(completion.usage)
     usage = _merge_usage(state.get("usage"), completion.usage)
 
     if completion.reasoning:
@@ -824,12 +832,19 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
     step_num = int(state.get("step_count", 0)) + 1
 
     for decision in state.get("approved_decisions", []):
-        trace, tool_msg = await _execute_single_decision(
-            decision,
-            step_num=step_num,
-            tool_ctx=tool_ctx,
-            registry=registry,
-        )
+        async with tracing.span("tool", str(decision["name"])) as step:
+            trace, tool_msg = await _execute_single_decision(
+                decision,
+                step_num=step_num,
+                tool_ctx=tool_ctx,
+                registry=registry,
+            )
+            if decision.get("over_limit"):
+                step.status, step.reason = "skipped", "over_limit"
+            elif trace.get("approved") is False:
+                step.status, step.reason = "rejected", "user_rejected"
+            elif not trace["ok"]:
+                step.status, step.reason = "failed", "tool_error"
         tool_trace.append(trace)
         messages.append(tool_msg)
 
@@ -888,6 +903,9 @@ def _finalize_node(state: AgentState) -> AgentState:
         registry,
         state.get("tool_trace", []),
     )
+    if state.get("team_report") and forged:
+        # 协作核对时不可将伪造编号和真实证据混排成一条已核对的结论。
+        final_answer, final_refs = UNVERIFIED_REPLY, []
     return {
         "final_answer": final_answer,
         "final_refs": final_refs,
@@ -900,6 +918,37 @@ def _route_after_think(state: AgentState) -> Literal["policy_gate", "finalize"]:
     return "policy_gate" if state.get("pending_tool_calls") else "finalize"
 
 
+def _route_after_prepare(state: AgentState) -> Literal["think", "collaborate"]:
+    """只派发显式请求且尚未完整执行的核对。"""
+    return "collaborate" if state.get("team") and not state.get("team_report") else "think"
+
+
+async def _collaborate_node(
+    state: AgentState, *, tool_ctx: ToolContext, settings: ModelSettings, caller: ModelCaller
+) -> AgentState:
+    context = tool_ctx
+    if state.get("scope") == "file":
+        context = replace(tool_ctx, only_file_id=state.get("file_id"))
+    registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+    messages = state.get("messages", [])
+    question = (messages[-1].get("content") if messages else None) or state.get("question", "")
+    result = await team.investigate(team.Assignment(question, context, settings, caller), registry)
+    return {
+        "team_report": result.report,
+        "team_notes": result.notes,
+        "evidence_registry": registry.to_dict(),
+        "usage": _merge_usage(state.get("usage"), result.usage),
+    }
+
+
+async def _traced_finalize(state: AgentState) -> AgentState:
+    async with tracing.span("verification") as step:
+        result = await asyncio.to_thread(_finalize_node, state)
+        if result.get("forged_citations") or result.get("final_answer") == UNVERIFIED_REPLY:
+            step.status, step.reason = "failed", "unverified"
+        return result
+
+
 def build_research_graph(
     *,
     tool_ctx: ToolContext,
@@ -908,9 +957,12 @@ def build_research_graph(
     model_caller: ModelCaller | None = None,
     compress_chars: int | None = None,
 ) -> ResearchGraph:
-    """组装并编译 6 节点研究 Agent LangGraph 状态图。"""
+    """编译研究状态图。协作节点有独立的只读分发器，不能再进入父图。"""
     caller: ModelCaller = model_caller or complete_with_tools
     effective_checkpointer: Checkpointer = MemorySaver() if checkpointer is None else checkpointer
+
+    async def collaborate(state: AgentState) -> AgentState:
+        return await _collaborate_node(state, tool_ctx=tool_ctx, settings=settings, caller=caller)
 
     async def think(state: AgentState) -> AgentState:
         return await _think_node(state, settings=settings, caller=caller)
@@ -918,24 +970,30 @@ def build_research_graph(
     async def run_tools(state: AgentState) -> AgentState:
         return await _run_tools_node(state, tool_ctx=tool_ctx)
 
-    def observe(state: AgentState) -> AgentState:
+    async def observe(state: AgentState) -> AgentState:
         limit = (
             compress_chars
             if compress_chars is not None
             else state.get("tool_context_compress_chars", TOOL_CONTEXT_COMPRESS_CHARS)
         )
-        return _observe_node(state, compress_chars=limit)
+        async with tracing.span("compression") as step:
+            observed = await asyncio.to_thread(_observe_node, state, compress_chars=limit)
+            if observed.get("compressed_count") == state.get("compressed_count", 0):
+                step.status, step.reason = "skipped", "no_change"
+            return observed
 
     builder = StateGraph(AgentState)
     builder.add_node("prepare_context", _prepare_context_node)
+    builder.add_node("collaborate", collaborate)
     builder.add_node("think", think)
     builder.add_node("policy_gate", _policy_gate_node)
     builder.add_node("run_tools", run_tools)
     builder.add_node("observe", observe)
-    builder.add_node("finalize", _finalize_node)
+    builder.add_node("finalize", _traced_finalize)
 
     builder.add_edge(START, "prepare_context")
-    builder.add_edge("prepare_context", "think")
+    builder.add_conditional_edges("prepare_context", _route_after_prepare)
+    builder.add_edge("collaborate", "think")
     builder.add_conditional_edges(
         "think",
         _route_after_think,
@@ -998,7 +1056,11 @@ async def stream_agent_run(
         if not isinstance(chunk, tuple) or len(chunk) != _STREAM_CHUNK_TUPLE_LEN:
             continue
         mode, data = chunk
-        if mode == "updates" and isinstance(data, Mapping) and "observe" in data:
+        if (
+            mode == "updates"
+            and isinstance(data, Mapping)
+            and ("observe" in data or "collaborate" in data)
+        ):
             save_next = True
         elif mode == "values" and save_next and save_step and isinstance(data, Mapping):
             save_next = False
@@ -1014,6 +1076,7 @@ async def stream_agent_run(
     values = cast(Mapping[str, Any], snapshot.values)
     yield {
         "type": "final",
+        **({"team_report": values["team_report"]} if values.get("team_report") else {}),
         "answer": str(values.get("final_answer", "")),
         "refs": list(values.get("final_refs", [])),
         "forged_citations": list(values.get("forged_citations", [])),

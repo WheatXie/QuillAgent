@@ -18,7 +18,7 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
-from . import service
+from . import service, trace_store, tracing
 
 router = APIRouter(prefix="/api")
 
@@ -98,6 +98,7 @@ async def create_turn(session_id: str, form: schemas.CreateTurn) -> schemas.Turn
 async def create_stream_turn(
     session_id: str,
     form: schemas.StreamTurn,
+    trace: bool = False,
 ) -> StreamingResponse:
     """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
 
@@ -107,17 +108,22 @@ async def create_stream_turn(
     await service.prepare_stream(session_id, form.file_id, scope=form.scope, mode=form.mode)
 
     async def events() -> AsyncIterator[bytes]:
+        mode: trace_store.Mode = (
+            form.mode or "rag" if form.scope == "project" or form.file_id else "chat"
+        )
+        source = service.stream_turn(
+            session_id,
+            form.content,
+            model=form.model,
+            effort=form.effort,
+            resume_id=form.resume_id,
+            team=form.team,
+            file_id=form.file_id,
+            scope=form.scope,
+            mode=form.mode,
+        )
         async with aclosing(
-            service.stream_turn(
-                session_id,
-                form.content,
-                model=form.model,
-                effort=form.effort,
-                resume_id=form.resume_id,
-                file_id=form.file_id,
-                scope=form.scope,
-                mode=form.mode,
-            )
+            tracing.observe(service.SessionFactory, session_id, mode, source, trace)
         ) as stream:
             async for event in stream:
                 if event["type"] == "reasoning" and not form.show_reasoning:
@@ -129,6 +135,32 @@ async def create_stream_turn(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/sessions/{session_id}/runs")
+async def list_runs(session_id: str) -> list[trace_store.Run]:
+    """只列本会话最近的运行摘要，包括未生成助手消息的运行。"""
+    return await tracing.list_runs(service.SessionFactory, session_id)
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}")
+async def get_run(session_id: str, run_id: str) -> trace_store.Detail:
+    """返回可直接导出的脱敏运行记录。"""
+    return await tracing.get_run(service.SessionFactory, session_id, run_id)
+
+
+@router.delete("/sessions/{session_id}/runs/{run_id}")
+async def delete_run(session_id: str, run_id: str) -> dict[str, bool]:
+    """保留问答与断点，仅删除本次运行记录。"""
+    await tracing.delete_run(service.SessionFactory, session_id, run_id)
+    return {"ok": True}
+
+
+@router.post("/sessions/{session_id}/runs/{run_id}/cancel")
+async def cancel_run(session_id: str, run_id: str) -> dict[str, bool]:
+    """用户主动停止正在运行的问答。"""
+    tracing.cancel(session_id, run_id)
+    return {"ok": True}
 
 
 @router.post("/sessions/{session_id}/approvals/{approval_id}")
