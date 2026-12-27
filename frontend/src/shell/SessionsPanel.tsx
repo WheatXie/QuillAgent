@@ -10,7 +10,6 @@ import {
   type AiChatHistoryItem,
   type AiChatMessage,
   type ChatEffort,
-  type ChatModel,
   type ChatRef,
   type ChatRespond,
 } from "@/components/arc/ai-chat/ai-chat";
@@ -21,6 +20,7 @@ import { ResearchMemory } from "./ResearchMemory";
 import { refChips, type RefTarget } from "./refs";
 import { RefList } from "./RefList";
 import { JumpToSource } from "./sourceContext";
+import { toChatModels } from "./modelMarks";
 import styles from "./SessionsPanel.module.css";
 
 export interface SessionsPanelProps {
@@ -40,7 +40,7 @@ export interface SessionsPanelProps {
   chatMode: ChatMode;
   onChatModeChange: (mode: ChatMode) => void;
   onSaveMemory: (settings: MemorySettings) => Promise<void>;
-  models: ChatModel[];
+  modelIds: string[];
   modelId: string;
   respond: ChatRespond;
   onApprovalDecision: (approvalId: string, approved: boolean) => Promise<void>;
@@ -129,7 +129,7 @@ export function SessionsPanel({
   chatMode,
   onChatModeChange,
   onSaveMemory,
-  models,
+  modelIds,
   modelId,
   respond,
   onApprovalDecision,
@@ -142,6 +142,10 @@ export function SessionsPanel({
   onRefSelect,
 }: SessionsPanelProps) {
   const currentFileId = paper?.id ?? null;
+  const models = useMemo(
+    () => toChatModels(modelIds.length ? modelIds : modelId ? [modelId] : []),
+    [modelIds, modelId],
+  );
   const seed = useMemo(() => seedOf(messages, modelId, files), [messages, modelId, files]);
   const sources = useMemo(() => ({ files, jump: onRefSelect }), [files, onRefSelect]);
   const [activity, setActivity] = useState<AiChatActivity>(IDLE_ACTIVITY);

@@ -26,9 +26,7 @@ import type { PDFViewerHandle } from "@/components/extend/pdf-viewer";
 import type { ChatEffort, ChatRespond } from "@/components/arc/ai-chat/ai-chat";
 import { MetaPanel } from "@/shell/MetaPanel";
 import { ShelfRail } from "@/shell/ActivityRail";
-import { SessionsPanel } from "@/shell/SessionsPanel";
-import { SettingsDialog } from "@/shell/SettingsDialog";
-import { toChatModels } from "@/shell/modelMarks";
+import { SessionsPanel, SettingsDialog } from "@/shell/DeferredPanels";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReadingStart, ProjectOverview } from "@/shell/ReadingStart";
 import { ReaderPanel } from "@/shell/ReaderPanel";
@@ -174,11 +172,6 @@ function Shell() {
       live = false;
     };
   }, [fail]);
-
-  const chatModels = useMemo(
-    () => toChatModels(modelIds.length ? modelIds : modelId ? [modelId] : []),
-    [modelIds, modelId],
-  );
 
   // 偏好放 ref：改它不该让已经在跑的对话换掉 respond 的身份
   const prefs = useRef({ effort, thinking });
@@ -829,7 +822,7 @@ function Shell() {
           minSize={shelf === "sessions" ? 300 : 208}
           maxSize={420}
         >
-          {/* 唯一导航轨常驻左栏卡片外壳，切栏不丢键盘焦点；文件与会话内容持续挂载保持流与草稿 */}
+          {/* 导航轨常驻保留键盘焦点。会话首次打开后持续挂载，保留流与草稿。 */}
           <aside className="card shelfCard" data-shelf={shelf} aria-label="文件与会话">
             <ShelfRail
               shelf={shelf}
@@ -868,6 +861,7 @@ function Shell() {
               </div>
               <div className="shelfPane" hidden={shelf !== "sessions"}>
                 <SessionsPanel
+                  active={shelf === "sessions"}
                   hasProject={project !== null}
                   projectId={project?.id ?? null}
                   sessions={sessions.sessions}
@@ -880,7 +874,7 @@ function Shell() {
                   chatMode={chatMode}
                   onChatModeChange={setChatMode}
                   onSaveMemory={sessions.saveMemory}
-                  models={chatModels}
+                  modelIds={modelIds}
                   modelId={modelId}
                   respond={respond}
                   onApprovalDecision={handleApprovalDecision}

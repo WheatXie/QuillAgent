@@ -20,7 +20,6 @@ import {
 } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
-import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Input } from "@/components/arc/input/input";
 import { PasswordField } from "@/components/arc/password-field/password-field";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
@@ -473,10 +472,10 @@ function RetrievalSection() {
   );
 }
 
-export interface SettingsDialogProps {
+export interface SettingsContentProps {
   project: { id: string; name: string } | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  section: SectionId;
+  setSection: (next: SectionId) => void;
   modelId: string;
   onModelId: (id: string) => void;
   effort: ChatEffort;
@@ -484,17 +483,16 @@ export interface SettingsDialogProps {
   onPrefs: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
 }
 
-export function SettingsDialog({
+export function SettingsContent({
   project,
-  open,
-  onOpenChange,
+  section,
+  setSection,
   modelId,
   onModelId,
   effort,
   thinking,
   onPrefs,
-}: SettingsDialogProps) {
-  const [section, setSection] = useState<SectionId>("model");
+}: SettingsContentProps) {
   const [direction, setDirection] = useState<1 | -1>(1);
   const reduced = useReducedMotion() ?? false;
 
@@ -553,136 +551,126 @@ export function SettingsDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="设置" className="settingsDialog" aria-describedby={undefined}>
-        <div className="settingsShell">
-          <nav className="settingsNav" aria-label="设置分区">
-            <div className="settingsNavList">
-              <motion.span
-                className="settingsNavIndicator"
-                aria-hidden="true"
-                style={{ y: navTop, height: navHeight }}
-              />
-              {SECTIONS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="settingsNavItem"
-                    aria-current={section === item.id ? "page" : undefined}
-                    onClick={() => selectSection(item.id)}
-                  >
-                    <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
-
-          <div className="settingsPane">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={section}
-                className="settingsPaneStage"
-                initial={reduced ? false : { opacity: 0, y: direction * 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, y: direction * -4 }}
-                transition={
-                  reduced ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
-                }
+    <div className="settingsShell">
+      <nav className="settingsNav" aria-label="设置分区">
+        <div className="settingsNavList">
+          <motion.span
+            className="settingsNavIndicator"
+            aria-hidden="true"
+            style={{ y: navTop, height: navHeight }}
+          />
+          {SECTIONS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="settingsNavItem"
+                aria-current={section === item.id ? "page" : undefined}
+                onClick={() => selectSection(item.id)}
               >
-                {section === "model" ? (
-                  <ModelConnect modelId={modelId} onModelId={onModelId} />
-                ) : section === "retrieval" ? (
-                  <RetrievalSection />
-                ) : section === "skills" ? (
-                  project ? (
-                    <ProjectSkills project={project} key={project.id} />
-                  ) : (
-                    <p className="settingsBody">创建项目后，就可以给它添加 Skill。</p>
-                  )
-                ) : section === "chat" ? (
-                  <div className="settingsBody">
-                    <div className="settingsSurface">
-                      <div className="settingsGroup">
-                        <div className="settingRow settingRowWide">
-                          <Slider
-                            label="回答详略"
-                            value={Math.max(
-                              0,
-                              EFFORTS.findIndex((item) => item.value === effort),
-                            )}
-                            onValueChange={(next) =>
-                              onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
-                            }
-                            min={0}
-                            max={EFFORTS.length - 1}
-                            step={1}
-                            marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
-                            format={(next) => EFFORTS[next]?.label ?? ""}
-                          />
-                        </div>
-
-                        <div className="settingRow">
-                          <div className="settingRowText">
-                            <span className="settingLabel">显示思考内容</span>
-                            <span className="settingHint">
-                              模型返回思考内容时可展开查看。关闭后仍按原模型运行。
-                            </span>
-                          </div>
-                          <SegmentedControl
-                            label="显示思考内容"
-                            value={thinking ? "on" : "off"}
-                            onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
-                            options={[
-                              { value: "off", label: "关" },
-                              { value: "on", label: "开" },
-                            ]}
-                          />
-                        </div>
-                      </div>
-
-                      <p className="settingsFootnote">
-                        从下一条提问开始生效，本次打开应用期间保留。
-                      </p>
-                    </div>
-                  </div>
-                ) : section === "appearance" ? (
-                  <div className="settingsBody">
-                    <AppearanceSection />
-                  </div>
-                ) : (
-                  <div className="settingsBody">
-                    <div className="settingsSurface">
-                      <div className="settingsGroup">
-                        <div className="settingRow">
-                          <div className="settingRowText">
-                            <span className="settingLabel">应用</span>
-                            <span className="settingHint">
-                              面向长文献阅读与引文核查的研究工作台
-                            </span>
-                          </div>
-                          <span className="settingValue">QuillAgent</span>
-                        </div>
-                        <div className="settingRow">
-                          <div className="settingRowText">
-                            <span className="settingLabel">数据目录</span>
-                          </div>
-                          <span className="settingValue settingsMono settingsCodeChip">
-                            data/quill.db
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </div>
+                <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </DialogContent>
-    </Dialog>
+      </nav>
+
+      <div className="settingsPane">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={section}
+            className="settingsPaneStage"
+            initial={reduced ? false : { opacity: 0, y: direction * 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: direction * -4 }}
+            transition={reduced ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {section === "model" ? (
+              <ModelConnect modelId={modelId} onModelId={onModelId} />
+            ) : section === "retrieval" ? (
+              <RetrievalSection />
+            ) : section === "skills" ? (
+              project ? (
+                <ProjectSkills project={project} key={project.id} />
+              ) : (
+                <p className="settingsBody">创建项目后，就可以给它添加 Skill。</p>
+              )
+            ) : section === "chat" ? (
+              <div className="settingsBody">
+                <div className="settingsSurface">
+                  <div className="settingsGroup">
+                    <div className="settingRow settingRowWide">
+                      <Slider
+                        label="回答详略"
+                        value={Math.max(
+                          0,
+                          EFFORTS.findIndex((item) => item.value === effort),
+                        )}
+                        onValueChange={(next) =>
+                          onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
+                        }
+                        min={0}
+                        max={EFFORTS.length - 1}
+                        step={1}
+                        marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
+                        format={(next) => EFFORTS[next]?.label ?? ""}
+                      />
+                    </div>
+
+                    <div className="settingRow">
+                      <div className="settingRowText">
+                        <span className="settingLabel">显示思考内容</span>
+                        <span className="settingHint">
+                          模型返回思考内容时可展开查看。关闭后仍按原模型运行。
+                        </span>
+                      </div>
+                      <SegmentedControl
+                        label="显示思考内容"
+                        value={thinking ? "on" : "off"}
+                        onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
+                        options={[
+                          { value: "off", label: "关" },
+                          { value: "on", label: "开" },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="settingsFootnote">从下一条提问开始生效，本次打开应用期间保留。</p>
+                </div>
+              </div>
+            ) : section === "appearance" ? (
+              <div className="settingsBody">
+                <AppearanceSection />
+              </div>
+            ) : (
+              <div className="settingsBody">
+                <div className="settingsSurface">
+                  <div className="settingsGroup">
+                    <div className="settingRow">
+                      <div className="settingRowText">
+                        <span className="settingLabel">应用</span>
+                        <span className="settingHint">面向长文献阅读与引文核查的研究工作台</span>
+                      </div>
+                      <span className="settingValue">QuillAgent</span>
+                    </div>
+                    <div className="settingRow">
+                      <div className="settingRowText">
+                        <span className="settingLabel">数据目录</span>
+                      </div>
+                      <span className="settingValue settingsMono settingsCodeChip">
+                        data/quill.db
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
   );
 }

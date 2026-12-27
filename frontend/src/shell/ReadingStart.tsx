@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpFromLine, Files, MessageSquareText, Plus } from "luc
 import type { FileNode, Project, Session } from "@/api";
 import { isMarkdown, SOURCE_ACCEPT } from "./markdownSource";
 import { position } from "./workspacePosition";
+import { sessionsPanel } from "./panelModules";
 import s from "./ReadingStart.module.css";
 
 interface StartProps {
@@ -231,7 +232,13 @@ export function ProjectOverview({
       <h3>最近会话</h3>
       {recent.length ? (
         recent.map((item) => (
-          <button key={item.id} title={item.title} onClick={() => onSession(item.id)}>
+          <button
+            key={item.id}
+            title={item.title}
+            onPointerEnter={sessionsPanel.prepare}
+            onFocus={sessionsPanel.prepare}
+            onClick={() => onSession(item.id)}
+          >
             <MessageSquareText size={15} strokeWidth={1.7} />
             <span>{item.title}</span>
           </button>

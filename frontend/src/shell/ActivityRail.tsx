@@ -10,6 +10,7 @@ import {
 } from "motion/react";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import type { Shelf } from "./model";
+import { sessionsPanel, settingsPanel } from "./panelModules";
 import { FilesGlyph, SessionsGlyph, SettingsGlyph } from "./NavGlyphs";
 
 const ITEMS: { value: Shelf; label: string }[] = [
@@ -226,6 +227,8 @@ export function ShelfRail({
                 onPointerUp={() => {
                   setPressedId((curr) => (curr === item.value ? null : curr));
                 }}
+                onPointerEnter={item.value === "sessions" ? sessionsPanel.prepare : undefined}
+                onFocus={item.value === "sessions" ? sessionsPanel.prepare : undefined}
                 onKeyDown={(event) => handleNavKeyDown(event, index)}
                 onClick={() => onChange(item.value)}
               >
@@ -271,6 +274,8 @@ export function ShelfRail({
             onPointerUp={() => {
               setPressedId((curr) => (curr === "settings" ? null : curr));
             }}
+            onPointerEnter={settingsPanel.prepare}
+            onFocus={settingsPanel.prepare}
             onClick={onOpenSettings}
           >
             {settingsOpen && <span className="shelfRailSettingsTick" aria-hidden="true" />}

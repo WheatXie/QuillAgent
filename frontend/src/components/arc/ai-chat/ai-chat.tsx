@@ -2730,7 +2730,8 @@ export function AiChat({
       };
     }
 
-    return [current, ...earlier];
+    // 首次打开时历史可能已就绪，当前会话的线程只保留一次。
+    return [current, ...earlier.filter((item) => item.id !== current.id)];
   });
 
   // 会话列表是异步到的：后到的历史并进列表，只补还没有的 id，已开的会话不被覆盖
