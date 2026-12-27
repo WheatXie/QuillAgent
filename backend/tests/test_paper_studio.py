@@ -337,3 +337,39 @@ def test_annotated_copy_and_images(desk: _StreamEnv) -> None:
         assert "Original page" in page.get_text()
         assert [a.info["content"] for a in page.annots()] == [m["text"] for m in marks]
         assert result.page_count == 2
+
+
+def test_standalone_publishing(desk: _StreamEnv) -> None:
+    """三个导出入口处理同一版本，中文、标题层级、分页和脚注均来自稿件。"""
+
+    async def check() -> bytes:
+        async with _client(desk) as api:
+            draft = (await api.post("draft/open")).json()["content"]
+            draft["layout"].update(
+                header="文献导读", footer="初稿", heading_numbers=True, paper="Letter", size=11.5
+            )
+            draft["blocks"] = [
+                {"id": "a", "kind": "title", "text": "多轮对话"},
+                {"id": "b", "kind": "heading", "text": "实验方法"},
+                {"id": "c", "kind": "table", "text": "| 指标 | 数值 |\n|---|---|\n| R | 0.84 |"},
+                {"id": "d", "kind": "break"},
+                {"id": "e", "kind": "heading", "text": "适用范围", "level": 2},
+                {"id": "f", "kind": "footnote", "text": "<script>1</script>"},
+            ]
+            assert (await api.put("draft", json={"content": draft, "version": 1})).is_success
+            assert (await api.post("draft/export/pdf", json={"version": 1})).status_code == 409
+            html = (await api.post("draft/export/html", json={"version": 2})).text
+            md = (await api.post("draft/export/md", json={"version": 2})).text
+            assert "<table>" in html and "&lt;script&gt;" in html and "<script>" not in html
+            assert "### 1.1 适用范围" in md and "## 1 实验方法" in md and "0.84" in md
+            out = await api.post("draft/export/pdf", json={"version": 2})
+            assert out.headers["content-type"] == "application/pdf"
+        await desk.engine.dispose()
+        return out.content
+
+    with pymupdf.open(stream=asyncio.run(check()), filetype="pdf") as pdf:
+        assert pdf.page_count == 2 and pdf[0].rect.width == pytest.approx(612, abs=1)
+        pages = ["".join(page.get_text().split()) for page in pdf]
+        assert all("文献导读" in p and "初稿" in p for p in pages)
+        assert "多轮对话" in pages[0] and "0.84" in pages[0] and "适用范围" not in pages[0]
+        assert "1.1适用范围" in pages[1]

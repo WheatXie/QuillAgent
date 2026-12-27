@@ -1,13 +1,14 @@
 """论文工作台。副本按需建立，读者不会因查看原件提交临时版本。"""
 
+import asyncio
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent.db.engine import get_session
 
-from . import lookup, paper, store
+from . import lookup, paper, publishing, store
 from .store import Target
 from .types import Content, HistoryItem, Kind, Save, SearchRequest, Snapshot, Version
 
@@ -57,6 +58,27 @@ async def restore(
 async def search(file_id: str, body: SearchRequest, db: SessionDep) -> lookup.Matches:
     """在正在编辑的版本查找，搜索结果不混入原 PDF 的证据库。"""
     return await lookup.find(db, file_id, body)
+
+
+@layers.post("/draft/export/{output}")
+async def export_draft(
+    file_id: str, output: publishing.Format, body: Version, db: SessionDep
+) -> Response:
+    """从指定的已保存版本导出，不依赖浏览器中可能尚未确认的临时内容。"""
+    row = await store.layer(db, Target(file_id, "draft"), body.version)
+    draft = store.as_draft(row)
+    original = await paper.original(db, file_id)
+    await db.rollback()
+    payload = await asyncio.to_thread(publishing.publish, draft, original, output)
+    media = {"html": "text/html", "md": "text/markdown", "pdf": "application/pdf"}
+    return Response(
+        payload,
+        media_type=media[output],
+        headers={
+            "Content-Disposition": f"attachment; filename=manuscript.{output}",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 router.include_router(layers)

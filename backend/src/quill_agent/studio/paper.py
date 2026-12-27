@@ -88,19 +88,24 @@ def _rect(page: pymupdf.Page, box: Box) -> pymupdf.Rect:
 @serial_pdf
 def raster(data: Original, area: Crop) -> bytes:
     """用像素上限约束输出，支持从旋转页提取论文图表。"""
+    with opened(data) as pdf:
+        return crop_pdf(pdf, area)
+
+
+def crop_pdf(pdf: pymupdf.Document, area: Crop) -> bytes:
+    """在已打开的文档中取图，整稿导出只需读取一次源文件。"""
     if area.x >= area.r or area.y >= area.b:
         raise ApiError(ErrorCode.LAYER_INVALID)
-    with opened(data) as pdf:
-        if area.page > pdf.page_count:
-            raise ApiError(ErrorCode.LAYER_INVALID)
-        page = pdf[area.page - 1]
-        clip = _rect(page, (area.x, area.y, area.r, area.b)) * page.rotation_matrix
-        if clip.is_empty:
-            raise ApiError(ErrorCode.LAYER_INVALID)
-        scale = min(6.0, area.width / clip.width, _OUTPUT_LIMIT / clip.height)
-        return page.get_pixmap(
-            matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False, annots=False
-        ).tobytes("png")
+    if area.page > pdf.page_count:
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    page = pdf[area.page - 1]
+    clip = _rect(page, (area.x, area.y, area.r, area.b)) * page.rotation_matrix
+    if clip.is_empty:
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    scale = min(6.0, area.width / clip.width, _OUTPUT_LIMIT / clip.height)
+    return page.get_pixmap(
+        matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False, annots=False
+    ).tobytes("png")
 
 
 def _label(page: pymupdf.Page, pt: pymupdf.Point, mark: Annotation, color: RGB) -> pymupdf.Annot:
