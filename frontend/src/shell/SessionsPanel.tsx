@@ -73,6 +73,7 @@ function seedOf(rows: Message[], modelId: string, files: FileNode[]): AiChatMess
       content: row.content,
       model: modelId,
       team: row.research_context?.team,
+      resumed: row.research_context?.resumed_steps !== undefined,
       refs: refChips(row.refs, files, paperId),
     };
   });

@@ -188,6 +188,7 @@ export interface AiChatMessage {
   reasoning?: string;
   thoughtFor?: number;
   team?: ResearchContext["team"];
+  resumed?: boolean;
   tools?: ChatTool[];
   sources?: ChatSource[];
   /** 回答引用的原文位置 */
@@ -217,7 +218,7 @@ export interface ChatSuggestion {
 /** One event of a reply stream. Text can arrive in any chunk size; the chat paces the reveal. */
 export type ChatStreamEvent =
   | TraceEvent
-  | { type: "saved"; assistantId: string; team?: ResearchContext["team"] }
+  | { type: "saved"; assistantId: string; team?: ResearchContext["team"]; resumed?: boolean }
   | { type: "reasoning"; delta: string }
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
@@ -332,6 +333,7 @@ interface ThreadReply {
   tools: ChatTool[];
   assistantId?: string;
   team?: ResearchContext["team"];
+  resumed?: boolean;
   trace?: RunDetail;
   toolCalls: TimedCall[];
   /** 本轮产生的人工审批卡片列表 */
@@ -1673,6 +1675,7 @@ function ReplyView({
         assistantId={reply.assistantId ?? reply.id}
         trace={reply.trace}
         team={reply.team}
+        resumed={reply.resumed}
         calls={timelineCalls}
         live={live && !reply.streamDone}
         stopped={reply.status === "stopped"}
@@ -2460,6 +2463,7 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         reasoning: message.reasoning ?? "",
         thoughtFor: message.thoughtFor,
         team: message.team,
+        resumed: message.resumed,
         tools: message.tools ?? [],
         toolCalls: [],
         approvals: [],
@@ -3006,9 +3010,18 @@ export function AiChat({
         if (signal.aborted || streamRef.current !== active) return;
 
         if (event.type === "trace") {
-          patch((current) => ({ ...current, trace: mergeTrace(current.trace, event) }));
+          patch((current) => ({
+            ...current,
+            resumed: !!resumeId,
+            trace: mergeTrace(current.trace, event),
+          }));
         } else if (event.type === "saved") {
-          patch((current) => ({ ...current, assistantId: event.assistantId, team: event.team }));
+          patch((current) => ({
+            ...current,
+            assistantId: event.assistantId,
+            team: event.team,
+            resumed: !!resumeId || event.resumed,
+          }));
         } else if (event.type === "reasoning") {
           patch((current) => ({
             ...current,

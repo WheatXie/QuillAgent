@@ -380,3 +380,61 @@ test("短语接近一屏时先缩小留白，避免最后一行或最右一列�
   assert.equal(scroller.scrollLeft, 398);
   assert.equal(viewport.scrollTop, 695);
 });
+
+test("两篇第一页的行内徽标与读屏来源可区分，块内行号从一数起", () => {
+  const files = [
+    { id: "a", name: "多轮检索的证据边界.pdf", parse_revision: 3 },
+    { id: "b", name: "Long Context Evaluation in Medicine.pdf", parse_revision: 3 },
+  ];
+  const refs = files.map((file, index) => ({
+    kind: "evidence",
+    file_id: file.id,
+    parse_revision: 3,
+    block_id: "same",
+    page: 1,
+    line_start: 0,
+    line_end: index * 2,
+    evidence_ids: ["E" + (index + 1)],
+    snippet: "命中率 84%",
+  }));
+  const [first, second] = refChips(refs, files, "a");
+  assert.deepEqual([first.badge, second.badge], ["E1·1页", "E2·1页"]);
+  assert.equal(first.location, "E1 · 多轮检索的证据边界.pdf · 第 1 页 · 块内第 1 行");
+  assert.equal(
+    second.location,
+    "E2 · Long Context Evaluation in Medicine.pdf · 第 1 页 · 块内第 1–3 行",
+  );
+  assert.equal(second.hint, second.location + " · 命中率 84%");
+  assert.notEqual(first.target.ink, second.target.ink);
+  assert.equal(first.target.fileId, "a");
+  assert.equal(second.target.fileId, "b");
+  const renamed = liveRef(second, [{ ...files[1], name: "新文件名.pdf" }]);
+  assert.match(renamed.location, /新文件名.pdf/);
+  assert.doesNotMatch(renamed.hint, /Long Context/);
+  assert.match(liveRef(second, []).location, /原文已删除/);
+  assert.doesNotMatch(liveRef(second, []).hint, /Long Context/);
+});
+
+test("同一落点的多个编号只显示正文所引，Markdown 不把逻辑页当物理页", () => {
+  const file = { id: doc.file_id, name: "笔记.md", parse_revision: 3 };
+  const ref = {
+    kind: "evidence",
+    file_id: file.id,
+    block_id: blocks[3].id,
+    page: 1,
+    parse_revision: 3,
+    evidence_ids: ["E2"],
+    line_start: 2,
+    line_end: 1,
+  };
+  const [chip] = refChips([ref, { ...ref, evidence_ids: ["E3"] }], [file], file.id);
+  const marked = liveRef(chip, [file], ["E3", "E3", "E8"]);
+  assert.equal(marked.badge, "E3·4段");
+  assert.equal(marked.location, "E3 · 笔记.md · 第 4 段");
+  assert.doesNotMatch(marked.hint, /第 1 页|行|E2|E8/);
+  assert.deepEqual(chip.evidenceIds, ["E2", "E3"]);
+  assert.equal(marked.target, chip.target);
+  const [missing] = refChips([{ ...ref, block_id: "no-paragraph" }], [file], null);
+  assert.equal(missing.disabled, true);
+  assert.doesNotMatch(missing.location, /第 1 页/);
+});

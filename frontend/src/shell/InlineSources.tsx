@@ -22,7 +22,7 @@ export function EvidenceSpan(props: SpanProps) {
   const ids = mark.toUpperCase().match(/E\d+/g) ?? [];
   const matches = [
     ...new Set(ids.flatMap((id) => sources.filter((item) => item.evidenceIds?.includes(id)))),
-  ].map((chip) => liveRef(chip, scope.files));
+  ].map((chip) => liveRef(chip, scope.files, ids));
   const missing = ids.filter((id) => !matches.some((item) => item.evidenceIds?.includes(id)));
   const available = matches.filter((c) => !c.disabled && c.target);
   // 同一短章节经常同时返回标题和正文，默认点击优先落在该证据的正文。
@@ -74,6 +74,8 @@ function CitedText({
   const ink = inkColor(main.ink ?? "azure");
   const first = items.find((c) => c.target === main);
   const position = main.paragraph ? `第 ${main.paragraph} 段` : `第 ${main.page} 页`;
+  const location = first?.location ?? first?.label ?? position;
+  const badge = first?.badge || position;
   const jump = () => onJump(main);
   const hasBody = !!children && (typeof children !== "string" || !!children.trim());
   return (
@@ -84,7 +86,7 @@ function CitedText({
         data-inline-source={first?.evidenceIds?.join(" ")}
         className={styles.quote}
         title={first?.hint || first?.label}
-        aria-description={`在原文${position}查看依据`}
+        aria-description={`查看原文 · ${location}`}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -95,7 +97,7 @@ function CitedText({
           if (!window.getSelection()?.toString()) jump();
         }}
       >
-        {hasBody ? children : position}
+        {hasBody ? children : badge}
       </span>
       {items.length > 1 ? (
         <Popover.Root open={open} onOpenChange={setOpen}>
@@ -103,9 +105,10 @@ function CitedText({
             <button
               type="button"
               className={styles.badge}
-              aria-label={`查看这句话的 ${items.length} 处原文`}
+              title={`${location} 等 ${items.length} 处原文`}
+              aria-label={`查看这句话的 ${items.length} 处原文，首处为 ${location}`}
             >
-              {main.paragraph ?? main.page}
+              {hasBody && badge}
               <span>＋{items.length - 1}</span>
             </button>
           </Popover.Trigger>
@@ -130,14 +133,15 @@ function CitedText({
                     type="button"
                     key={item.id}
                     disabled={item.disabled || !item.target}
+                    title={item.hint}
                     onClick={() => {
                       setOpen(false);
                       if (item.target) onJump(item.target);
                     }}
                   >
                     <span style={{ color: inkColor(item.target?.ink ?? "azure") }}>
-                      {item.label}
-                      <ArrowUpRight size={14} />
+                      {item.location ?? item.label}
+                      <ArrowUpRight size={14} aria-hidden />
                     </span>
                     <small>{item.target?.snippet || item.hint || "来源已不可用"}</small>
                   </button>
@@ -151,9 +155,10 @@ function CitedText({
           type="button"
           className={styles.badge}
           onClick={jump}
-          aria-label={`跳转到原文${position}`}
+          title={first?.hint ?? location}
+          aria-label={`跳转到原文 · ${location}`}
         >
-          {main.paragraph ?? main.page}
+          {badge}
         </button>
       ) : null}
     </span>

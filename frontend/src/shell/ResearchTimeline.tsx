@@ -19,6 +19,7 @@ import {
   type TimedCall,
 } from "./runTrace";
 import { RunArchive } from "./useRunArchive";
+import { runUsage, tokenLabel, usageLabel } from "./runUsage";
 import s from "./ResearchTimeline.module.css";
 
 type Team = NonNullable<ResearchContext["team"]>;
@@ -30,9 +31,45 @@ interface Props {
   live?: boolean;
   stopped?: boolean;
   team?: Team;
+  resumed?: boolean;
 }
 
-function TeamResult({ team, timing }: { team: Team; timing?: ReturnType<typeof teamTiming> }) {
+type Usage = NonNullable<ReturnType<typeof runUsage>>;
+
+function Breakdown({ usage }: { usage: Usage }) {
+  const { total, main, helpers, unknown, history, rewrite } = usage;
+  const missing = total.calls - total.pending - total.reported;
+  const split = !!(helpers.calls || unknown.calls);
+  const row = (label: string, meter: Usage["main"]) =>
+    meter.calls > 0 && (
+      <span>
+        {label} {meter.calls} 次 · {tokenLabel(meter)}
+      </span>
+    );
+  if (!split && !history.calls && !rewrite.calls && missing <= 0) return null;
+  return (
+    <div className={s.breakdown}>
+      {split && row("主流程", main)}
+      {row("协作助手", helpers)}
+      {row("未归类", unknown)}
+      {row("其中主流程筛选历史", history)}
+      {row("其中主流程改写检索词", rewrite)}
+      {missing > 0 && total.calls > 1 && <span>{missing} 次调用未返回用量</span>}
+    </div>
+  );
+}
+
+function TeamResult({
+  team,
+  timing,
+  receipt,
+  previous,
+}: {
+  team: Team;
+  timing?: ReturnType<typeof teamTiming>;
+  receipt?: boolean;
+  previous?: boolean;
+}) {
   const labels = {
     completed: "已完成",
     failed: "失败",
@@ -47,9 +84,16 @@ function TeamResult({ team, timing }: { team: Team; timing?: ReturnType<typeof t
         找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]}
       </span>
       <span>
-        登记 {team.registered} 条依据 · {team.calls} 次模型调用
-        {team.tokens != null && " · " + team.tokens + " tokens"}
+        {previous ? "接续前的助手" : "助手"}登记 {team.registered} 条依据
       </span>
+      {receipt && (
+        <span>
+          助手回执 · {team.calls} 次模型调用 ·{" "}
+          {team.tokens != null
+            ? "已返回 " + team.tokens.toLocaleString("zh-CN") + "\u00a0tokens"
+            : "用量未返回"}
+        </span>
+      )}
       {timing && (
         <span>
           并行用时 {durationLabel(timing.elapsed)} · 分支合计 {durationLabel(timing.combined)}
@@ -152,6 +196,7 @@ function Timeline({
   live,
   stopped,
   team,
+  resumed = false,
   date,
 }: Props & { run?: ResearchRun; date?: string }) {
   const id = useId();
@@ -202,6 +247,9 @@ function Timeline({
   const steps = detail
     ? recordedSteps(detail, active ? clock : null)
     : observedSteps(calls, active ? clock : null);
+  const usage = detail && runUsage(detail);
+  const previous =
+    resumed && detail && !detail.truncated && !steps.some((step) => step.kind === "agent");
   const { active: now, failed, longest, stopped: halted } = attention(steps);
   const duration = current ? elapsed(current, active ? clock : null) : null;
   const status =
@@ -251,10 +299,17 @@ function Timeline({
         >
           <ChevronRight size={14} aria-hidden />
         </motion.span>
+        {usage && <span className={s.usage}>{usageLabel(usage, resumed)}</span>}
       </button>
+      {open && usage && <Breakdown usage={usage} />}
       {team &&
         (open || team.evidence_scout !== "completed" || team.claim_reviewer !== "completed") && (
-          <TeamResult team={team} timing={open ? teamTiming(steps) : undefined} />
+          <TeamResult
+            team={team}
+            timing={open ? teamTiming(steps) : undefined}
+            receipt={!detail && (!run || failure)}
+            previous={previous}
+          />
         )}
       {open && (
         <motion.div
@@ -307,7 +362,7 @@ export function ResearchTimeline(props: Props) {
   );
   const run = live ? trace : (restored ?? trace);
   if (run && archive?.removed.has(run.run_id)) return null;
-  if (!run && !calls?.length) return team ? <TeamResult team={team} /> : null;
+  if (!run && !calls?.length) return team ? <TeamResult team={team} receipt /> : null;
   return <Timeline key={run?.run_id} {...props} run={run} />;
 }
 

@@ -24,6 +24,9 @@ export interface RefTarget {
 /** 引用在回答下方的一条：组件只读展示字段，target 跟着条目交回调用方 */
 export interface RefChip extends ChatRef {
   evidenceIds?: string[];
+  /** 完整来源供读屏与悬停使用。行号从对应原文块的首行算起。 */
+  location?: string;
+  badge?: string;
   target?: RefTarget;
   /** 发问时的范围与后端判定不变，展示时另外核对当前文件树。 */
   origin?: { currentFileId: string | null; locatable: boolean };
@@ -78,7 +81,7 @@ function lineRangeLabel(lineStart: number | null, lineEnd: number | null): strin
   }
   const from = lineStart + 1;
   const to = lineEnd + 1;
-  return from === to ? `第 L${from} 行` : `第 L${from}–L${to} 行`;
+  return from === to ? `块内第 ${from} 行` : `块内第 ${from}–${to} 行`;
 }
 
 function targetOf(ref: MessageRef): RefTarget | null {
@@ -96,7 +99,11 @@ function targetOf(ref: MessageRef): RefTarget | null {
 }
 
 /** 已缓存的聊天线程不会随文件树重建。重解析、软删和撤回都应立即更新引用状态。 */
-export function liveRef(chip: RefChip, files: readonly FileNode[]): RefChip {
+export function liveRef(
+  chip: RefChip,
+  files: readonly FileNode[],
+  cited?: readonly string[],
+): RefChip {
   const { target, origin } = chip;
   if (!target || !origin) return chip;
   const file = files.find((item) => item.id === target.fileId);
@@ -113,7 +120,11 @@ export function liveRef(chip: RefChip, files: readonly FileNode[]): RefChip {
       : md && file.status && file.status !== "ready"
         ? "原文未就绪"
         : "";
-  const evidence = chip.evidenceIds?.join(" / ");
+  // 同一个落点可被多个编号复用。行内只展示当前句子实际引用的编号。
+  const evidenceIds = cited
+    ? [...new Set(cited.filter((id) => chip.evidenceIds?.includes(id)))]
+    : chip.evidenceIds;
+  const evidence = evidenceIds?.join(" / ");
   const prefix = file && target.fileId !== origin.currentFileId ? shortName(file) : "";
   const position = target.paragraph
     ? "第 " + target.paragraph + " 段"
@@ -121,11 +132,33 @@ export function liveRef(chip: RefChip, files: readonly FileNode[]): RefChip {
       ? "Markdown 原文"
       : "第 " + target.page + " 页";
   const label = [evidence, prefix, position, state].filter(Boolean).join(" · ");
-  const reason = !file ? "原文已删除" : stale ? "文献版本已变化，请重新核对" : state;
-  const hint = [evidence, reason, lineRangeLabel(target.lineStart, target.lineEnd), target.snippet]
+  const reason = !file
+    ? "原文已删除"
+    : stale
+      ? "文献版本已变化，请重新核对"
+      : state || (!origin.locatable ? "无法定位" : "");
+  const location = [
+    evidence,
+    file?.name,
+    position,
+    lineRangeLabel(target.lineStart, target.lineEnd),
+    reason,
+  ]
     .filter(Boolean)
     .join(" · ");
-  return { ...chip, label, groupLabel: label, hint, disabled: !!state || !origin.locatable };
+  const hint = [location, target.snippet].filter(Boolean).join(" · ");
+  const place = target.paragraph ? target.paragraph + "段" : md ? "" : target.page + "页";
+  const badge = [evidenceIds?.join("/"), place].filter(Boolean).join("·");
+  return {
+    ...chip,
+    evidenceIds,
+    location,
+    badge,
+    label,
+    groupLabel: label,
+    hint,
+    disabled: !!state || !origin.locatable,
+  };
 }
 
 /**

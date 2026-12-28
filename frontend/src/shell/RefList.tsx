@@ -81,7 +81,7 @@ function SingleRefChip({
       data-recent={recent || undefined}
       data-pressed={pressed || undefined}
       style={{ scale }}
-      aria-label={chip.label}
+      aria-label={chip.location ?? chip.label}
       title={chip.hint}
       onPointerDown={(event) => {
         if (event.button === 0) begin();
@@ -140,7 +140,7 @@ function GroupIndexButton({
       data-last={isLast || undefined}
       data-pressed={pressed || undefined}
       style={disabled ? undefined : { scale }}
-      aria-label={`${groupLabel}，第 ${index + 1} 块`}
+      aria-label={`${chip.location ?? groupLabel}，组内第 ${index + 1} 处`}
       title={chip.hint}
       disabled={disabled}
       onPointerDown={(event) => {

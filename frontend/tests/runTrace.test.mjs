@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { api } from "../src/api.ts";
+import { runUsage, tokenLabel, usageLabel } from "../src/shell/runUsage.ts";
 import {
   attention,
   diagnostic,
@@ -318,4 +319,74 @@ test("旧 SSE、新增 trace 和工具事件混合分片可读，只有显式协
   });
   assert.equal("team" in requests[2].body, false);
   assert.equal("team" in requests[3].body, false);
+});
+
+test("两支助手四次加主流程一次，父节点、回执和重复事件不重复计费", () => {
+  const model = (id, parent) => node(id, "model", 20, 50, parent, { tokens: 285 });
+  const nodes = [
+    node(run.run_id, "run", 0, 600, null, { tokens: 1425 }),
+    node("a", "agent", 0, 310, run.run_id, { tokens: 570 }),
+    node("b", "agent", 0, 311, run.run_id, { tokens: 570 }),
+    model("a1", "a"),
+    model("b1", "b"),
+    node("tool", "tool", 50, 10, "a", { tokens: 99 }),
+    model("b2", "b"),
+    model("a2", "a"),
+    node("m", "model", 300),
+    model("m"),
+    model("m"),
+    node("skip", "model", 550, 0, run.run_id, { status: "skipped" }),
+  ];
+  const usage = runUsage({ ...run, status: "completed", nodes });
+  assert.equal(usage.total.calls, 5);
+  assert.equal(usage.total.tokens, 1425);
+  assert.equal(usage.helpers.calls, 4);
+  assert.equal(usage.helpers.tokens, 1140);
+  assert.equal(usage.main.calls, 1);
+  assert.equal(usage.main.tokens, 285);
+  assert.match(usageLabel(usage, false), /^本次 5 次模型调用 · 1,425\stokens$/);
+});
+
+test("记忆筛选与改写属于主流程，沿父链区分助手，不对丢失或循环的归属做猜测", () => {
+  const nodes = [
+    node("p", "prepare", 0, 100),
+    node("history", "model", 1, 98, "p", { name: "history", tokens: 11 }),
+    node("r", "model", 100, 20, run.run_id, { name: "rewrite", tokens: 22 }),
+    node("a", "agent", 120, 200),
+    node("sub", "tool", 130, 20, "a"),
+    node("submodel", "model", 131, 10, "sub", { tokens: 17 }),
+    node("no-parent", "model", 340, 35, "missing", { tokens: 9 }),
+    node("cycle", "model", 390, 24, "cycle", { tokens: 3 }),
+  ];
+  const usage = runUsage({ ...run, nodes, truncated: true });
+  assert.equal(usage.total.tokens, 62);
+  assert.equal(usage.main.tokens, 33);
+  assert.equal(usage.history.tokens, 11);
+  assert.equal(usage.rewrite.tokens, 22);
+  assert.equal(usage.helpers.tokens, 17);
+  assert.equal(usage.unknown.tokens, 12);
+  assert.match(usageLabel(usage, false), /仅记录 5 次/);
+});
+
+test("在途、失败、缺少用量及明确零值分开，重试和接续只统计自己的 model 节点", () => {
+  const first = node("m", "model", 0);
+  const live = mergeTrace(undefined, { run, node: first });
+  assert.equal(tokenLabel(runUsage(live).total), "等待用量");
+  const failed = mergeTrace(live, { run, node: { ...first, status: "failed" } });
+  assert.equal(runUsage(failed).total.tokens, null);
+  assert.equal(tokenLabel(runUsage(failed).total), "用量未返回");
+  const next = node("n", "model", 50, 12, run.run_id, { tokens: 80 });
+  const mixed = mergeTrace(failed, { run, node: next });
+  assert.equal(runUsage(mixed).total.reported, 1);
+  assert.match(usageLabel(runUsage(mixed), false), /2 次模型调用 · 已返回 80/);
+  assert.match(usageLabel(runUsage(localSnapshot(mixed, false)), false), /仅记录/);
+  const resumed = mergeTrace(mixed, {
+    run: { ...run, run_id: "resume", status: "completed" },
+    node: node("n", "model", 0, 30, "resume", { tokens: 0 }),
+  });
+  assert.match(usageLabel(runUsage(resumed), true), /^本次接续 1 次模型调用 · 0\stokens$/);
+  for (const tokens of [NaN, -1, "20", 0.5, 10 ** 10 + 1]) {
+    assert.equal(runUsage({ ...run, nodes: [{ ...next, tokens }] }).total.tokens, null);
+  }
+  assert.equal(runUsage({ ...run, nodes: [node("tool", "tool", 0, 20)] }), undefined);
 });

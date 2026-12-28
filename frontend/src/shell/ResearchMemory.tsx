@@ -36,10 +36,11 @@ function ResearchHistory({ messages }: { messages: Message[] }) {
     receipt.skills?.length && "已用 Skill · " + receipt.skills.join("、"),
     receipt.skipped_skills?.length && "超出本轮预算，跳过 " + receipt.skipped_skills.join("、"),
     receipt.selection &&
-      `${receipt.selection === "model" ? "模型筛选" : "已回到本地筛选"} ${((receipt.selection_ms ?? 0) / 1000).toFixed(1)} 秒${receipt.selection_tokens ? ` · ${receipt.selection_tokens} tokens` : ""}`,
+      `${receipt.selection === "model" ? "模型筛选" : "已回到本地筛选"} ${((receipt.selection_ms ?? 0) / 1000).toFixed(1)} 秒${receipt.selection_tokens != null ? ` · ${receipt.selection_tokens} tokens` : ""}`,
     `记忆 ${receipt.history_chars.toLocaleString()} 字符`,
     receipt.compressed_count > 0 && `压缩工具结果 ${receipt.compressed_count} 次`,
-    receipt.total_tokens && `全程 ${receipt.total_tokens.toLocaleString()}\u00a0tokens`,
+    receipt.total_tokens != null &&
+      `回执累计 ${receipt.total_tokens.toLocaleString("zh-CN")}\u00a0tokens`,
   ].filter(Boolean);
 
   return (
