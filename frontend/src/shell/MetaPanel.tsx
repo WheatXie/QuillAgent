@@ -397,7 +397,12 @@ export function MetaPanel({
                 </span>
               )}
             </div>
-            <ExperimentDesk key={reading.id} file={reading} blocks={blocks} onJump={onJumpOutline} />
+            <ExperimentDesk
+              key={reading.id}
+              file={reading}
+              blocks={blocks}
+              onJump={onJumpOutline}
+            />
             {issue && (
               <motion.div
                 className={styles.recovery}
