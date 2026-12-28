@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -20,6 +22,7 @@ from qa_lib.budget import evaluate_budget  # noqa: E402
 from qa_lib.catalog import (  # noqa: E402
     BASELINE_PATH,
     EVAL_BY_ID,
+    OFFLINE_EVALS,
     PAID_BY_ID,
     PaidPreviewSpec,
     discover_test_files,
@@ -28,6 +31,7 @@ from qa_lib.catalog import (  # noqa: E402
 from qa_lib.cli import main as qa_main  # noqa: E402
 from qa_lib.env_guard import build_isolated_env, check_pg_url  # noqa: E402
 from qa_lib.parsers import (  # noqa: E402
+    EVAL_PARSERS,
     parse_eval_metrics,
     parse_node_tap_counts,
     parse_pytest_counts,
@@ -291,3 +295,123 @@ def test_parsers_and_same_scope_baseline_comparison() -> None:
     assert cmp_res["comparisons"][0]["metrics"][0]["verdict"] == "improved"
     assert cmp_res["comparisons"][1]["comparable"] is False
     assert "禁止直接计算涨幅" in cmp_res["comparisons"][1]["reason"]
+
+
+def _extract_script_options(script_path: Path) -> tuple[dict[str, set[str] | None], int]:
+    """静态解析评测脚本中 parser.add_argument 声明的选项、合法 choices 与位置参数个数。"""
+    tree = ast.parse(script_path.read_text(encoding="utf-8"))
+    options: dict[str, set[str] | None] = {}
+    positionals = 0
+    for node in ast.walk(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_argument"
+        ):
+            continue
+        names = [
+            arg.value
+            for arg in node.args
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+        ]
+        choices: set[str] | None = None
+        for kw in node.keywords:
+            if kw.arg == "choices" and isinstance(kw.value, (ast.Tuple, ast.List)):
+                vals = [str(elt.value) for elt in kw.value.elts if isinstance(elt, ast.Constant)]
+                if vals:
+                    choices = set(vals)
+        flags = [n for n in names if n.startswith("-")]
+        if flags:
+            for flag in flags:
+                options[flag] = choices
+        elif names:
+            positionals += 1
+    return options, positionals
+
+
+def _assert_args_match_options(
+    spec_id: str,
+    script: str,
+    args: tuple[str, ...],
+    options: dict[str, set[str] | None],
+    positionals: int,
+) -> None:
+    """逐项核对离线评测登记的 CLI 参数均在脚本 argparse 定义与 choices 内。"""
+    idx = 0
+    pos_used = 0
+    while idx < len(args):
+        token = args[idx]
+        if not token.startswith("-"):
+            pos_used += 1
+            assert pos_used <= positionals, f"{spec_id}: 位置参数过多 {token}"
+            idx += 1
+            continue
+        assert token in options, f"{spec_id}: 脚本 {script} 不支持参数 {token}"
+        choices = options[token]
+        if choices is not None:
+            assert idx + 1 < len(args), f"{spec_id}: 参数 {token} 缺少取值"
+            assert args[idx + 1] in choices, f"{spec_id}: {token}={args[idx + 1]!r} 非法"
+            idx += 2
+            continue
+        idx += 2 if (idx + 1 < len(args) and not args[idx + 1].startswith("-")) else 1
+
+
+def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
+    """校验 16 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
+    baselines: dict[str, dict[str, Any]] = {
+        e["id"]: e for e in load_baselines(BASELINE_PATH)["entries"]
+    }
+    assert len(OFFLINE_EVALS) == 16
+
+    for spec in OFFLINE_EVALS:
+        script_path = REPO_ROOT / spec.script
+        assert script_path.is_file(), f"缺少脚本：{spec.script}"
+        assert spec.parser_key in EVAL_PARSERS, f"未注册解析器：{spec.parser_key}"
+        assert spec.baseline_id in baselines, f"未登记基线：{spec.baseline_id}"
+        assert spec.comparability_key == baselines[spec.baseline_id]["scope"]["comparability_key"]
+        options, positionals = _extract_script_options(script_path)
+        _assert_args_match_options(spec.id, spec.script, spec.args, options, positionals)
+
+    sb = EVAL_BY_ID["search-bench"]
+    assert "--label" in sb.args and sb.args[sb.args.index("--label") + 1] == "after"
+    assert sb.output_file == "search-after.json"
+    assert "--rounds" in sb.args and sb.args[sb.args.index("--rounds") + 1] == "3"
+    assert "--pairs" in sb.args and sb.args[sb.args.index("--pairs") + 1] == "0"
+
+
+def test_offline_eval_missing_metrics_fails_instead_of_false_pass(tmp_path: Path) -> None:
+    """离线评测退出码为 0 但未采到有效指标时必须判失败，禁止误报 passed。"""
+    out_dir = tmp_path / "qa-missing-metrics"
+    plan = ExecutionPlan(
+        modules=(),
+        full=False,
+        steps=(
+            PlannedStep(
+                name="eval:empty-stdout",
+                kind="offline_eval",
+                title="空指标误报拦截测试",
+                command=(sys.executable, "-c", "print('{}')"),
+                cwd=str(REPO_ROOT),
+                eval_spec=EVAL_BY_ID["team-contrast"],
+            ),
+            PlannedStep(
+                name="eval:missing-artifact",
+                kind="offline_eval",
+                title="缺失产物文件误报拦截测试",
+                command=(sys.executable, "-c", "print('done without writing file')"),
+                cwd=str(REPO_ROOT),
+                eval_spec=EVAL_BY_ID["search-bench"],
+            ),
+        ),
+        paid_previews=(),
+        budget=evaluate_budget([], []),
+        pg_check=check_pg_url(None),
+    )
+    exit_code, summary = execute_plan(plan, out_root=out_dir, repo_root=REPO_ROOT)
+    assert exit_code == 1
+    assert summary["status"] == "failed"
+    for step in summary["steps"]:
+        assert step["status"] == "failed"
+        assert step["counts"]["passed"] == 0
+        assert step["counts"]["failed"] == 1
+        assert step["error"] and "未采集到有效质量指标" in step["error"]

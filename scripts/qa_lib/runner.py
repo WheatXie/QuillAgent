@@ -338,6 +338,33 @@ def _git_metadata(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def _collect_offline_eval_result(
+    spec: OfflineEvalSpec,
+    *,
+    returncode: int,
+    stdout: str,
+    step_artifact_dir: Path,
+) -> tuple[str, dict[str, int], list[dict[str, Any]], str | None]:
+    """收集并校验离线评测指标；退出码为 0 但缺有效指标时判失败，不得误报通过。"""
+    if returncode != 0:
+        return "failed", {"passed": 0, "failed": 1, "skipped": 0, "errors": 0}, [], None
+    payload: dict[str, Any] | None = None
+    if spec.output_kind == "stdout_json":
+        payload = safe_load_json(stdout)
+    elif spec.output_file:
+        out_file = step_artifact_dir / spec.output_file
+        if out_file.is_file():
+            payload = safe_load_json(out_file.read_text(encoding="utf-8"))
+    metrics = parse_eval_metrics(spec.parser_key, payload)
+    if spec.parser_key and (payload is None or not metrics):
+        reason = (
+            f"脚本退出码为 0，但未采集到有效质量指标（output_kind={spec.output_kind}"
+            f", output_file={spec.output_file or '-'}, parser={spec.parser_key}）"
+        )
+        return "failed", {"passed": 0, "failed": 1, "skipped": 0, "errors": 0}, [], reason
+    return "passed", {"passed": 1, "failed": 0, "skipped": 0, "errors": 0}, metrics, None
+
+
 def _execute_step(
     step: PlannedStep,
     *,
@@ -364,6 +391,7 @@ def _execute_step(
             "missing_prerequisites": list(step.missing_prerequisites),
             "log_path": str(log_path),
             "metrics": [],
+            "error": None,
             "comparability_key": step.eval_spec.comparability_key if step.eval_spec else None,
             "baseline_id": step.eval_spec.baseline_id if step.eval_spec else None,
         }
@@ -388,20 +416,20 @@ def _execute_step(
 
     counts = {"passed": 0, "failed": 0, "skipped": 0, "errors": 0}
     metrics: list[dict[str, Any]] = []
+    status = "passed" if proc.returncode == 0 else "failed"
+    error: str | None = None
+
     if step.kind == "logic_backend":
         counts = parse_pytest_counts(combined)
     elif step.kind == "logic_frontend":
         counts = parse_node_tap_counts(proc.stdout)
     elif step.kind == "offline_eval" and step.eval_spec is not None:
-        counts["passed" if proc.returncode == 0 else "failed"] = 1
-        payload: dict[str, Any] | None = None
-        if step.eval_spec.output_kind == "stdout_json":
-            payload = safe_load_json(proc.stdout)
-        elif step.eval_spec.output_file:
-            out_file = step_artifact_dir / step.eval_spec.output_file
-            if out_file.is_file():
-                payload = safe_load_json(out_file.read_text(encoding="utf-8"))
-        metrics = parse_eval_metrics(step.eval_spec.parser_key, payload)
+        status, counts, metrics, error = _collect_offline_eval_result(
+            step.eval_spec,
+            returncode=proc.returncode,
+            stdout=proc.stdout,
+            step_artifact_dir=step_artifact_dir,
+        )
     else:
         counts["passed" if proc.returncode == 0 else "failed"] = 1
 
@@ -409,13 +437,14 @@ def _execute_step(
         "name": step.name,
         "kind": step.kind,
         "title": step.title,
-        "status": "passed" if proc.returncode == 0 else "failed",
+        "status": status,
         "exit_code": proc.returncode,
         "duration_ms": duration_ms,
         "counts": counts,
         "missing_prerequisites": [],
         "log_path": str(log_path),
         "metrics": metrics,
+        "error": error,
         "comparability_key": step.eval_spec.comparability_key if step.eval_spec else None,
         "baseline_id": step.eval_spec.baseline_id if step.eval_spec else None,
     }
@@ -452,6 +481,11 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
             for m in step["metrics"]:
                 denom = f"/{m['denominator']}" if m.get("denominator") is not None else ""
                 lines.append(f"  - {m['label']}: {m['value']}{denom} {m['unit']}")
+    error_steps = [s for s in summary["steps"] if s.get("error")]
+    if error_steps:
+        lines.extend(["", "## 指标采集失败"])
+        for step in error_steps:
+            lines.append(f"- **{step['name']}**：{step['error']}")
     skipped_steps = [s for s in summary["steps"] if s.get("missing_prerequisites")]
     if skipped_steps:
         lines.extend(["", "## 缺项与部分覆盖"])

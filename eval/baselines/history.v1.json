@@ -374,7 +374,7 @@
       "scope": {
         "dataset": "eval/datasets/research-benchmark.v2.json + eval/runs/hybrid (8 papers, 3,059 children)",
         "data_version": "v1",
-        "denominator": "8 篇 3,059 子块 / 22 题",
+        "denominator": "8 篇 3,059 子块 / 22 题 × 3 轮（65 次热查，pairs=0）",
         "comparability_key": "search-bench:v1:8docs-22q"
       },
       "source": "eval/report/context/search-{before,after,base-paired,paired}.json",
