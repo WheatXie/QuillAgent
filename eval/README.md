@@ -140,6 +140,10 @@ backend/.venv/bin/python eval/judge_check.py eval/baselines/judge-forward.v1.jso
 
 ## 检索融合与 PDF 证据定位
 
+先读[中文图解与 16 个模块的评测目录](../study/benchmarks/rag-v3/index.html)。下载 HTML 在本机打开即可使用交互图表。附录包含[主流评测依据与适用范围](../study/benchmarks/rag-v3/methodology/research.md)、[全文逐题得失](../study/benchmarks/rag-v3/transfer/failures.md)和[历史跨篇题双评](../study/benchmarks/rag-v3/claims/report.md)。用 `python3 -B study/benchmarks/rag-v3/source/build.py` 从本版归档生成讲义。它展示本轮实验，后续 QA 分数仍以各次运行目录为准。
+
+只想复算两组实验时，运行 `./scripts/qa run --eval rag-scifact --eval rag-transfer --max-tokens 0`。若还改动了评分代码，可将评测测试一起运行。
+
 ```sh
 ./scripts/qa run eval-tests --eval rag-scifact --eval rag-transfer --max-tokens 0
 ./scripts/qa history rag-scifact

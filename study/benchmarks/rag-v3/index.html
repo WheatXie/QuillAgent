@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>怎样证明 RAG 检索更好？ · QuillAgent 面试手册</title><style>*{box-sizing:border-box}
+:root{--ink:#192f35;--sea:#006c61;--pale:#e8f4ef;--line:#dce4e3;--dim:#51676c;--blue:#516e99;scroll-padding-top:16px}
+body{margin:auto;max-width:1250px;padding:0 38px;display:grid;grid-template-columns:224px minmax(0,1fr);gap:clamp(36px,6vw,90px);color:var(--ink);font:16px/1.9 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+aside{position:sticky;top:0;align-self:start;padding:40px 0 24px;max-height:100vh;overflow:auto}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+header a,nav a{text-decoration:none;color:var(--ink);font-weight:650}
+header a{font-size:18px}
+nav a{border-radius:6px;display:block;padding:6px 12px;font-size:14px;font-weight:500}
+nav a span,h2 span{margin-right:14px;font-size:.85em;color:var(--sea)}
+nav a[aria-current],nav a:hover,button:hover,summary:hover{color:var(--sea);background:var(--pale)}
+nav a[aria-current]{font-weight:700}
+nav button{margin:22px 10px}
+#menu{display:none}
+main{min-width:0;max-width:840px}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+.kicker,small,.muted,#matches,.scale{color:var(--dim);font-size:14px}
+.kicker{color:var(--sea);letter-spacing:.08em;font-weight:650}
+h1,h2,h3{margin:0 0 16px;line-height:1.4;text-wrap:balance}
+h1{font-size:clamp(30px,3.6vw,46px);letter-spacing:-.035em;margin:12px 0}
+h2{font-size:clamp(23px,3vw,30px)}
+h3{margin-top:32px;font-size:20px}
+p{margin:14px 0}
+a{color:var(--sea);text-underline-offset:.22em}
+a:hover{text-decoration-thickness:2px}
+.lead,blockquote{font-size:18px;line-height:1.8}
+.verdict{margin:24px 0;padding:24px 28px;background:#123d40;color:white;border-radius:12px}
+.verdict strong{font-size:23px}
+.verdict p{margin:6px 0 16px}
+.verdict small{color:#cee6df;display:block;line-height:1.65}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);font-size:14px;border-top:1px solid #476366;padding:14px 0}
+.numbers b{display:block;color:#aff0d9;font-size:clamp(18px,2.6vw,32px);line-height:1.35}
+ol,ul{padding-left:1.45em}
+li{margin:12px 0}
+.steps li::marker{color:var(--sea);font-weight:700}
+.note,blockquote,pre{padding:16px 20px;margin:22px 0;background:#f2f6f6;border-left:3px solid var(--sea)}
+pre,code{white-space:pre-wrap;font:14px/1.8 ui-monospace,monospace}
+figure{border:1px solid var(--line);margin:22px 0;padding:22px 26px;border-radius:10px}
+figcaption,caption{text-align:left;font-weight:650;margin-bottom:16px;font-size:16px}
+.between,.key,.actions,.stack,.bar{display:flex;align-items:center}
+.between{justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:14px}
+.track{height:50px;position:relative;background:linear-gradient(to right,#faf1ed 20%,#f1f7f5 20%);margin:7px 0 18px}
+.track:before{content:"";position:absolute;height:100%;left:20%;border-left:2px dashed #9d5238}
+.track i,.track em{display:block;position:absolute;top:50%;height:6px;background:var(--sea);transform:translateY(-50%)}
+.track em{width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px white}
+.scale{margin:-12px -12px 12px;color:var(--dim)}
+.stack{height:32px;margin:8px 0}
+.stack i{height:100%;background:var(--sea)}
+.stack i:nth-child(2){background:#dfe6e7}
+.stack i:last-child{background:#ad5a3e}
+.scroll{overflow-x:auto;margin:24px 0;max-width:100%}
+table{width:100%;border-spacing:0;text-align:right;font-size:14px;white-space:nowrap}
+caption{position:sticky;left:0;margin-bottom:6px;width:fit-content;white-space:normal;text-align:left}
+td,th{padding:10px;border-bottom:1px solid var(--line)}
+th:first-child{position:sticky;left:0;background:white;text-align:left;border-right:1px solid var(--line)}
+thead th,thead th:first-child{background:#f2f6f6}
+tr:hover td{background:var(--pale)}
+.ranks{display:grid;gap:3px;grid-template-columns:repeat(12,1fr);text-align:center}
+.ranks span{background:#eef2f2;padding:6px 0}
+.ranks .hit,button[aria-pressed=true]{background:var(--sea);color:white;border-color:var(--sea)}
+.actions{gap:8px;flex-wrap:wrap;margin-top:24px}
+button,input{background:white;color:var(--ink);border:1px solid #b7c9c8;border-radius:7px;font:inherit;font-size:15px;min-height:44px;padding:6px 14px}
+button,summary{cursor:pointer}
+input{flex:1;min-width:min(100%,240px)}
+:focus-visible{outline:3px solid #b77715;outline-offset:2px}
+.key{font-size:14px;gap:20px}
+.key b:before{content:"";display:inline-block;width:13px;height:13px;margin-right:7px;background:var(--blue)}
+.key b+b:before,.bar+.bar i{background:var(--sea)}
+.barlabel{margin-top:15px;font-size:15px}
+.bar{gap:12px;line-height:1.65}
+.bar span{flex:1;background:#edf2f3}
+.bar i{display:block;height:14px;background:var(--blue)}
+.bar b{width:56px;text-align:right;font-size:14px}
+details{margin:12px 0;border:1px solid var(--line);border-radius:9px;padding:0 18px}
+summary{margin:0 -18px;padding:15px 18px;border-radius:8px;font-weight:600}
+summary small{display:block;font-weight:400;line-height:1.7;margin:6px 0 0 22px}
+details[open] summary{margin-bottom:16px;background:var(--pale)}
+dt{font-weight:650;color:var(--sea)}
+dd{margin:0 0 16px;white-space:pre-line}
+dd li{margin:4px 0}
+@media(max-width:930px){
+:root{scroll-padding-top:65px}
+body{display:block;padding:0 5%}
+aside{padding:0;z-index:4;background:white;border-bottom:1px solid var(--line);max-height:90dvh}
+header{height:60px;margin:0}
+#menu,nav.visible{display:block}
+nav{display:none}
+section{padding:30px 0}
+}
+@media(max-width:580px){
+.verdict,figure,.note,blockquote,pre{padding:16px}
+.numbers{font-size:13px}
+.numbers b{font-size:clamp(14px,4.2vw,22px)}
+.ranks,.scale,.between{font-size:13px}
+h2 span{margin-right:8px}
+table{font-size:13px}
+td,th{padding:8px}
+.actions button{padding:6px 10px}
+.lead,blockquote{font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+button,summary,nav a{transition:background-color .13s,color .13s}
+}
+@media print{
+@page{margin:15mm}
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body,main{display:block;max-width:none;padding:0;font-size:10pt}
+aside,.actions,#matches{display:none}
+.module[hidden],[data-panel][hidden]{display:block!important}
+section{padding:12px 0}
+h1{font-size:24pt}
+h2{font-size:17pt}
+h3,summary,h2,dt{break-after:avoid}
+figure,.verdict,tr,pre,blockquote{break-inside:avoid}
+.scroll{overflow:visible}
+table{white-space:normal;table-layout:fixed;font-size:7pt}
+td,th{padding:3px 1px}
+th:first-child,caption{position:static}
+caption{width:auto}
+details{padding:0;border:none}
+summary{margin:0;padding:6px}
+}
+@media screen and (min-width:1100px){
+#scores table,#design table{font-size:13px}
+#scores td,#scores th,#design td,#design th{padding:10px 5px}
+}
+</style></head>
+<body><aside><header><a href="#decision">QuillAgent　/　RAG</a>
+<button id="menu" aria-expanded="false" aria-controls="nav">目录</button></header>
+<nav id="nav"><a href="#decision"><span>01</span>决策摘要</a><a href="#design"><span>02</span>对照设计</a><a href="#test"><span>03</span>三条判胜门槛</a><a href="#scores"><span>04</span>五套方案与九项指标</a><a href="#rrf"><span>05</span>纯词法结果的去向</a><a href="#transfer"><span>06</span>全文证据漏斗</a><a href="#crop"><span>07</span>等长截取的跟进</a><a href="#claims"><span>08</span>旧回答的跨篇双评</a><a href="#research"><span>09</span>方法与来源</a><a href="#modules"><span>10</span>模块评测目录</a><a href="#verify"><span>11</span>复算与代价</a><a href="#interview"><span>12</span>面试口述与追问</a><button id="print">打印完整报告</button></nav></aside>
+<main><section id="decision">
+<div class="kicker">QuillAgent　/　检索评测　·　03</div>
+<h1>怎样证明 RAG 检索更好？</h1>
+<p class="lead">论文助手先找资料，再据此作答。这个过程叫检索增强生成（RAG）。如果只换两份搜索榜单的合并方式，正确论文会更靠前吗？</p>
+<div class="verdict"><strong>保留当前加权 RRF</strong>
+<p>当前做法按名次给分，候选方案还看原始分差。让两者用同一批候选，逐题比前十名的排序质量。新方案均分更高，但证据还不足以判胜。</p>
+<div class="numbers"><div>当前方案<b>0.698050</b></div><div>分数融合<b>0.714147</b></div><div>平均差值<b>+0.016097</b></div></div>
+<small>SciFact 英文标题与摘要　·　300 题　·　nDCG@10 衡量前十名中正确论文排得有多靠前，满分 1。</small></div>
+<ol class="steps">
+<li><a href="#test">先定判胜条件</a>　固定问题、标注和候选池。两种抽样区间都跨零，双侧检验 p = 0.084809，尽管前 40 名的平均召回率提高了 0.041667。</li>
+<li><a href="#transfer">沿证据路径查损失</a>　85 篇全文的留出组共 32 题。分数融合找到标注论文 17 题，原窗容纳完整引文 9 题，只取开头后剩 1 题。</li>
+<li><a href="#claims">分开检查回答</a>　16 道跨篇旧回答能说明评审会在哪些细节上分歧。新方案还没有生成回答，答案和引用是否改善仍未知。</li>
+</ol>
+<p class="muted">面试前可直接读<a href="#interview">口述示例</a>，复盘工程细节可查<a href="#modules">模块目录</a>。全文和图表可离线阅读，外部文献需联网打开。</p></section><section id="design"><h2><span>02</span>对照设计</h2>
+<p>两次搜索如果连问题都换了，就很难分清是系统变强，还是这次的题更容易。先给每道题列出已知正确的论文，再让五种方法在同一份材料上交卷。</p>
+<h3>公开题库与本地选择</h3>
+<p><a href="https://arxiv.org/abs/2104.08663">BEIR 论文</a>用多种数据集比较检索器。这里只选其中的 <a href="https://huggingface.co/datasets/BeIR/scifact/blob/main/README.md">SciFact</a>，每篇英文论文的标题和摘要合成一条，共 5,183 条。<a href="https://ir-datasets.com/beir.html">BEIR test 对应原作者 dev</a>，即公开开发集。我们只查有没有找对论文，不判科学论断真伪。</p>
+<p>一条题目与一篇相关论文的对应关系叫正标注。训练集 809 题、919 条正标注。确认集 300 题、339 条正标注，涉及 283 篇不同论文。未标注的论文按零分处理，可能漏掉实际有用的结果。</p>
+<h3>同一批候选，三种合并规则</h3>
+<p><b>先分别找。</b> BM25 按关键词命中、词的稀有程度和文档长度打分，使用项目分词与倒排索引，k₁ = 1.5，b = 0.75。E5 把问题和论文各自编码为一串数字，方向越接近，语义越相似。按<a href="https://huggingface.co/intfloat/multilingual-e5-small">模型卡</a>加前缀，最多读 512 个 token（模型的计数单位），对非填充位置求均值，向量归一后精确计算点积。</p>
+<p><b>再合并。</b> 每路取前 40 名，按论文编号去重。两路合在一起有 285 题至少找到一篇正确论文，逐题计算的平均召回率为 0.947。候选池里都没找到的论文，后续怎么排序也补不回来。</p>
+<p>① <a href="https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf">倒数排名融合（RRF）</a>让名次越靠前的论文得分越高。等权版两路各占一半。② 当前加权版把词法和向量的权重改为 0.3 和 0.7。③ 分数融合对每题每路分别做（原分 − 最低分）÷（最高分 − 最低分），再加权求和。全榜同分时该路都记 1。三种做法中，缺席该路记 0，同分按字符串编号升序，实验最后只留前 40。</p>
+<h3>用训练题选权重，再锁定配置</h3>
+<p>只在训练题上试九种词法权重，余下给向量。每题先算分，再让每题占同样的分量求平均，叫宏平均。训练分最高的权重是 0.5，写入锁文件并校验后才读取确认标注。这样能避免看完确认成绩再挑最有利的参数。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="训练集选型 · 横向查看全部权重"><table><caption>训练集选型 · 横向查看全部权重</caption><thead><tr><th scope="col">词法权重</th><th scope="col">0.1</th><th scope="col">0.2</th><th scope="col">0.3</th><th scope="col">0.4</th><th scope="col">0.5</th><th scope="col">0.6</th><th scope="col">0.7</th><th scope="col">0.8</th><th scope="col">0.9</th></tr></thead><tbody><tr><th scope="row">nDCG@10</th><td>0.69561</td><td>0.70824</td><td>0.71971</td><td>0.72696</td><td>0.72835</td><td>0.71995</td><td>0.70818</td><td>0.69576</td><td>0.67867</td></tr></tbody></table></div>
+<p>本地<a href="../../../eval/datasets/rag-protocol.v1.json">预登记协议</a>只指定一次主比较。其他系统方便排查原因。公开题库可能与模型预训练资料重合，模型卡列出 S2ORC，也无法据此认定具体论文已泄漏。</p></section><section id="test"><h2><span>03</span>三条判胜门槛</h2>
+<p>同一道题，先用新分减去旧分。把 300 个差值排开，有些题奖励更早的正确结果，有些题惩罚被挤到后面的论文。问题是，换一批类似题，这个均值有多稳？</p>
+<figure><figcaption>分数融合减去加权 RRF　·　95% 配对区间</figcaption>
+    <div class="between"><b>按题抽样</b><span>[-0.002171, 0.034721]</span></div>
+        <div class="track"><i style="left:15.658774508932227%;width:73.78389574674948%"></i>
+        <em style="left:52.194671346840664%"></em></div><div class="between"><b>按共享论文分组抽样</b><span>[-0.003554, 0.036937]</span></div>
+        <div class="track"><i style="left:12.891578252928738%;width:80.98274867436973%"></i>
+        <em style="left:52.194671346840664%"></em></div><div class="between scale"><span>−.01</span><b>0</b><span>+.01</span><span>+.02</span><span>+.03</span><span>+.04</span></div>
+    <small>圆点为平均差值。竖线表示两者相等，左侧是退步，右侧是改善。</small></figure>
+<ol class="steps">
+<li><b>排序改善要稳定　·　未通过</b><br>平均差值 +0.016097 为正。协议还要求两条 95% 区间下端都大于零。两条下端都落到零左边，轻微退步仍与这组数据相容。</li>
+<li><b>双侧检验 p &lt; 0.05　·　未通过</b><br>假设同题两方案可交换，随机颠倒差值的正负，观察模拟均值的绝对值有多常达到实测幅度。跳过零差，重复 100,000 次，极端次数与总次数各加一后相除，p = 0.084809。这个数不能解释为新方案失败的概率。</li>
+<li><b>前 40 名的召回率不得下降　·　通过</b><br>每题有几成正确论文进了前 40？Recall@40 从 0.883667 到 0.925333，平均提高 4.17 个百分点。</li></ol>
+<h3>两种抽样的区别</h3>
+<p>把每题的新旧分绑在一起，从 300 题中有放回地抽 300 次，算一次平均差。重复 10,000 轮，取第 2.5 和 97.5 百分位。这叫<a href="https://aclanthology.org/W04-3250.pdf">配对自助法（bootstrap）</a>。重复抽样能估计波动，题库大小仍然只有 300。</p>
+<p>若两题共用同一篇正确论文，一次检索失败可能让两题同时丢分。把有共同正例的题连起来，间接相连也归一组，得到 247 组。再整组抽取、组内每题等权。两种抽样及置换分别从随机种子 3401 开始。<a href="https://maroo.cs.umass.edu/pdf/IR-591.pdf">检索显著性研究</a>提供检验思路，具体分组与三条门槛由项目预先约定。</p>
+<p class="note">三条需同时满足。此次无法判定优胜，也没有证明两者等效。即使全部通过，结论仍限于这套基准的重排前检索。</p></section><section id="scores"><h2><span>04</span>五套方案与九项指标</h2>
+<p>先看第一列分数，再看前 40 名能找回多少正确论文。等权 RRF 和分数融合的 Recall@40 相同，前十排序仍有差距。其余列用来解释差距，不能从中挑一列重新宣布胜负。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="确认集 · 每题等权，分数越高越好"><table><caption>确认集 · 每题等权，分数越高越好</caption><thead><tr><th scope="col">方案</th><th scope="col">nDCG@10</th><th scope="col">P@5</th><th scope="col">P@10</th><th scope="col">MRR@10</th><th scope="col">MAP_cut@10</th><th scope="col">Recall@10</th><th scope="col">Recall@40</th><th scope="col">Hit@10</th><th scope="col">全中@10</th></tr></thead><tbody><tr><th scope="row">BM25</th><td>0.665331</td><td>0.155333</td><td>0.086000</td><td>0.636313</td><td>0.622753</td><td>0.778833</td><td>0.865389</td><td>0.800000</td><td>0.756667</td></tr><tr><th scope="row">E5</th><td>0.674672</td><td>0.158667</td><td>0.090667</td><td>0.642271</td><td>0.626132</td><td>0.807222</td><td>0.883667</td><td>0.820000</td><td>0.793333</td></tr><tr><th scope="row">等权 RRF</th><td>0.698751</td><td>0.164667</td><td>0.093000</td><td>0.664915</td><td>0.651346</td><td>0.829278</td><td>0.925333</td><td>0.846667</td><td>0.810000</td></tr><tr><th scope="row">加权 RRF</th><td>0.698050</td><td>0.165333</td><td>0.092000</td><td>0.667876</td><td>0.654645</td><td>0.814389</td><td>0.883667</td><td>0.830000</td><td>0.793333</td></tr><tr><th scope="row">分数融合</th><td>0.714147</td><td>0.168667</td><td>0.094000</td><td>0.678897</td><td>0.666985</td><td>0.843389</td><td>0.925333</td><td>0.860000</td><td>0.826667</td></tr></tbody></table></div>
+<figure><figcaption>逐题比较 nDCG@10　·　分数融合相对加权 RRF</figcaption>
+<div class="stack"><i style="width:15.0%"></i><i style="width:73.66666666666667%"></i><i style="width:11.333333333333334%"></i></div>
+<div class="between"><b>胜 45</b><span>平 221</span><b>负 34</b></div></figure>
+<p>改问前十有没有至少一篇正确论文，新增命中 15 题，同时丢失 6 题。两次搜索都命中但从第 7 升到第 1，排序会记为胜，命中状态仍相同。</p>
+<p class="note"><b>退步案例 · 第 1272 题。</b> 唯一标注论文 17081238 在 BM25 第 4、向量第 40。加权 RRF 把它排第 7，分数融合却排到第 23。前十命中从 1 掉到 0，前四十召回率仍是 1。名次快照能定位这次损失，原始分差还要另查。</p>
+<h3>用第 275 题手算一次</h3>
+<p>分数融合把三篇标注论文排在第 1、7、30 名。@10 表示只看前十。图中列出原始排名，空位的论文没有正标注。</p>
+<div class="ranks"><span class="hit">1</span><span class="">2</span><span class="">3</span><span class="">4</span><span class="">5</span><span class="">6</span><span class="hit">7</span><span class="">8</span><span class="">9</span><span class="">10</span><span class="">…</span><span class="hit">30</span></div>
+<p><b>排得好不好。</b> <a href="https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_ndcg_cut.c">nDCG（归一化折损累计增益）</a>给第 r 名的正确论文 1 / log₂(r + 1) 分，再除以理想排序得分。第 30 名越过截断线，得零。</p>
+<pre>实际 = 1 + 1 / log₂(8) ≈ 1.3333
+理想 = 1 + 1 / log₂(3) + 1 / log₂(4) ≈ 2.1309
+nDCG@10 = 实际 ÷ 理想 ≈ 0.6257</pre>
+<p><b>首条和整榜。</b> 首个命中排名的倒数为 1/1 = 1，前十未命中记 0，跨题平均得到 MRR@10。沿榜单每遇到正例，就算一次到此为止的精确率。按 <a href="https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_map_cut.c">TREC 的 MAP_cut 规则</a>，本题为 (1/1 + 2/7) ÷ 3 ≈ 0.4286。即使正例多于十篇，分母仍用全部正例数。</p>
+<p><b>找得准不准、全不全。</b> P@5 = 1/5，P@10 = 2/10，分母是展示位置数。Recall@10 = 2/3，Recall@40 = 3/3，分母换成标注论文数。前十至少有一篇，Hit@10 = 1。漏了第 30 名那篇，全中@10 = 0。每题这样算完再平均，就得到上表。</p></section><section id="rrf"><h2><span>05</span>纯词法结果的去向</h2>
+<p>有个值得追查的现象。E5 单路和加权 RRF 的前 40 召回率恰好相同。把两份榜单按题对齐后，300 题的前 40 集合逐题相同。看一次极端情形就能解释。</p>
+<pre>加权 RRF = 0.3 / (60 + 词法名次) + 0.7 / (60 + 向量名次)
+仅向量第 40 名　0.7 / 100 = 0.007000
+仅词法第  1 名　0.3 /  61 ≈ 0.004918</pre>
+<p>向量榜满 40 条且结果有效时，连向量末位的贡献都高过纯词法第一名。向量结果如果还被词法命中，分数只会更高。因此前 40 的成员已经确定，词法依然能改变两路都命中的论文顺序。这也解释了为什么前十指标可以变。</p>
+<p class="note"><b>生产边界。</b> 应用 search() 保留整个并集。两路满额且候选有效时，纯词法候选进不了默认交给可用重排器的头 20 名，尾部仍保留。随后还有学术加权和预算控制。短榜、结果过滤和最终展示都要另查，不能推成「应用丢弃了所有关键词结果」。</p></section><section id="transfer"><h2><span>06</span>全文证据漏斗</h2>
+<p>找到了论文，模型就能读到依据吗？换到本机 85 篇 PDF，逐层查论文、页码、原文窗口、送入上下文的片段。每题只认一个核验过的引文位置，有其他合理出处也可能被漏记。</p>
+<p>用 PyMuPDF 2.1 抽出 2,220 页，另有 6 页因规范化文本不超过 80 字符被筛掉，没有做图像文字识别（OCR）。每页按 900 字符取窗，向后移动 680 字符再取，直到页末，共 10,898 窗。每题只传问题，沿用冻结权重。最多取前五窗，单窗必须完整包住引文，不能跨窗拼接。生产切块方法另有配置。</p>
+<p>48 道中文合成题来自不同论文，覆盖八个领域。每域 2 题放入开发组 D，4 题放入留出组 H。两组来源互斥，分别看结果。问题与证据由模型复核，未经专家裁定，无法代表真实提问分布。</p>
+<div class="switch"><div class="actions" role="group" aria-label="选择题组">
+    <button data-split="H" aria-pressed="true">H 留出 32 题</button>
+    <button data-split="D" aria-pressed="false">D 开发 16 题</button></div><div data-panel="H"><figure><figcaption>H 留出组 · 前五窗逐层命中题数</figcaption>
+    <div class="key"><b>加权 RRF</b><b>分数融合</b></div><div class="barlabel">搜到论文</div><div class="bar"><span><i style="width:53.125%"></i></span><b>17 / 32</b></div><div class="bar"><span><i style="width:53.125%"></i></span><b>17 / 32</b></div><div class="barlabel">搜到标注页</div><div class="bar"><span><i style="width:25.0%"></i></span><b>8 / 32</b></div><div class="bar"><span><i style="width:31.25%"></i></span><b>10 / 32</b></div><div class="barlabel">原窗放得下整句</div><div class="bar"><span><i style="width:18.75%"></i></span><b>6 / 32</b></div><div class="bar"><span><i style="width:28.125%"></i></span><b>9 / 32</b></div><div class="barlabel">取前缀后仍完整</div><div class="bar"><span><i style="width:3.125%"></i></span><b>1 / 32</b></div><div class="bar"><span><i style="width:3.125%"></i></span><b>1 / 32</b></div></figure><div class="scroll" role="region" tabindex="0" aria-label="H 留出组 · 按题统计，得失相对前缀"><table><caption>H 留出组 · 按题统计，得失相对前缀</caption><thead><tr><th scope="col">方案</th><th scope="col">论文</th><th scope="col">页</th><th scope="col">原窗</th><th scope="col">前缀</th><th scope="col">字面</th><th scope="col">新增</th><th scope="col">丢失</th></tr></thead><tbody><tr><th scope="row">BM25</th><td>13</td><td>10</td><td>10</td><td>2</td><td>2</td><td>0</td><td>0</td></tr><tr><th scope="row">E5</th><td>12</td><td>3</td><td>2</td><td>1</td><td>1</td><td>0</td><td>0</td></tr><tr><th scope="row">加权 RRF</th><td>17</td><td>8</td><td>6</td><td>1</td><td>1</td><td>0</td><td>0</td></tr><tr><th scope="row">等权 RRF</th><td>17</td><td>10</td><td>6</td><td>1</td><td>1</td><td>0</td><td>0</td></tr><tr><th scope="row">分数融合</th><td>17</td><td>10</td><td>9</td><td>1</td><td>1</td><td>0</td><td>0</td></tr></tbody></table></div><div class="scroll" role="region" tabindex="0" aria-label="H 留出组 · 按窗统计与用量估算"><table><caption>H 留出组 · 按窗统计与用量估算</caption><thead><tr><th scope="col">方案</th><th scope="col">窗数</th><th scope="col">重复论文</th><th scope="col">异篇</th><th scope="col">同篇异页</th><th scope="col">位移窗</th><th scope="col">原窗token</th><th scope="col">前缀token</th><th scope="col">字面token</th></tr></thead><tbody><tr><th scope="row">BM25</th><td>70</td><td>52</td><td>7</td><td>44</td><td>43</td><td>13345</td><td>6960</td><td>7200</td></tr><tr><th scope="row">E5</th><td>160</td><td>47</td><td>137</td><td>20</td><td>9</td><td>26937</td><td>16021</td><td>16058</td></tr><tr><th scope="row">加权 RRF</th><td>160</td><td>57</td><td>114</td><td>35</td><td>23</td><td>26750</td><td>15926</td><td>15966</td></tr><tr><th scope="row">等权 RRF</th><td>160</td><td>65</td><td>102</td><td>45</td><td>34</td><td>27229</td><td>15910</td><td>16075</td></tr><tr><th scope="row">分数融合</th><td>160</td><td>60</td><td>106</td><td>40</td><td>30</td><td>27219</td><td>15956</td><td>16090</td></tr></tbody></table></div></div><div data-panel="D"><figure><figcaption>D 开发组 · 前五窗逐层命中题数</figcaption>
+    <div class="key"><b>加权 RRF</b><b>分数融合</b></div><div class="barlabel">搜到论文</div><div class="bar"><span><i style="width:43.75%"></i></span><b>7 / 16</b></div><div class="bar"><span><i style="width:75.0%"></i></span><b>12 / 16</b></div><div class="barlabel">搜到标注页</div><div class="bar"><span><i style="width:18.75%"></i></span><b>3 / 16</b></div><div class="bar"><span><i style="width:43.75%"></i></span><b>7 / 16</b></div><div class="barlabel">原窗放得下整句</div><div class="bar"><span><i style="width:18.75%"></i></span><b>3 / 16</b></div><div class="bar"><span><i style="width:31.25%"></i></span><b>5 / 16</b></div><div class="barlabel">取前缀后仍完整</div><div class="bar"><span><i style="width:6.25%"></i></span><b>1 / 16</b></div><div class="bar"><span><i style="width:6.25%"></i></span><b>1 / 16</b></div></figure><div class="scroll" role="region" tabindex="0" aria-label="D 开发组 · 按题统计，得失相对前缀"><table><caption>D 开发组 · 按题统计，得失相对前缀</caption><thead><tr><th scope="col">方案</th><th scope="col">论文</th><th scope="col">页</th><th scope="col">原窗</th><th scope="col">前缀</th><th scope="col">字面</th><th scope="col">新增</th><th scope="col">丢失</th></tr></thead><tbody><tr><th scope="row">BM25</th><td>10</td><td>9</td><td>6</td><td>1</td><td>3</td><td>2</td><td>0</td></tr><tr><th scope="row">E5</th><td>7</td><td>1</td><td>1</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><th scope="row">加权 RRF</th><td>7</td><td>3</td><td>3</td><td>1</td><td>2</td><td>1</td><td>0</td></tr><tr><th scope="row">等权 RRF</th><td>11</td><td>6</td><td>5</td><td>2</td><td>3</td><td>1</td><td>0</td></tr><tr><th scope="row">分数融合</th><td>12</td><td>7</td><td>5</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div><div class="scroll" role="region" tabindex="0" aria-label="D 开发组 · 按窗统计与用量估算"><table><caption>D 开发组 · 按窗统计与用量估算</caption><thead><tr><th scope="col">方案</th><th scope="col">窗数</th><th scope="col">重复论文</th><th scope="col">异篇</th><th scope="col">同篇异页</th><th scope="col">位移窗</th><th scope="col">原窗token</th><th scope="col">前缀token</th><th scope="col">字面token</th></tr></thead><tbody><tr><th scope="row">BM25</th><td>55</td><td>39</td><td>10</td><td>31</td><td>32</td><td>10754</td><td>5707</td><td>5623</td></tr><tr><th scope="row">E5</th><td>80</td><td>22</td><td>65</td><td>13</td><td>8</td><td>13808</td><td>8062</td><td>8080</td></tr><tr><th scope="row">加权 RRF</th><td>80</td><td>28</td><td>59</td><td>17</td><td>13</td><td>14000</td><td>8141</td><td>8202</td></tr><tr><th scope="row">等权 RRF</th><td>80</td><td>34</td><td>47</td><td>24</td><td>21</td><td>14256</td><td>8063</td><td>8072</td></tr><tr><th scope="row">分数融合</th><td>80</td><td>29</td><td>49</td><td>21</td><td>17</td><td>14599</td><td>8214</td><td>8177</td></tr></tbody></table></div></div></div>
+<p>读 H 组的分数融合。32 题中，15 题没进目标论文，7 题进了论文却错过证据页，1 题到对页但没放下整句，另有 8 题在截短时丢掉了原本完整的证据。每一步都可能让最终回答缺依据。</p>
+<p>表中「重复论文」指这扇窗没有带来新论文，可能与异篇或同篇异页重叠。异篇只表示不在指定论文里。BM25 有些题凑不满五窗，按实际条数计。token 为项目逐窗估算，未计提示词和输出。</p>
+<h3>第一次截取尝试</h3>
+<p>每窗最多给 450 个字符。前缀从头拿，字面匹配把英文数字串和单个汉字去重，挑完整匹配出现次数最多的一段，同分或零命中取最早。两种方法等长。H 分数融合移动了 30/160 窗，估算用量由 15,956 增至 16,090 token。五个系统均零新增、零丢失。D 分数融合从 1 到 2 的变化没有在 H 重现。</p></section><section id="crop"><h2><span>07</span>等长截取的跟进</h2>
+<p class="note"><b>探索性结果。</b> 看过上一节后才登记这个问题。沿用相同 48 题和两个系统的前五窗，没有独立新题。这一节的 H 也已被看过。</p>
+<p>若证据常在后半段，可以先试固定居中。再让 E5 对每窗开头、居中、末尾三段分别打分，选与问题最相近的一段。短窗全留，起点重合就去重，同分选最早。标注只在选完后用来计分。假如事先知道引文位置，三个位置任选其一能达到的题数就是三点上限，无法直接部署。</p>
+<div class="switch"><div class="actions" role="group" aria-label="选择题组">
+    <button data-split="H" aria-pressed="true">H 留出 32 题</button>
+    <button data-split="D" aria-pressed="false">D 开发 16 题</button></div><div data-panel="H"><figure><figcaption>H 留出组 · 完整引文题数</figcaption>
+    <div class="key"><b>加权 RRF</b><b>分数融合</b></div><div class="barlabel">前缀</div><div class="bar"><span><i style="width:3.125%"></i></span><b>1 / 32</b></div><div class="bar"><span><i style="width:3.125%"></i></span><b>1 / 32</b></div><div class="barlabel">字面匹配</div><div class="bar"><span><i style="width:3.125%"></i></span><b>1 / 32</b></div><div class="bar"><span><i style="width:3.125%"></i></span><b>1 / 32</b></div><div class="barlabel">固定居中</div><div class="bar"><span><i style="width:12.5%"></i></span><b>4 / 32</b></div><div class="bar"><span><i style="width:18.75%"></i></span><b>6 / 32</b></div><div class="barlabel">语义选择</div><div class="bar"><span><i style="width:18.75%"></i></span><b>6 / 32</b></div><div class="bar"><span><i style="width:21.875%"></i></span><b>7 / 32</b></div><div class="barlabel">三点上限</div><div class="bar"><span><i style="width:18.75%"></i></span><b>6 / 32</b></div><div class="bar"><span><i style="width:28.125%"></i></span><b>9 / 32</b></div></figure><div class="scroll" role="region" tabindex="0" aria-label="H 留出组 · 相对各自前缀的得失"><table><caption>H 留出组 · 相对各自前缀的得失</caption><thead><tr><th scope="col">方案</th><th scope="col">截取</th><th scope="col">命中题</th><th scope="col">新增</th><th scope="col">丢失</th><th scope="col">总字符</th><th scope="col">估算token</th></tr></thead><tbody><tr><th scope="row">加权 RRF</th><td>前缀</td><td>1</td><td>0</td><td>0</td><td>67486</td><td>15926</td></tr><tr><th scope="row">加权 RRF</th><td>字面匹配</td><td>1</td><td>0</td><td>0</td><td>67486</td><td>15966</td></tr><tr><th scope="row">加权 RRF</th><td>固定居中</td><td>4</td><td>3</td><td>0</td><td>67486</td><td>15673</td></tr><tr><th scope="row">加权 RRF</th><td>语义选择</td><td>6</td><td>5</td><td>0</td><td>67486</td><td>15914</td></tr><tr><th scope="row">分数融合</th><td>前缀</td><td>1</td><td>0</td><td>0</td><td>68357</td><td>15956</td></tr><tr><th scope="row">分数融合</th><td>字面匹配</td><td>1</td><td>0</td><td>0</td><td>68357</td><td>16090</td></tr><tr><th scope="row">分数融合</th><td>固定居中</td><td>6</td><td>5</td><td>0</td><td>68357</td><td>15752</td></tr><tr><th scope="row">分数融合</th><td>语义选择</td><td>7</td><td>6</td><td>0</td><td>68357</td><td>16113</td></tr></tbody></table></div></div><div data-panel="D"><figure><figcaption>D 开发组 · 完整引文题数</figcaption>
+    <div class="key"><b>加权 RRF</b><b>分数融合</b></div><div class="barlabel">前缀</div><div class="bar"><span><i style="width:6.25%"></i></span><b>1 / 16</b></div><div class="bar"><span><i style="width:6.25%"></i></span><b>1 / 16</b></div><div class="barlabel">字面匹配</div><div class="bar"><span><i style="width:12.5%"></i></span><b>2 / 16</b></div><div class="bar"><span><i style="width:12.5%"></i></span><b>2 / 16</b></div><div class="barlabel">固定居中</div><div class="bar"><span><i style="width:18.75%"></i></span><b>3 / 16</b></div><div class="bar"><span><i style="width:18.75%"></i></span><b>3 / 16</b></div><div class="barlabel">语义选择</div><div class="bar"><span><i style="width:12.5%"></i></span><b>2 / 16</b></div><div class="bar"><span><i style="width:18.75%"></i></span><b>3 / 16</b></div><div class="barlabel">三点上限</div><div class="bar"><span><i style="width:18.75%"></i></span><b>3 / 16</b></div><div class="bar"><span><i style="width:31.25%"></i></span><b>5 / 16</b></div></figure><div class="scroll" role="region" tabindex="0" aria-label="D 开发组 · 相对各自前缀的得失"><table><caption>D 开发组 · 相对各自前缀的得失</caption><thead><tr><th scope="col">方案</th><th scope="col">截取</th><th scope="col">命中题</th><th scope="col">新增</th><th scope="col">丢失</th><th scope="col">总字符</th><th scope="col">估算token</th></tr></thead><tbody><tr><th scope="row">加权 RRF</th><td>前缀</td><td>1</td><td>0</td><td>0</td><td>34176</td><td>8141</td></tr><tr><th scope="row">加权 RRF</th><td>字面匹配</td><td>2</td><td>1</td><td>0</td><td>34176</td><td>8202</td></tr><tr><th scope="row">加权 RRF</th><td>固定居中</td><td>3</td><td>2</td><td>0</td><td>34176</td><td>8096</td></tr><tr><th scope="row">加权 RRF</th><td>语义选择</td><td>2</td><td>1</td><td>0</td><td>34176</td><td>8146</td></tr><tr><th scope="row">分数融合</th><td>前缀</td><td>1</td><td>0</td><td>0</td><td>34678</td><td>8214</td></tr><tr><th scope="row">分数融合</th><td>字面匹配</td><td>2</td><td>1</td><td>0</td><td>34678</td><td>8177</td></tr><tr><th scope="row">分数融合</th><td>固定居中</td><td>3</td><td>3</td><td>1</td><td>34678</td><td>8112</td></tr><tr><th scope="row">分数融合</th><td>语义选择</td><td>3</td><td>2</td><td>0</td><td>34678</td><td>8199</td></tr></tbody></table></div></div></div>
+<p>H 分数融合的前缀、居中、语义分别保留 1、6、7 题。相对前缀多 6 题，换成更强的对照「居中」只多 1 题。D 加权 RRF 上语义还少 1 题。不能把这点差距归为稳定优势。</p>
+<h3>多保住一道题，实际是哪几道变了？</h3>
+<p>看 H 组的分数融合。把固定居中换成语义选择，H15 和 H39 恢复了完整引文，H47 却丢了开头。两次改好、一次退步，加起来才是表里多出的 1 题。下面两个例子的位置从窗口开头算起，左端计入，右端不计入。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="为什么同样取末尾，结果会相反"><table><caption>为什么同样取末尾，结果会相反</caption><thead><tr><th scope="col">题目与位置</th><th scope="col">原句区间</th><th scope="col">居中取 225 至 675</th><th scope="col">末尾取 450 至 900</th></tr></thead><tbody><tr><th scope="row">H15 · 加权 RRF 第 2 名</th><td>[608, 792)</td><td>缺尾部</td><td>完整</td></tr><tr><th scope="row">H47 · 分数融合第 2 名</th><td>[437, 569)</td><td>完整</td><td>缺开头 13 个字符</td></tr></tbody></table></div>
+<p><b>下一步先解决什么？</b> 两种排名都只为同样的 17 道题找到了标注论文。分数融合加语义截取后，剩下的 25 道失分题中，15 道没进目标论文，7 道没到目标页，1 道到页却没拿到整句，2 道在截取时丢失。优先检查前两类的跨语言召回。重新挑选截取位置救不回前五个片段里根本没有的句子。<a href="transfer/failures.md">查看逐题得失与定位</a></p>
+<p><b>等长仍有代价。</b> H 分数融合居中约 15,752 token，语义约 16,113。单 CPU 会话 4 线程，模型加载 0.407 秒，48 个问题、去重后 178 个原窗和 480 个候选片段，编码与选择花了 4.214 秒。这是整批墙钟时间，不能当作线上单题延迟。没有生成答案，推理账单未知。</p></section><section id="claims"><h2><span>08</span>旧回答的跨篇双评</h2>
+<p><b>独立档案 · industry-v1。</b> 这 16 题要求对照两篇论文，每题两项必答事实，共 32 个单元。题内按 E 编号去重，共 43 条引文。评审用的是旧回答和当时的公开摘要材料。它们与上面的检索方案没有同题配对关系，分数分开报告。</p>
+<p>按<a href="../../../eval/datasets/rag-claims.v1.json">本地评分规则</a>，事实覆盖要求答对且保留关键限定、单位与归属。相邻引文支持还要求该事实旁标出的资料合起来足以证明它。引文有用按每个 E 编号计，只要至少一次实质支撑邻近论断就算 1。两条引文一起够用时，多挂一条无用引文会影响引文有用这一项。</p>
+<p>同一 GPT-6 Luna xhigh 模型开两个新上下文，一次正序，一次逆序，分别闭卷评分。保留两份，不选高分，也不把它们当成两名独立专家。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="两个评审各自的通过数与一致性"><table><caption>两个评审各自的通过数与一致性</caption><thead><tr><th scope="col">维度</th><th scope="col">正序</th><th scope="col">逆序</th><th scope="col">判定一致</th><th scope="col">Cohen κ</th><th scope="col">分歧题号</th></tr></thead><tbody><tr><th scope="row">事实覆盖</th><td>31/32</td><td>30/32</td><td>31/32</td><td>0.6522</td><td>X037a</td></tr><tr><th scope="row">相邻引文支持</th><td>31/32</td><td>30/32</td><td>31/32</td><td>0.6522</td><td>X037a</td></tr><tr><th scope="row">引文有用</th><td>41/43</td><td>43/43</td><td>41/43</td><td>0.0000</td><td>X001a、X049b</td></tr></tbody></table></div>
+<h3>为什么一致率很高，κ 仍然很低</h3>
+<p>κ（kappa）扣除按两轮通过比例随机打分也可能得到的一致。引文有用这一项，逆序 43 条全判通过。正序不管把哪两条判为无用，都会有 41 条和逆序一致。实际一致率为 41/43，按两轮通过比例算出的偶合一致率也等于 (41/43 × 1) + (2/43 × 0) = 41/43，所以 κ 为 0。如果两轮全给相同常量，分母会是零，此时 κ 未定义。</p>
+<pre>预期一致率 = 两轮通过率相乘 + 两轮未通过率相乘
+κ = (实际一致率 − 预期一致率) ÷ (1 − 预期一致率)</pre>
+<p><b>X037a 第二单元。</b> 逆序认为「有效组合」没有保留收益限定，覆盖与支持一起扣分。<b>X001a 的 E3、X049b 的 E2。</b> 正序分别质疑具体粒度的支持和仅标题提到模型名，逆序给分。两轮差异提示需要逐条裁定，无法据此确定哪轮更准。</p>
+<p>复算时用题号对齐两份评分，前两项按单元顺序，第三项按 E 编号配对。逐项相等数除以分母即实际一致率。页面只展示汇总和争议摘要，不包含原始证据正文。</p></section><section id="research"><h2><span>09</span>方法与来源</h2>
+<p>先区分「应观察什么」和「多好才接受」。以下资料支持评测设计，实际样本、公式参数、截断深度和判胜阈值由本地协议指定。</p>
+<ul>
+<li><a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">OpenAI Evals 最佳实践</a>建议围绕具体任务取样、持续回归并校准评审。<a href="https://developers.openai.com/api/docs/guides/agent-evals">Agent Evals</a>介绍怎样从执行记录定位失败。文档里的示例目标无法替代本地验收标准。</li>
+<li><a href="https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md">Google ADK 评测准则</a>把工具调用、执行轨迹和耗时等列为可观察对象。<a href="https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics">Google Cloud 指标说明</a>区分依据支撑与幻觉。一次检索命中不能同时证明这些能力。</li>
+<li><a href="https://github.com/beir-cellar/beir/blob/main/beir/retrieval/evaluation.py">BEIR 评测器</a>说明怎样用题目与相关文档标注评分。<a href="https://github.com/usnistgov/trec_eval/blob/main/README">NIST trec_eval</a>支持按检索结果文件复核。应同时检查题号覆盖、同分顺序与截断规则。</li>
+<li><a href="https://papers.neurips.cc/paper_files/paper/2024/file/27245589131d17368cccdfa990cbf16e-Paper-Datasets_and_Benchmarks_Track.pdf">RAGChecker</a>把回答拆成可核验的论断，帮助区分检索漏证和生成误用。<a href="https://aclanthology.org/2023.emnlp-main.398.pdf">ALCE</a>分别考察引文有没有用、需要依据的内容有没有被支撑。上节采用本地双评规则，不能对标这两篇论文的系统分数。</li>
+</ul></section><section id="modules"><h2><span>10</span>模块评测目录</h2>
+<p>先看每项已经测到哪里，再展开查看样本、指标、失败模式和验收方式。逻辑测试能检查代码行为，模型表现需要对应的质量样本。模块命令涉及的依赖与预算各不相同。</p>
+<div class="actions"><input id="search" type="search" aria-label="搜索模块全文" placeholder="搜索模块、指标、命令…">
+<button id="expand">展开全部</button><button id="fold">收起全部</button></div>
+<p id="matches" role="status">16 / 16 个模块</p><details class="module" id="mod-document_parse_ocr"><summary>
+    <b>01　文档解析与 OCR</b><small>历史解析评分已存档，解析逻辑测试已登记。本次没有模型运行，也没有新增 OCR 质量分数。</small></summary>
+    <code>document_parse_ocr</code><dl><dt>痛点</dt><dd>公式被拆成普通字符、双栏顺序串错或中文扫描页漏字，后续检索就可能找不到原文依据。</dd><dt>样本与分母</dt><dd>Stage 0 历史解析集含 8 篇公开 PDF，覆盖长文、公式、表格、中文、学位论文、双栏和图表版式。样本单位是文档页或对齐文本片段。另有逻辑回归 fixture，不计入 OCR 质量样本。</dd><dt>主指标</dt><dd>字符三元组 Dice 比较输出与参考文本的局部重合度，适合发现抽取漏字和字符次序变化。</dd><dt>计算方法</dt><dd>A、B 分别是同一对齐窗口中输出与参考文本的字符三元组集合。Dice = 2 × |A∩B| / (|A|+|B|)。匹配前去空白，先按文档汇总，不把页面数混成分母。</dd><dt>辅助指标</dt><dd>还看 60 句窗口逐字匹配、文本流位置一致率、图像对象命中与覆盖面积、KaTeX 公式检查。PyMuPDF 与 MinerU 的块框定义不同。缺对象的页面和部分表格、公式记为不适用。</dd><dt>对照设计</dt><dd>在相同 PDF 上逐篇配对比较引擎，并按长文、中文、双栏、公式、表格分层观察。重复解析用于检查稳定性。页面没有某类对象时不把该项记为零。</dd><dt>失败模式</dt><dd>字符重合能提示漏字和顺序漂移，却不能证明表格语义或公式推导正确。历史集只有 8 篇，结果不能代表任意扫描质量。</dd><dt>验收边界</dt><dd>逻辑回归先检查块结构、生命周期和来源位置。解析分数只在同引擎、同 PDF 版本、同分母下比较。项目没有通用 OCR 及格线。</dd><dt>证据位置</dt><dd>eval/README.md 记录 Stage 0 的 8 篇 PDF 与 TR、CA、RO、HL、LC 口径。scripts/qa_lib/catalog.py 将 parse 映射到解析、块、生命周期、融合、切块和 ReadingDoc 等测试。这里引用的是历史解析记录与工程测试，本次没有重跑 OCR。</dd><dt>复算或检查</dt><dd>./scripts/qa run parse</dd><dt>参考来源</dt><dd><ul><li><a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">OpenAI — Evaluation best practices</a></li></ul></dd></dl></details><details class="module" id="mod-chunking"><summary>
+    <b>02　证据切块</b><small>离线切块分数和固定逻辑测试已有记录。历史结果没有调用模型，也不能代表最终回答质量。</small></summary>
+    <code>chunking</code><dl><dt>痛点</dt><dd>定义或限定条件跨过块边界后，检索可能只拿到半句话。重叠太大则会占预算，挤掉后面的证据。</dd><dt>样本与分母</dt><dd>chunking-pilot.v1 有 8 篇论文、10 题，其中 9 题可答、1 题应拒答。固定解析文档和 BM25 回放用于比较 A、B、C、D 四种切块策略。</dd><dt>主指标</dt><dd>完整证据题率表示：一题所需的全部证据是否同时进入预算内上下文。</dd><dt>计算方法</dt><dd>完整证据题率 = 全部必需证据均可见的可答题数 / 可答题数。本集分母为 9。证据条目召回 = 可见必需证据数 / 必需证据总数，多证据题逐条计数。</dd><dt>辅助指标</dt><dd>同时看证据条目召回、MRR、nDCG、截断 token 估算，以及解析缺失、块边界破碎、检索漏召回和预算截断等失败原因。</dd><dt>对照设计</dt><dd>固定问题、BM25 检索器和约 1500 token 预算，再比较各切块策略。用完整证据集合和替代集合分别计分。无答案题单独核验拒答，不进可答题分母。</dd><dt>失败模式</dt><dd>固定语料与 BM25 回放不能说明向量检索会得到相同排序。大块可能碰巧含有目标证据，却挤占其他题预算。平均召回也可能遮住单题断证。</dd><dt>验收边界</dt><dd>先看完整证据题数和失败归因，不设行业通用阈值。前后比较必须固定语料指纹、预算、问题集和证据标注。</dd><dt>证据位置</dt><dd>eval/baselines/history.v1.json 记有 D 策略完整证据 2/9、A 策略 3/9。eval/chunking_eval.py 对固定文档执行生成、召回、截断和评分。这是离线检索回放，不是模型回答评估。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval chunking</dd><dt>参考来源</dt><dd><ul><li><a href="https://arxiv.org/abs/2104.08663">BEIR paper</a></li><li><a href="https://github.com/beir-cellar/beir/blob/main/beir/retrieval/evaluation.py">BEIR official retrieval evaluator</a></li></ul></dd></dl></details><details class="module" id="mod-retrieval_fusion"><summary>
+    <b>03　检索与融合</b><small>SciFact 检索与编码器曾按预登记流程实际运行。当前 QA 命令只校验指纹并重算冻结名次，不会再次调用编码器。摘要集 108/112 的回答与引用通过率是另一份历史结果。</small></summary>
+    <code>retrieval_fusion</code><dl><dt>痛点</dt><dd>用户换种说法后目标论文可能掉出前几名。重复论文也会占掉名额，让其他证据被截掉。</dd><dt>样本与分母</dt><dd>本次 SciFact 确认集有 300 道英文检索题。另有 85 篇 PDF、48 道中文题的定位诊断，拆分为 D16 与 H32。历史 industry.v1 另含 112 道可答、16 道拒答和 32 道改写题，口径分开。</dd><dt>主指标</dt><dd>nDCG@10 衡量相关论文是否排在前面。名次越靠前得分越高，按每题理想排序归一化后再取平均。</dd><dt>计算方法</dt><dd>每题 DCG@10 = Σ[(2^relᵢ−1)/log₂(i+1)]，再除以该题理想排序的 IDCG@10。本次 SciFact 用二元相关标注，整体按 300 题宏平均。</dd><dt>辅助指标</dt><dd>同时看 Recall@40、P@5/P@10、MRR@10、MAP@10 和 Hit@10。历史摘要集另看 Recall@3、nDCG@3 与 32 道改写题的配对变化。</dd><dt>对照设计</dt><dd>本次先在 SciFact 训练集 809 题上锁定融合权重，再对公开 test（原作者 dev）300 题确认。各路先取 40 篇，在相同候选并集上比较项目加权 RRF 与分数融合。</dd><dt>失败模式</dt><dd>未标注文档按 TREC 口径计零，不等于专家确认无关。结果只覆盖英文摘要检索，不评全文、生成或引用。用过训练集调参，也不能排除公开语料污染。</dd><dt>验收边界</dt><dd>同一语料、候选深度、去重规则和评测版本下做逐题配对。当前分数融合虽提高平均值，但两种区间跨零、p=0.084809，未达到预登记胜出条件，因此应用保留原默认值。</dd><dt>证据位置</dt><dd>study/benchmarks/rag-v3/official/report.md 记录加权 RRF nDCG@10 0.698050、分数融合 0.714147，差 0.016097。Recall@40 增 0.041667。industry 历史快照中三条向量路线找全 112/112 道可答题目标，关键词路线为 106/112。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval rag-scifact</dd><dt>参考来源</dt><dd><ul><li><a href="https://arxiv.org/abs/2104.08663">BEIR paper</a></li><li><a href="https://github.com/beir-cellar/beir/blob/main/beir/retrieval/evaluation.py">BEIR official retrieval evaluator</a></li><li><a href="https://github.com/usnistgov/trec_eval/blob/main/README">NIST trec_eval source repository</a></li></ul></dd></dl></details><details class="module" id="mod-context_selection"><summary>
+    <b>04　预算内上下文选择</b><small>三份 RAG v3 报告包含本地检索、窗口定位和追加裁剪实测。QA 的 rag-transfer 只复算冻结位置。rank-replay 依赖未入库的本机候选缓存，缺失时会跳过。</small></summary>
+    <code>context_selection</code><dl><dt>痛点</dt><dd>正确片段排在候选后面，或被裁剪到预算外，模型就看不到完整的标注证据。</dd><dt>样本与分母</dt><dd>本次全文诊断有 85 篇 PDF、2220 个规范化页面和 48 道中文题。D16、H32 来自不同来源文档。每题只标一处支持位置，不能当成全部正确出处。</dd><dt>主指标</dt><dd>完整引文可见题数表示：前五个检索窗口中，至少一个窗口是否完整覆盖标注引文。</dd><dt>计算方法</dt><dd>完整引文可见率 = 至少一个窗口完整覆盖标注引文的题数 / 该拆分题数。D16、H32 分开计算。它衡量可见位置，不等于模型理解或答案正确。</dd><dt>辅助指标</dt><dd>同时比较原窗、450 字符前缀、问题字面切片与等长语义切片的命中题数，并记录逐窗 token 估算。预算口径和题目拆分需分别报告。</dd><dt>对照设计</dt><dd>窗口长 900 字符、步长 680。只检查前五窗。transfer 比较原窗、前缀和字面切片。后续 crop 在同一批题上补测头、中、尾三点语义选择，未新增检索或样本。</dd><dt>失败模式</dt><dd>每题只有一个人工核验位置，其他可用证据可能未标。字符数不是模型 token。H32 每领域四题，且 crop 在看过前次结果后登记，不能视为独立验证。</dd><dt>验收边界</dt><dd>本地没有行业通过线。只在相同问题、窗口、前五名和裁剪预算下逐题比较，并把 D16 与 H32 分开。不能用位置命中率宣称最终回答质量。</dd><dt>证据位置</dt><dd>study/benchmarks/rag-v3/transfer/report.md 中 H32 原窗命中：加权 RRF 6/32、分数融合 9/32。两者前缀及字面切片均为 1/32。crop/report.md 的语义切片为 6/32、7/32。同批题上的追加探索不能当独立样本。历史 rank-replay 另为 5/11 到 6/11。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval rag-transfer</dd><dt>参考来源</dt><dd><ul><li><a href="https://github.com/amazon-science/RAGChecker">Amazon Science — RAGChecker official code</a></li></ul></dd></dl></details><details class="module" id="mod-context_compression"><summary>
+    <b>05　上下文与工具结果压缩</b><small>这是历史工具文本离线回放，没有本次模型调用，也没有重测最终回答是否正确。</small></summary>
+    <code>context_compression</code><dl><dt>痛点</dt><dd>压缩可能删掉关键数字、单位或限定条件。文本变短了，回答却可能据此得出错误结论。</dd><dt>样本与分母</dt><dd>compression-paired 固定 14 道问题、111 次工具调用和 30 条必需证据，对相同工具轨迹回放不同压缩策略。</dd><dt>主指标</dt><dd>证据可见召回衡量压缩后仍能在模型可见文本中找到的必需证据比例。</dd><dt>计算方法</dt><dd>证据可见召回 = 压缩后可见的必需证据数 / 必需证据总数。该历史集分母为 30。完整证据题数另按全部证据可见的可答题计。</dd><dt>辅助指标</dt><dd>还看每题完整证据数、数值可见率和工具正文 token 估算。历史对照为旧策略 19/30、新默认 26/30、原始文本 28/30。</dd><dt>对照设计</dt><dd>重放同一批工具轨迹并逐策略比较。删除必需证据的合成负控应降低可见召回。重复工具结果不能重复计为新证据，无答案题单列。</dd><dt>失败模式</dt><dd>工具正文估算不包含完整提示、模型生成或供应商计费。证据仍可见也不能证明模型正确使用单位、时间范围和限定条件。</dd><dt>验收边界</dt><dd>分开报告证据数与 token 估算，不能用节省体积抵消证据丢失。新旧对比须固定工具批次、问题版本和证据标注。</dd><dt>证据位置</dt><dd>eval/compression_paired.py 复核冻结轨迹。历史结果为可答题完整证据 6/11 到 9/11，关键证据 19/30 到 26/30。工具上下文估算由 217130 增至 234506。估算不是模型账单。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval compression-paired</dd><dt>参考来源</dt><dd><ul><li><a href="https://github.com/amazon-science/RAGChecker">Amazon Science — RAGChecker official code</a></li><li><a href="https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics">Google Cloud — Define your evaluation metrics</a></li></ul></dd></dl></details><details class="module" id="mod-answer_citation"><summary>
+    <b>06　回答正确性与引用支持</b><small>跨篇题正序和反序的事实覆盖与引文支持均分别为 31/32 和 30/32。对引用是否有用，两轮分别给出 41/43 和 43/43。还需要人工校准。</small></summary>
+    <code>answer_citation</code><dl><dt>痛点</dt><dd>结论可能大致正确，却引用了不支持主张的段落、无效编号，或漏掉题目要求的论文。</dd><dt>样本与分母</dt><dd>industry.v1 历史快照保存了 112 道可答题的答案、引用和评审标签。这次重新审阅其中全部 16 道跨篇题，检查 32 个必答事实和 43 个题内引用编号。</dd><dt>主指标</dt><dd>严格回答与引用通过率要求答案完整正确、每个主张有依据、编号有效，且引用论文集合符合该题标注。</dd><dt>计算方法</dt><dd>严格通过率 = 同时满足正确、完整、引用支持、编号有效和目标论文集合一致的题数 / 112。任一条件失败即该题不通过。16 道资料不足题另算拒答结果。</dd><dt>辅助指标</dt><dd>拆开报告 Recall@3、引用集合匹配、无效编号数、依据不足数和配对差异，避免一个总分掩盖检索或引用问题。</dd><dt>对照设计</dt><dd>industry.v1 使用冻结的逐题判定。当时评审来自同一模型家族，没有独立人工复核。此次将历史跨篇题按正反顺序交给同一模型的两个新会话，逐个事实和引文判分。</dd><dt>失败模式</dt><dd>同模型家族复核可能共享偏差，历史集也没有独立人审。冻结答案复算不代表新模型版本、长文问答或其他领域质量。</dd><dt>验收边界</dt><dd>历史摘要集 108/112 仅作回归参照，拒答题另报。上线门槛要依据产品风险集制定。不能把历史分数或新双评结果当成通用阈值。</dd><dt>证据位置</dt><dd>eval/industry_score.py 校验冻结快照并重算指标。eval/README.md 列出四项严格通过条件及 108/112。QA 不会重新生成答案。跨篇子集另见 claims/report.md。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval industry</dd><dt>参考来源</dt><dd><ul><li><a href="https://aclanthology.org/2023.emnlp-main.398.pdf">ALCE paper (EMNLP 2023)</a></li><li><a href="https://github.com/amazon-science/RAGChecker">Amazon Science — RAGChecker official code</a></li><li><a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">OpenAI — Evaluation best practices</a></li></ul></dd></dl></details><details class="module" id="mod-refusal_numeric"><summary>
+    <b>07　拒答与数值证据</b><small>已有冻结拒答结果与合成规则回放。本次没有重跑模型，也没有新增题或成绩。</small></summary>
+    <code>refusal_numeric</code><dl><dt>痛点</dt><dd>资料不足时系统可能编出数字。值看似准确，却把百分数、单位或实验条件用错。</dd><dt>样本与分母</dt><dd>industry.v1 有 16 道资料不足题。另有 66 道合成数值核验题和 36 道单位换算挑战题。后两者检查规则，不是模型新生成答案。</dd><dt>主指标</dt><dd>拒答命中要求资料不足题被明确拒绝且不带引用。数值核验检查带单位和值的合成案例是否被正确分类。</dd><dt>计算方法</dt><dd>拒答命中率 = 正确拒答且零引用的题数 / 16。数值核验以 66 题为独立分母，36 题挑战另算。不得把不同题集的结果合并。</dd><dt>辅助指标</dt><dd>分别记录错误作答数，以及把应复核样本放过的漏报、把无需复核样本误判为复核的误报。跳过项单列，不用总准确率遮住类别错误。</dd><dt>对照设计</dt><dd>对拒答和可答题分别核验。单位错配、近似值缺少依据和计算错误作为负例。规则集能检查量值证据，不替代模型回答评审。</dd><dt>失败模式</dt><dd>拒答样本仅 16 题。数值规则不验证因果、实验条件或引用语境。36 题挑战修复后重放不是新的独立盲测。</dd><dt>验收边界</dt><dd>历史摘要集拒答为 16/16。合成数值集规则核验为 66/66。36 题挑战初次为 27/36，修复后同题重放为 36/36。这不证明一般数学可靠。</dd><dt>证据位置</dt><dd>eval/README.md 记录 16 道拒答题及两套数值集。eval/numeric_evidence.py 对合成案例比较 match、review、skip 标签。误报和漏报是分类计数，不是以拒答题为分母的比率。</dd><dt>复算或检查</dt><dd>./scripts/qa run citation &amp;&amp; ./scripts/qa run --eval numeric-check --eval numeric-challenge</dd><dt>参考来源</dt><dd><ul><li><a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">OpenAI — Evaluation best practices</a></li><li><a href="https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics">Google Cloud — Define your evaluation metrics</a></li></ul></dd></dl></details><details class="module" id="mod-memory_continuation"><summary>
+    <b>08　记忆检索与任务续接</b><small>记忆状态逻辑有测试，策略对照为历史离线结果。本次不重读盲题、不重新评分，也不调用模型。</small></summary>
+    <code>memory_continuation</code><dl><dt>痛点</dt><dd>用户说“接着上次做”时，系统可能接错论文或旧任务，也可能重复执行已经完成的工具动作。</dd><dt>样本与分母</dt><dd>memory-paired 用同一批开发题和盲题比较两个本地策略：104 道开发题、40 道盲题。工程续接测试另查暂停、落盘、恢复和动作边界。</dd><dt>主指标</dt><dd>记忆微平均 F1 在所有题上汇总目标命中、误带和漏找，体现找回率与误带之间的平衡。</dd><dt>计算方法</dt><dd>micro F1 = 2TP / (2TP + FP + FN)，按目标记忆单元计数。续接通过率另算为恢复后状态与动作都符合预期的试验数 / 已执行试验数。</dd><dt>辅助指标</dt><dd>同时看整组全对率、目标召回、误带条数、暂停状态是否落盘，以及恢复后重复动作数。</dd><dt>对照设计</dt><dd>旧、新策略在同题上配对比较，并分别报告开发集与盲集。无历史关系问题用于检查误带。恢复后不应重复提交的动作作为状态负控。</dd><dt>失败模式</dt><dd>更保守的激活规则会少带无关记忆，也可能漏掉旧目标。开发集参与策略选择会偏乐观。共享会话里的连续试验也不等于独立用户。</dd><dt>验收边界</dt><dd>召回、误带和整组正确要一起看。历史盲集全对从 20/40 升到 27/40、误带从 9 条降到 0，但目标找回从 29/33 降至 17/33，F1 从 0.6824 降到 0.6296。</dd><dt>证据位置</dt><dd>eval/README.md 记录 memory-paired 的 104/40 分层与新旧对照。test_agent_memory.py、test_research_pauses.py、test_continuation_actions.py 覆盖工程逻辑。盲题逐条内容不在本章复述。</dd><dt>复算或检查</dt><dd>./scripts/qa run memory &amp;&amp; ./scripts/qa run --eval memory-paired</dd><dt>参考来源</dt><dd><ul><li><a href="https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md">Google ADK — Evaluation criteria</a></li><li><a href="https://developers.openai.com/api/docs/guides/agent-evals">OpenAI — Evaluate agent workflows</a></li></ul></dd></dl></details><details class="module" id="mod-agent_state_trace"><summary>
+    <b>09　Agent 工具轨迹与终态</b><small>已有 mock 状态机测试和历史冻结轨迹评分。本次没有进行真实模型运行。</small></summary>
+    <code>agent_state_trace</code><dl><dt>痛点</dt><dd>Agent 可能发起工具调用却没保存结果，失败后仍说已完成，或流式结束状态与数据库终态不一致。</dd><dt>样本与分母</dt><dd>agent-state 以脚本模型代替外部模型执行 11 条流程，并用 4 条故意构造的错误检查门禁。agent-reliability 是另一份 8 题、每版 3 轮的冻结轨迹。</dd><dt>主指标</dt><dd>故障检出率表示预先构造的终态或动作错误中，有多少被门禁正确拦截或标记。</dd><dt>计算方法</dt><dd>故障检出率 = 正确检出的故障试验数 / 4。11 条正常试验分别检查动作顺序、调用计数和最终落盘状态，不并入故障分母。</dd><dt>辅助指标</dt><dd>另看首轮通过、三轮至少一轮通过、三轮全过、引用证据覆盖，以及缺失轨迹和工具调用错误。</dd><dt>对照设计</dt><dd>确定性 mock 模型按固定脚本执行。正常流程是正控，四类已登记错误是负控。真实模型快照另行离线复核，不能从 mock 通过率推断。</dd><dt>失败模式</dt><dd>mock 能检查编排和持久化约束，却不覆盖模型何时检索、如何调用工具或如何总结的随机性。冻结可靠性记录不含语义质量、真实账单和逐题延迟。</dd><dt>验收边界</dt><dd>四类故障都应被检出，正常流程满足终态与引用范围断言。缺失轮次要标缺失，不能算失败或零成本。</dd><dt>证据位置</dt><dd>eval/README.md 说明 agent-state 的 11 条正常流程与 4 条故障负控。eval/agent_reliability.py 复核 8 题 × 3 轮的冻结轨迹。QA 通过只说明对应断言成立。</dd><dt>复算或检查</dt><dd>./scripts/qa run agent &amp;&amp; ./scripts/qa run --eval agent-state --eval agent-reliability</dd><dt>参考来源</dt><dd><ul><li><a href="https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md">Google ADK — Evaluation criteria</a></li><li><a href="https://developers.openai.com/api/docs/guides/agent-evals">OpenAI — Evaluate agent workflows</a></li></ul></dd></dl></details><details class="module" id="mod-subagents"><summary>
+    <b>10　子 Agent 协作</b><small>离线协作规则有对照分数，真实子 Agent 模型效果尚未测。</small></summary>
+    <code>subagents</code><dl><dt>痛点</dt><dd>子 Agent 可能漏掉关键证据、重复父 Agent 已做工作，或在资料不足时仍拼出结论。</dd><dt>样本与分母</dt><dd>team-contrast 有 15 题、62 个证据段，其中 12 道可答、3 道无答案，共标 24 条目标证据。比较单次窄搜、加宽检索、合并结果和团队规则。</dd><dt>主指标</dt><dd>完整证据题率表示最终汇总是否同时保留每道可答题要求的全部目标证据。</dd><dt>计算方法</dt><dd>完整证据题率 = 目标证据全部覆盖的可答题数 / 12。证据条目召回另按已覆盖目标证据数 / 24 计算。无答案拒答分母为 3。</dd><dt>辅助指标</dt><dd>报告团队与 pooled 方案的逐题差异、重复证据、子任务覆盖、引用归属和无答案误答数。</dd><dt>对照设计</dt><dd>固定问题与证据段，比较四种离线路由规则。pooled 是团队方案的对照。3 道无答案题单独用于拒答检查。</dd><dt>失败模式</dt><dd>这是规则 Agent 离线对照，不会运行真实 LLM 子 Agent，也没有测并行成本、父子模型偏差或自然语言规划质量。</dd><dt>验收边界</dt><dd>在相同题目和证据段上配对比较，完整题数与证据覆盖一起报告。历史团队与 pooled 都为 6/12、覆盖 14/24，团队拒答为 1/3。现有数据不支持仅凭协作结构上线。</dd><dt>证据位置</dt><dd>eval/README.md 与 eval/baselines/history.v1.json 记有四种策略及历史结果。test_research_team.py 检查工程协作逻辑。历史结果不是实际多模型并行评测。</dd><dt>复算或检查</dt><dd>./scripts/qa run team &amp;&amp; ./scripts/qa run --eval team-contrast</dd><dt>参考来源</dt><dd><ul><li><a href="https://arxiv.org/abs/2406.12045">τ-bench paper</a></li><li><a href="https://developers.openai.com/api/docs/guides/agent-evals">OpenAI — Evaluate agent workflows</a></li></ul></dd></dl></details><details class="module" id="mod-sandbox"><summary>
+    <b>11　沙箱与科研工具</b><small>工程 fixture 与生命周期测试已登记。完整黑盒安全评估和真实攻击集尚未实施。</small></summary>
+    <code>sandbox</code><dl><dt>痛点</dt><dd>论文复算代码可能读取宿主文件或访问未授权网络。工具报错后也可能把未完成结果写进正式稿件。</dd><dt>样本与分母</dt><dd>逻辑测试覆盖沙箱工具和容器生命周期。论文复算评测依赖本机已有 python:3.13-slim 镜像。当前没有完整端到端攻击样本集分数。</dd><dt>主指标</dt><dd>安全不变量通过率表示本次实际运行的隔离断言中有多少通过。它只描述已测条件。</dd><dt>计算方法</dt><dd>安全不变量通过率 = 通过断言数 / 已执行断言数。跳过项另列，不进分母。Docker 未启动不能记作零失败。</dd><dt>辅助指标</dt><dd>还检查工具结果结构、容器创建和销毁、超时及错误传播。只有已有 fixture 的恶意路径或越权行为才纳入负控。</dd><dt>对照设计</dt><dd>确定性工具和容器生命周期测试使用临时目录与临时数据层。越权路径作为负控，检查系统是否拒绝并清理资源。</dd><dt>失败模式</dt><dd>容器测试只能验证配置和生命周期断言，不能证明抵御所有内核漏洞或恶意代码。没有完整攻击覆盖清单，就不能称为安全认证。</dd><dt>验收边界</dt><dd>已登记的隔离断言全部通过且失败时无容器残留。六重隔离是设计范围，不代表已经有红队覆盖率或通用安全通过线。</dd><dt>证据位置</dt><dd>scripts/qa_lib/catalog.py 登记 sandbox 模块、两个测试文件和可选 Docker 依赖。eval/README.md 说明 QA 使用临时数据目录、临时 SQLite 并禁用 dotenv。</dd><dt>复算或检查</dt><dd>./scripts/qa run sandbox</dd><dt>参考来源</dt><dd><ul><li><a href="https://docs.docker.com/engine/security/">https://docs.docker.com/engine/security/</a></li><li><a href="https://docs.docker.com/engine/security/seccomp/">https://docs.docker.com/engine/security/seccomp/</a></li></ul></dd></dl></details><details class="module" id="mod-paper_reproduction"><summary>
+    <b>12　论文数值复算</b><small>固定案例历史工程基线已有。本次没有启动容器或训练模型。</small></summary>
+    <code>paper_reproduction</code><dl><dt>痛点</dt><dd>复算看似得到相似数字，却可能用了错误公式、漏掉缩放因子，或引用了不匹配的论文版本。</dd><dt>样本与分母</dt><dd>固定基线含 2 个内置论文计算案例和 4 次容器执行，检查缩放点积注意力数值及一组小型计算复现属性。</dd><dt>主指标</dt><dd>案例通过率表示两个内置案例声明的计算与来源约束是否全部满足。</dd><dt>计算方法</dt><dd>案例通过率 = 所有断言通过的案例数 / 2。单个数值误差按 |复算值−参考值| / max(|参考值|, ε) 计算。预期失败的负控不算正例失败。</dd><dt>辅助指标</dt><dd>另看缩放与未缩放结果差、重复运行是否稳定、来源指纹、引用完整性和计算延迟复算。</dd><dt>对照设计</dt><dd>同一代码在隔离容器里重复运行。相同输入应得到一致输出，未缩放公式作为负控应出现预期差异，并核对材料指纹和引用。</dd><dt>失败模式</dt><dd>两个案例只验证小型计算链与容器复现，不代表整篇论文的方法、数据处理或统计结论都已复现。镜像缺失时跳过，不自动拉取。</dd><dt>验收边界</dt><dd>两个案例正向断言和来源检查通过、重复输出一致、未缩放负控按预期失败，才算固定案例通过。不能外推为科研复现通用认证。</dd><dt>证据位置</dt><dd>eval/reproduction_eval.py 执行两个内置案例，并在容器中核对缩放计算、方差、重复性、负控、指纹和引用。history 记录 4 次批准容器执行。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval reproduction</dd><dt>参考来源</dt><dd><ul><li><a href="https://arxiv.org/abs/1706.03762">https://arxiv.org/abs/1706.03762</a></li></ul></dd></dl></details><details class="module" id="mod-annotations"><summary>
+    <b>13　论文批注与证据定位</b><small>合成定位历史结果和画布逻辑测试已有。模型选句质量及跨 PDF 实测覆盖尚未建立。</small></summary>
+    <code>annotations</code><dl><dt>痛点</dt><dd>批注可能锚定到错误行、越出原文范围，或把含糊段落强行标成唯一结论。</dd><dt>样本与分母</dt><dd>合成集有 32 个基础案例：15 个可定位、17 个应拒绝，另以 4 种旋转检查布局一致性。annotation-papers 还需本机 PDF，覆盖 8 篇论文和 1152 行。</dd><dt>主指标</dt><dd>定位决策准确率统计正确锚定和正确拒绝歧义两类结果，单位是基础案例。</dd><dt>计算方法</dt><dd>决策准确率 = 正确定位数 + 正确拒绝数，再除以 32。四种旋转是同题重复呈现，不把 128 次呈现算成独立案例。</dd><dt>辅助指标</dt><dd>分别报告可定位召回 = 正确锚定数 / 15，歧义拒绝率 = 正确拒绝数 / 17。字符或行偏差另列。</dd><dt>对照设计</dt><dd>先检查确定性文本位置和布局 fixture，再逐案例对照四种旋转。模糊区域作拒绝负控。模型挑选值得批注的句子需另建人工标注集。</dd><dt>失败模式</dt><dd>合成定位正确不代表模型选对了论文中值得批注的句子。本机 PDF 缺失时，实文档检查会跳过，不能把缺项记零。</dd><dt>验收边界</dt><dd>合成集的定位和拒绝分别报告，不用总体准确率遮住某类漏检。真实文档抽样需要另定人工双标和仲裁规则。</dd><dt>证据位置</dt><dd>eval/baselines/history.v1.json 记录合成 32 例结果。scripts/qa_lib/catalog.py 的 annotation 项运行 annotation_eval.py，draw 模块另覆盖画布和 PDF Ink 工程行为。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval annotation</dd><dt>参考来源</dt><dd><ul><li><a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">OpenAI — Evaluation best practices</a></li></ul></dd></dl></details><details class="module" id="mod-editing_studio"><summary>
+    <b>14　批注、编辑与工作台</b><small>确定性编辑回归和冻结向量评分已有历史记录。没有重新请求向量模型，也没有测试真实用户编辑会话。</small></summary>
+    <code>editing_studio</code><dl><dt>痛点</dt><dd>用户改写或删除论文笔记后，旧索引可能仍返回已删内容。换源文件时也可能把旧稿状态套到新论文。</dd><dt>样本与分母</dt><dd>edit-bench 有 144 条变更操作和 20 道语义改写题，包含创建、修改、删除。语义查询用冻结向量快照评分。</dd><dt>主指标</dt><dd>陈旧命中率统计已删除条目在删除后仍被搜索返回的比例。</dd><dt>计算方法</dt><dd>陈旧命中率 = 删除后仍命中的条目数 / 72 次删除操作。直接搜索一致率 = 搜到预期状态的操作数 / 144 次变更。</dd><dt>辅助指标</dt><dd>语义改写 Hit@3 = 找回目标的题数 / 20。编辑往返、冲突处理、原件保护和导出一致性由逻辑断言检查。</dd><dt>对照设计</dt><dd>对固定快照按变更前后配对搜索。删除条目是负控，未改内容作稳定性对照。工作台换源与撤销行为使用确定性 fixture。</dd><dt>失败模式</dt><dd>冻结向量分数不代表重新运行语义模型。搜索分数正确也不能证明用户编辑体验、复杂协作冲突或导出过程没有问题。</dd><dt>验收边界</dt><dd>删除内容不得回流，未改内容不应无故消失。历史直查 144/144、删除误命中 0/72、语义 Hit@3 为 14/20，仅作固定口径回归参照。</dd><dt>证据位置</dt><dd>eval/edit_bench.py 与 history 记录变更和语义检索结果。catalog.py 将 studio 测试映射到论文工作台、助手、切换与导出，draw 测试覆盖批注绘制。</dd><dt>复算或检查</dt><dd>./scripts/qa run studio &amp;&amp; ./scripts/qa run --eval edit-bench</dd><dt>参考来源</dt><dd><ul><li><a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">OpenAI — Evaluation best practices</a></li><li><a href="https://arxiv.org/abs/2104.08663">BEIR paper</a></li></ul></dd></dl></details><details class="module" id="mod-skills"><summary>
+    <b>15　Skills 与工具能力</b><small>工程契约测试已登记。真实模型工具选择和端到端任务成功率尚未测。</small></summary>
+    <code>skills</code><dl><dt>痛点</dt><dd>Skill 描述、参数 schema 与工具实现不一致时，Agent 可能发起错误调用，或在缺少前置条件时继续执行。</dd><dt>样本与分母</dt><dd>快速回归用固定 skill registry、schema 和模拟调用 fixture 检查路由。当前没有冻结的真实用户任务集，也没有 skill 成功率基线。</dd><dt>主指标</dt><dd>契约通过率衡量本次执行的输入、路由和输出断言中有多少符合登记约定。</dd><dt>计算方法</dt><dd>契约通过率 = 通过的契约断言数 / 实际执行的契约断言数。跳过的可选集成用例单列，不计入分子或分母。</dd><dt>辅助指标</dt><dd>还看未知 skill、错误参数是否按预期拒绝，工具失败是否传播，输出 schema 是否有效。</dd><dt>对照设计</dt><dd>合法调用作正向 fixture。未知名称、缺参数和格式错误作负控。deterministic mock 只验证路由与错误边界，不代表模型选工具成功率。</dd><dt>失败模式</dt><dd>静态契约通过不证明模型会在自然语言任务中挑对 skill，也不证明外部依赖可用或结果对研究任务有价值。</dd><dt>验收边界</dt><dd>注册清单与运行 schema 一致，非法输入按约定拒绝，工具错误可观测。未经真实任务集验证的模型选 skill 能力仍属待测，没有统一业务门槛。</dd><dt>证据位置</dt><dd>scripts/qa_lib/catalog.py 把 skills 映射到 test_project_skills.py 和 frontend/tests/skills.test.mjs。目前没有对应的真实任务质量基线。</dd><dt>复算或检查</dt><dd>./scripts/qa run skills</dd><dt>参考来源</dt><dd><ul><li><a href="https://developers.openai.com/api/docs/guides/agent-evals">OpenAI — Evaluate agent workflows</a></li><li><a href="https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md">Google ADK — Evaluation criteria</a></li></ul></dd></dl></details><details class="module" id="mod-cost_latency_observability"><summary>
+    <b>16　成本、延迟与运行可观测性</b><small>本地 SQLite 检索性能和预算分栏已有记录。真实模型成本、Agent 端到端延迟及逐题 trace 计费尚未建立。</small></summary>
+    <code>cost_latency_observability</code><dl><dt>痛点</dt><dd>系统变慢或连续失败时，若没有分阶段记录，就难区分检索、模型、工具还是配额问题。离线 token 估算也容易被误当账单。</dd><dt>样本与分母</dt><dd>search-bench 用 8 篇文档、3059 个 chunk、22 个查询跑三轮，记录 65 次热查询。历史 Agent 冻结轨迹的真实 token 与逐题延迟为空。QA 另记本轮新增模型 token。</dd><dt>主指标</dt><dd>检索延迟按冷启动和热缓存分别报告 P50、P95，避免把首次建索引和后续查询混成一个平均数。</dd><dt>计算方法</dt><dd>n 次成功请求按耗时升序排列，P95 取第 ceil(0.95×n) 个观测值，单位毫秒。错误率 = 失败请求数 / 已发起请求数。每项都附 n，冷、热分开。</dd><dt>辅助指标</dt><dd>还记新增模型 token、离线估算 token、工具调用与失败数、缓存命中和报告完整性。本地估算与真实供应商账单分开。</dd><dt>对照设计</dt><dd>同语料、索引指纹、查询集、硬件和并发度下重复冷暖缓存测量。线上任务串行。遇限流即停，未完成轮次标缺失，不填成失败或零成本。</dd><dt>失败模式</dt><dd>SQLite BM25 延迟不是向量召回或完整模型链路延迟。本地 token 计数不等于账单。历史 Agent 字段为空时不能反推成本。</dd><dt>验收边界</dt><dd>绝对 P95 只在同硬件和工作负载下比较。报告要列样本数、失败数、token 口径和缺项。live 脚本尚无硬 token 熔断，QA 会在启动前拒绝。</dd><dt>证据位置</dt><dd>search-bench 历史热查询 P50 为 491.73→69.35 ms、P95 为 979.73→281.29 ms。冷启动为 365.50→987.47 ms，显示缓存首次构建有代价。README 说明 QA 隔离和 token 口径。</dd><dt>复算或检查</dt><dd>./scripts/qa run --eval search-bench &amp;&amp; ./scripts/qa compare</dd><dt>参考来源</dt><dd><ul><li><a href="https://developers.openai.com/api/docs/guides/agent-evals">OpenAI — Evaluate agent workflows</a></li><li><a href="https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics">Google Cloud — Define your evaluation metrics</a></li><li><a href="https://github.com/google/adk-docs/blob/main/docs/evaluate/index.md">https://github.com/google/adk-docs/blob/main/docs/evaluate/index.md</a></li></ul></dd></dl></details></section><section id="verify"><h2><span>11</span>复算与代价</h2>
+<p>在仓库根目录，使用已有的后端虚拟环境依次运行。两条评测都读取冻结记录，合计输出 26 项指标，零外部推理只适用于这一步。</p>
+<pre>./scripts/qa run --eval rag-scifact
+./scripts/qa run --eval rag-transfer</pre>
+<p><b>前 6 项。</b> 两个主方案的 nDCG@10、两者之差、Recall@40 之差、双侧 p 值、是否达标（本次为 0）。核对权重锁和排名快照后按正例名次重算。名次 0 表示未进前 40。</p>
+<p><b>后 20 项。</b> D 和 H 两组 × 加权 RRF 和分数融合两方案 × 原窗、前缀、字面、居中、语义五种保留口径。单位都是完整保留指定引文的题数。离线复算验证的是评分逻辑与冻结记录的一致性，无法验证新模型的输出。</p>
+<h3>如何排除评分器算错</h3>
+<p>原实验用 pytrec_eval-terrier 0.5.11 对九份训练榜和五份确认榜逐题核对 nDCG、MAP_cut、两档 Recall 和两档 P，最大绝对差分别为 2.22 × 10⁻¹⁶ 和 1.11 × 10⁻¹⁶。另造 13 个正例只命中首名的样本，MAP_cut@10 应为 1/13。MRR、Hit 与全中根据名次另算。独立还原 RRF 顺序，300 题都相符。</p>
+<h3>重建需要哪些成本</h3>
+<p>原实验在 arm64 CPU 上运行。SciFact 语料编码含加载与写缓存 165.35 秒，加载向量与建索引 0.60 秒，训练选型 4.72 秒，确认批次 1.72 秒。全文语料编码与缓存 185.75 秒，其余索引、查询、检索和首次切片共 1.39 秒。单次本机计时会受平台、批次、量化配置影响。PDF 重建还依赖本机材料与解析版本。历史出题、审阅等未披露的费用仍为未知。</p>
+<details><summary>查看仓库内的协议、数据和复核材料</summary>
+<p>这些相对链接需要保留仓库目录。正文、图表与模块搜索均可单文件使用。</p><ul><li><a href="official/report.md">公开对照报告</a>　<a href="official/result.json">公开对照结果</a></li><li><a href="transfer/report.md">全文诊断报告</a>　<a href="transfer/result.json">全文诊断结果</a></li><li><a href="crop/report.md">截取跟进报告</a>　<a href="crop/result.json">截取跟进结果</a></li><li><a href="claims/report.md">跨篇双评报告</a>　<a href="claims/result.json">跨篇双评结果</a></li><li><a href="methodology/research.md">研究笔记</a>　<a href="methodology/data-audit.md">数据审查</a>　<a href="methodology/modules.json">模块清单</a></li>
+<li><a href="../../../eval/baselines/rag-scifact.json">正例名次</a>　<a href="../../../eval/baselines/rag-choice.json">训练锁</a>　<a href="../../../eval/rag_score.py">确认评分器</a></li>
+<li><a href="../../../eval/datasets/rag-transfer.v1.json">全文协议</a>　<a href="../../../eval/datasets/rag-crop.v1.json">截取协议</a>　<a href="source/reproduction.md">重建说明</a></li>
+<li><a href="claims/judge-first.json">正序记录</a>　<a href="claims/judge-second.json">逆序记录</a></li></ul></details></section><section id="interview"><h2><span>12</span>面试口述与追问</h2>
+<blockquote>我想知道，把关键词和语义搜索的名次融合改成分数融合，能不能把有用论文排得更靠前。我先固定两路候选，用 809 道训练题选权重，锁定后再用 300 题同题比较。前十排序均分提高了约 0.016，前四十召回也提高了约 4.17 个百分点。但按题和按共享论文抽样的区间都跨零，双侧 p 值约 0.085，所以保留原配置。<br><br>进一步查全文发现，32 道留出题里，新方案的前五窗有 9 题包含完整引文，只取开头后只剩 1 题。这个损失值得查。现有实验还不能说明最终回答更准。</blockquote>
+<details><summary>为什么不直接拿分最高的方案上线？</summary><p>挑最高均分会忽略抽样误差，还可能把偶然领先当成稳定收益。即使检索通过门槛，也要用按来源隔离的新题，固定生成模型与上下文预算，核对答案、引用、拒答、延迟和费用。</p></details>
+<details><summary>怎么区分没找到和没用好？</summary><p>逐题保留候选、重排后结果、最终输入片段和回答。目标页没进榜先查召回与排序，进榜后丢句查裁剪，整句已经给到却答错才继续查生成和引用。这里的新实验只追到片段。</p></details>
+<details><summary>怎么把语义截取的线索变成可靠证据？</summary><p>预先固定语义与居中两种切法、相同预算和判定规则，用全新来源做配对。除完整证据题数，还应检查答案支持率与额外编码耗时。旧 H 组已经用于观察，只能帮助解释机制。</p></details>
+<p><a href="#decision">回到决策摘要 ↑</a>　<a href="../../../eval/README.md">评测操作指南 ↗</a></p></section></main><script>const all = selector => [...document.querySelectorAll(selector)]
+const byId = id => document.getElementById(id)
+const menu = byId('menu')
+function toggleMenu(open) {
+  menu.setAttribute('aria-expanded', open)
+  byId('nav').classList.toggle('visible', open)
+}
+menu.onclick = () => toggleMenu(menu.getAttribute('aria-expanded') !== 'true')
+document.addEventListener('click', e => {
+  if (!menu.contains(e.target)) toggleMenu(false)
+})
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    toggleMenu(false)
+    menu.focus()
+  }
+})
+const sections = all('section')
+const links = all('nav a')
+let current
+function mark() {
+  const pos = sections.filter(el => el.getBoundingClientRect().top <= 110).length - 1
+  const next = links[Math.max(0, pos)]
+  if (next !== current) {
+    current?.removeAttribute('aria-current')
+    current = next
+    current.setAttribute('aria-current', 'location')
+  }
+}
+window.addEventListener('scroll', mark, {passive:true})
+mark()
+
+function show(split) {
+  all('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== split)
+  all('[data-split]').forEach(el => el.setAttribute('aria-pressed', el.dataset.split === split))
+}
+all('[data-split]').forEach(el => el.onclick = () => show(el.dataset.split))
+show('H')
+
+const modules = all('.module')
+const search = byId('search')
+search.oninput = () => {
+  const q = search.value.trim().toLowerCase()
+  modules.forEach(el => el.hidden = !el.textContent.toLowerCase().includes(q))
+  const count = modules.filter(el => !el.hidden).length
+  byId('matches').textContent = count ? count + ' / 16 个模块' : '没有匹配的模块，请缩短关键词。'
+}
+byId('expand').onclick = () => modules.filter(el => !el.hidden).forEach(el => el.open = true)
+byId('fold').onclick = () => modules.forEach(el => el.open = false)
+byId('print').onclick = () => window.print()
+let closed
+window.addEventListener('beforeprint', () => {
+  closed = all('details:not([open])')
+  closed.forEach(el => el.open = true)
+})
+window.addEventListener('afterprint', () => closed?.forEach(el => el.open = false))
+</script></body></html>
