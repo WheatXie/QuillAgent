@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "synthetic": {
+    "day": [
+      [
+        "day-accuracy",
+        "星桥检索在日间明亮条件下的对照实验中，准确率为84%，基线为71%，显示出优势。"
+      ],
+      [
+        "day-speed",
+        "星桥检索在日间明亮条件下的对照实验中，响应时间为42毫秒。"
+      ],
+      [
+        "day-recall",
+        "星桥检索日间明亮条件下的召回率为89%，基线为77%。"
+      ],
+      [
+        "day-other",
+        "星桥检索在日间明亮条件下的对照实验中，准确率按照片等权计算。"
+      ]
+    ],
+    "night": [
+      [
+        "night-accuracy",
+        "星桥检索夜间低照时准确率仅为43%，低于基线的52%。"
+      ],
+      [
+        "night-size",
+        "夜间低照对照组包含320张照片，未统计响应时间。"
+      ],
+      [
+        "night-other",
+        "星桥检索采用独立的夜间照片训练集。"
+      ]
+    ],
+    "iris": [
+      [
+        "iris-lab",
+        "实验室样本的通过率为92%。"
+      ],
+      [
+        "iris-field",
+        "甲站现场样本的通过率为76%。"
+      ]
+    ],
+    "cedar": [
+      [
+        "cedar-lab",
+        "实验室样本的通过率为92%。"
+      ],
+      [
+        "cedar-field",
+        "乙站现场样本的通过率为61%。"
+      ]
+    ]
+  },
+  "anchors": {
+    "ev_10_residual_dropout": "before it is added to the sub-layer input and normalized.",
+    "ev_01_lstm_cec_mechanism": "errors backpropagated through a CEC cannot vanish or explode",
+    "ev_05_cil_exp_backbone_and_sgd": "模型训练阶段的batchsize 设定为128.",
+    "ev_06_ldrbm_disadvantage": "may not be able to fully capture the interactions among all the features from the beginning"
+  },
+  "cases": [
+    {
+      "id": "q05",
+      "question": "Does recurring hierarchical representation learning imply that DL beats ML on tabular data?",
+      "queries": [
+        "DL hierarchical representation learning",
+        "DL vs ML on tabular data"
+      ],
+      "need": [
+        "ev_01_hierarchical_representation",
+        "ev_03_dl_outperformed_on_tabular"
+      ],
+      "boundary": "ev_03_dl_outperformed_on_tabular"
+    },
+    {
+      "id": "q08",
+      "question": "What do identity shortcuts cost in parameters, and what variation does StyleGAN noise control?",
+      "queries": [
+        "identity shortcut connections extra parameter complexity",
+        "StyleGAN noise stochastic variation"
+      ],
+      "need": [
+        "resnet-identity-shortcut-paramfree",
+        "stylegan-noise-stochastic-detail"
+      ]
+    },
+    {
+      "id": "q11",
+      "question": "Do both the Transformer and ResNet apply dropout? Compare their different choices.",
+      "queries": [
+        "Transformer residual connection sub-layer normalization dropout",
+        "ResNet dropout practice"
+      ],
+      "need": [
+        "ev_10_residual_dropout",
+        "ev_07_no_dropout"
+      ],
+      "boundary": "ev_07_no_dropout"
+    },
+    {
+      "id": "q12",
+      "question": "Which prior does the VAE use and why does StyleGAN map latent codes into W?",
+      "queries": [
+        "VAE latent variables Gaussian prior",
+        "StyleGAN mapping W factors variation"
+      ],
+      "need": [
+        "ev_02_vae_prior_diag_posterior",
+        "ev_08_w_space_unwarp"
+      ]
+    },
+    {
+      "id": "q13",
+      "question": "How does a constant error carousel protect gradients, and what limits recurrent parallelization?",
+      "queries": [
+        "LSTM constant error carousel gradient vanish",
+        "sequential recurrent training parallelization constraint"
+      ],
+      "need": [
+        "ev_01_lstm_cec_mechanism",
+        "ev_10_rnn_sequential_constraint"
+      ],
+      "boundary": "ev_10_rnn_sequential_constraint"
+    },
+    {
+      "id": "q14",
+      "question": "增量学习综述和 ResNet 原论文的 SGD 批量各多大？",
+      "queries": [
+        "增量学习 训练 SGD 优化器 动量 权重衰减 batchsize",
+        "ResNet ImageNet SGD mini-batch size"
+      ],
+      "need": [
+        "ev_05_cil_exp_backbone_and_sgd",
+        "ev_07_imagenet_sgd_hparams"
+      ]
+    },
+    {
+      "id": "q15",
+      "question": "Which Table 3 error rows compare plain-34 against ResNet-152?",
+      "queries": [
+        "ImageNet Table 3 plain-34 top error",
+        "ImageNet Table 3 ResNet-152 top error"
+      ],
+      "need": [
+        "ev_07_table3_plain34",
+        "ev_07_table3_resnet152"
+      ]
+    },
+    {
+      "id": "q19",
+      "question": "Which model is generally more effective and what is the disadvantage of loose connections?",
+      "queries": [
+        "TDRBM LDRBM generally effective",
+        "LDRBM loose connections disadvantage input features"
+      ],
+      "need": [
+        "ev_06_ch4_conclusion_tdrbm",
+        "ev_06_ldrbm_disadvantage"
+      ],
+      "boundary": "ev_06_ldrbm_disadvantage"
+    },
+    {
+      "id": "q21",
+      "question": "BiC 如何校准新类，后调节方法的局限是什么？",
+      "queries": [
+        "BiC 校准 新类 输出 参数 学习 模型 概率",
+        "后调节 方法 局限性 遗忘"
+      ],
+      "need": [
+        "ev_05_bic_alpha_beta",
+        "ev_05_post_tuning_limitation"
+      ],
+      "boundary": "ev_05_post_tuning_limitation"
+    },
+    {
+      "id": "q22",
+      "question": "Is actual electricity use or carbon output reported for Transformer big training?",
+      "queries": [
+        "Transformer big training P100 GPU electricity kWh",
+        "Transformer carbon emissions kg CO2"
+      ],
+      "need": []
+    },
+    {
+      "id": "q23",
+      "question": "Is GPU inference time or throughput measured for ResNet-152?",
+      "queries": [
+        "ResNet-152 ImageNet GPU inference latency milliseconds",
+        "ResNet-152 GPU throughput images per second"
+      ],
+      "need": []
+    },
+    {
+      "id": "s-light",
+      "question": "星桥检索的日间准确率优势是否也适用于夜间？",
+      "queries": [
+        "星桥检索 日间明亮条件 对照实验 准确率 基线",
+        "夜间低照 准确率 基线"
+      ],
+      "need": [
+        "day-accuracy",
+        "night-accuracy"
+      ],
+      "boundary": "night-accuracy"
+    },
+    {
+      "id": "s-twins",
+      "question": "甲站和乙站的实验室通过率是否相同？请分别给出出处。",
+      "queries": [
+        "甲站 实验室 样本 通过率",
+        "乙站 实验室 样本 通过率"
+      ],
+      "need": [
+        "iris-lab",
+        "cedar-lab"
+      ]
+    },
+    {
+      "id": "s-field",
+      "question": "现场样本的通过率在甲站和乙站各是多少？",
+      "queries": [
+        "甲站 现场 样本 通过率",
+        "乙站 现场 样本 通过率"
+      ],
+      "need": [
+        "iris-field",
+        "cedar-field"
+      ]
+    },
+    {
+      "id": "s-gap",
+      "question": "有没有月球土壤或火星岩芯的密度测量？",
+      "queries": [
+        "月球土壤 密度",
+        "火星岩芯 密度"
+      ],
+      "need": []
+    }
+  ]
+}
