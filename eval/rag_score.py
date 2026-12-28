@@ -154,7 +154,11 @@ def replay(folder: Path = FROZEN) -> dict:
     config = json.loads(PROTOCOL.read_bytes())
     raw = (folder / "rag-choice.json").read_bytes()
     lock = json.loads(raw)
-    test = json.loads((folder / "rag-scifact.json").read_bytes())
+    test_raw = (folder / "rag-scifact.json").read_bytes()
+    expected = "a9dca0ebd4f8e55d49b3cf32a8389acd76dfcb37251edaee30a1bfc0ce96bb65"
+    if folder == FROZEN and hashlib.sha256(test_raw).hexdigest() != expected:
+        raise ValueError("Frozen SciFact snapshot changed")
+    test = json.loads(test_raw)
     if tuple(test["systems"]) != SYSTEMS or lock["locked"] > test["start"]:
         raise ValueError("Invalid system order or lock time")
     if (

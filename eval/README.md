@@ -137,3 +137,41 @@ backend/.venv/bin/python eval/judge_check.py eval/baselines/judge-forward.v1.jso
 只看引用编号是否有效或是否拒答的朴素规则，在依据维度判对 7/12，误放 5 题。这条规则是专门设置的对照，不代表旧产品。GLM-5.3-Flash 按正序、逆序各读一批，两项各 12/12，Cohen κ 均为 1，24 个判断未翻转。两次均关闭 SDK 自动重试，实际耗时 28.409 和 32.725 秒，分别返回 2180 和 2524 tokens。总量 4704 仅属于 GLM 校准。样本简单，标签由出题方预设，不能外推为专家一致率。顺序检查参考 [MT-Bench 的裁判偏差分析](https://arxiv.org/abs/2306.05685)。
 
 本机阅读版位于 `study/benchmarks/agent-v2/index.html`，从 `study/guide/index.html` 首章或第 24 章也能打开。网页和原始过程材料留在本机。版本库只存脚本、题集、计数与脱敏记录。
+
+## 检索融合与 PDF 证据定位
+
+```sh
+./scripts/qa run eval-tests --eval rag-scifact --eval rag-transfer --max-tokens 0
+./scripts/qa history rag-scifact
+./scripts/qa history rag-transfer
+./scripts/qa compare
+# 仅输出 JSON，复算只需 Python 标准库
+backend/.venv/bin/python -S eval/rag_score.py
+backend/.venv/bin/python -S eval/rag_transfer.py
+```
+
+上述两个离线项目校验已归档的协议、选型锁和位置快照，复算指标，不联网、不运行编码器。QA 通过表示复算正常。指纹不符或缺少有效指标会失败，所需文件缺失时先检查 QA 的跳过说明。`compare` 对照同口径的历史复算值。实验是否达标看 `paired.better`，本次为 false。
+
+### SciFact 主比较
+
+按[预登记协议](datasets/rag-protocol.v1.json)读取 BEIR SciFact 的 5183 篇英文标题和摘要。先在 809 道训练题上比较九个词法权重，写入[选型锁](baselines/rag-choice.json)，再用公开 test（原 SciFact dev）300 题确认。[确认快照](baselines/rag-scifact.json)按题保存正例 ID 和各系统对应名次，0 表示前 40 未命中。原始重建逐题对照 pytrec_eval 六项指标，复算只重算冻结名次并读取当时的最大误差。
+
+两路各取 40，以同一并集分别融合再选前 40。当前加权 RRF 与等权分数融合的 nDCG@10 分别为 0.698050、0.714147，平均差 0.016097。配对 95% 区间和共享正例聚类区间均跨零，双侧置换 p 为 0.084809。Recall@40 增加 0.041667，仍未达到预登记优胜标准。应用保留融合并集，默认前 20 交给可用重排器，之后还有学术加权和预算控制，实验不能直接说明最终生成质量。
+
+### 全文定位与等长切片
+
+[全文诊断](datasets/rag-transfer.v1.json)使用 85 篇 PDF 的 2220 个规范化页面，原始 PDF 不随库发布。48 道中文合成题按不同来源分为 D16 和 H32。每题核验一处支持位置，未穷尽正确出处。每个[冻结窗口](baselines/rag-transfer.json)最多 900 字符、页内重叠 220 字符。前五窗中至少一窗完整包含标注页上的引文区间才计命中。H32 中加权 RRF 和分数融合原窗分别命中 6 和 9 题，截取 450 字符前缀或选择问题字面词命中最多的等长片段均仅命中 1 题。
+
+[追加探索](datasets/rag-crop.v1.json)在看过以上结果后沿用同一批题。QA 从[三点打分与位置](baselines/rag-crop.json)复核首、中、尾选片，结果在 `crop_followup` 下单列。H32 中两种融合固定居中分别命中 4 和 6 题，语义截取分别命中 6 和 7 题。没有新增独立样本。若需核对逐题得失、字符和估算 token 总量，可运行 `backend/.venv/bin/python -S study/benchmarks/rag-v3/source/crop.py`。
+
+### 从原始材料重建
+
+仅在已有本地材料时手动执行。模型与数据 SHA-256 见两份协议。将 `ASSETS` 指向含 `scifact.zip` 和 `e5/{model_quantized.onnx,tokenizer.json}` 的目录，`RAG_PACKAGES` 指向独立的重建环境模块目录。原始环境为 Python 3.13.15、NumPy 2.5.4、ONNX Runtime 1.32.0、tokenizers 0.21.4、pytrec-eval-terrier 0.5.11。按长度稳定分批，每批 8 个输入。平台、分批和量化会影响排序。使用新目录，不会覆盖冻结文件。
+
+```sh
+out=$(mktemp -d)
+PYTHONPATH="$RAG_PACKAGES:backend/src:eval" backend/.venv/bin/python eval/rag_rebuild.py "$ASSETS" "$out"
+PYTHONPATH=eval backend/.venv/bin/python -S -c 'import json,sys,rag_score; from pathlib import Path; print(json.dumps(rag_score.replay(Path(sys.argv[1]))))' "$out"
+```
+
+全文需要本机 PDF 和 PyMuPDF 2.1。按[材料清单与重建步骤](../study/benchmarks/rag-v3/source/reproduction.md)运行页面抽取与 `eval/rag_transfer_rebuild.py`。对新输出调用 `rag_transfer.replay(path)` 只统计该次检索的原窗、前缀与字面切片。追加实验限定使用原先冻结的前五窗，独立重建步骤见[三点截取报告](../study/benchmarks/rag-v3/crop/report.md)。

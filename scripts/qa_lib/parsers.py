@@ -333,6 +333,51 @@ def _parse_reproduction(data: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def _parse_rag_scifact(d: dict[str, Any]) -> list[dict[str, Any]]:
+    n = d["queries"]
+    pair = d["paired"]
+    if d["train_queries"] != 809 or n != 300 or type(pair["better"]) is not bool:
+        return []
+    systems = d["systems"]
+    return [
+        _metric("rrf", "加权 RRF nDCG@10", round(systems["rrf"]["ndcg_cut_10"], 6), "score", n),
+        _metric(
+            "convex", "分数融合 nDCG@10", round(systems["convex"]["ndcg_cut_10"], 6), "score", n
+        ),
+        _metric("delta", "配对 nDCG@10 差值", round(pair["delta"], 6), "score", n),
+        _metric("recall_delta", "Recall@40 差值", round(pair["recall_40_delta"], 6), "score", n),
+        _metric("p", "双侧置换 p 值", round(pair["p"], 6), "score", n),
+        _metric("better", "达到预登记优胜标准（1 是，0 否）", int(pair["better"]), "标记", n),
+    ]
+
+
+def _parse_rag_transfer(d: dict[str, Any]) -> list[dict[str, Any]]:
+    metrics = []
+    for split, n in (("D", 16), ("H", 32)):
+        if d[split]["queries"] != n:
+            return []
+        systems = d[split]["systems"]
+        for name, label in (("rrf", "加权 RRF"), ("convex", "分数融合")):
+            scores = {**systems[name], **d["crop_followup"][split][name]}
+            for key, scope in (
+                ("full", "原窗"),
+                ("prefix", "前缀"),
+                ("query", "字面切片"),
+                ("center", "追加居中切片"),
+                ("semantic", "追加语义切片"),
+            ):
+                metrics.append(
+                    _metric(
+                        f"{split}_{name}_{key}",
+                        f"{split} {label} {scope}完整引文",
+                        scores[key],
+                        "题",
+                        n,
+                    )
+                )
+    return metrics
+
+
 def _parse_industry(d: dict[str, Any]) -> list[dict[str, Any]]:
     n = d["answered_pool"]
     rank = d["ranking"]["rrf"]
@@ -411,6 +456,8 @@ def _parse_reliability(d: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 EVAL_PARSERS: dict[str, Callable[[dict[str, Any]], list[dict[str, Any]]]] = {
+    "rag_scifact": _parse_rag_scifact,
+    "rag_transfer": _parse_rag_transfer,
     "industry": _parse_industry,
     "agent_reliability": _parse_reliability,
     "state": _parse_state,

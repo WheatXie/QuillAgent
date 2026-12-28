@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[4]
 EVAL = ROOT / "eval"
 PROTOCOL = EVAL / "datasets/rag-crop.v1.json"
 CONFIG = json.loads(PROTOCOL.read_bytes())
-OUT = Path(__file__).resolve().parent.parent / "crop"
+OUT = EVAL / "baselines"
 SYSTEMS = CONFIG["systems"]
 
 
@@ -86,7 +86,7 @@ def rebuild(rows, page_path, model, out):
             texts[key] = text
     snapshot = select({q: r["q"] for q, r in rows.items()}, keys, texts, model)
     out.mkdir(parents=True, exist_ok=True)
-    with (out / "positions.json").open("x") as f:
+    with (out / "rag-crop.json").open("x") as f:
         json.dump(snapshot, f, separators=(",", ":"), allow_nan=False)
 
 
@@ -128,11 +128,11 @@ def one(row, system, choices, costs):
 
 
 def replay(rows, out):
-    snap = json.loads((out / "positions.json").read_bytes())
+    snap = json.loads((out / "rag-crop.json").read_bytes())
     if snap["protocol"] != sha(PROTOCOL):
         raise ValueError("Protocol changed")
     result = {k: v for k, v in snap.items() if k not in ("tokens", "positions")}
-    result["sha256"] = sha(out / "positions.json")
+    result["sha256"] = sha(out / "rag-crop.json")
     for split in ("D", "H"):
         result[split] = {}
         for system in SYSTEMS:
@@ -151,5 +151,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     source = source_rows()
     if args.rebuild:
+        if args.out.resolve() == OUT.resolve():
+            parser.error("Use --out with a fresh directory for reconstruction")
         rebuild(source, *args.rebuild, args.out)
     print(json.dumps(replay(source, args.out), indent=2))

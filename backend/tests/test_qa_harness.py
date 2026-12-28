@@ -358,11 +358,11 @@ def _assert_args_match_options(
 
 
 def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
-    """校验 21 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
+    """校验 23 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
     baselines: dict[str, dict[str, Any]] = {
         e["id"]: e for e in load_baselines(BASELINE_PATH)["entries"]
     }
-    assert len(OFFLINE_EVALS) == 21
+    assert len(OFFLINE_EVALS) == 23
 
     for spec in OFFLINE_EVALS:
         script_path = REPO_ROOT / spec.script
@@ -435,3 +435,36 @@ def test_score_display_and_state_fail_closed() -> None:
         )
         == []
     )
+
+
+@pytest.mark.parametrize("target", ["rag-scifact", "rag-transfer"])
+def test_rag_replay_metrics_and_tamper_check(target: str, tmp_path: Path) -> None:
+    """仅用标准库复算，实验未胜仍有有效指标，任一冻结快照篡改则报错。"""
+    spec = EVAL_BY_ID[target]
+    script = Path(spec.script)
+    files = (spec.script, *spec.required_files)
+    for rel in files:
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((REPO_ROOT / rel).read_bytes())
+    cmd = [sys.executable, "-S", str(tmp_path / script)]
+    raw = subprocess.run(cmd, check=True, capture_output=True, text=True)
+    payload = json.loads(raw.stdout)
+    metrics = parse_eval_metrics(spec.parser_key, payload)
+    base = next(e for e in load_baselines()["entries"] if e["id"] == spec.baseline_id)
+    assert [(m["key"], m["value"], m["denominator"]) for m in metrics] == [
+        (m["key"], m["current"], m["denominator"]) for m in base["metrics"]
+    ]
+    if target == "rag-scifact":
+        assert payload["paired"]["better"] is False
+        payload["queries"] = 299
+    else:
+        assert {m["denominator"] for m in metrics} == {16, 32}
+        payload["H"]["queries"] = 48
+    assert not parse_eval_metrics(spec.parser_key, payload)
+    for rel in spec.required_files:
+        path = tmp_path / rel
+        original = path.read_bytes()
+        path.write_bytes(original + b" ")
+        assert subprocess.run(cmd, check=False, capture_output=True).returncode != 0
+        path.write_bytes(original)

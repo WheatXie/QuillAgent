@@ -97,12 +97,45 @@ def summarize(rows: list) -> dict:
     return {"queries": len(rows), "systems": by_system}
 
 
+def _crop_followup(rows: dict) -> dict:
+    """Separate post-hoc diagnostic on the registered windows. Never run the encoder."""
+    protocol = HERE / "datasets/rag-crop.v1.json"
+    positions = HERE / "baselines/rag-crop.json"
+    raw = positions.read_bytes()
+    if (
+        hashlib.sha256(raw).hexdigest()
+        != "7b60adcfc3bd256bb838545b494c99b06b8aa29a06a62798aa74544fc9385917"
+    ):
+        raise ValueError("Frozen crop choices changed")
+    snapshot = json.loads(raw)
+    if snapshot["protocol"] != _digest(protocol):
+        raise ValueError("Crop protocol changed")
+    counts = {s: {m: {"center": 0, "semantic": 0} for m in ("rrf", "convex")} for s in ("D", "H")}
+    for q, row in rows.items():
+        for system, total in counts[q[0]].items():
+            found = set()
+            for index in row["top"][system]:
+                key, length, _, *costs = row["windows"][index]
+                selected, scores = snapshot["positions"][q][key]
+                last = max(0, length - 450)
+                starts = sorted({0, last // 2, last})
+                if len(starts) != len(scores) or starts[scores.index(max(scores))] != selected:
+                    raise ValueError("Incorrect semantic crop")
+                for strategy, offset in (("center", last // 2), ("semantic", selected)):
+                    if _clip_hits(row["target"], [key, length, offset, *costs])["query"]:
+                        found.add(strategy)
+            for strategy in found:
+                total[strategy] += 1
+    return counts
+
+
 def replay(path: Path = SNAPSHOT) -> dict:
     """Check fingerprints and document-disjoint splits before reporting totals."""
     expected = "d569ad3a14313d8bea7809a1bf30df96795e85d22901638bcfa5ccbcaad9c86f"
-    if path == SNAPSHOT and _digest(path) != expected:
+    raw = path.read_bytes()
+    if path == SNAPSHOT and hashlib.sha256(raw).hexdigest() != expected:
         raise ValueError("Frozen transfer snapshot changed")
-    data = json.loads(path.read_bytes())
+    data = json.loads(raw)
     if data["protocol"] != _digest(PROTOCOL) or data["choice"] != _digest(CHOICE):
         raise ValueError("Incorrect protocol or weight source")
     rows = data["rows"]
@@ -120,6 +153,8 @@ def replay(path: Path = SNAPSHOT) -> dict:
             result["H_domains"] = {
                 d: summarize([r for r in selected if r["domain"] == d]) for d in domains
             }
+    if path == SNAPSHOT:
+        result["crop_followup"] = _crop_followup(rows)
     return result
 
 

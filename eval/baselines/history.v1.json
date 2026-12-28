@@ -1380,6 +1380,308 @@
         }
       ],
       "caveat": "文件适配器受限任务。批次内共用会话，缺单题计费和延迟。"
+    },
+    {
+      "id": "rag-scifact-v1",
+      "eval_target": "rag-scifact",
+      "title": "BEIR SciFact 检索复算",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/rag-protocol.v1.json",
+        "data_version": "v1",
+        "denominator": "809 题锁定权重，300 题配对确认",
+        "comparability_key": "rag-scifact:v1:809+300"
+      },
+      "source": "eval/baselines/rag-choice.json + eval/baselines/rag-scifact.json",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "rrf",
+          "label": "加权 RRF nDCG@10",
+          "unit": "score",
+          "denominator": 300,
+          "before": null,
+          "current": 0.69805,
+          "direction": "higher_is_better",
+          "note": "冻结排名复算"
+        },
+        {
+          "key": "convex",
+          "label": "分数融合 nDCG@10",
+          "unit": "score",
+          "denominator": 300,
+          "before": null,
+          "current": 0.714147,
+          "direction": "higher_is_better",
+          "note": "冻结排名复算"
+        },
+        {
+          "key": "delta",
+          "label": "配对 nDCG@10 差值",
+          "unit": "score",
+          "denominator": 300,
+          "before": null,
+          "current": 0.016097,
+          "direction": "higher_is_better",
+          "note": "冻结排名复算"
+        },
+        {
+          "key": "recall_delta",
+          "label": "Recall@40 差值",
+          "unit": "score",
+          "denominator": 300,
+          "before": null,
+          "current": 0.041667,
+          "direction": "higher_is_better",
+          "note": "冻结排名复算"
+        },
+        {
+          "key": "p",
+          "label": "双侧置换 p 值",
+          "unit": "score",
+          "denominator": 300,
+          "before": null,
+          "current": 0.084809,
+          "direction": "neutral",
+          "note": "冻结排名复算"
+        },
+        {
+          "key": "better",
+          "label": "达到预登记优胜标准（1 是，0 否）",
+          "unit": "标记",
+          "denominator": 300,
+          "before": null,
+          "current": 0,
+          "direction": "neutral",
+          "note": "冻结排名复算"
+        }
+      ],
+      "caveat": "公开 SciFact dev。两种区间均跨零，未达到预登记优胜标准。"
+    },
+    {
+      "id": "rag-transfer-v1",
+      "eval_target": "rag-transfer",
+      "title": "跨领域 PDF 证据定位复算",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/rag-transfer.v1.json",
+        "data_version": "v1",
+        "denominator": "D16 与 H32 按不同来源分开统计",
+        "comparability_key": "rag-transfer:v1:D16+H32"
+      },
+      "source": "eval/baselines/rag-choice.json + eval/baselines/rag-transfer.json + eval/baselines/rag-crop.json",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "D_rrf_full",
+          "label": "D 加权 RRF 原窗完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 3,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "D_rrf_prefix",
+          "label": "D 加权 RRF 前缀完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 1,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "D_rrf_query",
+          "label": "D 加权 RRF 字面切片完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 2,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "D_rrf_center",
+          "label": "D 加权 RRF 追加居中切片完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 3,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "D_rrf_semantic",
+          "label": "D 加权 RRF 追加语义切片完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 2,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "D_convex_full",
+          "label": "D 分数融合 原窗完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 5,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "D_convex_prefix",
+          "label": "D 分数融合 前缀完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 1,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "D_convex_query",
+          "label": "D 分数融合 字面切片完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 2,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "D_convex_center",
+          "label": "D 分数融合 追加居中切片完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 3,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "D_convex_semantic",
+          "label": "D 分数融合 追加语义切片完整引文",
+          "unit": "题",
+          "denominator": 16,
+          "before": null,
+          "current": 3,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "H_rrf_full",
+          "label": "H 加权 RRF 原窗完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 6,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "H_rrf_prefix",
+          "label": "H 加权 RRF 前缀完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 1,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "H_rrf_query",
+          "label": "H 加权 RRF 字面切片完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 1,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "H_rrf_center",
+          "label": "H 加权 RRF 追加居中切片完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 4,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "H_rrf_semantic",
+          "label": "H 加权 RRF 追加语义切片完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 6,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "H_convex_full",
+          "label": "H 分数融合 原窗完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 9,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "H_convex_prefix",
+          "label": "H 分数融合 前缀完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 1,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "H_convex_query",
+          "label": "H 分数融合 字面切片完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 1,
+          "direction": "higher_is_better",
+          "note": "前五窗中至少一窗包含标注位置的完整引文"
+        },
+        {
+          "key": "H_convex_center",
+          "label": "H 分数融合 追加居中切片完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 6,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        },
+        {
+          "key": "H_convex_semantic",
+          "label": "H 分数融合 追加语义切片完整引文",
+          "unit": "题",
+          "denominator": 32,
+          "before": null,
+          "current": 7,
+          "direction": "higher_is_better",
+          "note": "追加探索，沿用已查看的 48 题"
+        }
+      ],
+      "caveat": "探索性标注位置诊断，不能推断答案正确率。原窗至多 900 字符，另两项各至多 450 字符。"
     }
   ]
 }

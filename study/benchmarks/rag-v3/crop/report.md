@@ -20,7 +20,7 @@
 
 采用项目 estimate_tokens，逐窗相加，实际账单与推理成本另计。单 CPU 会话、4 个线程，加载 0.407 秒，共 48 问题、跨系统和问题去重后 178 个原窗、480 个候选片段，编码与选择共 4.214 秒。未调用在线模型。去重后的批处理墙钟不能代表线上单题延迟。
 
-仓库根目录执行。默认仅需标准库。重建所需环境和页面见 ../source/reproduction.md，out 使用新目录。positions.json 记录选中偏移、按起点升序排列的点积和各候选的 token 估算。result.json 记录位置文件指纹。
+仓库根目录执行。默认仅需标准库。重建所需环境和页面见 ../source/reproduction.md，out 使用新目录。仓库内 eval/baselines/rag-crop.json 或重建目录下的 rag-crop.json 记录选中偏移、按起点升序排列的点积和各候选的 token 估算。result.json 记录位置文件指纹。
 
 ```sh
 script=study/benchmarks/rag-v3/source/crop.py
