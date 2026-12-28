@@ -1,0 +1,427 @@
+{
+ "P073": {
+  "sha": "95d0566c256fc71b6b9823a3bdfcea8a201815a91dac3e02c8b38e1a3a2bd34d",
+  "domain": "architecture",
+  "pages": 10
+ },
+ "P074": {
+  "sha": "f741eca81f99664a679e7ec05cb856601c7342f8f759aa19db6fffc09816cf6b",
+  "domain": "architecture",
+  "pages": 8
+ },
+ "P075": {
+  "sha": "20ebacfcbf7b976cdfb0301b6ed367ba72b4ff3da357f2b1e1ea75e6d14a6fe9",
+  "domain": "architecture",
+  "pages": 21
+ },
+ "P076": {
+  "sha": "342895cc3e765efd5b485d58546373c31164c28a31abf82983d1282482c41cee",
+  "domain": "architecture",
+  "pages": 21
+ },
+ "P077": {
+  "sha": "500d863d4ec73f89f58ac8f5d383e1c65f3185ab2515768fc71113fab87cae98",
+  "domain": "architecture",
+  "pages": 16
+ },
+ "P078": {
+  "sha": "bb012e4abbdf5511be06fd12359b1133ffdb25e7a17a8d02682e6d556c2cf932",
+  "domain": "architecture",
+  "pages": 9
+ },
+ "P079": {
+  "sha": "611f5cfa76260af0c5a0cd95aa525ab8705f234c6678db2a001d49d7f0b224ff",
+  "domain": "architecture",
+  "pages": 15
+ },
+ "P080": {
+  "sha": "51304691f29a5bf4e79225c9fc53aa8fec48850894db1fb02fff42fd8d41c612",
+  "domain": "architecture",
+  "pages": 11
+ },
+ "P081": {
+  "sha": "ce7b6f42da03a7b2cdc9b47b911e0b50f75ff97f7b9a0bf84dc51918ad61c995",
+  "domain": "architecture",
+  "pages": 6
+ },
+ "P082": {
+  "sha": "ff99c88548306a35c436a33c89ce78b7fb989a73e14799b0cfd60db8c1a71f6f",
+  "domain": "architecture",
+  "pages": 8
+ },
+ "P083": {
+  "sha": "7020cb1e7d43f6d991f4722b16cbe01e8a1bb925519dc5ae572c81604de9faf9",
+  "domain": "architecture",
+  "pages": 38
+ },
+ "P084": {
+  "sha": "5c0096d87b85da81e57fafea6740c48cb2ba7e1b30a31a285b3b627b311c2c3c",
+  "domain": "architecture",
+  "pages": 13
+ },
+ "P061": {
+  "sha": "6058618da99f3c79470fe2df6422bbc643b7b99a7ceb1b83b808bbefb49e84bb",
+  "domain": "astronomy",
+  "pages": 24
+ },
+ "P062": {
+  "sha": "1beef18325f258cfd2eba2931b6adaecc4d63718bd9950bc6e2c356a68e8fd61",
+  "domain": "astronomy",
+  "pages": 51
+ },
+ "P063": {
+  "sha": "29fc2af556a8cec661c1ab3bf91a419f53b90011be1f946e4c4cfea43b588cf1",
+  "domain": "astronomy",
+  "pages": 29
+ },
+ "P064": {
+  "sha": "1d0ccb6c35fa4f76d1f774f965fe629f7d33694ce7108dd5a13b6b2c77de9b2b",
+  "domain": "astronomy",
+  "pages": 9
+ },
+ "P065": {
+  "sha": "83b47e7b4f0ca9a15e9828a4a1ed6f8451c6cac424dcce0aba211e7ce8ed937e",
+  "domain": "astronomy",
+  "pages": 23
+ },
+ "P066": {
+  "sha": "924bceaac79536ea1373fd1e11a027fcfa146d15a51673637e95e1eb67f7af35",
+  "domain": "astronomy",
+  "pages": 134
+ },
+ "P067": {
+  "sha": "3c35124a1c4f792c8c4a6ce88462c3d64ce8e128d51b7899811739ae8489190d",
+  "domain": "astronomy",
+  "pages": 27
+ },
+ "P068": {
+  "sha": "d701b8ac7df8a30909e0a708d6f21e9e22e111735ee6eda57ddce8dace6160cb",
+  "domain": "astronomy",
+  "pages": 106
+ },
+ "P069": {
+  "sha": "c8307f64a654542e47d6381789244a09be3f08c18a3ac77e1e2207c65c7c9137",
+  "domain": "astronomy",
+  "pages": 37
+ },
+ "P070": {
+  "sha": "f289a5e70c5029d0f1209e2dcd250c0294cb68d0dfd088ae0dd1360d7e634423",
+  "domain": "astronomy",
+  "pages": 16
+ },
+ "P071": {
+  "sha": "434c355a69b62c8b33755381bcf5d217984ed8e5356a0608d5299b0c46cf4bdc",
+  "domain": "astronomy",
+  "pages": 13
+ },
+ "P072": {
+  "sha": "542cc686562f91083496bdd34915f591b5a1d12529116ae70ca5533a33c153ae",
+  "domain": "astronomy",
+  "pages": 40
+ },
+ "P049": {
+  "sha": "deaaf3227203b8127297555de040f95f3c845e7945bdae541a1135518b10f9f8",
+  "domain": "climate",
+  "pages": 19
+ },
+ "P050": {
+  "sha": "49c9cbeef26916b55d2e8447372b8f26285c33fb060a9297b09a2de12164eb7c",
+  "domain": "climate",
+  "pages": 38
+ },
+ "P052": {
+  "sha": "b881aa919852a6a39b24fb0ec2a17176faef336ab8120f1c17d5c90b51f654e2",
+  "domain": "climate",
+  "pages": 28
+ },
+ "P054": {
+  "sha": "30035f72b01a4076e41e218a35ea2ac46f95222b9b4db19c091bdf2e1e214e48",
+  "domain": "climate",
+  "pages": 95
+ },
+ "P055": {
+  "sha": "3f7f12011105e74d0cf205af0eb588756fbbaa02158ec4c8a6b496fc70197f1d",
+  "domain": "climate",
+  "pages": 43
+ },
+ "P056": {
+  "sha": "6fcc6d2809c2ef67b07dbcc848e7e3235d9ad931a9aa9a0b9830fa0d7edcee6b",
+  "domain": "climate",
+  "pages": 59
+ },
+ "P057": {
+  "sha": "c16a9fdbf3cabbdcf27da3c94671ebd34111f862eff50511ea92359ed72ded61",
+  "domain": "climate",
+  "pages": 22
+ },
+ "P058": {
+  "sha": "4db4613b0305edd2f5bce1c1ed560b9fb9b357efcdf0ef11d2fcd945cf880430",
+  "domain": "climate",
+  "pages": 36
+ },
+ "P059": {
+  "sha": "ea94cc94de03222b6ee7cccde94270bb039bd54f79391334798080c68d3c1506",
+  "domain": "climate",
+  "pages": 28
+ },
+ "P060": {
+  "sha": "292d49164d11503f2fd33e8630fa2a9fa9ce96326212ab2a89e6ec7585c18c22",
+  "domain": "climate",
+  "pages": 28
+ },
+ "P029": {
+  "sha": "41ab91ea1a3ba033db09c8742cc3a5742fcddd5fafa5421901b55b42dd30027a",
+  "domain": "education",
+  "pages": 8
+ },
+ "P030": {
+  "sha": "50ef851d2cf4609193e4370966009c68bcd9f6aedfd36d8899691cc9b9f74087",
+  "domain": "education",
+  "pages": 14
+ },
+ "P031": {
+  "sha": "f1e36b4233d892931802d5588bdb0c4eeab5f2fe714f3f0776334ed51e085001",
+  "domain": "education",
+  "pages": 8
+ },
+ "P032": {
+  "sha": "c50592a38052e7f10f379669c8125f301625a5accb1c5558b771b21fa70b66bf",
+  "domain": "education",
+  "pages": 8
+ },
+ "P033": {
+  "sha": "90838b26541eaa9b36a8df07ad13bde1cf5a8784f9e16d50af290a8d6e8242ec",
+  "domain": "education",
+  "pages": 31
+ },
+ "P034": {
+  "sha": "e2843ef5636811836cd3b9e4f20a2d40ea2028a5b6c43e129288c26a925ea0d5",
+  "domain": "education",
+  "pages": 16
+ },
+ "P035": {
+  "sha": "86c5bec4477072c527b1208314330722b4a31d366546fc2a977d4d4a8130d29c",
+  "domain": "education",
+  "pages": 23
+ },
+ "P036": {
+  "sha": "555b7cd21f9fd5f0b1204102dfd5719611e622838e252a16b5983e6367811a18",
+  "domain": "education",
+  "pages": 6
+ },
+ "P013": {
+  "sha": "0613953d5ac9dd75b9c65196cecd0cc8138585f1bf4d2f3c683b6dea1dc3d13b",
+  "domain": "energy",
+  "pages": 56
+ },
+ "P014": {
+  "sha": "cbf8b94cb11279589ba1f2b854fd89caa10d8015daed01dc68a516d8cbb1c089",
+  "domain": "energy",
+  "pages": 21
+ },
+ "P016": {
+  "sha": "9d87804ce5c578e143bfde530a01a5e21f6d06d4a1be2f4aa42a93da1bd25af8",
+  "domain": "energy",
+  "pages": 14
+ },
+ "P017": {
+  "sha": "fd0f7b17c82154ccb00df39d67ba9c02df964f0bb3c6f46feb944e388b4cd7a4",
+  "domain": "energy",
+  "pages": 17
+ },
+ "P018": {
+  "sha": "54947c8cefc6fd102a18d2b9dcda1121f759ce916f81e888044e76efaa6a19d3",
+  "domain": "energy",
+  "pages": 46
+ },
+ "P019": {
+  "sha": "89d7530fbdc836529cb91a6fe30f8736e6d7cc47dc3ed105b9fa0ea9f0502da3",
+  "domain": "energy",
+  "pages": 20
+ },
+ "P020": {
+  "sha": "a8dbd4254511c071c9b10f1a737d7af59620b06e2e88753304bb7cbc01d44a01",
+  "domain": "energy",
+  "pages": 32
+ },
+ "P021": {
+  "sha": "768453d880c2352fc3a974f89a81ba4e8002195dd728496a74c364c03db28f12",
+  "domain": "energy",
+  "pages": 12
+ },
+ "P022": {
+  "sha": "5d3ece27239c267c23e5a6b47d72ffc48df8899f1f3b216e55c17888d9b6b35a",
+  "domain": "energy",
+  "pages": 4
+ },
+ "P023": {
+  "sha": "66d7fd1b298c1ad3ac0f009f02259751ca4056711de0bd4f5bc4ccbcac669d0b",
+  "domain": "energy",
+  "pages": 14
+ },
+ "P024": {
+  "sha": "f2914fc4c3724e5ebdd51033e126dab3e7a53dc16f4f9393fc12985ee1869c72",
+  "domain": "energy",
+  "pages": 35
+ },
+ "P039": {
+  "sha": "f1f7f3c0ec3365083d421ffcbec7f21f8335f2d35a5e734f2b4ee9c549a4e14c",
+  "domain": "finance",
+  "pages": 9
+ },
+ "P040": {
+  "sha": "5f077171eb13bc3f15ed250e886fa2f6625dc10a35ceda0e4e9eeb9f61178d4b",
+  "domain": "finance",
+  "pages": 41
+ },
+ "P041": {
+  "sha": "61036068f4deeef621fff2292076521ae3afe43677166ee50ba874522984b438",
+  "domain": "finance",
+  "pages": 67
+ },
+ "P042": {
+  "sha": "e46fc929f96b17f0b4718b2ed6bab3c373963b5f0a18c9064a21194c3fb8dda7",
+  "domain": "finance",
+  "pages": 32
+ },
+ "P043": {
+  "sha": "6669a4e6c64125bbdd54bf525ac4a2fc7eff2381da1564703eb341c5a6c8646c",
+  "domain": "finance",
+  "pages": 53
+ },
+ "P044": {
+  "sha": "30c538d84cd42b088726bacf496df12f4d5cd131e9d34e39dca8727bba58d48a",
+  "domain": "finance",
+  "pages": 13
+ },
+ "P045": {
+  "sha": "e8cb8d6291e50a005c8a3b5773773bf66fdfd8788fd9bfccc8a4db74857a7d38",
+  "domain": "finance",
+  "pages": 37
+ },
+ "P046": {
+  "sha": "e199f73b2158e493c30316c66d4187b06a5b49a9b1b8f7cd43eaa254ac773859",
+  "domain": "finance",
+  "pages": 35
+ },
+ "P047": {
+  "sha": "54bcb4fbf7f79b80cd2efe4d32c2d5fb8f712e6f4e6ee77bde40b6140c7c42ff",
+  "domain": "finance",
+  "pages": 14
+ },
+ "P048": {
+  "sha": "a08d49f9eb7b943e524227522eac1499b286f1318d7b942cd6885fec74e90125",
+  "domain": "finance",
+  "pages": 71
+ },
+ "P085": {
+  "sha": "afa6aa1cb8da06b6b53ac5c3aeb81ba342662e0e5efbc907a5672ad8c58b5f00",
+  "domain": "retail",
+  "pages": 31
+ },
+ "P086": {
+  "sha": "d795cbd1165229561325b7bac2dfe917a7fabfb870880e8d7436291519318fa3",
+  "domain": "retail",
+  "pages": 13
+ },
+ "P087": {
+  "sha": "aca0309129e62a9d90f74e4c07b7f9fc67fe5eac2e9ed5d7c3c57f3bbd645970",
+  "domain": "retail",
+  "pages": 10
+ },
+ "P088": {
+  "sha": "96855871cf4ebc78d265abfbf2725b104c52f6d6f8e3fc2664ce0073ff0cea98",
+  "domain": "retail",
+  "pages": 58
+ },
+ "P089": {
+  "sha": "16ce9b9546ace2c31c9d4d943f695c2d569738b038e0484b627d90c687d8e31f",
+  "domain": "retail",
+  "pages": 18
+ },
+ "P090": {
+  "sha": "c2002c736466bba2383fffd1d649687f528ddbde727b2a012c59ba61001ca82c",
+  "domain": "retail",
+  "pages": 9
+ },
+ "P091": {
+  "sha": "e14e10b6bf1bc48fb6b822a131b982f841fcaa15b6d6571b2acf73c918c2ac2f",
+  "domain": "retail",
+  "pages": 35
+ },
+ "P092": {
+  "sha": "be6433c5ce70f49e6b767e82079336549582ae1c01c3b24535225d27e0bde735",
+  "domain": "retail",
+  "pages": 7
+ },
+ "P093": {
+  "sha": "1eea620101cb75e0da997129842e7519b96c374a9951ecbb19cde9cde2b37c0e",
+  "domain": "retail",
+  "pages": 13
+ },
+ "P094": {
+  "sha": "bfb804356cba48cdf72e407e8ef2c493d59da89a8156b0090afdf5a3609f8d0b",
+  "domain": "retail",
+  "pages": 12
+ },
+ "P095": {
+  "sha": "a9885774fe837e8f94a2ea77d1e886031854d7bd0208d02fb48e1bac9d0cf8aa",
+  "domain": "retail",
+  "pages": 9
+ },
+ "P096": {
+  "sha": "fb10f2bfcbc10e66d47f2ba1d6b345fd5ad91541178fc457990d726b5e1e3dd2",
+  "domain": "retail",
+  "pages": 8
+ },
+ "P003": {
+  "sha": "d5063495263e8611a2602a22b7c9f9d82860e5efa829c653f916aec61a6d113a",
+  "domain": "transportation",
+  "pages": 10
+ },
+ "P004": {
+  "sha": "bfbca9c2ab0e2e2385a927a67550aec31aa3ebb2daa09f043bfe404d0d13ba87",
+  "domain": "transportation",
+  "pages": 11
+ },
+ "P005": {
+  "sha": "a032093456ce84b0b5e687d3ac3494ccce77faafa4a0be5d004d239da0938e7b",
+  "domain": "transportation",
+  "pages": 18
+ },
+ "P006": {
+  "sha": "f853a2b8ab691e9d60593b2986ec88e21192e33944f93d52b303ea5571f94f57",
+  "domain": "transportation",
+  "pages": 39
+ },
+ "P007": {
+  "sha": "c636160a390f7c91f90ba2dc8b4b2f1fe1cbc0f91f3ce329bec13cbaae21fc34",
+  "domain": "transportation",
+  "pages": 11
+ },
+ "P008": {
+  "sha": "2c96b6e9af9fd1a86f80d8d82868ef4d87f6b9eebfa088c15bacecb938820d30",
+  "domain": "transportation",
+  "pages": 13
+ },
+ "P009": {
+  "sha": "667314cd16638a0c96c7d4a58e9b2e859dd3669107b1650593e841f271d0ed73",
+  "domain": "transportation",
+  "pages": 21
+ },
+ "P010": {
+  "sha": "8c7b5f8023e55f2df4456ea98717850477eaf0683f7cc21a8b6de8c2d8ef57d1",
+  "domain": "transportation",
+  "pages": 13
+ },
+ "P011": {
+  "sha": "992814742e997a588c63c1cc28473019f63d5e78479f7a13cdaf73f75b0453b5",
+  "domain": "transportation",
+  "pages": 9
+ },
+ "P012": {
+  "sha": "7e4f01c09fd7b61cb326b90fa8acc69829c812471eeb7ef998008fc5e7f0b868",
+  "domain": "transportation",
+  "pages": 20
+ }
+}
