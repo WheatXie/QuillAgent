@@ -347,3 +347,22 @@ test("对照首版只恢复同一段，拆分和新增不会冒充原文", () =>
   });
   assert.deepEqual(changes("111", "11"), { prefix: "11", before: "1", after: "", suffix: "" });
 });
+
+test("原件被换掉时可提示另取已存稿，普通版本冲突不会误报换源", async () => {
+  for (const code of [40914, 40404, 40913]) {
+    let failed = true;
+    const doc = new Replica({
+      read: async () => {
+        if (failed)
+          throw Object.assign(new Error("原件不可用"), { code, status: Math.floor(code / 100) });
+        return sample();
+      },
+    });
+    await doc.open();
+    assert.equal(doc.get().sourceUnavailable, code !== 40913);
+    assert.equal(doc.get().doc, null);
+    failed = false;
+    await doc.open(true);
+    assert.equal(doc.get().sourceUnavailable, false);
+  }
+});

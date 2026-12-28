@@ -3,6 +3,8 @@
 import asyncio
 import zlib
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, cast
 
 from pydantic import ValidationError
@@ -63,6 +65,9 @@ async def layer(
         raise ApiError(ErrorCode.LAYER_CHANGED)
     if version is not None and stored.version != version:
         raise ApiError(ErrorCode.LAYER_CONFLICT)
+    # 旧窗口可能直接保存、回滚或开始助手操作。数据库登记指纹不变，磁盘原件仍可能已换。
+    path = await source.pdf_path(db, file)
+    await asyncio.to_thread(_check_original, path, stored.source_hash)
     return stored
 
 
@@ -132,6 +137,26 @@ def view(row: PaperLayer) -> Snapshot:
         changed_by=cast(CreatedBy, row.changed_by),
         busy=is_busy(row),
     )
+
+
+async def archive(db: AsyncSession, target: Target) -> Snapshot:
+    """只取已保存的独立副本。保留当初的出处，不读取当前 PDF，也不创建空图层。"""
+    row = await db.scalar(
+        select(PaperLayer)
+        .join(File, File.id == PaperLayer.file_id)
+        .where(
+            File.id == target.file_id,
+            File.deleted_at.is_(None),
+            PaperLayer.kind == target.kind,
+        )
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        await active_file(db, target.file_id)
+        raise ApiError(ErrorCode.LAYER_MISSING)
+    saved = view(row)
+    validate(saved.content, target.kind, saved.page_count)
+    return saved
 
 
 async def open_layer(db: AsyncSession, target: Target) -> Snapshot:
@@ -213,6 +238,26 @@ async def commit(db: AsyncSession, row: PaperLayer, content: Content, actor: Cre
     row.proposal = None
     await db.commit()
     return view(row)
+
+
+def _stamp(path: Path) -> tuple[int, ...]:
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+@lru_cache(maxsize=32)
+def _verify_stamp(path: Path, expected: str, stamp: tuple[int, ...]) -> None:
+    """自动保存只复用同一文件及指纹的成功校验，换文件或原地修改后重新读原件。"""
+    verified_hash(path, expected)
+    if _stamp(path) != stamp:
+        raise ApiError(ErrorCode.LAYER_CHANGED)
+
+
+def _check_original(path: Path, expected: str) -> None:
+    try:
+        _verify_stamp(path, expected, _stamp(path))
+    except OSError as exc:
+        raise ApiError(ErrorCode.FILE_MISSING_ON_DISK) from exc
 
 
 async def save(db: AsyncSession, target: Target, version: int, content: Content) -> Snapshot:

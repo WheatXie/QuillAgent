@@ -43,6 +43,29 @@ async def save(file_id: str, kind: Kind, body: Save, db: SessionDep) -> Snapshot
     return await store.save(db, Target(file_id, kind), body.version, body.content)
 
 
+@layers.get("/{kind}/archive")
+async def archive(file_id: str, kind: Kind, response: Response, db: SessionDep) -> Snapshot:
+    """下载已保存副本，保留原来源和坐标，不把它叠加到当前文件。"""
+    response.headers["Cache-Control"] = "no-store"
+    return await store.archive(db, Target(file_id, kind))
+
+
+@layers.get("/draft/archive.md")
+async def archive_text(file_id: str, db: SessionDep) -> Response:
+    """脱离 PDF 取回最新稿件的文字和原始出处。"""
+    saved = await store.archive(db, Target(file_id, "draft"))
+    await db.rollback()
+    return Response(
+        await asyncio.to_thread(publishing.archive_markdown, saved),
+        media_type="text/markdown",
+        headers={
+            "Content-Disposition": "attachment; filename=manuscript-archive.md",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @layers.get("/{kind}/history")
 async def history(file_id: str, kind: Kind, db: SessionDep) -> list[HistoryItem]:
     """按保存时间倒序列出当前和可恢复的版本。"""

@@ -12,7 +12,7 @@ from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.pdf_io import serial_pdf
 
 from .paper import Crop, Original, crop_pdf, opened
-from .types import Draft, Layout, Paragraph
+from .types import Draft, Layout, Paragraph, Snapshot
 
 type Format = Literal["md", "html", "pdf"]
 
@@ -86,6 +86,36 @@ def _markdown(block: Paragraph, text: str, image: str) -> str:
     if block.kind == "table" and "|" in text:
         return text.replace("<", "&lt;")
     return prefix.get(block.kind, "") + text.replace("<", "&lt;")
+
+
+def archive_markdown(saved: Snapshot) -> bytes:
+    """文字恢复只依赖已存稿件，不从可能已经替换的 PDF 裁取图像。"""
+    draft = saved.content
+    if not isinstance(draft, Draft):
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    parts = [
+        "# 文稿文字备份",
+        "> 此备份仅包含已保存的文字，未核对当前 PDF。图片保留占位和题注。",
+        (
+            f"- 文献编号 {saved.file_id}\n- 来源解析版本 {saved.source_revision}\n"
+            f"- 原件指纹（SHA-256） {saved.source_hash}\n- 稿件版本 {saved.version}\n"
+            f"- 保存时间 {saved.updated_at}"
+        ),
+        "---",
+    ]
+    numbers = _numbers(draft)
+    for block in draft.blocks:
+        value = numbers.get(block.id, "") + block.text
+        if block.kind == "figure":
+            page = f" · 原文第 {block.origin.page} 页" if block.origin else ""
+            parts.append(f"〔图片未包含{page}〕")
+        if block.kind == "break":
+            parts.append("---")
+        elif value:
+            # 避免正文中的图片语法使恢复稿加载外部内容，公式内的原始标签也仅作文字。
+            text = _markdown(block, value, "").replace("<", "&lt;").replace("![", "&#33;[")
+            parts.append(text)
+    return ("\n\n".join(parts) + "\n").encode()
 
 
 def _html(block: Paragraph, body: str, image: str) -> str:

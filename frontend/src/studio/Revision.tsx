@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronLeft, Download, History, LoaderCircle, RotateCcw } from "lucide-react";
-import { history, restore, oldContent, backup, type Working } from "./document";
+import { history, restore, oldContent, backup, saveBlob, type Working } from "./document";
 import { Popup } from "./Tools";
 import type { Content, HistoryItem, Snapshot } from "./protocol";
 import s from "./Revision.module.css";
@@ -187,6 +187,51 @@ export function Revision<T extends Content>({
   );
 }
 
+function ArchiveLinks({ path, title }: { path: string; title: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  async function download(markdown: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      const res = await fetch(path + (markdown ? "/archive.md" : "/archive"), {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setFailure(res.status === 404 ? "没有可下载的已存副本。" : "暂时无法下载，请重试。");
+        return;
+      }
+      const kind = path.endsWith("/draft") ? "文稿" : "批注";
+      saveBlob(
+        await res.blob(),
+        title.replace(/\.pdf$/i, "") + "-旧版" + kind + (markdown ? ".md" : ".json"),
+      );
+    } catch {
+      setFailure("下载失败，请检查连接。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button disabled={busy} onClick={() => void download(false)}>
+        下载已存旧版 JSON
+      </button>
+      {path.endsWith("/draft") && (
+        <button
+          disabled={busy}
+          title="只含已保存的文字，图片保留占位"
+          onClick={() => void download(true)}
+        >
+          取回旧稿文字
+        </button>
+      )}
+      {failure && <span>{failure}</span>}
+    </>
+  );
+}
+
 export function SaveNotice<T extends Content>({
   working,
   title,
@@ -215,6 +260,9 @@ export function SaveNotice<T extends Content>({
           ? "放弃未保存的改动，载入服务器版本？"
           : state.error || "另一窗口的助手正在操作，当前为只读。"}
       </span>
+      {state.sourceUnavailable && (
+        <ArchiveLinks key={working.path} path={working.path} title={title} />
+      )}
       {state.doc && doc.changed() && (
         <button onClick={() => state.doc && backup(state.doc, title)}>下载本地稿</button>
       )}

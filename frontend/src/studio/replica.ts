@@ -5,6 +5,7 @@ export interface State<T extends Content> {
   phase: Phase;
   doc: Snapshot<T> | null;
   error: string;
+  sourceUnavailable?: boolean;
   undo: boolean;
   redo: boolean;
 }
@@ -36,8 +37,15 @@ export class Replica<T extends Content> {
   };
   get = () => this.state;
   changed = () => this.dirty;
-  private publish(phase: Phase, doc = this.state.doc, error = "") {
-    this.state = { phase, doc, error, undo: this.past.length > 0, redo: this.future.length > 0 };
+  private publish(phase: Phase, doc = this.state.doc, error = "", sourceUnavailable = false) {
+    this.state = {
+      phase,
+      doc,
+      error,
+      sourceUnavailable,
+      undo: this.past.length > 0,
+      redo: this.future.length > 0,
+    };
     this.listeners.forEach((cb) => cb());
   }
   private cancel() {
@@ -51,6 +59,10 @@ export class Replica<T extends Content> {
       conflict ? "conflict" : "error",
       this.state.doc,
       error instanceof Error ? error.message : "网络异常，请重试",
+      !!error &&
+        typeof error === "object" &&
+        "code" in error &&
+        (error.code === 40914 || error.code === 40404),
     );
   }
   replace = (doc: Snapshot<T>, previous: T[] = []) => {
@@ -84,7 +96,7 @@ export class Replica<T extends Content> {
     this.dirty = true;
     this.cancel();
     if (phase === "conflict" || phase === "error") {
-      this.publish(phase, { ...doc, content }, this.state.error);
+      this.publish(phase, { ...doc, content }, this.state.error, this.state.sourceUnavailable);
       return;
     }
     this.publish("dirty", { ...doc, content });
