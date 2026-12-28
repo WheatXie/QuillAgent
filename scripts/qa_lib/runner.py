@@ -33,6 +33,7 @@ from qa_lib.env_guard import (
     check_pg_url,
 )
 from qa_lib.parsers import (
+    format_denominator,
     parse_eval_metrics,
     parse_node_tap_counts,
     parse_pytest_counts,
@@ -479,7 +480,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
         for step in metric_steps:
             lines.append(f"- **{step['name']}**（{step['title']}）")
             for m in step["metrics"]:
-                denom = f"/{m['denominator']}" if m.get("denominator") is not None else ""
+                denom = format_denominator(m)
                 lines.append(f"  - {m['label']}: {m['value']}{denom} {m['unit']}")
     error_steps = [s for s in summary["steps"] if s.get("error")]
     if error_steps:

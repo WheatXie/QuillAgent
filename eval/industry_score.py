@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,36 @@ def _ranking(rows, field: str):
     return {mode: sum(gold <= set(row[field][mode]) for gold, row in rows) for mode in MODES}
 
 
+def _rank_metrics(gold: set[str], docs: list[str]) -> dict[str, float]:
+    """以论文为单位，相关性二值化。缺位算未命中，精度固定除以 3。"""
+    ranks = [i for i, doc in enumerate(docs[:3], 1) if doc in gold]
+    ideal = sum(1 / math.log2(i + 2) for i in range(min(3, len(gold))))
+    return {
+        "recall": len(ranks) / len(gold),
+        "precision": len(ranks) / 3,
+        "rr": 1 / ranks[0] if ranks else 0.0,
+        "ndcg": sum(1 / math.log2(i + 1) for i in ranks) / ideal,
+        "complete": float(len(ranks) == len(gold)),
+    }
+
+
+def _diagnose(rows, field: str):
+    result = {}
+    for mode in MODES:
+        metrics = [_rank_metrics(gold, row[field][mode]) for gold, row in rows]
+        result[mode] = {k: sum(m[k] for m in metrics) / len(metrics) for k in metrics[0]}
+    return result
+
+
+def _changes(rows, original: str, candidate: str, field: str):
+    transitions = Counter()
+    for gold, row in rows:
+        a = gold <= set(row[field][original])
+        b = gold <= set(row[field][candidate])
+        transitions["tie" if a == b else ("win" if b else "loss")] += 1
+    return {key: transitions[key] for key in ("win", "tie", "loss")}
+
+
 def score(snapshot: dict[str, Any]) -> dict[str, Any]:
     """按完整问题集计数，拒答单列，配对改写只使用固定的 32 道题。"""
     raw = DATA.read_bytes()
@@ -77,7 +108,19 @@ def score(snapshot: dict[str, Any]) -> dict[str, Any]:
             positive.append((gold, row))
             if "paraphrase" in q:
                 paired.append((gold, row))
+    if len(positive) != 112 or len(paired) != 32:
+        raise ValueError("可答或改写分母变化，不能与冻结集比较")
     return {
+        "ranking": _diagnose(positive, "top3"),
+        "paired_ranking": _diagnose(paired, "top3"),
+        "rewrite_ranking": _diagnose(paired, "rewrite_top3"),
+        "rrf_vs_keyword": _changes(positive, "bm25", "rrf", "top3"),
+        "rewrite_rrf_vs_keyword": _changes(paired, "bm25", "rrf", "rewrite_top3"),
+        "right_but_unsupported": sum(r["correct"] and not r["supported"] for _, r in positive),
+        "by_type": {
+            kind: {"passed": passed[kind], "total": n}
+            for kind, n in Counter(q["type"] for q in questions.values()).items()
+        },
         "answered_pool": len(positive),
         "answer_pass": sum(passed[k] for k in ("number", "pair", "fact")),
         "correct": sum(row["correct"] for _, row in positive),

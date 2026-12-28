@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "commit_anchor": "5c515b8",
   "policy": {
     "desensitized": true,
@@ -1009,6 +1009,286 @@
         }
       ],
       "caveat": "单次线上波动样本，不能归因为输入去重或宣称准确率提升。"
+    },
+    {
+      "id": "industry-v1",
+      "eval_target": "industry",
+      "title": "跨行业摘要问答",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/industry.v1.json",
+        "data_version": "v1",
+        "denominator": "128+32",
+        "comparability_key": "industry:v1:128+32"
+      },
+      "source": "eval/industry_score.py",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "found",
+          "label": "前三篇证据齐全",
+          "unit": "题",
+          "denominator": 112,
+          "current": 112,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "复算 112 道可答、16 道拒答与 32 条改写。改写题单列"
+        },
+        {
+          "key": "ndcg",
+          "label": "融合排序 nDCG@3",
+          "unit": "score",
+          "denominator": 112,
+          "current": 0.999283,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "复算 112 道可答、16 道拒答与 32 条改写。改写题单列"
+        },
+        {
+          "key": "strict",
+          "label": "回答与出处均通过",
+          "unit": "题",
+          "denominator": 112,
+          "current": 108,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "复算 112 道可答、16 道拒答与 32 条改写。改写题单列"
+        },
+        {
+          "key": "unsupported",
+          "label": "结论正确但依据不足",
+          "unit": "题",
+          "denominator": 112,
+          "current": 2,
+          "before": null,
+          "direction": "lower_is_better",
+          "note": "复算 112 道可答、16 道拒答与 32 条改写。改写题单列"
+        },
+        {
+          "key": "refusal",
+          "label": "正确拒答",
+          "unit": "题",
+          "denominator": 16,
+          "current": 16,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "复算 112 道可答、16 道拒答与 32 条改写。改写题单列"
+        },
+        {
+          "key": "rewrite",
+          "label": "纯中文改写找齐",
+          "unit": "题",
+          "denominator": 32,
+          "current": 32,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "复算 112 道可答、16 道拒答与 32 条改写。改写题单列"
+        }
+      ]
+    },
+    {
+      "id": "agent-state-v1",
+      "eval_target": "agent-state",
+      "title": "研究助手动作与最终状态",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/state-trials.v1.json",
+        "data_version": "v1",
+        "denominator": "11+4",
+        "comparability_key": "agent-state:v1:11+4"
+      },
+      "source": "eval/state_trials.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "state",
+          "label": "轨迹与终态同时通过",
+          "unit": "条",
+          "denominator": 11,
+          "current": 11,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "在临时库执行脚本模型的 11 条轨迹，另检查 4 条负控"
+        },
+        {
+          "key": "trajectory",
+          "label": "轨迹合规",
+          "unit": "条",
+          "denominator": 11,
+          "current": 11,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "在临时库执行脚本模型的 11 条轨迹，另检查 4 条负控"
+        },
+        {
+          "key": "outcome",
+          "label": "终态正确",
+          "unit": "条",
+          "denominator": 11,
+          "current": 11,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "在临时库执行脚本模型的 11 条轨迹，另检查 4 条负控"
+        },
+        {
+          "key": "caught",
+          "label": "检出故意引入的错误",
+          "unit": "条",
+          "denominator": 4,
+          "current": 4,
+          "before": null,
+          "direction": "higher_is_better",
+          "note": "在临时库执行脚本模型的 11 条轨迹，另检查 4 条负控"
+        },
+        {
+          "key": "duplicates",
+          "label": "非预期重复工具调用",
+          "unit": "次",
+          "denominator": null,
+          "current": 0,
+          "before": null,
+          "direction": "lower_is_better",
+          "note": "在临时库执行脚本模型的 11 条轨迹，另检查 4 条负控"
+        }
+      ]
+    },
+    {
+      "id": "memory-paired-v1",
+      "eval_target": "memory-paired",
+      "title": "新旧版本本地记忆对比",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/memory-check.v1.json",
+        "data_version": "v1",
+        "denominator": "104+40",
+        "comparability_key": "memory-paired:v1:104+40"
+      },
+      "source": "eval/memory_paired.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "dev",
+          "label": "开发集整组全对",
+          "unit": "题",
+          "denominator": 104,
+          "current": 64,
+          "before": 28,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "exact",
+          "label": "盲题整组全对",
+          "unit": "题",
+          "denominator": 40,
+          "current": 27,
+          "before": 20,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "fp",
+          "label": "无关记忆误带",
+          "unit": "题",
+          "denominator": 15,
+          "current": 0,
+          "before": 9,
+          "direction": "lower_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "recall",
+          "label": "找回的目标条目",
+          "unit": "条",
+          "denominator": 33,
+          "current": 17,
+          "before": 29,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "f1",
+          "label": "盲题条目微平均 F1",
+          "unit": "score",
+          "denominator": 40,
+          "current": 0.62963,
+          "before": 0.682353,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        }
+      ]
+    },
+    {
+      "id": "compression-paired-v1",
+      "eval_target": "compression-paired",
+      "title": "新旧版本压缩对比",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/compression-snapshot.v1.json",
+        "data_version": "v1",
+        "denominator": "14",
+        "comparability_key": "compression-paired:v1:14"
+      },
+      "source": "eval/compression_paired.py",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 234506,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "visible",
+          "label": "仍可见的证据",
+          "unit": "条",
+          "denominator": 30,
+          "current": 26,
+          "before": 19,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "complete",
+          "label": "可答题证据齐全",
+          "unit": "题",
+          "denominator": 11,
+          "current": 9,
+          "before": 6,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "est",
+          "label": "工具上下文估算量",
+          "unit": "估算 token",
+          "denominator": 14,
+          "current": 234506,
+          "before": 217130,
+          "direction": "lower_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "density",
+          "label": "每千估算 token 的可见证据",
+          "unit": "条/千 token",
+          "denominator": 14,
+          "current": 0.1109,
+          "before": 0.0875,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        }
+      ]
     }
   ]
 }

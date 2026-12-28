@@ -76,6 +76,16 @@ def safe_load_json(text: str) -> dict[str, Any] | None:
             return None
 
 
+def format_denominator(metric: dict[str, Any]) -> str:
+    """计数显示命中数/总数。分值和总量只标注样本量，避免二次相除。"""
+    n = metric.get("denominator")
+    if n is None:
+        return ""
+    if metric["unit"] in {"题", "行", "次", "条"}:
+        return f"/{n}"
+    return f"（样本量 {n}）"
+
+
 def _metric(
     key: str,
     label: str,
@@ -323,7 +333,73 @@ def _parse_reproduction(data: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def _parse_industry(d: dict[str, Any]) -> list[dict[str, Any]]:
+    n = d["answered_pool"]
+    rank = d["ranking"]["rrf"]
+    return [
+        _metric("found", "前三篇证据齐全", d["complete_at_3"]["rrf"], "题", n),
+        _metric("ndcg", "融合排序 nDCG@3", round(rank["ndcg"], 6), "score", n),
+        _metric("strict", "回答与出处均通过", d["answer_pass"], "题", n),
+        _metric("unsupported", "结论正确但依据不足", d["right_but_unsupported"], "题", n),
+        _metric("refusal", "正确拒答", d["refusal_pass"], "题", d["negative_pool"]),
+        _metric("rewrite", "纯中文改写找齐", d["paired_rewrite"]["rrf"], "题", d["paired_count"]),
+    ]
+
+
+def _parse_state(d: dict[str, Any]) -> list[dict[str, Any]]:
+    s = d["summary"]
+    n = s["trials_total"]
+    if n != 11 or s["negative_controls_total"] != 4 or not s["all_checks_passed"]:
+        return []
+    return [
+        _metric("state", "轨迹与终态同时通过", s["trials_passed"], "条", n),
+        _metric("trajectory", "轨迹合规", s["trials_trajectory_passed"], "条", n),
+        _metric("outcome", "终态正确", s["trials_outcome_passed"], "条", n),
+        _metric("caught", "检出故意引入的错误", s["negative_controls_caught"], "条", 4),
+        _metric("duplicates", "非预期重复工具调用", s["trial_unexpected_duplicates"], "次"),
+    ]
+
+
+def _parse_memory_pair(d: dict[str, Any]) -> list[dict[str, Any]]:
+    m = d["datasets"]["blind_40"]["policies"]["208dbaa"]
+    return [
+        _metric(
+            "dev",
+            "开发集整组全对",
+            d["datasets"]["dev_104"]["policies"]["208dbaa"]["exact_sets"],
+            "题",
+            104,
+        ),
+        _metric("exact", "盲题整组全对", m["exact_sets"], "题", m["questions"]),
+        _metric("fp", "无关记忆误带", m["negative_false_alarms"], "题", m["negative_questions"]),
+        _metric("recall", "找回的目标条目", m["tp"], "条", m["expected_items"]),
+        _metric("f1", "盲题条目微平均 F1", m["micro_f1"], "score", m["questions"]),
+    ]
+
+
+def _parse_compression_pair(d: dict[str, Any]) -> list[dict[str, Any]]:
+    if d["verified"] is not True:
+        return []
+    a = d["strategies"]["208dbaa_default"]
+    return [
+        _metric("visible", "仍可见的证据", a["visible"], "条", a["required"]),
+        _metric("complete", "可答题证据齐全", a["complete"], "题", a["answerable"]),
+        _metric("est", "工具上下文估算量", a["approx_tokens"], "估算 token", a["questions"]),
+        _metric(
+            "density",
+            "每千估算 token 的可见证据",
+            a["evidence_per_1k_tokens"],
+            "条/千 token",
+            a["questions"],
+        ),
+    ]
+
+
 EVAL_PARSERS: dict[str, Callable[[dict[str, Any]], list[dict[str, Any]]]] = {
+    "industry": _parse_industry,
+    "state": _parse_state,
+    "memory_pair": _parse_memory_pair,
+    "compression_pair": _parse_compression_pair,
     "memory_check": _parse_memory_check,
     "memory_arena_dev": _parse_memory_arena,
     "memory_arena_blind": _parse_memory_arena,

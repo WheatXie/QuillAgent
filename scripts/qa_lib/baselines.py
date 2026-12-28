@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from qa_lib.catalog import BASELINE_PATH, DEFAULT_QA_OUT_ROOT
+from qa_lib.parsers import format_denominator
 
 
 def load_baselines(path: Path = BASELINE_PATH) -> dict[str, Any]:
@@ -164,7 +165,7 @@ def format_history_text(baselines: dict[str, Any], filter_id: str | None = None)
         )
         lines.append(f"  来源: {entry['source']}")
         for m in entry.get("metrics", []):
-            denom = f"/{m['denominator']}" if m.get("denominator") is not None else ""
+            denom = format_denominator(m)
             before = f"{m['before']} -> " if m.get("before") is not None else ""
             note = f"（{m['note']}）" if m.get("note") else ""
             lines.append(
@@ -190,7 +191,7 @@ def format_comparison_text(result: dict[str, Any]) -> str:
             if not m["comparable"]:
                 lines.append(f"    * {m['label']}: {m['reason']}")
                 continue
-            denom = f"/{m['denominator']}" if m.get("denominator") is not None else ""
+            denom = format_denominator(m)
             sign = "+" if m["delta"] > 0 else ""
             lines.append(
                 f"    * {m['label']}: 基线 {m['baseline']}{denom} -> 本次 {m['current']}{denom} "

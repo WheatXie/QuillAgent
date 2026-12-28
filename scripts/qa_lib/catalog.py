@@ -253,6 +253,11 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_agent_eval.py",
             "backend/tests/test_benchmark_dataset.py",
             "backend/tests/test_qa_harness.py",
+            "eval/test_compression_paired.py",
+            "eval/test_industry_score.py",
+            "eval/test_memory_paired.py",
+            "eval/test_state_trials.py",
+            "eval/test_trial_metrics.py",
         ),
         frontend_tests=(),
     ),
@@ -271,6 +276,64 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
 )
 
 OFFLINE_EVALS: tuple[OfflineEvalSpec, ...] = (
+    OfflineEvalSpec(
+        id="industry",
+        title="跨行业摘要问答",
+        description="复算 112 道可答、16 道拒答与 32 条改写。改写题单列",
+        script="eval/industry_score.py",
+        args=(),
+        required_files=("eval/datasets/industry.v1.json", "eval/baselines/industry.v1.json"),
+        output_kind="stdout_json",
+        parser_key="industry",
+        comparability_key="industry:v1:128+32",
+        baseline_id="industry-v1",
+    ),
+    OfflineEvalSpec(
+        id="agent-state",
+        title="研究助手动作与最终状态",
+        description="在临时库执行脚本模型的 11 条轨迹，另检查 4 条负控",
+        script="eval/state_trials.py",
+        args=(),
+        required_files=("eval/datasets/state-trials.v1.json",),
+        output_kind="stdout_json",
+        parser_key="state",
+        comparability_key="agent-state:v1:11+4",
+        baseline_id="agent-state-v1",
+    ),
+    OfflineEvalSpec(
+        id="memory-paired",
+        title="新旧版本本地记忆对比",
+        description="需要 Git 提交 c4ae3db 与 208dbaa，离线隔离运行两版本",
+        script="eval/memory_paired.py",
+        args=(),
+        required_files=(
+            "eval/datasets/memory-check.v1.json",
+            "eval/datasets/memory-holdout.v1.json",
+            "eval/datasets/memory-paper.v1.json",
+            "eval/datasets/memory-field.v1.json",
+            "eval/datasets/memory-blind.v1.json",
+        ),
+        output_kind="stdout_json",
+        parser_key="memory_pair",
+        comparability_key="memory-paired:v1:104+40",
+        baseline_id="memory-paired-v1",
+    ),
+    OfflineEvalSpec(
+        id="compression-paired",
+        title="新旧版本压缩对比",
+        description="按逐题数字复核已冻结的 14 道工具记录与配对差值",
+        script="eval/compression_paired.py",
+        args=("--verify-snapshot",),
+        required_files=(
+            "eval/datasets/compression-snapshot.v1.json",
+            "eval/datasets/research-benchmark.v2.json",
+        ),
+        output_kind="stdout_json",
+        parser_key="compression_pair",
+        comparability_key="compression-paired:v1:14",
+        baseline_id="compression-paired-v1",
+        replay_approx_tokens=234506,
+    ),
     OfflineEvalSpec(
         id="memory-check",
         title="会话记忆选择（20 题开发集）",
@@ -659,9 +722,11 @@ PAID_BY_ID: dict[str, PaidPreviewSpec] = {p.id: p for p in PAID_PREVIEWS}
 
 
 def discover_test_files(root: Path = REPO_ROOT) -> tuple[list[str], list[str]]:
-    """动态枚举磁盘上全部 backend/tests/test_*.py 与 frontend/tests/*.test.mjs。"""
+    """动态枚举磁盘上全部 eval/test_*.py、backend/tests/test_*.py 与 frontend/tests/*.test.mjs。"""
     backend = sorted(
-        p.relative_to(root).as_posix() for p in (root / "backend" / "tests").glob("test_*.py")
+        p.relative_to(root).as_posix()
+        for directory in (root / "backend" / "tests", root / "eval")
+        for p in directory.glob("test_*.py")
     )
     frontend = sorted(
         p.relative_to(root).as_posix() for p in (root / "frontend" / "tests").glob("*.test.mjs")

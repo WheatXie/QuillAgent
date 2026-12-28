@@ -32,6 +32,7 @@ from qa_lib.cli import main as qa_main  # noqa: E402
 from qa_lib.env_guard import build_isolated_env, check_pg_url  # noqa: E402
 from qa_lib.parsers import (  # noqa: E402
     EVAL_PARSERS,
+    format_denominator,
     parse_eval_metrics,
     parse_node_tap_counts,
     parse_pytest_counts,
@@ -357,11 +358,11 @@ def _assert_args_match_options(
 
 
 def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
-    """校验 16 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
+    """校验 20 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
     baselines: dict[str, dict[str, Any]] = {
         e["id"]: e for e in load_baselines(BASELINE_PATH)["entries"]
     }
-    assert len(OFFLINE_EVALS) == 16
+    assert len(OFFLINE_EVALS) == 20
 
     for spec in OFFLINE_EVALS:
         script_path = REPO_ROOT / spec.script
@@ -415,3 +416,22 @@ def test_offline_eval_missing_metrics_fails_instead_of_false_pass(tmp_path: Path
         assert step["counts"]["passed"] == 0
         assert step["counts"]["failed"] == 1
         assert step["error"] and "未采集到有效质量指标" in step["error"]
+
+
+def test_score_display_and_state_fail_closed() -> None:
+    """分值单列样本量，状态验收失败不可判绿。"""
+    assert format_denominator({"unit": "score", "denominator": 40}) == "（样本量 40）"
+    assert format_denominator({"unit": "题", "denominator": 40}) == "/40"
+    assert (
+        parse_eval_metrics(
+            "state",
+            {
+                "summary": {
+                    "trials_total": 11,
+                    "negative_controls_total": 4,
+                    "all_checks_passed": False,
+                }
+            },
+        )
+        == []
+    )
