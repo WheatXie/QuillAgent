@@ -1,0 +1,98 @@
+[
+  {
+    "title": "Google Cloud — Define your evaluation metrics",
+    "url": "https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics",
+    "applies": "官方说明计算型与生成式/Agent评测指标类别，含 RAG grounding、hallucination、tool-use 与 references。",
+    "limit": "指标名和平台行为是 Vertex/Gemini 服务定义，不给 Folio 任务阈值，也不能替代本地语料标注。"
+  },
+  {
+    "title": "Google ADK — Evaluation criteria",
+    "url": "https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md",
+    "applies": "ADK 官方标准/轨迹/工具质量、token、model-call 和 invocation-duration 评测准则。",
+    "limit": "LLM judge 与 SDK 支持范围依配置、后端及版本而异；示例 threshold 是用户配置，不是行业标准。"
+  },
+  {
+    "title": "OpenAI — Evaluation best practices",
+    "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices",
+    "applies": "OpenAI 官方 eval 数据、任务化指标、持续评测及文档 QA 设计建议。",
+    "limit": "文档内具体数字属于示例目标；不同产品和数据分布需自行设门槛。"
+  },
+  {
+    "title": "OpenAI — Evaluate agent workflows",
+    "url": "https://developers.openai.com/api/docs/guides/agent-evals",
+    "applies": "官方建议从 trace failure 构造重复回归，评最终响应与关键中间动作，固定记录比较前后。",
+    "limit": "指导工作流，不规定跨产品标准分或统计显著性。"
+  },
+  {
+    "title": "BEIR paper",
+    "url": "https://arxiv.org/abs/2104.08663",
+    "applies": "原始论文：多领域 IR 零样本评测设计，讨论 BM25、dense/rerank 与 nDCG/MAP/Recall/Precision。",
+    "limit": "通用公开 IR benchmark；不能代表本地 PDF OCR、RAG grounding、答案正确或 citation 支持。"
+  },
+  {
+    "title": "BEIR official retrieval evaluator",
+    "url": "https://github.com/beir-cellar/beir/blob/main/beir/retrieval/evaluation.py",
+    "applies": "BEIR 源代码：逐 query 算排序指标并按评分 query 数平均。",
+    "limit": "代码实现 BEIR/pytrec_eval 指标，不决定 Folio canonical duplicate 或 qrels 策略。"
+  },
+  {
+    "title": "NIST trec_eval source repository",
+    "url": "https://github.com/usnistgov/trec_eval/blob/main/README",
+    "applies": "TREC 工具代码结构与 qrels/results 输入，供 IR 指标复算。",
+    "limit": "经典 IR judgments，不评回答、引用、证据组合或 agent 终态。"
+  },
+  {
+    "title": "RAGChecker paper (NeurIPS 2024)",
+    "url": "https://papers.neurips.cc/paper_files/paper/2024/file/27245589131d17368cccdfa990cbf16e-Paper-Datasets_and_Benchmarks_Track.pdf",
+    "applies": "原始研究：claim-level response precision/recall、retriever claim recall/context precision 和生成诊断指标。",
+    "limit": "指标依赖 claim extraction 与 entailment；研究数据相关性不构成具体应用质量保证。"
+  },
+  {
+    "title": "Amazon Science — RAGChecker official code",
+    "url": "https://github.com/amazon-science/RAGChecker",
+    "applies": "论文作者发布的 RAGChecker 实现、输入格式和评测流程。",
+    "limit": "自动抽取器与 checker 后端/版本影响结果；需要本领域校准。"
+  },
+  {
+    "title": "ALCE paper (EMNLP 2023)",
+    "url": "https://aclanthology.org/2023.emnlp-main.398.pdf",
+    "applies": "原始引用生成 benchmark 论文：citation recall/precision、答案正确性以及和人类标注比较。",
+    "limit": "论文使用 NLI checker；其 citation precision 漏判部分支持，长答案 claim 覆盖有限。"
+  },
+  {
+    "title": "Ragas — available metrics",
+    "url": "https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/",
+    "applies": "Ragas 官方指标目录，覆盖 RAG 与 agent/tool use，并提示 LLM-based metric 会调用模型。",
+    "limit": "指标范式与实现随版本发展；目录不是统一基准，也不给上线硬门槛。"
+  },
+  {
+    "title": "OCR-D evaluation specification",
+    "url": "https://github.com/OCR-D/spec/blob/master/ocrd_eval.md",
+    "applies": "OCR-D 评测规格：CER/WER 编辑距离口径，区分转写、版面区域和 reading order。",
+    "limit": "CER/WER 不自动衡量公式语义、表格结构、跨栏顺序或下游回答质量。"
+  },
+  {
+    "title": "statsmodels — McNemar exact test",
+    "url": "https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html",
+    "applies": "统计库官方文档：配对二元结果 exact binomial McNemar 与大样本卡方近似。",
+    "limit": "只适合配对二元指标；不能替代连续指标 bootstrap 或实践显著性判断。"
+  },
+  {
+    "title": "Deng et al. — Investigating Data Contamination in Modern Benchmarks",
+    "url": "https://aclanthology.org/2024.naacl-long.482/",
+    "applies": "原始 NAACL 论文：评测污染风险及检索/填空猜测的审查方法。",
+    "limit": "研究针对公开语言模型 benchmark，不证明具体 Folio 数据是否污染。"
+  },
+  {
+    "title": "τ-bench paper",
+    "url": "https://arxiv.org/abs/2406.12045",
+    "applies": "原始 Agent benchmark 论文：工具交互、最终数据库状态与目标状态对照和多次运行可靠性。",
+    "limit": "零售/航空模拟业务与论文助手工具不同；方法可迁移，任务和门槛不可直接迁移。"
+  },
+  {
+    "title": "Koehn — Statistical Significance Tests for Machine Translation Evaluation",
+    "url": "https://aclanthology.org/W04-3250.pdf",
+    "applies": "原始 EMNLP 论文说明 paired bootstrap resampling 如何对同一评测样本上的两系统差值作显著性比较。",
+    "limit": "研究示例使用 MT/BLEU，不指定 RAG 指标、集群单位或 Folio 的业务重要阈值。"
+  }
+]
