@@ -227,6 +227,7 @@ def compare() -> dict[str, Any]:
 
 if __name__ == "__main__":
     artifact = compare()
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "compression.json").write_text(
         json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8"
     )

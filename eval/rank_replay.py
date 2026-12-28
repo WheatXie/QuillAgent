@@ -31,9 +31,9 @@ from quill_agent.model_providers.reranker import RerankItem
 from quill_agent.retrieval.bm25 import estimate_tokens
 from quill_agent.retrieval.hybrid import PgHybridRetriever, _truncate_to_budget
 from quill_agent.retrieval.protocol import RetrievedChunk, SearchRequest
-from replay_tools import DATASET, EMBED_MODEL, OUTPUT, RERANK_MODEL, _missing
+from replay_tools import DATASET, EMBED_MODEL, OUTPUT, REPORT_DIR, RERANK_MODEL, _missing
 
-FROZEN = OUTPUT / "rank-candidates.json"
+FROZEN = REPORT_DIR / "rank-candidates.json"
 REPORT = OUTPUT / "rank-replay.json"
 MODES = ("bm25", "vector", "rrf", "rrf_rerank")
 STRATEGIES = ("prefix", "skip", "child", "mixed", "current")

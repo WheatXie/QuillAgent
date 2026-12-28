@@ -6,6 +6,7 @@
 
 import asyncio
 import json
+import os
 import re
 import tempfile
 from collections.abc import Sequence
@@ -28,8 +29,9 @@ from quill_agent.retrieval.hybrid import PgHybridRetriever
 
 DATASET = EVAL_DIR / "datasets" / "research-benchmark.v2.json"
 SOURCE = EVAL_DIR / "report" / "holdout_agent" / "results.json"
-OUTPUT = EVAL_DIR / "report" / "context"
-SNAPSHOT = OUTPUT / "tools.json"
+REPORT_DIR = EVAL_DIR / "report" / "context"
+OUTPUT = Path(os.environ.get("QUILL_EVAL_OUT_DIR") or REPORT_DIR)
+SNAPSHOT = REPORT_DIR / "tools.json"
 EMBED_MODEL = "Qwen/Qwen3-Embedding-8B"
 RERANK_MODEL = "Qwen/Qwen3-Reranker-8B"
 READ_TOOLS = {"list_files", "search_project", "read_file"}
@@ -146,7 +148,7 @@ async def rebuild() -> None:
         "rerank_hits": rerank.hits,
         "rerank_missing": rerank.misses,
     }
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
     SNAPSHOT.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(SNAPSHOT, "cached reranks", rerank.hits, "missing", rerank.misses)
 

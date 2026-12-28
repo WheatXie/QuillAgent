@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ from quill_agent.model_providers.settings import load_retrieval_settings
 from quill_agent.retrieval.hybrid import cosine_similarity
 
 BASE = Path(__file__).parent
-OUTPUT = BASE / "report" / "context"
+OUTPUT = Path(os.environ.get("QUILL_EVAL_OUT_DIR") or (BASE / "report" / "context"))
 LIMIT = 2
 SPLITS = ("check", "holdout", "paper", "field", "blind")
 

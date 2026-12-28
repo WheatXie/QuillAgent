@@ -1,0 +1,1014 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-28",
+  "commit_anchor": "5c515b8",
+  "policy": {
+    "desensitized": true,
+    "no_raw_logs_or_answers": true,
+    "comparison_rule": "仅允许 comparability_key、指标单位与样本分母完全一致时计算差值；不同口径禁止直接计算涨幅。",
+    "billing_note": "本地记录的 historical_model_tokens 与离线回放估算的 replay_approx_tokens 均不等于实际计费金额。"
+  },
+  "entries": [
+    {
+      "id": "memory-check-v1",
+      "eval_target": "memory-check",
+      "title": "会话记忆选择（20 题开发集）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/memory-check.v1.json",
+        "data_version": "v1",
+        "denominator": "20 题（16 正 / 4 负）",
+        "comparability_key": "memory-check:v1:20"
+      },
+      "source": "eval/report/context/memory-v1.json -> memory-final.json -> eval/memory_eval.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "memory_exact_sets",
+          "label": "memory 整组全对",
+          "before": 7,
+          "current": 13,
+          "unit": "题",
+          "denominator": 20,
+          "direction": "higher_is_better",
+          "note": "memory-v1=7 -> lexical=11 -> current=13"
+        },
+        {
+          "key": "memory_false_alarms",
+          "label": "无关题误带",
+          "before": 2,
+          "current": 0,
+          "unit": "题",
+          "denominator": 4,
+          "direction": "lower_is_better",
+          "note": "负例误带从 2/4 降至 0/4"
+        },
+        {
+          "key": "memory_recall",
+          "label": "正例召回率",
+          "before": 66.67,
+          "current": 66.67,
+          "unit": "%",
+          "denominator": null,
+          "direction": "higher_is_better",
+          "note": "12/18，提升主要来自降低误带"
+        }
+      ],
+      "caveat": "仅测旧提问选择，不测模型生成质量。"
+    },
+    {
+      "id": "memory-arena-dev",
+      "eval_target": "memory-arena",
+      "title": "会话记忆多策略对照（104 题开发集）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/memory-{check,holdout,paper,field}.v1.json + memory-scores/*",
+        "data_version": "v1",
+        "denominator": "104 题（70 正 / 34 负）",
+        "comparability_key": "memory-arena:dev:v1:104"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (02 · 71a6348); eval/report/context/memory-arena-dev.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "memory_exact_sets",
+          "label": "本地 memory 整组全对",
+          "before": 56,
+          "current": 64,
+          "unit": "题",
+          "denominator": 104,
+          "direction": "higher_is_better",
+          "note": "previous(99b4a65)=56 -> current=64"
+        },
+        {
+          "key": "memory_false_alarms",
+          "label": "本地无关题误带",
+          "before": 8,
+          "current": 0,
+          "unit": "题",
+          "denominator": 34,
+          "direction": "lower_is_better",
+          "note": "previous=8/34 -> current=0/34"
+        },
+        {
+          "key": "gated_semantic_exact_sets",
+          "label": "门控语义整组全对",
+          "before": 53,
+          "current": 64,
+          "unit": "题",
+          "denominator": 104,
+          "direction": "higher_is_better",
+          "note": "无门控 semantic=53（误带 13）-> gated_semantic=64（误带 0）"
+        }
+      ],
+      "caveat": "离线重放使用随库冻结的 Qwen3-Embedding-8B 相似度分数；实时重算需线上 Embedding 服务。"
+    },
+    {
+      "id": "memory-arena-blind",
+      "eval_target": "memory-arena-blind",
+      "title": "会话记忆 40 题盲测（含本地小幅退步记录）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/memory-blind.v1.json + memory-scores/{local-99b4a65,semantic-blind-scores,choice-blind}.json",
+        "data_version": "v1",
+        "denominator": "40 题盲测（25 正 / 15 负）",
+        "comparability_key": "memory-arena:blind:v1:40"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (02 · 71a6348); eval/report/context/memory-arena-blind.json",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "memory_exact_sets",
+          "label": "本地 memory 整组全对",
+          "before": 28,
+          "current": 27,
+          "unit": "题",
+          "denominator": 40,
+          "direction": "higher_is_better",
+          "note": "退步 -1（previous=28 -> current=27，正例命中 20 -> 17）"
+        },
+        {
+          "key": "memory_false_alarms",
+          "label": "本地无关题误带",
+          "before": 1,
+          "current": 0,
+          "unit": "题",
+          "denominator": 15,
+          "direction": "lower_is_better",
+          "note": "无关题误带从 1/15 降至 0/15"
+        },
+        {
+          "key": "llm_or_local_exact_sets",
+          "label": "模型+回退整组全对（冻结重放）",
+          "before": 28,
+          "current": 36,
+          "unit": "题",
+          "denominator": 40,
+          "direction": "higher_is_better",
+          "note": "33/33 目标找全，误带 4 条，历史批量实测有 1 批超时，单条中位 6.305s，故暂不默认开启"
+        }
+      ],
+      "caveat": "存在典型权衡：本地严格化使盲测误带 1->0，但整组全对由 28 退步至 27。"
+    },
+    {
+      "id": "rank-replay-holdout-1800",
+      "eval_target": "rank-replay",
+      "title": "检索预算排序回放（holdout / 1800 tokens）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json (holdout) + rank-candidates.json",
+        "data_version": "v2-holdout-1800",
+        "denominator": "11 道有答案题（另含 3 拒答题）",
+        "comparability_key": "rank-replay:holdout-1800:v2:11"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (01 · aacb9ed); eval/report/context/rank-replay.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 1758,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "holdout_1800_tool_complete",
+          "label": "holdout/1800 工具可见完整",
+          "before": 4,
+          "current": 5,
+          "unit": "题",
+          "denominator": 11,
+          "direction": "higher_is_better",
+          "note": "prefix=4 -> skip/current=5（大段超预算时继续找可装下短段）"
+        },
+        {
+          "key": "holdout_1800_complete",
+          "label": "holdout/1800 检索完整",
+          "before": 5,
+          "current": 6,
+          "unit": "题",
+          "denominator": 11,
+          "direction": "higher_is_better",
+          "note": "prefix=5 -> current=6；recall 0.7424 -> 0.7879"
+        },
+        {
+          "key": "holdout_1800_tokens",
+          "label": "holdout/1800 均题估算",
+          "before": 1693.1,
+          "current": 1757.7,
+          "unit": "approx_tokens",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "代价：平均估算体积上升 +64.6 approx_tokens/题"
+        }
+      ],
+      "caveat": "依赖本机未入库的 eval/report/context/rank-candidates.json；仅证明证据可见，不等同模型答对。"
+    },
+    {
+      "id": "compression-holdout",
+      "eval_target": "compression",
+      "title": "工具输出上下文压缩回放（14 题 111 次调用）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json (holdout) + tools.json",
+        "data_version": "v2-holdout",
+        "denominator": "14 题 / 30 条必需关键证据（111 次只读工具调用）",
+        "comparability_key": "compression:holdout:v2:14"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (03 · efaf045); eval/report/context/compression.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 243504,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "default_visible",
+          "label": "默认压缩可见关键证据",
+          "before": 26,
+          "current": 26,
+          "unit": "条",
+          "denominator": 30,
+          "direction": "higher_is_better",
+          "note": "previous=26/30 -> duplicates(默认)=26/30（raw 未压缩为 28/30）"
+        },
+        {
+          "key": "default_approx_tokens",
+          "label": "默认压缩回放估算",
+          "before": 245287,
+          "current": 234447,
+          "unit": "approx_tokens",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "重复原文复用省约 10,840 approx_tokens（raw 为 469,849）"
+        },
+        {
+          "key": "deep_visible",
+          "label": "深入模式可见关键证据",
+          "before": 26,
+          "current": 27,
+          "unit": "条",
+          "denominator": 30,
+          "direction": "higher_is_better",
+          "note": "扩大邻段篇幅后回放可见 +1 条"
+        },
+        {
+          "key": "deep_approx_tokens",
+          "label": "深入模式回放估算",
+          "before": 234447,
+          "current": 243504,
+          "unit": "approx_tokens",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "退步提示：历史三题真实模型配对中，深入模式在 q11 反而少引 1 条"
+        }
+      ],
+      "caveat": "依赖本机未入库的 eval/report/context/tools.json；approx_tokens 为回放文本长度估算，不等于账单。"
+    },
+    {
+      "id": "edit-bench-v1",
+      "eval_target": "edit-bench",
+      "title": "编辑期即时查找与换说法语义检索",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json + revision.v1.json + revision-scores.v1.json + hybrid runs",
+        "data_version": "v1",
+        "denominator": "9 篇 8,195 块（144 次改动）+ 20 换说法查询",
+        "comparability_key": "edit-bench:v1:144+20"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (04 · e627669); eval/report/context/edits.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "direct_found",
+          "label": "改动后原句直查命中",
+          "before": 90,
+          "current": 144,
+          "unit": "次",
+          "denominator": 144,
+          "direction": "higher_is_better",
+          "note": "旧 BM25 仅 90/144 且对 72 个已删标记全部误命中；直接查 144/144 且已删误命中 0/72"
+        },
+        {
+          "key": "direct_p50_ms",
+          "label": "原句直查 P50 耗时",
+          "before": 4.669,
+          "current": 0.534,
+          "unit": "ms",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "P95=3.338 ms；增量三字索引虽 0.006 ms 但单篇最多多占 10.56 MB 内存"
+        },
+        {
+          "key": "new_vectors_hit3",
+          "label": "换说法语义 Hit@3",
+          "before": 11,
+          "current": 14,
+          "unit": "题",
+          "denominator": 20,
+          "direction": "higher_is_better",
+          "note": "literal=0 -> keywords=9 -> old_vectors=11 -> new_vectors=14"
+        }
+      ],
+      "caveat": "延迟指标受本机 CPU 负载波动影响；依赖本机 eval/runs/hybrid 9 篇快照。"
+    },
+    {
+      "id": "passages-v2",
+      "eval_target": "passages",
+      "title": "长页连续精读覆盖（9 篇 307 页）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json + eval/runs/hybrid (9 papers)",
+        "data_version": "v2",
+        "denominator": "51 条证据（9 篇 307 页，82 页需续窗）",
+        "comparability_key": "passages:v2:51"
+      },
+      "source": "eval/report/context/passages.json; eval/passage_eval.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "first_window_hits",
+          "label": "首窗精读覆盖",
+          "before": 47,
+          "current": 49,
+          "unit": "条",
+          "denominator": 51,
+          "direction": "higher_is_better",
+          "note": "old=47/51 -> first=49/51"
+        },
+        {
+          "key": "any_window_hits",
+          "label": "连续精读覆盖",
+          "before": 47,
+          "current": 51,
+          "unit": "条",
+          "denominator": 51,
+          "direction": "higher_is_better",
+          "note": "续窗后 51/51 全覆盖"
+        }
+      ],
+      "caveat": "给定已知页码测量覆盖，不评测模型选页能力。"
+    },
+    {
+      "id": "search-bench-bm25",
+      "eval_target": "search-bench",
+      "title": "BM25 倒排缓存查询延迟对照（含冷启动权衡）",
+      "category": "local_bench",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json + eval/runs/hybrid (8 papers, 3,059 children)",
+        "data_version": "v1",
+        "denominator": "8 篇 3,059 子块 / 22 题",
+        "comparability_key": "search-bench:v1:8docs-22q"
+      },
+      "source": "eval/report/context/search-{before,after,base-paired,paired}.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "p50_ms",
+          "label": "热查询 P50 耗时",
+          "before": 491.73,
+          "current": 69.35,
+          "unit": "ms",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "3 轮基线 491.73 -> 69.35 ms；配对复查中位 349.30 -> 20.94 ms"
+        },
+        {
+          "key": "p95_ms",
+          "label": "热查询 P95 耗时",
+          "before": 979.73,
+          "current": 281.29,
+          "unit": "ms",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "热查询尾部显著下降"
+        },
+        {
+          "key": "cold_ms",
+          "label": "冷启动检索耗时",
+          "before": 365.5,
+          "current": 987.47,
+          "unit": "ms",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "退步/代价：首次建缓存耗时上升，倒排缓存常驻约 17.74 MB"
+        }
+      ],
+      "caveat": "绝对耗时依赖机器性能，重算时应关注指纹一致性与相对量级而非严格毫秒相等。"
+    },
+    {
+      "id": "numeric-check-v1",
+      "eval_target": "numeric-check",
+      "title": "数值证据核验（66 题开发基线集）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/numeric-check.v1.json",
+        "data_version": "v1",
+        "denominator": "66 合成题（28 match / 27 review / 11 skip）",
+        "comparability_key": "numeric-evidence:check:v1:66"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (19/19b); eval/numeric_evidence.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "units_local_correct",
+          "label": "逐句量值核对答对",
+          "before": 26,
+          "current": 66,
+          "unit": "题",
+          "denominator": 66,
+          "direction": "higher_is_better",
+          "note": "digits_in_citations=26/66 -> units_in_retrieval=60 -> units_in_citations=62 -> units_local=66/66"
+        },
+        {
+          "key": "units_local_fp",
+          "label": "复核误报",
+          "before": 27,
+          "current": 0,
+          "unit": "题",
+          "denominator": 66,
+          "direction": "lower_is_better",
+          "note": "纯数字比对误报 27 -> 逐句量值 0"
+        },
+        {
+          "key": "units_local_fn",
+          "label": "复核漏报",
+          "before": 13,
+          "current": 0,
+          "unit": "题",
+          "denominator": 66,
+          "direction": "lower_is_better",
+          "note": "纯数字比对漏报 13 -> 逐句量值 0"
+        }
+      ],
+      "caveat": "逐句字面量值检查不判断因果或实验条件；66 题为合成开发集，不能外推真实错报率。"
+    },
+    {
+      "id": "numeric-challenge-v1",
+      "eval_target": "numeric-challenge",
+      "title": "数值证据换算挑战集（36 题，记录首次盲测退步与修复后重放）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/numeric-challenge.v1.json",
+        "data_version": "v1",
+        "denominator": "36 合成挑战题（18 match / 11 review / 7 skip）",
+        "comparability_key": "numeric-evidence:challenge:v1:36"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (25 · 9656c5b); eval/numeric_evidence.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "units_local_correct",
+          "label": "逐句量值核对答对",
+          "before": 27,
+          "current": 36,
+          "unit": "题",
+          "denominator": 36,
+          "direction": "higher_is_better",
+          "note": "首次盲测仅 27/36（另工单 19 首轮 36 题为 31/36），修正换算与跳过规则后重放 36/36"
+        },
+        {
+          "key": "units_local_fp",
+          "label": "复核误报",
+          "before": 3,
+          "current": 0,
+          "unit": "题",
+          "denominator": 36,
+          "direction": "lower_is_better",
+          "note": "首次盲测误报 3 -> 修复后重放 0"
+        },
+        {
+          "key": "units_local_fn",
+          "label": "复核漏报",
+          "before": 3,
+          "current": 0,
+          "unit": "题",
+          "denominator": 36,
+          "direction": "lower_is_better",
+          "note": "首次盲测 12 条需提示命中 9 条（漏 3）-> 修复后重放 0"
+        }
+      ],
+      "caveat": "修复后的 36/36 属于同一题集重放而非二次盲测；24 条公开历史回答中无符合量值核对条件的句子。"
+    },
+    {
+      "id": "numeric-replay-v1",
+      "eval_target": "numeric-replay",
+      "title": "公开回放数值核验人工探针（11 条）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/report/context/{tools,final_read,final_read_anchors,compact_pair.v1}.json",
+        "data_version": "v1",
+        "denominator": "11 条补充人工对照探针",
+        "comparability_key": "numeric-replay:probes:v1:11"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (25); eval/numeric_replay.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "synthetic_probes_pass",
+          "label": "人工探针命中",
+          "before": null,
+          "current": 11,
+          "unit": "条",
+          "denominator": 11,
+          "direction": "higher_is_better",
+          "note": "11/11 通过，用于检查公开摘录口径下的正反例"
+        }
+      ],
+      "caveat": "依赖本机 eval/report/context/ 快照；探针为构造例，不能估计线上真实错报率。"
+    },
+    {
+      "id": "team-contrast-v1",
+      "eval_target": "team-contrast",
+      "title": "检索宽度 / 双查询 / 双助手协作对照（15 题 62 段）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/team-contrast.v1.json",
+        "data_version": "v1",
+        "denominator": "15 题 62 段（12 正题 / 3 无答案题 / 24 条目标证据）",
+        "comparability_key": "team-contrast:v1:15"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (31 · 5c515b8); /tmp/q29/end-contrast.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "one3_complete",
+          "label": "单查(one3) 完整题数",
+          "before": null,
+          "current": 5,
+          "unit": "题",
+          "denominator": 12,
+          "direction": "higher_is_better",
+          "note": "aligned=13/24, excerpt_chars=6,694"
+        },
+        {
+          "key": "wide6_complete",
+          "label": "加宽(wide6) 完整题数",
+          "before": 5,
+          "current": 5,
+          "unit": "题",
+          "denominator": 12,
+          "direction": "higher_is_better",
+          "note": "仅加宽 top-k 未增完整题，但摘录增至 8,896 字符且未用条目增至 4"
+        },
+        {
+          "key": "pooled_complete",
+          "label": "双查询(pooled) 完整题数",
+          "before": 5,
+          "current": 6,
+          "unit": "题",
+          "denominator": 12,
+          "direction": "higher_is_better",
+          "note": "aligned=14/24, excerpt_chars=8,717（收益主要来自拆题双查询）"
+        },
+        {
+          "key": "team_complete",
+          "label": "双助手(team) 完整题数",
+          "before": 5,
+          "current": 6,
+          "unit": "题",
+          "denominator": 12,
+          "direction": "higher_is_better",
+          "note": "与 pooled 完整题持平，但输入字符由 8,717 缩至 7,777"
+        },
+        {
+          "key": "team_aligned",
+          "label": "双助手证据对齐",
+          "before": 13,
+          "current": 14,
+          "unit": "条",
+          "denominator": 24,
+          "direction": "higher_is_better",
+          "note": "较 one3/wide6 多对齐 1 条"
+        },
+        {
+          "key": "team_refusal",
+          "label": "双助手无答案拒答",
+          "before": 1,
+          "current": 1,
+          "unit": "题",
+          "denominator": 3,
+          "direction": "higher_is_better",
+          "note": "四组拒答均为 1/3，存在明显短板"
+        }
+      ],
+      "caveat": "规则代理代替真实模型，用于隔离检索宽度/拆题/协作的结构差异。"
+    },
+    {
+      "id": "annotation-synthetic",
+      "eval_target": "annotation",
+      "title": "批注原句字框定位（32 独立合成情形 × 4 旋转）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/annotation_eval.py 内置合成 PDF 样例",
+        "data_version": "v1",
+        "denominator": "32 题（15 可标 / 17 应拒绝，各转 4 方向）",
+        "comparability_key": "annotation:synthetic:v1:32"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (09h); eval/annotation_eval.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "valid_hits",
+          "label": "合成可标命中",
+          "before": 13,
+          "current": 15,
+          "unit": "题",
+          "denominator": 15,
+          "direction": "higher_is_better",
+          "note": "28f1c7d=13/15 -> 当前=15/15"
+        },
+        {
+          "key": "reject_hits",
+          "label": "合成歧义正确拒绝",
+          "before": 5,
+          "current": 17,
+          "unit": "题",
+          "denominator": 17,
+          "direction": "higher_is_better",
+          "note": "28f1c7d 会错画 12/17（仅正确拒绝 5/17）-> 当前正确拒绝 17/17"
+        }
+      ],
+      "caveat": "只测字框位置与边界拒绝，不给模型选句质量打分。"
+    },
+    {
+      "id": "annotation-papers",
+      "eval_target": "annotation-papers",
+      "title": "批注整行定位（8 篇公开论文 292 页 1,152 样本）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "../论文合集 8 篇公开 PDF",
+        "data_version": "v1-8papers",
+        "denominator": "1,152 行样本（292 页）",
+        "comparability_key": "annotation:papers:v1:1152"
+      },
+      "source": "docs/specs/reading-studio/PROGRESS.md (09h); eval/annotation_eval.py --papers --check",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "paper_line_exact",
+          "label": "8 篇论文整行命中",
+          "before": null,
+          "current": 1152,
+          "unit": "行",
+          "denominator": 1152,
+          "direction": "higher_is_better",
+          "note": "给定行号与整行原文 1152/1152 找回对应字框"
+        }
+      ],
+      "caveat": "依赖本机平级目录 ../论文合集/*.pdf；缺文件时将跳过，不伪造通过。"
+    },
+    {
+      "id": "stage1-chunking-v1",
+      "eval_target": "chunking",
+      "title": "阶段 1 切块对照 A/B/C/D（8 篇 10 题）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/chunking-pilot.v1.json + eval/runs/hybrid (8 papers)",
+        "data_version": "v1",
+        "denominator": "9 道 Answer 题（另含 1 拒答题，预算 1500 tokens）",
+        "comparability_key": "stage1-chunking:v1:9answer"
+      },
+      "source": "eval/report/chunking/SUMMARY.md; eval/report/chunking/summary.json",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "strategy_d_satisfied",
+          "label": "策略 D 完整找齐",
+          "before": 3,
+          "current": 2,
+          "unit": "题",
+          "denominator": 9,
+          "direction": "higher_is_better",
+          "note": "纯 BM25 下 A=3/9、B=2/9、C=1/9、D=2/9（D 在单纯 BM25 完整找齐低于 A，但 MRR/NDCG 最高）"
+        },
+        {
+          "key": "strategy_d_mrr",
+          "label": "策略 D MRR",
+          "before": 0.063,
+          "current": 0.2778,
+          "unit": "score",
+          "denominator": null,
+          "direction": "higher_is_better",
+          "note": "A=0.063 -> B=0.222 -> C=0.222 -> D=0.2778"
+        },
+        {
+          "key": "strategy_d_ndcg",
+          "label": "策略 D NDCG",
+          "before": 0.136,
+          "current": 0.2834,
+          "unit": "score",
+          "denominator": null,
+          "direction": "higher_is_better",
+          "note": "A=0.136 -> D=0.2834"
+        }
+      ],
+      "caveat": "依赖本机 eval/runs/hybrid 8 篇快照；仅 BM25 切块基线。"
+    },
+    {
+      "id": "stage2-hybrid-dev",
+      "eval_target": null,
+      "title": "阶段 2 跨文献混合检索四档消融（v1 dev，仅历史记录）",
+      "category": "live_historical",
+      "scope": {
+        "dataset": "eval/datasets/chunking-pilot.v1.json (PostgreSQL)",
+        "data_version": "v1-dev",
+        "denominator": "9 道 Answer 题（预算 1500 tokens）",
+        "comparability_key": "stage2-hybrid:dev:v1:9answer"
+      },
+      "source": "eval/report/hybrid/SUMMARY.md",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": null,
+        "recompute_new_tokens": null
+      },
+      "metrics": [
+        {
+          "key": "c_rrf_rerank_complete_pct",
+          "label": "C + rrf_rerank 完整找齐率",
+          "before": 11.1,
+          "current": 66.7,
+          "unit": "%",
+          "denominator": 9,
+          "direction": "higher_is_better",
+          "note": "bm25 11.1% -> vector 44.4% -> rrf 55.6% -> rrf_rerank 66.7%"
+        },
+        {
+          "key": "d_rrf_rerank_complete_pct",
+          "label": "D + rrf_rerank 完整找齐率",
+          "before": 11.1,
+          "current": 55.6,
+          "unit": "%",
+          "denominator": 9,
+          "direction": "higher_is_better",
+          "note": "D MRR 0.889 高于 C 0.759，但完整找齐略低"
+        }
+      ],
+      "caveat": "不具备免外网重算条件（需 PG + 向量/重排缓存或在线服务），仅记录历史指标，与 holdout 14 题不同口径。"
+    },
+    {
+      "id": "stage3-agent-dev",
+      "eval_target": null,
+      "title": "阶段 3 研究 Agent vs 固定 RAG（v1 dev 10 题，仅历史记录）",
+      "category": "live_historical",
+      "scope": {
+        "dataset": "eval/datasets/chunking-pilot.v1.json",
+        "data_version": "v1-dev",
+        "denominator": "10 题（9 Answer / 1 Abstain）",
+        "comparability_key": "stage3-agent:dev:v1:10q"
+      },
+      "source": "eval/report/agent/SUMMARY.md",
+      "token_accounting": {
+        "historical_model_tokens": 272202,
+        "replay_approx_tokens": null,
+        "recompute_new_tokens": null
+      },
+      "metrics": [
+        {
+          "key": "retrieval_complete_pct",
+          "label": "检索全集找齐率",
+          "before": 55.6,
+          "current": 88.9,
+          "unit": "%",
+          "denominator": 9,
+          "direction": "higher_is_better",
+          "note": "相对 Stage 2 D/rrf_rerank 55.6% -> 88.9%，但最终引用找齐 77.8%"
+        },
+        {
+          "key": "abstain_accuracy_pct",
+          "label": "拒答题准确率（q10）",
+          "before": null,
+          "current": 0.0,
+          "unit": "%",
+          "denominator": 1,
+          "direction": "higher_is_better",
+          "note": "历史退步/短板：q10 近邻干扰拒答题失败（0/1）"
+        },
+        {
+          "key": "p50_ms",
+          "label": "单题 P50 耗时",
+          "before": 1018.8,
+          "current": 19014.7,
+          "unit": "ms",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "代价：延迟由 ~1s 升至 19.0s，历史总消耗 272,202 tokens"
+        }
+      ],
+      "caveat": "付费在线模型历史实测；现有 eval/agent_eval.py 无硬 token 熔断，仅开放预算预览（live:agent-dev）。"
+    },
+    {
+      "id": "stage3-agent-holdout",
+      "eval_target": null,
+      "title": "阶段 3 研究 Agent vs 固定 RAG（v2 holdout 14 题，仅历史记录）",
+      "category": "live_historical",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json (holdout)",
+        "data_version": "v2-holdout",
+        "denominator": "14 题（11 Answer / 3 Abstain）",
+        "comparability_key": "stage3-agent:holdout:v2:14q"
+      },
+      "source": "eval/report/holdout_agent/SUMMARY.md",
+      "token_accounting": {
+        "historical_model_tokens": 489596,
+        "replay_approx_tokens": null,
+        "recompute_new_tokens": null
+      },
+      "metrics": [
+        {
+          "key": "retrieval_complete_pct",
+          "label": "检索全集找齐率",
+          "before": 27.3,
+          "current": 81.8,
+          "unit": "%",
+          "denominator": 11,
+          "direction": "higher_is_better",
+          "note": "相对 Stage 2 D/rrf_rerank 27.3% -> 81.8%；最终引用找齐 63.6%"
+        },
+        {
+          "key": "abstain_strict_pct",
+          "label": "严格拒答率",
+          "before": null,
+          "current": 100.0,
+          "unit": "%",
+          "denominator": 3,
+          "direction": "higher_is_better",
+          "note": "3/3 严格与语义拒答全部命中"
+        },
+        {
+          "key": "numeric_calc_exact_pct",
+          "label": "数值计算精确匹配率",
+          "before": null,
+          "current": 100.0,
+          "unit": "%",
+          "denominator": 4,
+          "direction": "higher_is_better",
+          "note": "4/4（触发 5 次 run_python）"
+        },
+        {
+          "key": "p50_ms",
+          "label": "单题 P50 耗时",
+          "before": 1095.8,
+          "current": 34172.5,
+          "unit": "ms",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "代价：P50 34.2s，历史总消耗 489,596 tokens（均 34,971/题）"
+        }
+      ],
+      "caveat": "与 v1 dev 10 题不同口径；历史实测含跨论文引用找齐 1/4、公式精读 0/1 等短板；仅开放预算预览（live:agent-holdout）。"
+    },
+    {
+      "id": "reproduction-docker",
+      "eval_target": "reproduction",
+      "title": "论文数值复算验收（真实 ASGI + 本机 Docker）",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/scaled-dot-product.v1.md",
+        "data_version": "v1",
+        "denominator": "2 项内置复算用例（4 次批准容器执行）",
+        "comparability_key": "reproduction:docker:v1:2"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (08 · 8cbe6cc/4b13d58); eval/reproduction_eval.py",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "containers_started",
+          "label": "批准容器执行次数",
+          "before": null,
+          "current": 4,
+          "unit": "次",
+          "denominator": 4,
+          "direction": "neutral",
+          "note": "延迟复算 23.28927%，缩放点积 1.001076，去缩放 64.06887（超出阈值）"
+        }
+      ],
+      "caveat": "需本机 Docker 与 python:3.13-slim 镜像（不自动拉取）；只复算单指标小样本，不等于训练整篇论文。"
+    },
+    {
+      "id": "frontend-initial-bundle",
+      "eval_target": null,
+      "title": "阅读首屏静态包体积优化（含打开两面板增量权衡）",
+      "category": "local_bench",
+      "scope": {
+        "dataset": "frontend pnpm build (gzip JS+CSS)",
+        "data_version": "4e35e69",
+        "denominator": "首屏入口静态包（不含 PDFium 4,646,932 B）",
+        "comparability_key": "frontend-bundle:initial-gzip:v1"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (29 · 4e35e69)",
+      "token_accounting": {
+        "historical_model_tokens": 0,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "initial_gzip_bytes",
+          "label": "首屏 JS+CSS gzip 体积",
+          "before": 525599,
+          "current": 359130,
+          "unit": "B",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "代价：后续同时打开会话与设置面板累计多加载 9,337 B；PDFium 4,646,932 B 未变，不能据此声称启动时间减少 31.7%"
+        }
+      ],
+      "caveat": "首屏体积下降不直接等价于端到端启动耗时下降。"
+    },
+    {
+      "id": "team-live-smoke",
+      "eval_target": null,
+      "title": "只读双助手真实模型冒烟（记录耗时退步反例）",
+      "category": "live_historical",
+      "scope": {
+        "dataset": "合成问答小样本（5 次真实模型调用）",
+        "data_version": "56d8e3e/6bff98c",
+        "denominator": "单次配对实测",
+        "comparability_key": "team-live-smoke:v1:1"
+      },
+      "source": "docs/specs/agent-workbench/PROGRESS.md (06 · 56d8e3e/6bff98c)",
+      "token_accounting": {
+        "historical_model_tokens": 8614,
+        "replay_approx_tokens": null,
+        "recompute_new_tokens": null
+      },
+      "metrics": [
+        {
+          "key": "parent_verify_input_tokens",
+          "label": "父核查输入量",
+          "before": 499,
+          "current": 429,
+          "unit": "tokens",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "输入缩减 70 tokens"
+        },
+        {
+          "key": "parent_verify_wall_s",
+          "label": "父核查端到端用时",
+          "before": 27.016,
+          "current": 35.274,
+          "unit": "s",
+          "denominator": null,
+          "direction": "lower_is_better",
+          "note": "退步反例：输入变短但实际端到端耗时由 27.016s 增至 35.274s，且首轮父核验曾漏保 2 条出处"
+        }
+      ],
+      "caveat": "单次线上波动样本，不能归因为输入去重或宣称准确率提升。"
+    }
+  ]
+}
