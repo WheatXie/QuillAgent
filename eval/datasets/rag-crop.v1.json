@@ -1,0 +1,10 @@
+{
+  "scope": "Exploratory follow-up after reading transfer results. Same D16/H32, not an independent validation. No parameter tuning, no change to production or primary conclusion.",
+  "input_sha256": "d569ad3a14313d8bea7809a1bf30df96795e85d22901638bcfa5ccbcaad9c86f",
+  "systems": [
+    "rrf",
+    "convex"
+  ],
+  "unit": "Keep the same top 5 per question. For each window use a single slice of min(length,450) codepoints. Candidates start at 0, floor((length-slice)/2), length-slice. Deduplicate. Select maximum cosine similarity to the question with the same local multilingual E5 as retrieval, tie earliest. Compare with prefix, lexical and fixed central crop. Never pass gold to selector.",
+  "report": "Intact quote in at least one selected window per question per split, pairs won/lost vs prefix, realized character and estimated token totals, CPU wall time to score crops. Diagnostic upper bound for a choice among these three locations. Do not call model APIs."
+}
