@@ -358,11 +358,11 @@ def _assert_args_match_options(
 
 
 def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
-    """校验 20 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
+    """校验 21 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
     baselines: dict[str, dict[str, Any]] = {
         e["id"]: e for e in load_baselines(BASELINE_PATH)["entries"]
     }
-    assert len(OFFLINE_EVALS) == 20
+    assert len(OFFLINE_EVALS) == 21
 
     for spec in OFFLINE_EVALS:
         script_path = REPO_ROOT / spec.script

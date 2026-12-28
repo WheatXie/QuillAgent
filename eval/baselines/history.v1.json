@@ -1289,6 +1289,97 @@
           "note": "c4ae3db → 208dbaa"
         }
       ]
+    },
+    {
+      "id": "agent-reliability-v1",
+      "eval_target": "agent-reliability",
+      "title": "重复试验与证据链",
+      "category": "offline_replay",
+      "scope": {
+        "dataset": "eval/datasets/research-benchmark.v2.json",
+        "data_version": "v2",
+        "denominator": "8 题 × 每版本 3 轮",
+        "comparability_key": "agent-reliability:v1:8x3"
+      },
+      "source": "eval/baselines/agent-reliability.v1.json",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {
+          "key": "first",
+          "label": "首轮通过",
+          "unit": "题",
+          "denominator": 8,
+          "before": 8,
+          "current": 6,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "any",
+          "label": "至少一轮通过",
+          "unit": "题",
+          "denominator": 8,
+          "before": 8,
+          "current": 8,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "all",
+          "label": "三轮都通过",
+          "unit": "题",
+          "denominator": 8,
+          "before": 6,
+          "current": 6,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "unstable",
+          "label": "表现不一致",
+          "unit": "题",
+          "denominator": 8,
+          "before": 2,
+          "current": 2,
+          "direction": "lower_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "passed",
+          "label": "证据齐全或严格拒答",
+          "unit": "次",
+          "denominator": 24,
+          "before": 22,
+          "current": 21,
+          "direction": "higher_is_better",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "calls",
+          "label": "工具调用总数",
+          "unit": "次",
+          "denominator": null,
+          "before": 175,
+          "current": 169,
+          "direction": "neutral",
+          "note": "c4ae3db → 208dbaa"
+        },
+        {
+          "key": "failed_calls",
+          "label": "工具返回错误",
+          "unit": "次",
+          "denominator": 169,
+          "before": null,
+          "current": 0,
+          "direction": "lower_is_better",
+          "note": "证据链验收，未计语义。旧版工具报错为 0/175"
+        }
+      ],
+      "caveat": "文件适配器受限任务。批次内共用会话，缺单题计费和延迟。"
     }
   ]
 }

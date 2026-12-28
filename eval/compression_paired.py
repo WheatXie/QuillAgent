@@ -2,7 +2,7 @@
 
 完全离线运行：不调用外部模型、不访问网络、不连接真实库，也不改写历史评测产物。
 旧版通过 ``git archive backend/src`` 释放到临时目录并在隔离子进程中导入真实
-``_observe_node``；当前版本直接调用真实 ``_observe_node`` 与 ``_model_view``，
+``_observe_node``；新版也从固定提交导出，在隔离子进程中调用真实 ``_observe_node`` 与 ``_model_view``，
 并拆出「仅重放压缩层」与「压缩层 + 模型可见副本」对照组。
 
 ``approx_tokens`` 仅估算逐轮重复传输的工具正文，不含系统提示词、工具定义与输出，
@@ -57,6 +57,7 @@ DEFAULT_DATASET = EVAL_DIR / "datasets" / "research-benchmark.v2.json"
 DEFAULT_TOOLS = EVAL_DIR / "report" / "context" / "tools.json"
 DEFAULT_SNAPSHOT = EVAL_DIR / "datasets" / "compression-snapshot.v1.json"
 DEFAULT_OLD_COMMIT = "c4ae3db"
+CANDIDATE = "208dbaa"
 
 _HEADER_RE = re.compile(r"^\[(E\d+)\]")
 _FILE_ID_RE = re.compile(r"^- file_id=(\S+)", re.MULTILINE)
@@ -539,6 +540,65 @@ def run_paired_eval(
     repo_root: Path = REPO_ROOT,
     old_commit: str = DEFAULT_OLD_COMMIT,
 ) -> dict[str, Any]:
+    """固定两端版本。后续提交不改变既有分数，也不会误把工作区当成历史版本。"""
+    _require_file(dataset_path, "基准题库")
+    _require_file(tools_path, "历史工具轨迹快照")
+    if old_commit != DEFAULT_OLD_COMMIT:
+        raise ValueError("冻结基线只允许 c4ae3db，修改口径需另建版本")
+    archive = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(repo_root),
+            "archive",
+            CANDIDATE,
+            "backend/src",
+            "eval/chunking_eval.py",
+            "eval/papers.py",
+        ]
+    )
+    with tempfile.TemporaryDirectory(prefix="quill-paired-") as name:
+        root = Path(name)
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
+            tar.extractall(path=root, filter="data")
+        # 评测器自身随当前仓库维护，实际被测实现与原金标算法都来自指定提交。
+        (root / "eval/compression_paired.py").write_bytes(Path(__file__).read_bytes())
+        worker = """
+import sys,json,inspect
+from pathlib import Path
+base = Path(sys.argv[1]).resolve()
+sys.path.insert(0,str(base/'eval'))
+import compression_paired as bench
+assert Path(inspect.getfile(bench._observe_node)).resolve().is_relative_to(base)
+result = bench._run_candidate(dataset_path=Path(sys.argv[2]), tools_path=Path(sys.argv[3]),repo_root=Path(sys.argv[4]))
+print(json.dumps(result))
+"""
+        return cast(
+            dict[str, Any],
+            json.loads(
+                subprocess.check_output(
+                    [
+                        sys.executable,
+                        "-I",
+                        "-c",
+                        worker,
+                        name,
+                        str(dataset_path.resolve()),
+                        str(tools_path.resolve()),
+                        str(repo_root.resolve()),
+                    ]
+                )
+            ),
+        )
+
+
+def _run_candidate(
+    *,
+    dataset_path: Path = DEFAULT_DATASET,
+    tools_path: Path = DEFAULT_TOOLS,
+    repo_root: Path = REPO_ROOT,
+    old_commit: str = DEFAULT_OLD_COMMIT,
+) -> dict[str, Any]:
     """在同一份历史工具轨迹上配对重放旧版 c4ae3db 与当前 208dbaa 的全部策略组合。"""
     _require_file(dataset_path, "基准题库")
     _require_file(tools_path, "历史工具轨迹快照")
@@ -551,8 +611,8 @@ def run_paired_eval(
         raise ValueError(f"工具轨迹中存在题库未知题号：{missing_qids}")
 
     old_sha = _git_output(repo_root, "rev-parse", "--verify", f"{old_commit}^{{commit}}")
-    cur_short = _git_output(repo_root, "rev-parse", "--short", "HEAD")
-    cur_sha = _git_output(repo_root, "rev-parse", "HEAD")
+    cur_short = CANDIDATE
+    cur_sha = _git_output(repo_root, "rev-parse", CANDIDATE)
 
     legacy = _replay_legacy_commit(
         repo_root=repo_root,

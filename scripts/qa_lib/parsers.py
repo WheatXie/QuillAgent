@@ -395,8 +395,24 @@ def _parse_compression_pair(d: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _parse_reliability(d: dict[str, Any]) -> list[dict[str, Any]]:
+    a = d["after"]
+    if a["tasks"] != 8 or a["trials"] != 24:
+        return []
+    return [
+        _metric("first", "首轮通过", round(a["pass_at_1"] * 8), "题", 8),
+        _metric("any", "至少一轮通过", round(a["pass_at_k"] * 8), "题", 8),
+        _metric("all", "三轮都通过", round(a["pass_all_k"] * 8), "题", 8),
+        _metric("unstable", "表现不一致", a["unstable_tasks"], "题", 8),
+        _metric("passed", "证据齐全或严格拒答", a["passed"], "次", 24),
+        _metric("calls", "工具调用总数", a["calls"], "次"),
+        _metric("failed_calls", "工具返回错误", a["failed_calls"], "次", a["calls"]),
+    ]
+
+
 EVAL_PARSERS: dict[str, Callable[[dict[str, Any]], list[dict[str, Any]]]] = {
     "industry": _parse_industry,
+    "agent_reliability": _parse_reliability,
     "state": _parse_state,
     "memory_pair": _parse_memory_pair,
     "compression_pair": _parse_compression_pair,

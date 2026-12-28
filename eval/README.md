@@ -115,3 +115,25 @@ backend/.venv/bin/python eval/run.py --engine mineru --alias 09-short
 - **比较口径**　`history` 查看首次对照的旧值和新值。`compare` 将最近的结果与已登记的新值比较，重复复算同一份快照应当持平。开发分支有代码变化时，冻结指标不会自动测到新模型。
 
 评测设计参考 [Anthropic 的任务与多次试验划分](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)、[τ-bench 的最终状态验收](https://arxiv.org/abs/2406.12045)、[LangSmith 的调用轨迹比较](https://docs.langchain.com/langsmith/trajectory-evals) 和 [DeepResearch Bench 的报告与引用分评](https://arxiv.org/abs/2506.11763)。这里用本地任务实现相应检查，分数仅适用于所列题库。
+
+### 同一题重复跑，怎样算稳定
+
+`./scripts/qa run --eval agent-reliability --max-tokens 0` 离线复算两版本各 8 题 × 3 轮的证据任务。[脱敏记录](baselines/agent-reliability.v1.json) 只保存结果指纹、命中的目标证据编号、工具与引用计数等。题库来自 [research-benchmark.v2.json](datasets/research-benchmark.v2.json)，没有新增 48 道题。
+
+- 每轮同一随机种子打乱题序。每个会话合并处理 8 道题，题目之间可能相互影响。真实研究图和只读工具用临时 SQLite、D 切块和文字检索，向量和重排关闭。Neon 通过文件获得题目和新增观察，自行选择列目录、搜索、精读。每批最多 3 次工具，每题最多 3 批。没有复现线上提示与上下文传输，也没有单题延迟与账单。
+- 6 道可答题要求引全任一完整证据组合且无编造编号。2 道拒答题要求标准拒答且无引用。语义质量不在这条验收线内。工具返回错误后仍可能成功。缺轮和重复轮次会拒绝统计，未知单题延迟、每成功任务用量保留为空。
+- 首轮通过率、三轮至少通过一次、三轮全部通过分别计数。置信区间按题整组重抽 2000 次，保留题内相关性。小样本、批内共享上下文及首轮调度差异限制了推断能力。精确 McNemar 只看两方案首轮结果有分歧的任务。分析方法参考 [多轮可靠性设计](https://arxiv.org/abs/2406.12045)。
+
+本次旧版通过 22/24，新版 21/24，三轮全过都为 6/8。旧版 175 次工具调用，新版 169 次，均无工具返回错误。所有 5 次失败均发生在登记表与目标定位匹配时。q11 缺 ResNet 不使用 dropout 的位置，q20 缺 VAE 公式 10。尚不能区分是检索遗漏、解析位置还是评分匹配问题。无需重跑模型即可用 `backend/.venv/bin/python eval/agent_reliability.py` 查看逐题记录与统计区间。
+
+### 校准评分器
+
+```bash
+backend/.venv/bin/python eval/judge_check.py eval/baselines/judge-forward.v1.json eval/baselines/judge-reverse.v1.json
+```
+
+[12 道合成小题](datasets/judge-check.v1.json) 先写标签和理由，再由 `packet()` 剔除这两列。每题同时检查依据是否充分与核心回答是否完整，前者看紧邻的引用，后者看题目要求的每一项。示例 F 的每批样本数是 32，引用却指向训练轮数 32。这样的回答只在完整度上通过。
+
+只看引用编号是否有效或是否拒答的朴素规则，在依据维度判对 7/12，误放 5 题。这条规则是专门设置的对照，不代表旧产品。GLM-5.3-Flash 按正序、逆序各读一批，两项各 12/12，Cohen κ 均为 1，24 个判断未翻转。两次均关闭 SDK 自动重试，实际耗时 28.409 和 32.725 秒，分别返回 2180 和 2524 tokens。总量 4704 仅属于 GLM 校准。样本简单，标签由出题方预设，不能外推为专家一致率。顺序检查参考 [MT-Bench 的裁判偏差分析](https://arxiv.org/abs/2306.05685)。
+
+本机阅读版位于 `study/benchmarks/agent-v2/index.html`，从 `study/guide/index.html` 首章或第 24 章也能打开。网页和原始过程材料留在本机。版本库只存脚本、题集、计数与脱敏记录。

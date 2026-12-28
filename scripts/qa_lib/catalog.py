@@ -253,6 +253,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_agent_eval.py",
             "backend/tests/test_benchmark_dataset.py",
             "backend/tests/test_qa_harness.py",
+            "eval/test_agent_reliability.py",
             "eval/test_compression_paired.py",
             "eval/test_industry_score.py",
             "eval/test_memory_paired.py",
@@ -276,6 +277,21 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
 )
 
 OFFLINE_EVALS: tuple[OfflineEvalSpec, ...] = (
+    OfflineEvalSpec(
+        id="agent-reliability",
+        title="重复试验与证据链",
+        description="同一 8 题、两版各 3 轮的冻结记录复算，未包含语义判分",
+        script="eval/agent_reliability.py",
+        args=(),
+        required_files=(
+            "eval/datasets/research-benchmark.v2.json",
+            "eval/baselines/agent-reliability.v1.json",
+        ),
+        output_kind="stdout_json",
+        parser_key="agent_reliability",
+        comparability_key="agent-reliability:v1:8x3",
+        baseline_id="agent-reliability-v1",
+    ),
     OfflineEvalSpec(
         id="industry",
         title="跨行业摘要问答",
