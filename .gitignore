@@ -22,6 +22,7 @@ data/library/
 
 # 文档默认不进版本库。需要入库的文档在这条之后单独放行，并在 AGENTS.md 登记。
 *.md
+!eval/README.md
 
 .DS_Store
 

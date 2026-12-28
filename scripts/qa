@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 统一评测、回归、预算预览与历史指标入口。
+#
+#   ./scripts/qa                       # 查看帮助与可用清单
+#   ./scripts/qa plan retrieval        # 仅预览计划、命令、依赖与预算（无副作用）
+#   ./scripts/qa run retrieval         # 按模块跑逻辑回归
+#   ./scripts/qa run --eval memory-check
+#   ./scripts/qa history               # 查看归档基线与历史退步
+#   ./scripts/qa compare               # 同口径对比最新报告与归档基线
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$ROOT/backend/.venv/bin/python"
+
+if [ ! -x "$PY" ]; then
+  printf '错误：缺少后端虚拟环境 %s，请先在 backend/ 下执行 uv sync\n' "$PY" >&2
+  exit 1
+fi
+
+export PYTHONPATH="$ROOT/scripts${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -B -m qa_lib.cli "$@"
