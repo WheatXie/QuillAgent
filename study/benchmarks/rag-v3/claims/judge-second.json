@@ -1,0 +1,98 @@
+{
+  "X085b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "两项核心效果及比较值均与对应引文一致；E3支持补充的转化率和售后结果。"
+  },
+  "X061b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "观测趋势与中心值、模型趋势与斜率均准确；E3支持补充的一阶斜率关系。"
+  },
+  "X037b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E4": 1},
+    "notes": "两类方法、资产范围、年份及样本外折数均匹配对应引文。"
+  },
+  "X013b": {
+    "coverage": [1, 0],
+    "support": [1, 0],
+    "citations": {"E1": 1, "E2": 1},
+    "notes": "德国数据集事实完整。SDWPF 写成“半年”，漏掉引文和标准中的“超过半年”限定。"
+  },
+  "X085a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E4": 1},
+    "notes": "门店、SKU/商品数量及缺货删失和临期折价需求场景均有相邻引文支持。"
+  },
+  "X061a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1},
+    "notes": "PLATO 的至少四年、26 台 12 cm 相机及 CHEOPS 的 3.5 年、33.5 cm 口径均准确。"
+  },
+  "X037a": {
+    "coverage": [1, 0],
+    "support": [1, 0],
+    "citations": {"E1": 1, "E2": 1, "E3": 1, "E4": 1},
+    "notes": "最小方差研究部分完整；ETF 部分虽写出三只，但将“稳定且不错的收益”概括为“有效组合”，未保留结果限定。"
+  },
+  "X013a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "两项研究的风光规模、成本变化、所需装机和供电成本增量均准确且有对应引文。"
+  },
+  "X073b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1},
+    "notes": "时间变异性最高 80% 与空间变异性最高 71% 均正确归属并有引文支持。"
+  },
+  "X049b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "共同模型 WRF 及伊比利亚和印度季风各自的模拟时段均准确。"
+  },
+  "X025b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "DKT 的三个缺陷及 DKT2 的 xLSTM、Rasch 和 IRT 设计均与引文一致。"
+  },
+  "X001b": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1},
+    "notes": "HCRide 的深圳和纽约数据，以及 Houston 的 Harvey 洪水场景均准确。"
+  },
+  "X073a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "37% 节能、蓄冷时 -7.8% 及预冷时 -5.6% 对 -12.0% 均准确。"
+  },
+  "X049a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1},
+    "notes": "共同 SPEI 与 3/12 个月尺度、孟加拉国额外 6 个月及伊比利亚额外 SPI 均正确。"
+  },
+  "X025a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1},
+    "notes": "两种异构图的组成和对应的 R^2GCN、GCN 模型均准确。"
+  },
+  "X001a": {
+    "coverage": [1, 1],
+    "support": [1, 1],
+    "citations": {"E1": 1, "E2": 1, "E3": 1},
+    "notes": "H-ConvLSTM 的 800 m 六边形/30 分钟与 CNN 的 1 km 网格/10 分钟均准确。"
+  }
+}
