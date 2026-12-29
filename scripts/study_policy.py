@@ -2,7 +2,12 @@
 
 import re
 import unicodedata
+from collections.abc import Callable
 from html import escape
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from scripts.study_archive import Node
 
 SVG = {"svg", "g", "path", "polygon", "rect", "text", "defs", "marker"}
 CASES = {key.lower(): key for key in ("viewBox", "markerWidth", "markerHeight", "refX", "refY")}
@@ -124,7 +129,7 @@ def control(tag: str, attrs: dict[str, str]) -> dict[str, str | None]:
 
 
 REVIEW = re.compile(
-    r"前端|界面|按钮|布局|鼠标|点击|拖动|拖拽|快捷键|右上角|面板|侧栏|手绘|排版|样式|工具栏|双击|\bui\b",
+    r"前端|界面|按钮|布局|鼠标|点击|拖动|拖拽|快捷键|右上角|面板|侧栏|手绘|排版|样式|工具栏|双击|\b(?:ui|javascript|html)\b",
     re.I,
 )
 PERCENT = r"(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)"
@@ -144,3 +149,49 @@ RESOURCE = re.compile(
     r"(?:[a-zA-Z0-9_.-]+/)+[a-zA-Z0-9_.-]+\.(?:py|jsonl?|md|txt|html|csv|xml|yaml|toml|ipynb|sh)\b",
     re.I,
 )
+
+ACTION = re.compile(r"点击|双击|拖动|拖拽|快捷键|右上角|鼠标|按钮|面板|侧栏|工具栏|手绘")
+EVIDENCE = re.compile(
+    r"证据|接口|协议|数据库|契约|存储|检索|服务|后台|后端|事务|解析|锚点|请求|写入|索引|引用|持久化|"
+    r"坐标|原文|定位|选区|来源|边界|记录|数据|校验|核验|验证|失败|版本|日志|评测|路径|映射|返回|"
+    r"标识|模型|缓存|上下文|分块|切块|召回|并发|增量|同步|回放|任务|[0-9]|[A-Za-z]+_[A-Za-z]+"
+)
+
+
+def split_teaching(node: "Node", exclude: Callable[[int], None]) -> None:
+    """按源码字符区间删除独立教学句，内联格式、链接及其邻接事实留在原位。"""
+    if node.tag not in {"li", "p", "dd", "td", "blockquote", "pre"}:
+        return
+    leaves = [c for c in node.walk() if not c.tag]
+    raw = "".join(c.text for c in leaves)
+    if (
+        PRIVATE.search(unicodedata.normalize("NFKC", raw))
+        or any(c.tag in {"svg", "table", "ul", "ol", "p"} for c in node.walk() if c is not node)
+        or _filter_codes(node, exclude)
+    ):
+        return
+    removed = []
+    for ordinal, part in enumerate(re.finditer(r"[^。！？；\n]+[。！？；\n]?", raw), 1):
+        value = unicodedata.normalize("NFKC", part[0])
+        if FRONTEND.search(value) or (ACTION.search(value) and not EVIDENCE.search(value)):
+            removed.append(part.span())
+            exclude(ordinal)
+    if removed:
+        offset = 0
+        for leaf in leaves:
+            end = offset + len(leaf.text)
+            for left, right in reversed(removed):
+                if offset < right and left < end:
+                    leaf.text = leaf.text[: max(0, left - offset)] + leaf.text[right - offset :]
+            offset = end
+
+
+def _filter_codes(node: "Node", exclude: Callable[[int], None]) -> bool:
+    codes = [c for c in node.children if c.tag == "code"]
+    if len(codes) > 1 and node.tag == "td":
+        for ordinal, code in enumerate(codes, 1):
+            if reason(code.plain()) == "frontend" and "id" not in code.attrs:
+                exclude(ordinal)
+                node.children.remove(code)
+        return True
+    return False
