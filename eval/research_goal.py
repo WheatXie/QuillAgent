@@ -15,6 +15,7 @@ from uuid import uuid4
 from case_ledger import build_ledger
 from goal_links import VERSION, validate_links
 from goal_links import fingerprint as link_fingerprint
+from goal_observations import DIAGNOSIS_VERSION, diagnose, observe
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "datasets" / "research-goal.v1.json"
@@ -40,6 +41,7 @@ def _observe(run: Callable[[Path, str, Row], Row], root: Path, name: str, data: 
             "id": name,
             "defect_type": PLAN[name],
             "checks": {"execution": False},
+            "facts": {},
             "trace_id": None,
             "native_runs": [],
             "terminal_confirmed": False,
@@ -50,40 +52,6 @@ def _observe(run: Callable[[Path, str, Row], Row], root: Path, name: str, data: 
         }
     case["latency_ms"] = round((perf_counter() - started) * 1000, 3)
     return case
-
-
-def _stage(case: Row) -> str:
-    checks = case["checks"]
-    # 终答定位确有错配且写前保护已明确拒绝，未进入审批是结果。
-    if checks.get("locators") is False and any(
-        event.get("tool") == "write_note" and event.get("error") == "citation_conflict"
-        for event in case["trace"]
-    ):
-        return "locator"
-    for stage, names in (
-        (
-            "approval",
-            ("preview", "approval", "duplicate_blocked", "version_blocked", "old_approval_expired"),
-        ),
-        ("citation", ("invalid_citation",)),
-        (
-            "write",
-            (
-                "write",
-                "files",
-                "published",
-                "note_exists",
-                "persisted_before_restart",
-                "no_write_attempt",
-            ),
-        ),
-        ("terminal", ("terminal", "resume_once")),
-        ("abstention", ("abstention",)),
-        ("locator", ("locators",)),
-    ):
-        if any(checks.get(key) is False for key in names):
-            return stage
-    return "grading"
 
 
 def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
@@ -101,7 +69,10 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
     }
     rows: list[Row] = []
     for case in cases:
-        passed = all(case["checks"].values())
+        case["observation"] = observe(case)
+        case["diagnosis"] = diagnose(case, fingerprint)
+        status = case["diagnosis"]["task"]
+        passed = status in ("passed", "abstained_correct")
         case.update(passed=passed, negative_control=bool(case["defect_type"]))
         row: Row = {
             "task_id": case["id"],
@@ -109,19 +80,13 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
             "trace_id": case["trace_id"],
             "paper_group_id": "alpha-beta",
             "negative_control": case["negative_control"],
-            "status": "passed" if passed else "failed",
+            "status": status,
             "latency_ms": case["latency_ms"],
         }
-        if passed and case["id"] == "insufficient":
-            row["status"] = "abstained_correct"
-        if case["checks"].get("execution") is False:
-            row["status"] = "missing_unknown"
+        if status == "missing_unknown":
+            row["latency_ms"] = case["latency_ms"] = None
         elif not passed:
-            row["failure"] = {
-                "earliest_stage": _stage(case),
-                "unknown_items": ["tool", "grading"],
-                "evidence_sha256": sha256(json.dumps(case, sort_keys=True).encode()).hexdigest(),
-            }
+            row["failure"] = case["diagnosis"]["failure"]
         rows.append(row)
     ledger = build_ledger(run, rows, total)
     for case, trial in zip(cases, ledger["rows"], strict=True):
@@ -134,6 +99,7 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
     return {
         "schema_version": "research-goal.v1",
         "native_trace_version": VERSION,
+        "diagnosis_version": DIAGNOSIS_VERSION,
         "ledger": ledger,
         "cases": cases,
         "grading_source": "local_execution",
