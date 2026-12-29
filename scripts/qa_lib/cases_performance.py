@@ -9,6 +9,7 @@ from hashlib import sha256
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Adapter, Gap, Group, Row
 from qa_lib.catalog import REPO_ROOT
+from qa_lib.metrics_performance import RANK_VARIANT, discounts
 
 # isort: split
 from eval.rank_metrics import summarize
@@ -130,7 +131,7 @@ def _recall(sets: list[list[str]], seen: list[str]) -> float:
     return max((len(set(g).intersection(seen)) / len(g) for g in sets), default=0.0)
 
 
-def _rank_trial(q: Row, r: Row, budget: int) -> Row:
+def _rank_trial(q: Row, r: Row, budget: int, variant: str) -> Row:
     require(
         r.keys()
         == {
@@ -178,7 +179,11 @@ def _rank_trial(q: Row, r: Row, budget: int) -> Row:
         if _recall(sets, r["candidate_visible"]) == 1
         else "retrieval"
     )
-    return _grade(task, r["tool_complete"], stage, r)
+    row = _grade(task, r["tool_complete"], stage, r)
+    if variant == RANK_VARIANT:
+        require(not r["tool_complete"] or r["complete"])
+        row["measurements"] = {"budget_complete": int(r["complete"]), "approx_tokens": r["tokens"]}
+    return row
 
 
 def _rank(data: Row) -> list[Group]:
@@ -206,8 +211,9 @@ def _rank(data: Row) -> list[Group]:
                 for strategy in ("prefix", "skip", "child", "mixed", "current"):
                     block = board[f"{split}/{budget}/{strategy}"]
                     require(block.keys() == {"rows", "summary"} and isinstance(block["rows"], list))
+                    variant = f"{mode}.{split}.{budget}.{strategy}"
                     rows = [
-                        _rank_trial(q, r, budget)
+                        _rank_trial(q, r, budget, variant)
                         for q, r in zip(questions, block["rows"], strict=True)
                     ]
                     require(digest(block["summary"]) == digest(summarize(block["rows"])))
@@ -216,7 +222,7 @@ def _rank(data: Row) -> list[Group]:
                             "rank.v2",
                             BENCH,
                             "candidates.c6e515e1",
-                            f"{mode}.{split}.{budget}.{strategy}",
+                            variant,
                             FROZEN,
                             tasks,
                             rows,
@@ -235,7 +241,7 @@ BUCKETS = {
 }
 
 
-def _chunk_trial(q: Row, r: Row) -> Row:
+def _chunk_trial(q: Row, r: Row, strategy: str) -> Row:
     common = {
         "question_id",
         "project_id",
@@ -268,6 +274,8 @@ def _chunk_trial(q: Row, r: Row) -> Row:
         )
         require(r["near_miss_hit"] is bool(hits))
         return {"task_id": task, "status": "unknown_judgment"}
+    if strategy == "D":
+        common.update(r.keys() & {"hit_mask", "ideal_count"})
     require(
         r.keys()
         == common
@@ -385,6 +393,25 @@ def _check_chunk_metrics(
     )
 
 
+def _positions(r: Row) -> Row:
+    """只接收原榜位置。一个块即使命中多份证据也只能占一位。"""
+    readings: Row = {}
+    if "hit_mask" in r:
+        mask = r["hit_mask"]
+        require(type(mask) is int and 0 <= mask < 1 << r["retrieved_count"])
+        require(mask.bit_count() <= min(r["truncated_count"], r["locator_page_total"]))
+        require(((mask & -mask).bit_length() if mask else None) == r["first_hit_rank"])
+        readings["hit_mask"] = mask
+    if "ideal_count" in r:
+        ideal = r["ideal_count"]
+        require(type(ideal) is int and 0 <= ideal <= r["truncated_count"])
+        if "hit_mask" in readings:
+            ideal = max(ideal, readings["hit_mask"].bit_count())
+            require(discounts(readings["hit_mask"], ideal) == r["ndcg"])
+        readings["ideal_count"] = ideal
+    return readings
+
+
 def _chunking(data: Row) -> list[Group]:
     strategies = data["strategies"]
     if not any("answer_questions" in s for s in strategies.values()):
@@ -426,8 +453,10 @@ def _chunking(data: Row) -> list[Group]:
         )
         rows = []
         for q, r in zip(questions, answers + negative, strict=True):
-            row = _chunk_trial(q, r)
+            row = _chunk_trial(q, r, key)
             row["measurements"] = {"latency_ms": r["latency_ms"]}
+            if key == "D" and row["status"] != "unknown_judgment":
+                row["measurements"].update(_positions(r))
             rows.append(row)
         _check_chunk_metrics(s, key, header, answers, rows)
         groups.append(
