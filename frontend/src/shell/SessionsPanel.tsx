@@ -46,6 +46,7 @@ import {
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ChatContextBar } from "./ChatContextBar";
 import { ContinueResearch } from "./ContinueResearch";
+import { McpDialog } from "./McpDialog";
 import { ResearchMemory } from "./ResearchMemory";
 import {
   applyDraftPrefix,
@@ -96,6 +97,7 @@ export interface SessionsPanelProps {
   onModel: (id: string) => void;
   preferences: { effort: ChatEffort };
   onPrefs: (prefs: { effort: ChatEffort }) => void;
+  onPapers: (trigger: Element | null) => void;
   onOpenSettings: () => void;
   /** 设置弹窗关闭后递增，触发当前项目 Skill 列表同步 */
   skillsRefreshKey?: number;
@@ -200,6 +202,7 @@ export function SessionsPanel({
   preferences,
   onPrefs,
   onOpenSettings,
+  onPapers,
   skillsRefreshKey = 0,
   onRefSelect,
   readerPage = 1,
@@ -241,9 +244,13 @@ export function SessionsPanel({
       : null;
   const [teamFor, setTeamFor] = useState<string | null>(null);
   const team = teamFor !== null && teamFor === scopeKey && chatMode === "agent";
-  const [memoryOpenFor, setMemoryOpenFor] = useState<string | null>(null);
-  const memoryOpen = memoryOpenFor !== null && memoryOpenFor === scopeKey;
-  if (memoryOpenFor && !memoryOpen) setMemoryOpenFor(null);
+  const [dialog, setDialog] = useState<{
+    scope: string;
+    kind: "open-memory" | "open-mcp";
+  } | null>(null);
+  if (dialog && dialog.scope !== scopeKey) setDialog(null);
+  const memoryOpen = dialog?.kind === "open-memory" && dialog.scope === scopeKey;
+  const closeDialog = () => setDialog((current) => (current === dialog ? null : current));
   if (teamFor && teamFor !== scopeKey) setTeamFor(null);
 
   // 按项目隔离拉取真实 ProjectSkill，切项目后旧项目技能立即失效
@@ -452,67 +459,53 @@ export function SessionsPanel({
     (item: SlashCommandItem, context: { value: string; trigger: SlashTrigger | null }) => {
       const stripped = stripLeadingSlashToken(context.value, context.trigger);
       const action = item.action;
-      if (action.kind === "mode") {
-        onChatModeChange(action.mode);
-        if (action.mode === "rag") setTeamFor(null);
-        return context.trigger
-          ? { nextValue: stripped.text, nextCaret: stripped.caret }
-          : undefined;
-      }
-      if (action.kind === "scope") {
-        onChatScopeChange(action.scope);
-        return context.trigger
-          ? { nextValue: stripped.text, nextCaret: stripped.caret }
-          : undefined;
-      }
-      if (action.kind === "toggle-team") {
-        if (chatMode === "rag") {
-          onChatModeChange("agent");
-          setTeamFor(scopeKey);
-        } else {
+      let keepFocus = true;
+      switch (action.kind) {
+        case "mode":
+          onChatModeChange(action.mode);
+          if (action.mode === "rag") setTeamFor(null);
+          break;
+        case "scope":
+          onChatScopeChange(action.scope);
+          break;
+        case "toggle-team":
+          if (chatMode === "rag") onChatModeChange("agent");
           setTeamFor(team ? null : scopeKey);
+          break;
+        case "open-memory":
+        case "open-mcp":
+          if (scopeKey) setDialog({ scope: scopeKey, kind: action.kind });
+          keepFocus = !scopeKey;
+          break;
+        case "open-papers":
+          onPapers(document.activeElement);
+          keepFocus = false;
+          break;
+        case "open-timeline":
+          keepFocus = !openTimelineRef.current?.();
+          break;
+        case "open-skill-settings":
+          onOpenSettings();
+          keepFocus = false;
+          break;
+        case "insert-skill":
+        case "prefill": {
+          if (chatMode === "rag") onChatModeChange("agent");
+          const draft =
+            action.kind === "insert-skill"
+              ? insertSkillMention(stripped.text, action.name)
+              : applyDraftPrefix(stripped.text, action.prefix);
+          return { nextValue: draft.text, nextCaret: draft.caret };
         }
-        return context.trigger
-          ? { nextValue: stripped.text, nextCaret: stripped.caret }
-          : undefined;
       }
-      if (action.kind === "open-memory") {
-        setMemoryOpenFor(scopeKey);
-        return {
-          nextValue: context.trigger ? stripped.text : context.value,
-          nextCaret: context.trigger ? stripped.caret : undefined,
-          keepFocus: false,
-        };
-      }
-      if (action.kind === "open-timeline") {
-        const opened = openTimelineRef.current?.() ?? false;
-        return {
-          nextValue: context.trigger ? stripped.text : context.value,
-          nextCaret: context.trigger ? stripped.caret : undefined,
-          keepFocus: !opened,
-        };
-      }
-      if (action.kind === "open-skill-settings") {
-        onOpenSettings();
-        return {
-          nextValue: context.trigger ? stripped.text : context.value,
-          nextCaret: context.trigger ? stripped.caret : undefined,
-          keepFocus: false,
-        };
-      }
-      if (action.kind === "insert-skill") {
-        if (chatMode === "rag") onChatModeChange("agent");
-        const inserted = insertSkillMention(stripped.text, action.name);
-        return { nextValue: inserted.text, nextCaret: inserted.caret };
-      }
-      if (action.kind === "prefill") {
-        if (chatMode === "rag") onChatModeChange("agent");
-        const prefilled = applyDraftPrefix(stripped.text, action.prefix);
-        return { nextValue: prefilled.text, nextCaret: prefilled.caret };
-      }
-      return undefined;
+      if (keepFocus && !context.trigger) return;
+      return {
+        nextValue: stripped.text,
+        nextCaret: context.trigger ? stripped.caret : undefined,
+        keepFocus,
+      };
     },
-    [chatMode, onChatModeChange, onChatScopeChange, onOpenSettings, scopeKey, team],
+    [chatMode, onChatModeChange, onChatScopeChange, onOpenSettings, onPapers, scopeKey, team],
   );
 
   if (!hasProject) {
@@ -742,6 +735,15 @@ export function SessionsPanel({
         memoryEnabled={memoryEnabled}
       />
 
+      {projectId && dialog?.kind === "open-mcp" && dialog.scope === scopeKey && (
+        <McpDialog
+          projectId={projectId}
+          sessionId={session?.id}
+          onClose={closeDialog}
+          onReturnFocus={restoreComposerFocus}
+        />
+      )}
+
       {projectId && scopeKey && (
         <ResearchMemory
           key={scopeKey}
@@ -751,10 +753,10 @@ export function SessionsPanel({
           messages={memoryOpen ? messages.filter((row) => row.session_id === session?.id) : []}
           onSave={onSaveMemory}
           open={memoryOpen}
-          onClose={() => setMemoryOpenFor((current) => (current === scopeKey ? null : current))}
+          onClose={closeDialog}
           onReturnFocus={restoreComposerFocus}
           onLocate={(target) => {
-            setMemoryOpenFor(null);
+            setDialog(null);
             onRefSelect(target);
           }}
         />
