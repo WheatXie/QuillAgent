@@ -1,31 +1,9 @@
-import {
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  CircleDashed,
-  Copy,
-  CornerDownRight,
-  Download,
-  Lock,
-  Pause,
-  RotateCcw,
-  ShieldQuestion,
-  Square,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ChevronDown, Copy, Download, Lock, RotateCcw, Trash2, X } from "lucide-react";
 import { api, ApiFailure, type ResearchContext, type ResearchRun, type RunDetail } from "@/api";
+import { AgentTimeline } from "@/components/arc/agent-timeline/agent-timeline";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import {
   attention,
@@ -50,12 +28,10 @@ import {
   buildTimelineSteps,
   canDeleteTimelineRun,
   deriveTimelineSummary,
-  shortDuration,
   formatSanitizedCopySummary,
   isHistoricalReadOnly,
   modeTitle,
   type PublicToolCall,
-  type TimelineStep,
   type TimelineTarget,
 } from "./timelineModel";
 import s from "./TimelineFloat.module.css";
@@ -112,35 +88,6 @@ function downloadDiagnostic(detail: RunDetail, now: number | null) {
   link.download = "quillagent-diagnostic.json";
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-function StepIcon({ step, reduced }: { step: TimelineStep; reduced: boolean }) {
-  if (step.status === "running") {
-    if (step.kind === "approval") {
-      return <ShieldQuestion size={14} strokeWidth={1.8} aria-hidden="true" />;
-    }
-    return (
-      <CircleDashed
-        size={14}
-        strokeWidth={1.8}
-        className={reduced ? undefined : s.spin}
-        aria-hidden="true"
-      />
-    );
-  }
-  if (step.status === "completed") {
-    return <Check size={14} strokeWidth={2} aria-hidden="true" />;
-  }
-  if (step.status === "paused") {
-    return <Pause size={13} strokeWidth={1.8} aria-hidden="true" />;
-  }
-  if (step.status === "cancelled") {
-    return <Square size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />;
-  }
-  if (step.status === "failed" || step.status === "interrupted" || step.status === "disconnected") {
-    return <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />;
-  }
-  return <X size={14} strokeWidth={1.9} aria-hidden="true" />;
 }
 
 function UsageBreakdown({ usage }: { usage: Usage }) {
@@ -204,7 +151,6 @@ export function TimelineFloat({
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<{ targetKey: string; text: string } | null>(null);
 
-  const stepButtonsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
   const copyTimerRef = useRef(0);
 
   const matchedLoaded = fetchKey && loaded?.key === fetchKey ? loaded.detail : undefined;
@@ -326,12 +272,6 @@ export function TimelineFloat({
     ) ??
     steps.at(-1);
 
-  const scale = Math.max(
-    1,
-    duration ?? 0,
-    ...steps.map((step) => (step.start ?? 0) + (step.duration ?? 0)),
-  );
-  const timed = duration !== null && steps.some((step) => step.start !== null);
   const showAdvanced = advancedFor === targetKey;
   const showDeleteConfirm = confirmDeleteFor === targetKey;
   const deletableRun = offline ? targetRun : current;
@@ -349,30 +289,6 @@ export function TimelineFloat({
     copyTimerRef.current = window.setTimeout(() => {
       setNotice((prev) => (prev?.targetKey === targetKey && prev.text === text ? null : prev));
     }, 2600);
-  }
-
-  function handleStepKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) {
-    if (steps.length === 0) return;
-    let nextIndex = -1;
-    if (event.key === "ArrowDown") {
-      nextIndex = (currentIndex + 1) % steps.length;
-    } else if (event.key === "ArrowUp") {
-      nextIndex = (currentIndex - 1 + steps.length) % steps.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = steps.length - 1;
-    }
-    if (nextIndex === -1) return;
-    event.preventDefault();
-    const targetStep = steps[nextIndex];
-    if (!targetStep) return;
-    setSelection({ targetKey, stepId: targetStep.id });
-    const node = stepButtonsRef.current.get(targetStep.id);
-    if (node) {
-      node.focus();
-      node.scrollIntoView({ block: "nearest" });
-    }
   }
 
   async function handleCopySummary() {
@@ -575,110 +491,18 @@ export function TimelineFloat({
                   ) : null}
 
                   {steps.length > 0 ? (
-                    <ol
-                      className={s.stepList}
-                      aria-label="逐步执行过程"
-                      style={{ "--axis": scale } as CSSProperties}
-                    >
-                      {steps.map((step, index) => {
-                        const isSelected = selectedStep?.id === step.id;
-                        const depth = Math.min(step.parents.length, 2);
-                        const linked =
-                          Boolean(selectedStep?.parents.includes(step.id)) ||
-                          Boolean(selectedStep && step.parents.includes(selectedStep.id));
-                        return (
-                          <li
-                            key={step.id}
-                            className={s.stepItem}
-                            data-status={step.status}
-                            data-kind={step.kind}
-                            data-depth={depth || undefined}
-                          >
-                            <button
-                              ref={(node) => {
-                                if (node) stepButtonsRef.current.set(step.id, node);
-                                else stepButtonsRef.current.delete(step.id);
-                              }}
-                              type="button"
-                              className={s.stepBtn}
-                              aria-pressed={isSelected}
-                              data-selected={isSelected || undefined}
-                              data-linked={linked || undefined}
-                              onClick={() =>
-                                setSelection({
-                                  targetKey,
-                                  stepId: selectedId === step.id ? null : step.id,
-                                })
-                              }
-                              onFocus={(event) => {
-                                if (event.currentTarget.matches(":focus-visible")) {
-                                  setSelection({ targetKey, stepId: step.id });
-                                }
-                              }}
-                              onKeyDown={(event) => handleStepKeyDown(event, index)}
-                            >
-                              <span className={s.stepRail} aria-hidden="true">
-                                <span className={s.stepIcon}>
-                                  <StepIcon step={step} reduced={reduced} />
-                                </span>
-                                {index < steps.length - 1 ? <span className={s.stepSpine} /> : null}
-                              </span>
-
-                              <span className={s.stepContent}>
-                                <span className={s.stepTop}>
-                                  <span className={s.stepName}>
-                                    {depth > 0 ? (
-                                      <CornerDownRight
-                                        size={12}
-                                        strokeWidth={1.75}
-                                        className={s.branchIcon}
-                                        aria-hidden="true"
-                                      />
-                                    ) : null}
-                                    <span>{step.label}</span>
-                                  </span>
-                                  <span className={s.stepStatus}>{step.statusLabel}</span>
-                                  {step.duration !== null ? (
-                                    <span className={s.stepTime}>
-                                      {shortDuration(step.duration)}
-                                    </span>
-                                  ) : null}
-                                </span>
-
-                                {step.summary ? (
-                                  <span className={s.stepSummary}>{step.summary}</span>
-                                ) : null}
-
-                                {step.locationBadges.length > 0 ? (
-                                  <span className={s.badgeRow}>
-                                    {step.locationBadges.map((badge) => (
-                                      <span key={badge} className={s.locBadge}>
-                                        {badge}
-                                      </span>
-                                    ))}
-                                  </span>
-                                ) : null}
-
-                                {timed && step.start !== null && step.duration !== null ? (
-                                  <span className={s.ganttTrack} aria-hidden="true">
-                                    <span
-                                      className={s.ganttBar}
-                                      data-running={step.status === "running" || undefined}
-                                      style={
-                                        {
-                                          "--s": step.start,
-                                          "--d": step.duration,
-                                        } as CSSProperties
-                                      }
-                                    />
-                                  </span>
-                                ) : null}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
+                    <AgentTimeline
+                      key={targetKey}
+                      steps={steps}
+                      duration={duration}
+                      selectedStep={selectedStep}
+                      onSelect={(stepId, toggle = true) =>
+                        setSelection({
+                          targetKey,
+                          stepId: toggle && selectedId === stepId ? null : stepId,
+                        })
+                      }
+                    />
                   ) : null}
                 </div>
 
@@ -712,15 +536,27 @@ export function TimelineFloat({
                         <span>{selectedStep.tokens.toLocaleString("zh-CN")} tokens</span>
                       ) : null}
                     </div>
-                    {selectedStep.approvalNote ? (
-                      <p className={s.inspectorLine}>{selectedStep.approvalNote}</p>
-                    ) : null}
-                    {selectedStep.citationSummary ? (
-                      <p className={s.inspectorLine}>{selectedStep.citationSummary}</p>
-                    ) : null}
-                    {selectedStep.quantitySummary ? (
-                      <p className={s.inspectorLine}>{selectedStep.quantitySummary}</p>
-                    ) : null}
+                    {[
+                      selectedStep.approvalNote,
+                      selectedStep.summary,
+                      selectedStep.locationBadges.length > 0
+                        ? Array.from(new Set(selectedStep.locationBadges.filter(Boolean))).join(
+                            " · ",
+                          )
+                        : null,
+                      selectedStep.citationSummary,
+                      selectedStep.quantitySummary,
+                    ]
+                      .map((line) => line?.trim())
+                      .filter(
+                        (line, index, list): line is string =>
+                          Boolean(line) && list.indexOf(line) === index,
+                      )
+                      .map((line) => (
+                        <p key={line} className={s.inspectorLine}>
+                          {line}
+                        </p>
+                      ))}
                   </div>
                 ) : null}
 
