@@ -79,10 +79,6 @@ async def _experiment(lab: Lab, arm: str) -> Sample:
     if extra:
         frames.append(extra)
     await reader.aclose()
-    if "JSON" in lab.text:
-        gate.set()
-        tail = await routes.resume_events(SESSION, RUN, cursor)
-        frames.extend([f async for f in body(tail)])
     if feed.task is None:
         raise UnavailableError
     cancelled = feed.task.cancelled() or bool(feed.task.cancelling())
@@ -92,11 +88,17 @@ async def _experiment(lab: Lab, arm: str) -> Sample:
         state = "running"
     else:
         raise UnavailableError
-    changes = _changes(reference, frames)
-    pings = frames.count(b": ping\n\n")
-    # 活跃状态取样之后才放行生产者清理；不计为测量中的终态。
+
+    # The live state above is sampled before releasing the business fixture's done event.
     gate.set()
     await feed.task
+    if not terminal:
+        tail = await routes.resume_events(SESSION, RUN, cursor)
+        frames.extend([f async for f in body(tail)])
+    if not feed.finished or not feed.task.done() or feed.task.cancelled():
+        raise UnavailableError
+    changes = _changes(reference, frames)
+    pings = frames.count(b": ping\n\n")
     return Sample(
         {
             "heartbeat_mode": arm,
