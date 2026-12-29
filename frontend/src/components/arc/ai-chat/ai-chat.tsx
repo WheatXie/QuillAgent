@@ -41,8 +41,6 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Database,
   Upload,
@@ -120,14 +118,15 @@ import { type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import {
   parseAcceptedStepsReceipt,
   parseStudioPreview,
-  stripVisualFromMeta,
   type VisualIntentPrompt,
 } from "@/shell/readingContext";
 import {
+  appendChatTurn,
   applyDraftPrefix,
   filterAndSortSlashItems,
   parseSlashTrigger,
   readTurnMeta,
+  reaskMeta,
   resolveChatModel,
   resolveSlashKeyAction,
   selectedChatModel,
@@ -317,8 +316,6 @@ export interface AiChatProps {
         afterReply: (send: (prompt: string) => void) => void;
         stop: () => void;
       };
-  /** Called when a reply is rated or the rating is cleared. Without it the preview records the rating locally and announces it as simulated. */
-  onFeedback?: (message: AiChatMessage, value: "up" | "down" | null) => void;
   /** Called when a model is picked. New replies use it; earlier replies keep the mark of the model that wrote them. */
   onModelChange?: (model: ChatModel) => void;
   /** Called by the New chat button and menu item. */
@@ -431,7 +428,6 @@ interface ThreadReply {
   sources: ChatSource[];
   /** 这条回答引用的原文位置 */
   refs: ChatRef[];
-  feedback: "up" | "down" | null;
   error?: string;
   /** Offsets where a reveal chunk starts, so only new text animates in. */
   marks?: number[];
@@ -443,19 +439,14 @@ interface TurnVersion {
   /** 提问时的上下文，重试与编辑沿用 */
   meta?: unknown;
   reply: ThreadReply;
-  next: string | null;
 }
 
 interface TurnRecord {
   id: string;
-  versions: TurnVersion[];
-  active: number;
+  version: TurnVersion;
 }
 
-interface Thread {
-  root: string | null;
-  turns: Record<string, TurnRecord>;
-}
+type Thread = TurnRecord[];
 
 interface Chat {
   id: string;
@@ -473,11 +464,8 @@ interface ActiveStream {
 }
 
 interface ChatActions {
-  retry: (turnId: string) => void;
-  edit: (turnId: string, prompt: string) => void;
-  retryInPlace: (turnId: string, versionId: string) => void;
-  select: (turnId: string, index: number) => void;
-  feedback: (turnId: string, versionId: string, value: "up" | "down") => void;
+  edit: (turnId: string, versionId: string, prompt: string) => boolean;
+  retry: (turnId: string, versionId: string) => void;
   decideApproval: (
     turnId: string,
     versionId: string,
@@ -818,46 +806,6 @@ function CopyAction({
         </span>
       </IconSwap>
     </ActionButton>
-  );
-}
-
-/* --------------------------------------------------------------- versions */
-
-function Versions({
-  index,
-  total,
-  onChange,
-  disabled,
-}: {
-  index: number;
-  total: number;
-  onChange: (index: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className={styles.versions} role="group" aria-label={`第 ${index + 1} 版，共 ${total} 版`}>
-      <button
-        type="button"
-        className={styles.versionButton}
-        aria-label="上一版"
-        disabled={disabled || index === 0}
-        onClick={() => onChange(index - 1)}
-      >
-        <ChevronLeft size={15} strokeWidth={1.75} aria-hidden="true" />
-      </button>
-      <span className={styles.versionCount} aria-hidden="true">
-        {index + 1} / {total}
-      </span>
-      <button
-        type="button"
-        className={styles.versionButton}
-        aria-label="下一版"
-        disabled={disabled || index === total - 1}
-        onClick={() => onChange(index + 1)}
-      >
-        <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
-      </button>
-    </div>
   );
 }
 
@@ -1683,9 +1631,7 @@ function UserRow({
   function save(event?: { preventDefault: () => void }) {
     event?.preventDefault();
     const next = draft.trim();
-    if (!next) return;
-    setEditing(false);
-    if (next !== version.prompt.trim()) actions.edit(turnId, next);
+    if (next && !busy && actions.edit(turnId, version.id, next)) setEditing(false);
   }
 
   return (
@@ -1695,7 +1641,7 @@ function UserRow({
           <textarea
             className={styles.editorInput}
             value={draft}
-            aria-label="编辑消息"
+            aria-label="编辑后重新提问"
             autoFocus
             rows={Math.min(
               8,
@@ -1721,8 +1667,8 @@ function UserRow({
             <Button type="button" variant="ghost" size="sm" onClick={cancel}>
               取消
             </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={!draft.trim()}>
-              发送
+            <Button type="submit" variant="primary" size="sm" disabled={busy || !draft.trim()}>
+              作为新问题发送
             </Button>
           </div>
         </form>
@@ -1746,7 +1692,7 @@ function UserRow({
           <div className={cx(styles.userActions, styles.hoverable)}>
             <CopyAction text={version.prompt} reduced={reduced} onCopied={actions.copied} />
             <ActionButton
-              label="编辑"
+              label="编辑后重新提问"
               disabled={busy}
               onClick={() => {
                 setDraft(version.prompt);
@@ -2008,35 +1954,25 @@ function ReplyView({
             variant="secondary"
             size="sm"
             disabled={busy}
-            onClick={() => actions.retryInPlace(turn.id, version.id)}
+            onClick={() => actions.retry(turn.id, version.id)}
           >
             重试
           </Button>
         </div>
       ) : null}
-      {reply.status !== "error" && (turn.versions.length > 1 || hasVisibleAnswer) ? (
+      {reply.status !== "error" && hasVisibleAnswer ? (
         <div className={styles.actions} data-hidden={!settled || undefined}>
-          {turn.versions.length > 1 ? (
-            <Versions
-              index={turn.active}
-              total={turn.versions.length}
-              disabled={busy}
-              onChange={(index) => actions.select(turn.id, index)}
+          <div className={cx(styles.actionGroup, styles.hoverable)}>
+            <CopyAction
+              text={visible
+                .replace(/ ?\[\d{1,2}\]/g, "")
+                .replace(/\*\*/g, "")
+                .replace(/`(?!``)/g, "")
+                .trim()}
+              reduced={reduced}
+              onCopied={actions.copied}
             />
-          ) : null}
-          {hasVisibleAnswer ? (
-            <div className={cx(styles.actionGroup, styles.hoverable)}>
-              <CopyAction
-                text={visible
-                  .replace(/ ?\[\d{1,2}\]/g, "")
-                  .replace(/\*\*/g, "")
-                  .replace(/`(?!``)/g, "")
-                  .trim()}
-                reduced={reduced}
-                onCopied={actions.copied}
-              />
-            </div>
-          ) : null}
+          </div>
         </div>
       ) : null}
     </div>
@@ -2366,7 +2302,7 @@ const SUGGESTION_ICONS = {
 
 /* ----------------------------------------------------------- thread helpers */
 
-const EMPTY_THREAD: Thread = { root: null, turns: {} };
+const EMPTY_THREAD: Thread = [];
 
 function withSteeringHistory(reply: ThreadReply, items: SteeringHistoryItem[], runId: string) {
   if (reply.runId && reply.runId !== runId) return reply;
@@ -2432,23 +2368,7 @@ function newReply(id: string, model: string): ThreadReply {
     approvals: [],
     sources: [],
     refs: [],
-    feedback: null,
   };
-}
-
-/** Walks the linked list of turns and returns the active version of each, in order. */
-function visibleTurns(thread: Thread) {
-  const out: Array<{ turn: TurnRecord; version: TurnVersion }> = [];
-  const seen = new Set<string>();
-  let cursor = thread.root;
-  while (cursor && thread.turns[cursor] && !seen.has(cursor)) {
-    seen.add(cursor);
-    const turn = thread.turns[cursor];
-    const version = turn.versions[turn.active];
-    out.push({ turn, version });
-    cursor = version.next;
-  }
-  return out;
 }
 
 function replyToMessage(reply: ThreadReply): AiChatMessage {
@@ -2465,10 +2385,8 @@ function replyToMessage(reply: ThreadReply): AiChatMessage {
   };
 }
 
-/** Turns a plain message list into the linked turn list the component walks. */
 function threadFromMessages(messages: AiChatMessage[], prefix: string, playModel?: string): Thread {
-  const turns: Record<string, TurnRecord> = {};
-  let root: string | null = null;
+  const turns: Thread = [];
   let last: TurnVersion | null = null;
   let index = 0;
 
@@ -2480,16 +2398,13 @@ function threadFromMessages(messages: AiChatMessage[], prefix: string, playModel
         prompt: message.content,
         meta: message.meta,
         reply: newReply(`${prefix}-r${index}`, playModel ?? ""),
-        next: null,
       };
       // 历史中未得到回答的问题不应显示为仍在推理，也不能自动重发。
       if (!playModel || position !== messages.length - 1) {
         version.reply.status = "unanswered";
         version.reply.streamDone = true;
       }
-      turns[turnId] = { id: turnId, versions: [version], active: 0 };
-      if (last) last.next = turnId;
-      else root = turnId;
+      turns.push({ id: turnId, version });
       last = version;
       index += 1;
     } else if (last) {
@@ -2515,16 +2430,11 @@ function threadFromMessages(messages: AiChatMessage[], prefix: string, playModel
     }
   }
 
-  return { root, turns };
+  return turns;
 }
 
-function withTurn(
-  thread: Thread,
-  turnId: string,
-  update: (turn: TurnRecord) => TurnRecord,
-): Thread {
-  const turn = thread.turns[turnId];
-  return turn ? { ...thread, turns: { ...thread.turns, [turnId]: update(turn) } } : thread;
+function findVersion(thread: Thread | undefined, turnId: string, versionId: string) {
+  return thread?.find((turn) => turn.id === turnId && turn.version.id === versionId)?.version;
 }
 
 function withReply(
@@ -2533,28 +2443,10 @@ function withReply(
   versionId: string,
   update: (reply: ThreadReply) => ThreadReply,
 ): Thread {
-  return withTurn(thread, turnId, (turn) => ({
-    ...turn,
-    versions: turn.versions.map((version) =>
-      version.id === versionId ? { ...version, reply: update(version.reply) } : version,
-    ),
-  }));
-}
-
-/** Appends a turn after the last visible one, so the chain stays linear. */
-function appendTurn(thread: Thread, turn: TurnRecord): Thread {
-  const turns = { ...thread.turns, [turn.id]: turn };
-  const visible = visibleTurns(thread);
-  const last = visible[visible.length - 1];
-  if (!last) return { root: turn.id, turns };
-  const previous = turns[last.turn.id];
-  turns[previous.id] = {
-    ...previous,
-    versions: previous.versions.map((version, index) =>
-      index === previous.active ? { ...version, next: turn.id } : version,
-    ),
-  };
-  return { root: thread.root, turns };
+  const index = thread.findIndex((turn) => turn.id === turnId && turn.version.id === versionId);
+  if (index < 0) return thread;
+  const { version } = thread[index];
+  return thread.with(index, { id: turnId, version: { ...version, reply: update(version.reply) } });
 }
 
 /* ------------------------------------------------------------------- chat */
@@ -2627,7 +2519,6 @@ export function AiChat({
   defaultEffort,
   preferences,
   autoPlay,
-  onFeedback,
   onModelChange,
   onNewChat,
   onPrefsChange,
@@ -2814,7 +2705,7 @@ export function AiChat({
       const streamingDraft = isLocalDraft && stream?.chatId === currentActive.id;
       const shouldPromoteDraft =
         isLocalDraft &&
-        (!existingExact || (currentActive.thread.root != null && !existingExact.thread.root));
+        (!existingExact || (currentActive.thread.length > 0 && !existingExact.thread.length));
 
       if (shouldPromoteDraft) {
         if (streamingDraft) {
@@ -2832,7 +2723,7 @@ export function AiChat({
               .filter((item) => item.id !== chatId || item.id === currentActive.id)
               .map((item) => {
                 if (item.id !== currentActive.id) return item;
-                const shouldHydrate = !item.thread.root && Boolean(initialMessages?.length);
+                const shouldHydrate = !item.thread.length && Boolean(initialMessages?.length);
                 return {
                   ...item,
                   id: chatId,
@@ -2863,7 +2754,7 @@ export function AiChat({
           prev.map((item) => {
             if (item.id !== chatId) return item;
             const shouldHydrate =
-              !item.thread.root && stream?.chatId !== item.id && Boolean(initialMessages?.length);
+              !item.thread.length && stream?.chatId !== item.id && Boolean(initialMessages?.length);
             const nextTitle = titleProp || item.title;
             if (!shouldHydrate && nextTitle === item.title) return item;
             return {
@@ -2905,13 +2796,13 @@ export function AiChat({
 
   const chat = chats.find((item) => item.id === activeId) ?? chats[0];
   const timelineSessionId = chatId ?? chat.id;
-  const turns = visibleTurns(chat.thread);
+  const turns = chat.thread;
   if (crop && crop.replyId !== turns.at(-1)?.version.reply.id) setCrop(undefined);
   const busy = stream?.chatId === chat.id;
   // 按 stream 指向的真实回合版本读取审批、工具与发问快照，确保重试历史回合或编辑重发时不漂移
   const activeVersion =
     stream && stream.chatId === chat.id
-      ? chat.thread.turns[stream.turnId]?.versions.find((item) => item.id === stream.versionId)
+      ? findVersion(turns, stream.turnId, stream.versionId)
       : undefined;
   const activeReply = activeVersion?.reply;
   const waitingApproval = Boolean(
@@ -2967,14 +2858,14 @@ export function AiChat({
       : null;
 
   const resolvedTimelineTurn = activeTimelineTarget
-    ? turns.find(({ turn, version }) => {
+    ? turns.find(({ id, version }) => {
         const reply = version.reply;
         if (activeTimelineTarget.runId && reply.trace?.run_id) {
           return reply.trace.run_id === activeTimelineTarget.runId;
         }
         if (activeTimelineTarget.turnId && activeTimelineTarget.versionId) {
           return (
-            turn.id === activeTimelineTarget.turnId && version.id === activeTimelineTarget.versionId
+            id === activeTimelineTarget.turnId && version.id === activeTimelineTarget.versionId
           );
         }
         if (activeTimelineTarget.assistantId) {
@@ -3087,10 +2978,11 @@ export function AiChat({
   );
 
   const findReply = (active: ActiveStream) =>
-    chatsRef.current
-      .find((item) => item.id === active.chatId)
-      ?.thread.turns[active.turnId]?.versions.find((version) => version.id === active.versionId)
-      ?.reply;
+    findVersion(
+      chatsRef.current.find((item) => item.id === active.chatId)?.thread,
+      active.turnId,
+      active.versionId,
+    )?.reply;
 
   const announce = useCallback(
     (text: string) => setLive((current) => ({ text, n: current.n + 1 })),
@@ -3113,7 +3005,8 @@ export function AiChat({
     window.setTimeout(() => {
       const targetId =
         chatsRef.current.find((item) => item.id === active.chatId)?.id ??
-        chatsRef.current.find((item) => Boolean(item.thread.turns[active.turnId]))?.id;
+        chatsRef.current.find((item) => findVersion(item.thread, active.turnId, active.versionId))
+          ?.id;
       if (!targetId) return;
       updateThread(targetId, (thread) =>
         withReply(thread, active.turnId, active.versionId, (reply) =>
@@ -3156,14 +3049,14 @@ export function AiChat({
       }
       const thread = chatsRef.current.find((item) => item.id === chatId)?.thread ?? EMPTY_THREAD;
       const history: AiChatMessage[] = [];
-      for (const entry of visibleTurns(thread)) {
+      for (const entry of thread) {
         history.push({
           id: entry.version.id,
           role: "user",
           content: entry.version.prompt,
           meta: entry.version.meta,
         });
-        if (entry.turn.id === turnId) break;
+        if (entry.id === turnId) break;
         if (entry.version.reply.status !== "unanswered") {
           history.push(replyToMessage(entry.version.reply));
         }
@@ -3691,7 +3584,8 @@ export function AiChat({
         active.controller.abort();
         const targetId =
           chatsRef.current.find((item) => item.id === active.chatId)?.id ??
-          chatsRef.current.find((item) => Boolean(item.thread.turns[active.turnId]))?.id;
+          chatsRef.current.find((item) => findVersion(item.thread, active.turnId, active.versionId))
+            ?.id;
         if (!targetId) return;
         updateThread(targetId, (thread) =>
           withReply(thread, active.turnId, active.versionId, (current) =>
@@ -3755,10 +3649,11 @@ export function AiChat({
       setSteeringNotice("该轮已不是当前活跃轮次，文字已保留。");
       return;
     }
-    const turn = chatsRef.current.find((item) => item.id === active.chatId)?.thread.turns[
-      active.turnId
-    ];
-    const version = turn?.versions.find((item) => item.id === active.versionId);
+    const version = findVersion(
+      chatsRef.current.find((item) => item.id === active.chatId)?.thread,
+      active.turnId,
+      active.versionId,
+    );
     const reply = version?.reply;
     if (!reply) return;
 
@@ -3826,7 +3721,9 @@ export function AiChat({
     const retry = reply.steering.entries.some((entry) => entry.clientId === form.client_id);
     void deliverSteering(sid!, rid!, form, retry)
       .then(({ items, error, retryable }) => {
-        const target = chatsRef.current.find((item) => item.thread.turns[originTurnId]);
+        const target = chatsRef.current.find((item) =>
+          findVersion(item.thread, originTurnId, originVersionId),
+        );
         if (!target) return;
         updateThread(target.id, (thread) =>
           withReply(thread, originTurnId, originVersionId, (current) => {
@@ -3860,9 +3757,11 @@ export function AiChat({
 
   async function verifyTurnState(turnId: string, versionId: string) {
     const targetChatId = activeRef.current;
-    const reply = chatsRef.current
-      .find((item) => item.id === targetChatId)
-      ?.thread.turns[turnId]?.versions.find((item) => item.id === versionId)?.reply;
+    const reply = findVersion(
+      chatsRef.current.find((item) => item.id === targetChatId)?.thread,
+      turnId,
+      versionId,
+    )?.reply;
     const sid = reply?.runSessionId ?? reply?.trace?.session_id ?? chatId;
     const rid = reply?.runId ?? reply?.trace?.run_id;
     if (!sid || !reply || reply.verifyNotice?.checking || sid !== chatId) return;
@@ -4007,7 +3906,7 @@ export function AiChat({
       ),
   );
   const verifyCompleted = useEffectEvent(() => {
-    if (completed) void verifyTurnState(completed.turn.id, completed.version.id);
+    if (completed) void verifyTurnState(completed.id, completed.version.id);
   });
   useEffect(() => {
     if (chat.id !== chatId || !completed?.version.id) return;
@@ -4022,32 +3921,26 @@ export function AiChat({
     scrollTo.current();
   }
 
-  function send(text: string, silent = false, paused?: { meta: unknown; id: string }) {
+  function send(
+    text: string,
+    silent = false,
+    source?: { meta: unknown; retryId?: string; resumeId?: string },
+  ) {
     const prompt = text.trim();
-    if (!prompt || !prepareTurn(silent, prompt)) return;
+    if (!prompt || !prepareTurn(silent, source ? undefined : prompt)) return false;
     if (missingModelRequested) setMissingModelRequested(false);
     setSteeringNotice(null);
 
     const chatId = activeRef.current;
-    const turnId = nextId("turn");
+    const turnId = source?.retryId ?? nextId("turn");
     const versionId = nextId("version");
-    const effectiveModelId = model?.id ?? modelId;
-
-    updateThread(chatId, (thread) =>
-      appendTurn(thread, {
-        id: turnId,
-        versions: [
-          {
-            id: versionId,
-            prompt,
-            meta: paused?.meta ?? captureMeta?.(),
-            reply: newReply(nextId("reply"), effectiveModelId),
-            next: null,
-          },
-        ],
-        active: 0,
-      }),
-    );
+    const version = {
+      id: versionId,
+      prompt,
+      meta: source ? source.meta : captureMeta?.(),
+      reply: newReply(nextId("reply"), model?.id ?? modelId),
+    };
+    updateThread(chatId, (thread) => appendChatTurn(thread, { id: turnId, version }));
 
     setChatList((current) =>
       current.map((item) =>
@@ -4055,7 +3948,7 @@ export function AiChat({
       ),
     );
 
-    if (!silent) {
+    if (!silent && !source) {
       setDrafts((prev) => {
         if (!(chatId in prev)) return prev;
         const copy = { ...prev };
@@ -4064,114 +3957,33 @@ export function AiChat({
       });
     }
     scrollToBottom();
-    void beginStream(chatId, turnId, versionId, paused?.id);
+    void beginStream(chatId, turnId, versionId, source?.resumeId);
+    return true;
   }
 
-  function retryVersion(turnId: string, prompt?: string, paused?: { meta: unknown; id: string }) {
-    const chatId = activeRef.current;
-    const turn = chatsRef.current.find((item) => item.id === chatId)?.thread.turns[turnId];
-    if (!turn || !prepareTurn()) return;
-    const current = turn.versions[turn.active];
-    const versionId = nextId("version");
-    const effectiveModelId = model?.id ?? modelId;
-
-    updateThread(chatId, (thread) =>
-      withTurn(thread, turnId, (record) => ({
-        ...record,
-        active: record.versions.length,
-        versions: [
-          ...record.versions,
-          {
-            id: versionId,
-            prompt: prompt ?? current.prompt,
-            // 重试或编辑旧回合绝不复用一次性局部读图授权
-            meta: paused?.meta ?? stripVisualFromMeta(current.meta),
-            reply: newReply(nextId("reply"), effectiveModelId),
-            next: null,
-          },
-        ],
-      })),
-    );
-
-    scrollToBottom();
-    void beginStream(chatId, turnId, versionId, paused?.id);
+  function reask(turnId: string, versionId: string, edit?: string) {
+    const thread = chatsRef.current.find((item) => item.id === activeRef.current)?.thread;
+    const original = findVersion(thread, turnId, versionId);
+    if (!original || (edit === undefined && original.reply.status !== "error")) return false;
+    const meta = reaskMeta(original.meta);
+    const fileId = readTurnMeta(meta)?.fileId;
+    if (fileId && resolveFileName && !resolveFileName(fileId)) {
+      setSteeringNotice("原文献已不可用，请选择文献后另行提问。");
+      return false;
+    }
+    return send(edit ?? original.prompt, false, {
+      meta,
+      retryId: edit === undefined ? turnId : undefined,
+    });
   }
 
   function resumeStudy(prompt: string, meta: unknown, id: string) {
-    if (streamRef.current) return;
-    const last = turns.at(-1);
-    if (
-      last?.version.prompt === prompt &&
-      ["stopped", "error"].includes(last.version.reply.status)
-    ) {
-      retryVersion(last.turn.id, prompt, { meta, id });
-    } else {
-      send(prompt, true, { meta, id });
-    }
+    if (!streamRef.current) send(prompt, true, { meta, resumeId: id });
   }
 
   const actions: ChatActions = {
-    retry: (turnId) => retryVersion(turnId),
-    edit: (turnId, prompt) => retryVersion(turnId, prompt),
-    retryInPlace: (turnId, versionId) => {
-      const chatId = activeRef.current;
-      const turn = chatsRef.current.find((item) => item.id === chatId)?.thread.turns[turnId];
-      if (
-        !turn?.versions.some((v) => v.id === versionId && v.reply.status === "error") ||
-        !prepareTurn()
-      )
-        return;
-      const effectiveModelId = model?.id ?? modelId;
-      updateThread(chatId, (thread) =>
-        withTurn(thread, turnId, (turn) => ({
-          ...turn,
-          versions: turn.versions.map((version) =>
-            version.id === versionId
-              ? {
-                  ...version,
-                  meta: stripVisualFromMeta(version.meta),
-                  reply: newReply(nextId("reply"), effectiveModelId),
-                }
-              : version,
-          ),
-        })),
-      );
-      scrollToBottom();
-      void beginStream(chatId, turnId, versionId);
-    },
-    select: (turnId, index) => {
-      updateThread(activeRef.current, (thread) =>
-        withTurn(thread, turnId, (turn) => ({
-          ...turn,
-          active: Math.max(0, Math.min(turn.versions.length - 1, index)),
-        })),
-      );
-      const turn = chatsRef.current.find((item) => item.id === activeRef.current)?.thread.turns[
-        turnId
-      ];
-      if (turn) announce(`Version ${turn.active + 1} of ${turn.versions.length}`);
-    },
-    feedback: (turnId, versionId, value) => {
-      const reply = findReply({
-        chatId: activeRef.current,
-        turnId,
-        versionId,
-      } as ActiveStream);
-      if (!reply) return;
-      const next = reply.feedback === value ? null : value;
-      updateThread(activeRef.current, (thread) =>
-        withReply(thread, turnId, versionId, (current) => ({
-          ...current,
-          feedback: next,
-        })),
-      );
-      onFeedback?.(replyToMessage(reply), next);
-      announce(
-        next
-          ? `Feedback sent: ${next === "up" ? "good" : "bad"} response${onFeedback ? "" : " (simulated)"}`
-          : "Feedback removed",
-      );
-    },
+    edit: reask,
+    retry: reask,
     decideApproval: async (turnId, versionId, approvalId, approved, acceptedSteps) => {
       const targetChatId = activeRef.current;
       const normalizedSteps = approved ? acceptedSteps : undefined;
@@ -4241,9 +4053,6 @@ export function AiChat({
     () => ({
       retry: (...args) => actionsRef.current.retry(...args),
       edit: (...args) => actionsRef.current.edit(...args),
-      retryInPlace: (...args) => actionsRef.current.retryInPlace(...args),
-      select: (...args) => actionsRef.current.select(...args),
-      feedback: (...args) => actionsRef.current.feedback(...args),
       decideApproval: (...args) => actionsRef.current.decideApproval(...args),
       retrySteering: (...args) => actionsRef.current.retrySteering(...args),
       refillDraft: (...args) => actionsRef.current.refillDraft(...args),
@@ -4263,12 +4072,12 @@ export function AiChat({
     openLatestTimelineRef.current = () => {
       const next = resolveLatestTimelineTarget({
         sessionId: timelineSessionId,
-        turns: turns.map(({ turn, version }) => {
+        turns: turns.map(({ id, version }) => {
           const reply = version.reply;
           const isTurnLive =
             (reply.status === "thinking" || reply.status === "streaming") && !reply.streamDone;
           return {
-            turnId: turn.id,
+            turnId: id,
             versionId: version.id,
             assistantId: reply.assistantId ?? reply.id,
             runId: reply.trace?.run_id,
@@ -4325,7 +4134,7 @@ export function AiChat({
     preview?.stop();
     setMissingModelRequested(false);
     setSteeringNotice(null);
-    const empty = chatsRef.current.find((item) => !item.thread.root && !item.title);
+    const empty = chatsRef.current.find((item) => !item.thread.length && !item.title);
     if (empty) {
       openChat(empty.id);
     } else {
@@ -4471,9 +4280,9 @@ export function AiChat({
   const playInitial = useEffectEvent((id: string) => {
     if (!autoPlay || !hasSendableModel || streamRef.current || activeRef.current !== id) return;
     const chat = chatsRef.current.find((item) => item.id === id);
-    const last = chat ? visibleTurns(chat.thread).at(-1) : undefined;
+    const last = chat?.thread.at(-1);
     if (last?.version.reply.status === "thinking") {
-      void beginStream(id, last.turn.id, last.version.id);
+      void beginStream(id, last.id, last.version.id);
     }
   });
   useEffect(() => {
@@ -4628,16 +4437,16 @@ export function AiChat({
                   />
                   {turns.length ? (
                     <div className={styles.thread}>
-                      {turns.map(({ turn, version }, index) => (
+                      {turns.map((turn, index) => (
                         <Turn
                           cropPreview={
-                            crop?.replyId === version.reply.id ? crop.preview : undefined
+                            crop?.replyId === turn.version.reply.id ? crop.preview : undefined
                           }
                           key={turn.id}
                           sessionId={timelineSessionId}
                           turn={turn}
-                          version={version}
-                          model={resolveModel(version.reply.model)}
+                          version={turn.version}
+                          model={resolveModel(turn.version.reply.model)}
                           last={index === turns.length - 1}
                           busy={busy}
                           reduced={reduced}

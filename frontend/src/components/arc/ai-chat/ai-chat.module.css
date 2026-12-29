@@ -408,6 +408,7 @@
 }
 .editorBar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
@@ -759,40 +760,6 @@
 }
 .copyIcon [data-state="error"] {
   color: var(--danger);
-}
-.versions {
-  display: inline-flex;
-  align-items: center;
-  margin-right: 4px;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-.versionButton {
-  display: grid;
-  width: 26px;
-  height: 28px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.versionButton:disabled {
-  cursor: default;
-  opacity: 0.35;
-}
-@media (hover: hover) and (pointer: fine) {
-  .versionButton:not(:disabled):hover {
-    color: var(--foreground);
-    background: var(--surface-hover);
-  }
-}
-.versionCount {
-  min-width: 3.4em;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 .statusLine {
   gap: 8px;
