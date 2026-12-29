@@ -259,6 +259,20 @@ def test_frontend_filter_keeps_independent_contracts_and_diagram() -> None:
     assert sum(row["reason"] == "frontend" for row in ledger["excluded"]) == 3
 
 
+def test_openui_teaching_preserves_adjacent_evidence_and_anchor() -> None:
+    """仅移除含独立词的外链讲解句，保留邻句、定位和名称中的子串。"""
+    page = (
+        '<article id="m01"><h1>核验</h1><p>后端记录 12 次单位混用。'
+        '参考 <a href="https://example.invalid/demo">OpenUI</a> 的图形讲解。'
+        '<b id="risk">OpenUIParser 检出 3 项风险。</b></p></article>'
+    )
+    html, ledger = archive.project({"guide": page})
+    assert "图形讲解" not in html and "</a>" not in html
+    assert "后端记录 12 次单位混用。" in html
+    assert '<b id="risk">OpenUIParser 检出 3 项风险。</b>' in html
+    assert [row["reason"] for row in ledger["excluded"]] == ["frontend"]
+
+
 def test_editorial_queue_is_anonymous_and_updates_title_in_both_places() -> None:
     """仅公开枚举及不可逆锚点，题目、标题和样本分流。"""
     pages = {
