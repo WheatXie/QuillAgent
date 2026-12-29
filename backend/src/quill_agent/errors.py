@@ -54,6 +54,8 @@ class ErrorCode(IntEnum):
     STEERING_LIMIT = 40943
     STREAM_LIMIT = 40944
     RUN_SETTLING = 40945
+    MEMORY_CONFLICT = 40946
+    MEMORY_DISABLED = 40947
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -97,6 +99,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.STREAM_LIMIT: "可续接的运行或订阅过多，请稍后重试",
     ErrorCode.RUN_SETTLING: "回答正在提交，请等待最终结果",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
+    ErrorCode.MEMORY_CONFLICT: "约定或来源已变化，请重新载入后审阅",
+    ErrorCode.MEMORY_DISABLED: "记忆已关闭，无法新增或确认项目约定",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
