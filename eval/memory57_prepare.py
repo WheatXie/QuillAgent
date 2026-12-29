@@ -15,7 +15,7 @@ from eval.memory57_protocol import EXPECTED_HOLDOUTS, freeze_prompt_manifest
 from quill_agent.agent import agreements, procedure_review
 
 INPUT_SCHEMA = "quill.memory57.fresh-input.v1"
-PREPARED_SCHEMA = "quill.memory57.prepared-contexts.v1"
+PREPARED_SCHEMA = "quill.memory57.prepared-contexts.v2"
 
 
 def _mapping(value: object, label: str) -> Mapping[str, Any]:
@@ -148,10 +148,14 @@ def prepared_payload(
                     }
                     for arm in ("A", "B", "C")
                 },
+                "approved_candidate_actions": row.approved_candidate_actions,
                 "step_source_counts": row.step_source_counts,
                 "step_source_sha256": row.step_source_sha256,
+                "filter_evidence": row.filter_evidence,
                 "rejected_source_count": row.rejected_source_count,
                 "approval_mismatch_count": row.approval_mismatch_count,
+                "preference_render_mismatch_count": row.preference_render_mismatch_count,
+                "final_prompt_mismatch_count": row.final_prompt_mismatch_count,
                 "excluded_project_count": row.excluded_project_count,
                 "excluded_future_count": row.excluded_future_count,
             }

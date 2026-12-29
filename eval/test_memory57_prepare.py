@@ -134,22 +134,41 @@ def test_eight_synthetic_contexts_round_trip_through_frozen_scorer(tmp_path) -> 
     assert "memory_addition" not in serialized_payload
     assert "比较两项研究的结论" not in serialized_payload
     assert "kPa" not in serialized_payload
+    assert "session-a" not in serialized_payload
+    assert "evidence-c57-00000000-m1" not in serialized_payload
+    assert "block-c57-00000000-m1" not in serialized_payload
+    assert "file-current" not in serialized_payload
     prepared_path = tmp_path / "prepared.json"
     prepared_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     goal_path = tmp_path / "synthetic-goals.json"
     goal_path.write_text(
         json.dumps(
             {
-                "schema": "quill.memory57.scorer-goals.v1",
+                "schema": "quill.memory57.scorer-goals.v2",
                 "cases": [
                     {
                         "case_id": snapshot.case_id,
+                        "strata": (
+                            [
+                                "repeat_correction_with_current_successful_read_receipts",
+                                "approved_step_with_applicable_question",
+                                "confirmed_preference_scope_and_current_status",
+                            ]
+                            if index == 0
+                            else [
+                                "approved_step_with_applicable_question",
+                                "confirmed_preference_scope_and_current_status",
+                            ]
+                        ),
                         "required_preference_keys": ["pressure_unit"],
                         "required_step_behaviors": ["source_before_claim"],
-                        "repeated_correction_behaviors": ["source_before_claim"],
+                        "repeated_correction_behaviors": (
+                            ["source_before_claim"] if index == 0 else []
+                        ),
                         "memory_procedure_applicable": True,
+                        "expected_filter_conditions": {},
                     }
-                    for snapshot in snapshots
+                    for index, snapshot in enumerate(snapshots)
                 ],
             }
         ),
@@ -162,8 +181,11 @@ def test_eight_synthetic_contexts_round_trip_through_frozen_scorer(tmp_path) -> 
 
     assert report["status"] == "static_prompt_coverage_only"
     assert report["behavioral_repeat_reminder_outcome"] == "not_measured"
-    assert report["gate"]["eligible_for_independent_review"] is True
+    assert report["gate"]["eligible_for_independent_review"] is False
+    assert "required_stratum_missing_or_unknown" in report["gate"]["reasons"]
+    assert len(report["per_case"]) == 8
     assert report["arms"]["A"]["preferences_covered"] == 0
     assert report["arms"]["B"]["preferences_covered"] == 8
     assert report["arms"]["C"]["preferences_covered"] == 8
     assert "kPa" not in json.dumps(report, ensure_ascii=False)
+    assert "session-a" not in json.dumps(report, ensure_ascii=False)

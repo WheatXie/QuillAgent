@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 from eval.memory57_adapter import ProductSignal, Snapshot, prepare_arms
 
-from quill_agent.agent import agreements, procedure_review
+from quill_agent.agent import agreements, governance, procedure_review
 
 
 def _fact_view() -> agreements.View:
@@ -90,6 +91,69 @@ def test_uses_product_cutoff_approval_and_applicability_with_equal_facts() -> No
     assert prepared.memory_text["B"] in prepared.memory_text["C"]
     assert prepared.memory_text["A"] == ""
     assert prepared.budget_signature == (5, 5, 5)
+
+
+def test_adapter_matches_the_real_product_item_builder() -> None:
+    """Compare the adapter's item with the actual product _item result."""
+    signals = (_signal("s-1", 10, "m-1"), _signal("s-2", 11, "m-2"))
+    snapshot = Snapshot(
+        case_id="case-product-parity",
+        project_id="project-1",
+        cutoff=11,
+        question="比较这两项研究的结论",
+        file_id="file-1",
+        session_memory_enabled=True,
+        agreements=_fact_view(),
+        signals=signals,
+        approvals={"source_before_claim": _decision(signals)},
+    )
+    newest_first = sorted(signals, key=lambda signal: signal.observation.at, reverse=True)
+    ledger = procedure_review.Ledger(
+        generation="synthetic",
+        signals=[signal.observation for signal in newest_first],
+        decisions=dict(snapshot.approvals),
+    )
+    product_item = procedure_review._item(
+        SimpleNamespace(id=snapshot.project_id, memory_version=snapshot.cutoff),
+        "source_before_claim",
+        ledger,
+        [signal.source for signal in newest_first],
+    )
+
+    prepared = prepare_arms(snapshot)
+
+    assert product_item.status == "approved"
+    assert prepared.step_codes["C"] == (product_item.action,)
+    assert prepared.final_prompt_mismatch_count == 0
+
+
+def test_step_coverage_fails_when_the_final_policy_template_omits_it(monkeypatch) -> None:
+    """Score the final brief content even when product checklist creation succeeded."""
+    signals = (_signal("s-1", 10, "m-1"), _signal("s-2", 11, "m-2"))
+    snapshot = Snapshot(
+        case_id="case-template-omission",
+        project_id="project-1",
+        cutoff=11,
+        question="比较这两项研究的结论",
+        file_id="file-1",
+        session_memory_enabled=True,
+        agreements=_fact_view(),
+        signals=signals,
+        approvals={"source_before_claim": _decision(signals)},
+    )
+    product_brief = governance.Policy.brief
+
+    def omit_checklist(policy, local: str) -> str:
+        if policy.checklist:
+            return product_brief(replace(policy, checklist=""), local)
+        return product_brief(policy, local)
+
+    monkeypatch.setattr(governance.Policy, "brief", omit_checklist)
+
+    prepared = prepare_arms(snapshot)
+
+    assert prepared.step_codes["C"] == ()
+    assert prepared.final_prompt_mismatch_count > 0
 
 
 def test_future_source_and_stale_approval_do_not_inject_a_step() -> None:
