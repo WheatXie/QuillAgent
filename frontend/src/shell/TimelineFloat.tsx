@@ -161,7 +161,10 @@ export function TimelineFloat({
   const targetRun = live ? liveTrace : (archivedRun ?? liveTrace);
   const fetchSessionId = open && targetRun && !snapshot ? targetRun.session_id : null;
   const fetchRunId = open && targetRun && !snapshot ? targetRun.run_id : null;
-  const fetchKey = fetchSessionId && fetchRunId ? `${fetchSessionId}:${fetchRunId}` : null;
+  const fetchKey =
+    fetchSessionId && fetchRunId && targetRun
+      ? `${fetchSessionId}:${fetchRunId}:${targetRun.status}`
+      : null;
 
   const [loaded, setLoaded] = useState<{ key: string; detail: RunDetail } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
