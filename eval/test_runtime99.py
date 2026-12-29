@@ -81,8 +81,14 @@ def test_clock(arm: str, text: str, state: str):
     """活动、断连、完成后均观察生产者。"""
     packet = _sample(heartbeat, text, arm)
     signals = packet["signals"]
+    assert set(signals) == {
+        "heartbeat_mode",
+        "heartbeat_count",
+        "business_json_changes",
+        "cancelled",
+        "terminal_state",
+    }
     assert signals["terminal_state"] == state and not signals["cancelled"]
-    assert signals["cleanup_state"] == "done"
     assert signals["heartbeat_count"] == int(arm == "on" and text != "进入终态")
     assert signals["business_json_changes"] == 0 and packet["status"] == "passed"
 

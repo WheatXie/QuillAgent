@@ -97,7 +97,6 @@ async def _experiment(lab: Lab, arm: str) -> Sample:
         frames.extend([f async for f in body(tail)])
     if not feed.finished or not feed.task.done() or feed.task.cancelled():
         raise UnavailableError
-    cleanup_state = "done"
     changes = _changes(reference, frames)
     pings = frames.count(b": ping\n\n")
     return Sample(
@@ -107,7 +106,6 @@ async def _experiment(lab: Lab, arm: str) -> Sample:
             "business_json_changes": changes,
             "cancelled": cancelled,
             "terminal_state": state,
-            "cleanup_state": cleanup_state,
         },
         bool(changes or cancelled or bool(pings) != (arm == "on" and not terminal)),
     )
