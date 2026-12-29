@@ -91,6 +91,19 @@ class AmbiguousError(ValueError):
     """缺少可唯一定位的标记，不发送第二次规划请求。"""
 
 
+def _pair_ids(
+    ids: tuple[str, ...], pages: dict[str, int], page: int, bound: int | None, truncated: bool
+) -> tuple[str, ...]:
+    """只从宿主当前页推断两处。显式选择已有版本校验，不受其他标记截断影响。"""
+    if not ids:
+        if truncated or page != bound:
+            raise AmbiguousError
+        ids = tuple(key for key, number in pages.items() if number == page)
+    if len(ids) != _PAIR_SIZE or any(pages.get(key) != page for key in ids):
+        raise AmbiguousError
+    return ids
+
+
 def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus:
     payload = json.loads(source.payload)
     selection = payload.get("selection") or {}
@@ -106,18 +119,17 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
     page = args.page or target or source.page or (marks[0]["page"] if ids else 1)
     if ids and any(m["page"] != page for m in marks):
         raise AmbiguousError
-    if match := re.search(r"(蓝|红|绿|紫|黄)色(?:的)?(?:那|这|标|圈|批注)", question):
+    if args.action != "edit" and re.search(
+        r"这两处|那两处|刚.{0,4}两处|我[圈框画标]的两处", question
+    ):
+        pages = {m["id"]: m["page"] for m in marks}
+        ids = _pair_ids(ids, pages, page, target or source.page, payload["truncated"])
+    elif match := re.search(r"(蓝|红|绿|紫|黄)色(?:的)?(?:那|这|标|圈|批注)", question):
         colors = {"蓝": "azure", "红": "rose", "绿": "jade", "紫": "iris", "黄": "ochre"}
         matches = [m for m in marks if m["ink"] == colors[match[1]] and m["page"] == page]
         if len(matches) != 1 or (payload["truncated"] and not ids):
             raise AmbiguousError
         ids = (matches[0]["id"],)
-    if (
-        args.action != "edit"
-        and re.search(r"这两处|那两处|刚.{0,4}两处", question)
-        and len(marks) != _PAIR_SIZE
-    ):
-        raise AmbiguousError
     if not ids and re.search(r"回复|补充.{0,5}批注|批注.{0,5}补充|那个|另一处", question):
         if len(marks) != 1 or marks[0]["page"] != page:
             raise AmbiguousError
@@ -129,6 +141,7 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
         quote=selection.get("quote", ""),
         box=selection.get("box"),
         ids=ids,
+        intent=reading.requested_shape(question) if args.action in {"draw", "annotate"} else None,
     )
 
 

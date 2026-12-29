@@ -36,8 +36,15 @@ def _describe(mark: Annotation) -> dict[str, Any]:
     }
 
 
-def _focus(notes: Notes, page: passages.Page, selected: str | None) -> dict[str, Any]:
+def _focus(
+    notes: Notes, page: passages.Page, selected: str | None, focus: Focus | None
+) -> dict[str, Any]:
     marks = [m for m in notes.items if m.page == page.number]
+    if focus:
+        lookup = {m.id: m for m in marks}
+        if any(key not in lookup for key in focus.ids):
+            raise ApiError(ErrorCode.LAYER_INVALID, "请重新选择当前页的标记")
+        marks = [lookup[key] for key in focus.ids]
     chosen = next((m for m in marks if m.id == selected), None)
     if selected and not chosen:
         raise ApiError(ErrorCode.LAYER_INVALID, "选中的批注不在当前页")
@@ -110,7 +117,7 @@ class Workspace:
         if isinstance(self.base, Notes):
             if self.page is None:
                 raise op.RevisionError("缺少原页")
-            data = _focus(self.base, self.page, self.selected)
+            data = _focus(self.base, self.page, self.selected, self.focus)
             if self.focus:
                 self.focus.notes(data)
             self._shown = {row["line"]: row["text"] for row in data["lines"]}
@@ -181,6 +188,20 @@ class Workspace:
     def _notes_steps(self, notes: Notes, plan: op.Plan) -> list[op.Step]:
         if self.page is None:
             raise op.RevisionError("缺少当前页")
+        intent = self.focus.intent if self.focus else None
+        if intent and plan.actions:
+            for action in plan.actions:
+                if isinstance(action, op.Draw) and action.shape == intent:
+                    continue
+                if (
+                    intent == "ellipse"
+                    and isinstance(action, op.MarkText)
+                    and action.style == "circle"
+                ):
+                    continue
+                raise op.RevisionError(
+                    f"请用 draw 的 shape={intent}，说明放入 text，不能替换为其他形状。"
+                )
         canvas = Canvas(self.page, notes.items)
         return [
             op.reply(notes, a, self.selected, self.page.number)
@@ -194,6 +215,11 @@ class Workspace:
         doc = self.base.model_copy(deep=True)
         if isinstance(doc, Notes):
             steps = self._notes_steps(doc, plan)
+            if self.focus and self.focus.intent == "ellipse":
+                # 原句圈注在空间不足时会自动退化为框或线，核对实际轮廓。
+                circles = {m.id for m in doc.items if m.kind == "ellipse"}
+                if any(circles.isdisjoint(step.ids) for step in steps):
+                    raise op.RevisionError("此处无法放下圆形批注，请用 draw 的 shape=ellipse。")
         else:
             self._check_focus(plan)
             steps = [self._draft_step(doc, a) for a in plan.actions]

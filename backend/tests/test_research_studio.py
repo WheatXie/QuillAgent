@@ -29,7 +29,7 @@ from test_studio_assistant import _mock, _tool
 from test_visual_reading import _paper
 from test_visual_reading import requests_seen as vision_requests
 
-from quill_agent.agent import graph, pauses, service, tracing
+from quill_agent.agent import graph, pauses, service, studio_tools, tracing
 from quill_agent.db.models import PaperLayer, utcnow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
@@ -450,20 +450,99 @@ def test_no_unreviewed_replacement(
     asyncio.run(run())
 
 
-def test_research_planner_cannot_change_operation(
-    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+_COMPARE_CIRCLE = "比较我刚标的两处，在有问题的地方画圈并说明"
+_BOX = {"op": "draw", "shape": "box", "points": [[0.4, 0.4], [0.6, 0.6]]}
+_CIRCLE = _BOX | {"shape": "ellipse"}
+_HIGHLIGHT = {"op": "annotate", "line": 1, "quote": "Original", "text": "说明"}
+
+
+@pytest.mark.parametrize(("selected", "action"), [(False, "draw"), (True, "annotate")])
+def test_research_pair_reaches_shape_retry(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, selected: bool, action: str
 ) -> None:
-    """明确画框时，规划器不能把任务换成文字批注。"""
-    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="draw")]))
-    _mock(
-        monkeypatch,
-        _tool({"op": "draw", "shape": "note", "points": [[0.4, 0.5]], "text": "错误任务"}),
-    )
+    """当前页两处或显式选中的旧标记都要抵达规划器。错框只反馈给规划器。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action=action)]))
+    sent = _mock(monkeypatch, _tool(_BOX), _tool(_CIRCLE))
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            other = {"kind": "note", "points": [[0.2, 0.3]], "text": "无关"}
+            extras = [other | {"id": "other", "page": 2}]
+            if selected:
+                extras.extend(other | {"id": f"extra{i}", "page": 1} for i in range(26))
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as studio:
+                saved = await _save(studio, desk, *extras)
+            view: dict[str, Any] = {"page": 1}
+            if selected:
+                view.update(
+                    source_hash=saved["source_hash"],
+                    notes_version=saved["version"],
+                    selected_ids=["left", "right"],
+                )
+            body = _body(desk, _COMPARE_CIRCLE) | {"reading_context": view}
+            task, event = await _preview(api, queue, body)
+            await api.post("approvals/" + event["approval_id"], json={"approved": False})
+            assert "未采纳" in (await asyncio.wait_for(task, 4)).text
+            assert len(sent) == 2 and "shape=ellipse" in str(sent[1][-1])
+            doc = json.loads(sent[0][1]["content"] or "")["document"]
+            assert [m["id"] for m in doc["marks"]] == (
+                ["left", "right"] if selected else ["right", "left"]
+            )
+            assert not doc["lines"] and "image_png_base64" not in str(sent)
+            assert event["preview"]["steps"][0]["shape"] == "ellipse"
+            assert (await paper.get("notes/archive")).json()["content"] == saved["content"]
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("pages", "truncated", "bound"),
+    [
+        ({}, False, 1),
+        ({"a": 1, "b": 2}, False, 1),
+        ({"a": 1, "b": 1, "c": 1}, False, 1),
+        ({"a": 1, "b": 1}, True, 1),
+        ({"a": 1, "b": 1}, False, 2),
+    ],
+)
+def test_ambiguous_pair_blocks_planner(pages: dict[str, int], truncated: bool, bound: int) -> None:
+    """不从不完整或跨页的标记列表中猜选。"""
+    with pytest.raises(studio_tools.AmbiguousError):
+        studio_tools._pair_ids((), pages, 1, bound, truncated)
+
+
+@pytest.mark.parametrize(
+    ("question", "action", "operation"),
+    [
+        (
+            "请画一个红框",
+            "draw",
+            {"op": "draw", "shape": "note", "points": [[0.4, 0.5]], "text": "错误任务"},
+        ),
+        ("请画一个红框", "annotate", _CIRCLE),
+        ("请画圈", "draw", _BOX),
+        ("请画圈", "annotate", _HIGHLIGHT),
+    ],
+)
+def test_research_planner_cannot_change_operation(
+    desk: _StreamEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    question: str,
+    action: str,
+    operation: dict[str, Any],
+) -> None:
+    """无论主模型选择绘图或批注，三次提案形状都错则不发布审批。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action=action)]))
+    sent = _mock(monkeypatch, *[_tool(operation)] * 3)
 
     async def run() -> None:
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         async with _streaming_client(desk, queue) as api:
-            task = asyncio.create_task(api.post("turns/stream", json=_body(desk, "请画一个红框")))
+            task = asyncio.create_task(api.post("turns/stream", json=_body(desk, question)))
             waiting = asyncio.create_task(queue.get())
             await asyncio.wait((task, waiting), return_when=asyncio.FIRST_COMPLETED, timeout=4)
             if waiting.done():
@@ -472,7 +551,26 @@ def test_research_planner_cannot_change_operation(
                 )
             waiting.cancel()
             text = (await asyncio.wait_for(task, 4)).text
+            assert len(sent) == 3 and "shape=" in str(sent[-1][-1])
             assert "approval_required" not in text and "studio_invalid" in text
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_text_circle_preview(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """合法的原文圈注按实际轮廓展示，不能只报告底层高亮。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate")]))
+    _mock(monkeypatch, _tool(_HIGHLIGHT | {"style": "circle"}))
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api:
+            task, event = await _preview(api, queue, _body(desk, "请圈出 Original"))
+            await api.post("approvals/" + event["approval_id"], json={"approved": False})
+            assert "未采纳" in (await asyncio.wait_for(task, 4)).text
+            step = event["preview"]["steps"][0]
+            assert step["shape"] == "ellipse" and step["operation"] == "annotate"
         await desk.engine.dispose()
 
     asyncio.run(run())
