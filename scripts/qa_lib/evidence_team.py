@@ -58,9 +58,23 @@ def _judge(item: Row, spec: Row, arm: str, labels: set[str]) -> Row:
     missed = next((stage for k, stage in _STAGES.items() if k in stages.values()), None)
     passed = missed is None if need else refused
     require(item["ok"] is passed)
-    return trial(
+    row = trial(
         spec["id"], passed, missed or "abstention", [arm, spec["id"], item], refused=refused
     )
+    if arm == "team" and need:
+        order = (
+            "retrieval",
+            "selection",
+            "truncated",
+            "unused",
+            "verifier",
+            "wrong_slot",
+            "aligned",
+        )
+        row["measurements"] = {
+            f"slot_{i}": order.index(stages[label]) for i, label in enumerate(need, 1)
+        }
+    return row
 
 
 def contrast(data: Row) -> list[Group]:

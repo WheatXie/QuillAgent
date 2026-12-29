@@ -94,6 +94,8 @@ def reproduction(data: Row) -> list[Group]:
         )
         | {"attempt": 2},
     ]
+    rows[1]["measurements"] = {"variance": first}
+    rows[2]["measurements"] = {"variance": measured["repeat"]}
     main = Group(
         "reproduction.v1",
         _MANIFEST,
@@ -113,7 +115,8 @@ def reproduction(data: Row) -> list[Group]:
         main,
         _control(
             "unscaled_control",
-            trial("scaled", caught, "numeric", [runs["unscaled_control"], first, ratio]),
+            trial("scaled", caught, "numeric", [runs["unscaled_control"], first, ratio])
+            | {"measurements": {"variance": control}},
         ),
     ]
     require(data["blocked"].keys() == _GUARDS.keys())

@@ -83,6 +83,15 @@ def _row(case: Row, spec: Row) -> Row:
         )
     require(case["passed"] is passed)
     row: Row = {"task_id": spec["id"], "status": "passed" if passed else "failed"}
+    if not control:
+        readings = {"trajectory": int(trajectory), "outcome": int(outcome)}
+        trace = case["trajectory"]
+        if spec["category"] != "loop_guard" and "duplicate_details" in trace:
+            count = trace["useless_duplicate_calls"]
+            require(type(count) is int and isinstance(trace["duplicate_details"], list))
+            require(count == len(trace["duplicate_details"]) <= len(trace["tool_calls"]))
+            readings["duplicates"] = count
+        row["measurements"] = readings
     if passed and spec.get("outcome_spec", {}).get("answer_equals") in {
         "NO_EVIDENCE_REPLY",
         "UNVERIFIED_REPLY",

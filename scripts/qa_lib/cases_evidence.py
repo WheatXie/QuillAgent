@@ -31,6 +31,11 @@ def _mode(gold: dict[str, str], predictions: Row, mode: str, score: Row) -> list
         require(actual in _LABELS)
         rows.append(trial(task, actual == target, "numeric", [task, mode, target, actual]))
         if actual != target:
+            if mode == "units_local":
+                rows[-1]["measurements"] = {
+                    "expected_label": _LABELS.index(target),
+                    "actual_label": _LABELS.index(actual),
+                }
             key = (
                 "false_review"
                 if actual == "review"
