@@ -795,6 +795,30 @@ def _decision_route(
     )
 
 
+def _traced_caller(caller: ModelCaller, route: routing.Plan) -> ModelCaller:
+    """在预算检查通过后才记录调用，目录取最终交给主模型的参数。"""
+
+    async def invoke(
+        settings: ModelSettings,
+        messages: Sequence[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        async with tracing.span(
+            "model",
+            route={
+                "reason": route.reason,
+                "candidate_count": route.candidate_count,
+                "tools": [tool["function"]["name"] for tool in tools or ()],
+            },
+        ) as step:
+            result = await caller(settings, messages, tools=tools)
+            step.usage(result.usage)
+            return result
+
+    return invoke
+
+
 async def _decide(
     state: AgentState,
     settings: ModelSettings,
@@ -843,17 +867,16 @@ async def _decide(
             updates["compressed_count"] = (
                 updates.get("compressed_count", state.get("compressed_count", 0)) + 1
             )
-        async with tracing.span("model") as call_step:
-            result = (
-                await team_budget.decide(
-                    meter, caller, settings, window.messages, route.definitions or None
-                )
-                if meter
-                else await caller(settings, window.messages, tools=route.definitions or None)
+        invoke = _traced_caller(caller, route)
+        result = (
+            await team_budget.decide(
+                meter, invoke, settings, window.messages, route.definitions or None
             )
-            call_step.usage(result.usage)
-            updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), result.usage)
-            return result
+            if meter
+            else await invoke(settings, window.messages, tools=route.definitions or None)
+        )
+        updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), result.usage)
+        return result
 
     while True:
         completion = await inbox.decide(steps + 1, request) if inbox else await request()

@@ -111,6 +111,7 @@ def _tree(frames: list[Row], detail: Row, tail: int = 0) -> bool:
         elif (
             nodes[key]["status"] != "running"
             or not node["ended_at"]
+            or nodes[key].get("route") != node.get("route")
             or not _same(nodes[key], node, (*LABELS, "parent_id", "started_at"))
             or (key == root) != (i == len(frames) + tail - 1)
         ):
@@ -148,6 +149,7 @@ def _span(node: Row, span: Row) -> bool:
         and span["ended_at"]
         and span["started_at"]
         and _same(span, node, (*TIMING, *LABELS, *USAGE))
+        and span.get("route") == node.get("route")
         and span["citations"] == ({k: counts[k] for k in CITATIONS} if counts else None)
     )
 

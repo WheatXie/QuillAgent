@@ -10,6 +10,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 from test_agent_approval_stream import (
+    SETTINGS,
     _multitool_model,
     _parse_sse_text,
     _patch_agent_model,
@@ -21,7 +22,7 @@ from test_agent_approval_stream import (
 )
 from test_agent_stream import _fake_stream
 
-from quill_agent.agent import graph, numeric_evidence, service, trace_store, tracing
+from quill_agent.agent import graph, numeric_evidence, service, team_budget, trace_store, tracing
 from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.db.models import Message, TraceRow
 from quill_agent.main import app
@@ -167,7 +168,8 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
 def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """验证 SSE 的步骤增量可无损拼回详情、旧消息关联、清理和越权隔离。"""
     env = _setup_env(tmp_path, monkeypatch)
-    _patch_agent_model(monkeypatch, _multitool_model())
+    model = _multitool_model()
+    _patch_agent_model(monkeypatch, model)
     path = f"/api/sessions/{env.session_id}"
 
     async def scenario() -> None:
@@ -179,7 +181,13 @@ def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.Monkey
                 (run,) = (await client.get(path + "/runs")).json()
                 assert "nodes" not in run and run == events[-2]["run"]
                 url = path + "/runs/" + run["run_id"]
-                _assert_tree(events, (await client.get(url)).json())
+                detail = (await client.get(url)).json()
+                _assert_tree(events, detail)
+                expected = [
+                    {"reason": "unknown", "candidate_count": 5, "tools": list(tools)}
+                    for tools in model.offered
+                ]
+                _assert_routes(events, detail, (await client.get(url + "/export")).json(), expected)
                 await _assert_export(client, url, run["run_id"])
                 other = url.replace(env.session_id, "other")
                 assert (await client.get(other)).status_code == 404
@@ -188,6 +196,105 @@ def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.Monkey
                 assert (await client.delete(url)).json() == {"ok": True}
                 assert (await client.get(url)).status_code == 404
                 assert await _count(env, Message) == 2
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def _assert_routes(
+    events: list[dict[str, Any]],
+    detail: dict[str, Any],
+    export: dict[str, Any],
+    expected: list[dict[str, Any]],
+) -> None:
+    live = [e["node"] for e in events if e["type"] == "trace" and e["node"]["kind"] == "model"]
+    assert [n.get("route") for n in live] == [r for r in expected for _ in range(2)]
+    for rows in (detail["nodes"], export["spans"]):
+        assert [n.get("route") for n in rows if n["kind"] == "model"] == expected
+        assert all("route" not in n for n in rows if n["kind"] != "model")
+
+
+def test_model_route_after_budget_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """相同请求分别开放、只读和强制收尾。预算提前拒绝的请求不得多算一次模型调用。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel([ToolCompletion("完成", "", (), None)])
+
+    async def source() -> AsyncGenerator[tracing.Event]:
+        meter = team_budget.start()
+        state: graph.AgentState = {"question": "请保存笔记", "turn_budget": meter}
+        await graph._decide(state, SETTINGS, model, None)
+        await graph._decide({**state, "question": "只读，不要保存笔记"}, SETTINGS, model, None)
+        await graph._decide({**state, "force_final": True}, SETTINGS, model, None)
+        meter["calls"] = meter["limits"]["calls"]
+        await graph._decide(state, SETTINGS, model, None)
+        yield {"type": "done", "assistant": {"refs": []}}
+
+    async def scenario() -> None:
+        try:
+            factory, sid = env.session_factory, env.session_id
+            events = [e async for e in tracing.observe(factory, sid, "agent", source(), True)]
+            assert events[-1]["type"] == "done" and model.call_count == 3
+            write, read, closed = model.offered
+            assert "write_note" in write and "write_note" not in read and not closed
+            async with _client() as client:
+                url = f"/api/sessions/{sid}/runs/" + events[-2]["run"]["run_id"]
+                detail = (await client.get(url)).raise_for_status().json()
+                export = (await client.get(url + "/export")).raise_for_status().json()
+            _assert_routes(
+                events,
+                detail,
+                export,
+                [
+                    {"reason": "explicit", "candidate_count": 5, "tools": list(write)},
+                    {"reason": "read_only", "candidate_count": 5, "tools": list(read)},
+                    {"reason": "closed", "candidate_count": 0, "tools": []},
+                ],
+            )
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_invalid_route_discarded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """无效回执整项丢弃，不能借嵌套字段、非模型节点或诊断导出泄露数据。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    valid = {"reason": "explicit", "candidate_count": 5, "tools": ["write_note"]}
+    invalid: list[Any] = [
+        valid | {"arguments": SECRET},
+        valid | {"tools": ["read_file", SECRET]},
+        valid | {"reason": SECRET},
+        valid | {"tools": [{"name": SECRET}]},
+        valid | {"candidate_count": True},
+        valid | {"candidate_count": 1000},
+        valid | {"tools": ["read_file", "read_file"]},
+        SECRET,
+    ]
+
+    async def source() -> AsyncGenerator[tracing.Event]:
+        for bad in invalid:
+            async with tracing.span("model", route=bad):
+                pass
+        yield {"type": "done", "assistant": {"refs": []}}
+
+    async def scenario() -> None:
+        try:
+            factory, sid = env.session_factory, env.session_id
+            events = [e async for e in tracing.observe(factory, sid, "agent", source(), True)]
+            assert events[-1]["type"] == "done" and SECRET not in str(events)
+            assert all("route" not in e["node"] for e in events if e["type"] == "trace")
+            run = events[-2]["run"]
+            raw = await trace_store.detail(factory, sid, run["run_id"])
+            for node, bad in zip(raw["nodes"], [valid, *invalid], strict=True):
+                node["route"] = bad
+            await trace_store.save(factory, run, raw["nodes"], prune=False, active=())
+            async with _client() as client:
+                url = f"/api/sessions/{sid}/runs/" + run["run_id"]
+                for suffix, key in (("", "nodes"), ("/export", "spans")):
+                    response = (await client.get(url + suffix)).raise_for_status()
+                    assert SECRET not in response.text
+                    assert all("route" not in n for n in response.json()[key])
         finally:
             await env.engine.dispose()
 
@@ -463,6 +570,7 @@ async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> No
         )
         assert all(n["attempt"] is n["duration_ms"] is None for n in export["spans"])
         assert all(n["citations"] is None for n in export["spans"])
+        assert all("route" not in n for n in [*restored["nodes"], *export["spans"]])
     assert restored["status"] == "interrupted" and restored["reason"] == "restart"
     assert all(step["status"] == "interrupted" and step["ended_at"] for step in restored["nodes"])
 
