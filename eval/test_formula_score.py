@@ -179,7 +179,12 @@ def cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     (score.GOLD_DIR / "fixture.json").touch()
     (score.RUNS_DIR / "mineru").mkdir()
     (score.RUNS_DIR / "mineru/fixture.json").touch()
-    monkeypatch.setattr(score, "read_run", Mock(return_value=_run(*FORMULAS)))
+    gold = _run(*FORMULAS)
+    gold["engine"] = "gold"
+    pred = _run(*FORMULAS)
+    monkeypatch.setattr(
+        score, "read_run", lambda path: gold if path.parent == score.GOLD_DIR else pred
+    )
     monkeypatch.setattr(
         score, "_load_items", Mock(return_value=[{"doc": "fixture", "gold": "x+y"}])
     )
@@ -268,3 +273,44 @@ def test_cli_mixed(
     report = json.loads((cli / "score-mineru.json").read_text())
     assert report["docs"][0]["LC"] == 1 and report["mean"]["LC"] is None
     assert report["formula_admissible"] is False
+
+
+@pytest.mark.parametrize(
+    ("source", "field", "value"),
+    [
+        ("gold", "doc", SECRET),
+        ("gold", "engine", "mineru"),
+        ("pred", "doc", SECRET),
+        ("pred", "engine", "hybrid"),
+    ],
+)
+def test_cli_identity(
+    cli: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    source: str,
+    field: str,
+    value: str,
+) -> None:
+    """评分前核对标注、产物与命令行的身份，不准跨文档或跨引擎计分。"""
+    directory = score.GOLD_DIR if source == "gold" else score.RUNS_DIR / "mineru"
+    payload = score.read_run(directory / "fixture.json")
+    if field == "doc":
+        payload["doc"] = value
+    else:
+        payload["engine"] = value
+    runner = Mock()
+    monkeypatch.setattr(subprocess, "run", runner)
+    assert score.main(["--engine", "mineru", "--alias", "fixture"]) == 1
+    runner.assert_not_called()
+    captured = capsys.readouterr()
+    assert captured.err == "invalid_input\n"
+    text = (cli / "score-mineru.json").read_text()
+    assert SECRET not in text + captured.out
+    report = json.loads(text)
+    assert report["formula_admissible"] is False
+    assert report["mean"]["LC"] is None and report["mean"]["FS"] is None
+    assert report["docs"] == [
+        {"doc": "fixture", "error": "invalid_input", "formula_admissible": False}
+    ]

@@ -621,7 +621,7 @@ def perf_metrics(pred: RunPayload) -> dict[str, Any]:
     }
 
 
-def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
+def score_doc(alias: str, pred_path: Path, engine: str | None = None) -> dict[str, Any]:
     """按篇判分：块级匹配、文字相似度、公式与表格各算一份。"""
     gold_path = GOLD_DIR / f"{alias}.json"
     lines_path = GOLD_DIR / "lines" / f"{alias}.json"
@@ -630,7 +630,13 @@ def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
 
     gold = read_run(gold_path)
     pred = read_run(pred_path)
-    if pred["engine"] not in ENGINES:
+    if (
+        gold.get("doc") != alias
+        or gold.get("engine") != "gold"
+        or pred.get("doc") != alias
+        or pred.get("engine") not in ENGINES
+        or (engine is not None and pred.get("engine") != engine)
+    ):
         return {"doc": alias, "error": "invalid_input", "formula_admissible": False}
     gold_pages, _ = page_texts(gold)
     pred_pages, _ = page_texts(pred)
@@ -705,7 +711,7 @@ def _write_report(engine: str, report: dict[str, Any]) -> str:
 
 def _score_one(alias: str, engine: str) -> dict[str, Any]:
     try:
-        return score_doc(alias, RUNS_DIR / engine / f"{alias}.json")
+        return score_doc(alias, RUNS_DIR / engine / f"{alias}.json", engine=engine)
     except Exception:  # noqa: BLE001 CLI 不显示异常中的输入或本机路径
         return {"doc": alias, "error": "invalid_input", "formula_admissible": False}
 
