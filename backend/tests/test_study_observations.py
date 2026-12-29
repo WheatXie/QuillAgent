@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -896,3 +897,29 @@ def test_compact_rounds_require_registered_codes_and_unique_pairs() -> None:
     ):
         with pytest.raises(ValueError, match="binding"):
             observations._compact_arm([rows[0] | patch, *rows[1:]], scene, "production", 10)
+
+
+def test_cancel215_projection_binds_sealed_edges_and_separates_start_failure():
+    """Recompute the two sealed arms and keep the startup fault outside the sample."""
+    exp = OBSERVATIONS["cancel215-9886ce8"]
+    assert exp.topic == "backend" and exp.day == "2026-12-30"
+    root = Path(os.environ.get("STUDY_SOURCE_ROOT", str(history.ROOT)))
+    records, hashes = [], {}
+    for name in exp.files:
+        path = f"eval/runs/{exp.batch}/{name}"
+        raw = history._local(root / path)
+        records.append(json.loads(raw, object_pairs_hook=history._unique))
+        hashes[path] = hashlib.sha256(raw).hexdigest()
+    result = exp.project(*records, hashes=hashes)
+    assert _nonnegative_tree(result)
+    assert (result["preflight"]["reject_http"], result["preflight"]["tool_ok"]) == (200, 0)
+    assert (result["preflight"]["tool_results"], result["preflight"]["done"]) == (1, 1)
+    assert (result["before"]["http"], result["before"]["commits"]) == (200, 0)
+    assert (result["after"]["http"], result["after"]["code"]) == (409, 40945)
+    assert result["after"]["tool_ok"] == result["after"]["done"] == 1
+    assert result["baseline"]["after_code_collected"] == 0
+    assert result["startup_failure"]["entered"] == 0
+    assert result["startup_failure"]["attempts"] == 1
+    assert len(exp.view(result)["readings"]) == 5
+    with pytest.raises(ValueError, match="binding"):
+        exp.project(*records, hashes=hashes | {next(iter(hashes)): "0" * 64})
