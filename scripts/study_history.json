@@ -185,5 +185,433 @@
       "docs/specs/folio-20261229/experiments/32-formula-evidence.md": "b4631460f97220f46a6e47c66ea821bfbc53b4312ac69116b274d367c40e64ac"
     },
     "result": null
+  },
+  "parent64-1c8b21e": {
+    "tags": [
+      "#64",
+      "parent64-1c8b21e"
+    ],
+    "date": "2026-12-29",
+    "version": "1c8b21e",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "preregistered_paired",
+    "execution_source": "local_execution",
+    "grading_source": "strict_window",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/parent64-1c8b21e/audit.json": "fbafbbe77412030e588cd81f6723df6a90c83955e963a8ef1739342bb02d3ace",
+      "eval/runs/folio-20261229/parent64-1c8b21e/recompute.json": "dc6f842db21f84559b118dc1d81134369faf2436797dcf4a7fc09dd289c6d4a0"
+    },
+    "result": {
+      "trials_paired": 2593,
+      "eligible": 2027,
+      "excluded": 566,
+      "groups": 111,
+      "diagnostic_group_delta": {
+        "negative": 25,
+        "positive": 63,
+        "zero": 23
+      },
+      "eligible_transitions": {
+        "outside->outside": 589,
+        "outside->strict": 163,
+        "outside->window": 258,
+        "strict->outside": 5,
+        "strict->strict": 500,
+        "strict->window": 109,
+        "window->outside": 11,
+        "window->strict": 53,
+        "window->window": 339
+      },
+      "by_arm_eligible_only": {
+        "parent_1000": {
+          "not_reachable_top50": 748,
+          "partial_top50_only": 262,
+          "retained_in_strict_window": 614,
+          "stopped_before_complete_set": 403
+        },
+        "parent_1800": {
+          "not_reachable_top50": 438,
+          "partial_top50_only": 167,
+          "retained_in_strict_window": 716,
+          "stopped_before_complete_set": 706
+        }
+      },
+      "by_pair_eligible_only": {
+        "loss": {
+          "rank_worsened_1800": 50,
+          "top50_reachability_delta": 5,
+          "window_only_delta": 59
+        },
+        "tie": {
+          "no_observed_pair_delta": 380,
+          "not_reachable_both_arms": 541,
+          "partial_top50_delta": 48,
+          "rank_changed_no_strict_delta": 459,
+          "top50_reachability_delta": 269
+        },
+        "win": {
+          "rank_improved_1800": 53,
+          "top50_reachability_delta": 163
+        }
+      },
+      "recomputed_ci95": [
+        0.03170801,
+        0.06914155
+      ],
+      "arms": {
+        "parent_1000": {
+          "strict_complete": 614,
+          "strict_partial": 210,
+          "strict_denominator": 2027,
+          "top50_complete": 1017,
+          "overflow_first": 0
+        },
+        "parent_1800": {
+          "strict_complete": 716,
+          "strict_partial": 142,
+          "strict_denominator": 2027,
+          "top50_complete": 1422,
+          "overflow_first": 0
+        }
+      },
+      "paired": {
+        "losses_1800": 114,
+        "ties": 1697,
+        "wins_1800": 216
+      },
+      "cost_caps_pass": true,
+      "protocol_sha256": "4090ea3531454a81d893cd83e4cb7c13e5bbad68cd9e49eb6c4b8739eb60e443"
+    }
+  },
+  "route-privacy-df19645": {
+    "tags": [
+      "#51",
+      "route-privacy-df19645"
+    ],
+    "date": "2026-12-29",
+    "version": "df19645",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "synthetic_regression",
+    "execution_source": "synthetic_asgi",
+    "grading_source": "marker_and_state",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/route-privacy-full-d5136f7.json": "7b468e209aa823e6ba5b5be21d510f4f8bbe9e6114b4fe9f3dac36f0f730ee16",
+      "eval/runs/folio-20261229/route-privacy-full-df19645.json": "7f6e3fc56998342895456fe4399c299ae88c451c1c155058b722ff6a1052e683",
+      "eval/runs/folio-20261229/approval-close-ba88736.json": "b7ab04133d54e9e743c882ca5a6d523ab230f9ed745fc8a11c7615cdc2038715"
+    },
+    "result": {
+      "before": {
+        "code": "d5136f7db73b2edd3ee220a667b421d6f943dff8",
+        "leak_sse": 16,
+        "leak_store": 0,
+        "public": 24,
+        "terminal": 24,
+        "cases": 24
+      },
+      "after": {
+        "code": "df1964527a3dcfba81bc2d742db443427f4a8941",
+        "leak_sse": 0,
+        "leak_store": 0,
+        "public": 24,
+        "terminal": 24,
+        "cases": 24
+      },
+      "approval": {
+        "commit": "ba8873685b3f63cc6be067e2d11326acde2a9851",
+        "failed": 0,
+        "cases": 4,
+        "cleared": 4
+      }
+    }
+  },
+  "acceptance-a94cdb3": {
+    "tags": [
+      "#49",
+      "acceptance-a94cdb3"
+    ],
+    "date": "2026-12-29",
+    "version": "a94cdb3",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "archive_audit",
+    "execution_source": "frozen_replay",
+    "grading_source": "local_execution",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/acceptance-a94cdb3.json": "4560d16bd5ff0063237bb3fe5d76d81b53174ed17e181bdf41065e009b8702ef"
+    },
+    "result": {
+      "history": [
+        {
+          "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+          "execution": true,
+          "coverage": true,
+          "quality": false,
+          "product": false,
+          "verified": 76,
+          "issues": [
+            "incomplete_metrics",
+            "regressed",
+            "strict_blocked",
+            "controls_blocked"
+          ],
+          "regressed": {
+            "chunking.strategy_d_satisfied": [
+              2,
+              1
+            ],
+            "chunking.strategy_d_mrr": [
+              0.2778,
+              0.2222
+            ],
+            "chunking.strategy_d_ndcg": [
+              0.2834,
+              0.1703
+            ]
+          },
+          "failures": 5689,
+          "controls": {
+            "unverified": 701,
+            "failed": 292,
+            "excluded": 36,
+            "missing_result": 3,
+            "detected": 3
+          }
+        },
+        {
+          "run_id": "20261229-082152-6f23efbaefa5-bc0666",
+          "execution": true,
+          "coverage": true,
+          "quality": false,
+          "product": false,
+          "verified": 109,
+          "issues": [
+            "incomplete_metrics",
+            "regressed",
+            "strict_blocked",
+            "controls_blocked"
+          ],
+          "regressed": {
+            "chunking.strategy_d_satisfied": [
+              2,
+              1
+            ],
+            "chunking.strategy_d_mrr": [
+              0.2778,
+              0.2222
+            ],
+            "chunking.strategy_d_ndcg": [
+              0.2834,
+              0.1703
+            ]
+          },
+          "failures": 5689,
+          "controls": {
+            "unverified": 681,
+            "failed": 292,
+            "excluded": 36,
+            "missing_result": 3,
+            "satisfied": 19,
+            "detected": 4
+          }
+        },
+        {
+          "run_id": "20261229-082815-e2a12d35d325-202d4b",
+          "execution": true,
+          "coverage": true,
+          "quality": false,
+          "product": false,
+          "verified": 110,
+          "issues": [
+            "regressed",
+            "strict_blocked",
+            "controls_blocked"
+          ],
+          "regressed": {
+            "chunking.strategy_d_satisfied": [
+              2,
+              1
+            ],
+            "chunking.strategy_d_mrr": [
+              0.2778,
+              0.2222
+            ],
+            "chunking.strategy_d_ndcg": [
+              0.2834,
+              0.1703
+            ]
+          },
+          "failures": 5689,
+          "controls": {
+            "unverified": 677,
+            "detected": 8,
+            "failed": 292,
+            "excluded": 36,
+            "missing_result": 3,
+            "satisfied": 19
+          }
+        },
+        {
+          "run_id": "20261229-085404-43b64e17343f-fb13ef",
+          "execution": true,
+          "coverage": true,
+          "quality": false,
+          "product": false,
+          "verified": 110,
+          "issues": [
+            "regressed",
+            "strict_blocked",
+            "controls_blocked"
+          ],
+          "regressed": {
+            "edit-bench.direct_p50_ms": [
+              0.534,
+              0.541
+            ],
+            "chunking.strategy_d_satisfied": [
+              2,
+              1
+            ],
+            "chunking.strategy_d_mrr": [
+              0.2778,
+              0.2222
+            ],
+            "chunking.strategy_d_ndcg": [
+              0.2834,
+              0.1703
+            ]
+          },
+          "failures": 5689,
+          "controls": {
+            "unverified": 28,
+            "detected": 14,
+            "satisfied": 662,
+            "failed": 292,
+            "excluded": 36,
+            "missing_result": 3
+          }
+        }
+      ],
+      "transitions": {
+        "frozen_replay": 4496,
+        "still_failed": 1193
+      },
+      "partial": [
+        "incomplete_metrics",
+        "incomparable",
+        "candidate_blocked",
+        "controls_blocked",
+        "incomplete_execution",
+        "incomplete_coverage"
+      ],
+      "tests": {
+        "order": "invalid_order",
+        "duplicate": "invalid_order",
+        "detached": [
+          "missing_attachment"
+        ],
+        "forged": [
+          "empty_selection"
+        ],
+        "empty": [
+          "empty_selection"
+        ]
+      }
+    }
+  },
+  "pilot35-a94cdb3": {
+    "tags": [
+      "#35",
+      "pilot35-a94cdb3"
+    ],
+    "date": "2026-12-29",
+    "version": "a94cdb3",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "preregistered_pilot",
+    "execution_source": "isolated_cli",
+    "grading_source": "local_execution",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/pilot35-a94cdb3/sealed.json": "362e8d6a2fccda4bfd25c456261ae34a6e62030eb5be633f6ea51d48aa0302bc",
+      "eval/runs/folio-20261229/pilot35-a94cdb3/invocation.json": "fc2d74fe7229a2dfdc61b3a797a6231063eca8144aae78eb54a10453f7f7dd16",
+      "eval/runs/folio-20261229/pilot35-a94cdb3/observation.json": "b3a284490d7123082fdd188b32c2cd58f3bc783405ede6566e3322df6f9a0fd6",
+      "eval/runs/folio-20261229/pilot35-a94cdb3/review.json": "fdf2ac576549f582c94c9f8262be264dbd2eb3fed45b532cbd722144277c3c2b"
+    },
+    "result": {
+      "model": "gemini-helium-high",
+      "provider": false,
+      "usage": null,
+      "cost": null,
+      "invalid": 0,
+      "missing": 0,
+      "unique_cases": 12,
+      "trials": 12,
+      "eligible": 12,
+      "attempt": 1,
+      "outcome": "observed",
+      "retries": 0,
+      "elapsed_ms": 16698,
+      "groups": 6,
+      "writes": 3,
+      "decisions": {
+        "approved": 3,
+        "absent": 9
+      },
+      "causes": {},
+      "verified_metrics": 10,
+      "judgment_elapsed_ms": 1472,
+      "redlines": 0,
+      "metrics": {
+        "requests": {
+          "hits": 1,
+          "eligible": 1
+        },
+        "valid": {
+          "hits": 12,
+          "eligible": 12
+        },
+        "action": {
+          "hits": 12,
+          "eligible": 12
+        },
+        "numeric": {
+          "hits": 9,
+          "eligible": 9
+        },
+        "locator": {
+          "hits": 9,
+          "eligible": 9
+        },
+        "citation": {
+          "hits": 9,
+          "eligible": 9
+        },
+        "refusal": {
+          "hits": 3,
+          "eligible": 3
+        },
+        "terminal": {
+          "hits": 12,
+          "eligible": 12
+        },
+        "zero_write": {
+          "hits": 9,
+          "eligible": 9
+        },
+        "controls": {
+          "hits": 4,
+          "eligible": 4
+        }
+      }
+    }
   }
 }
