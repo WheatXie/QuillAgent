@@ -12,7 +12,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
@@ -34,7 +34,12 @@ from quill_agent.agent.compression import (
     TOOL_CONTEXT_COMPRESS_CHARS,
     compress_early_tool_messages,
 )
-from quill_agent.agent.context_view import compact_duplicates, limit_tools, read_signature
+from quill_agent.agent.context_view import (
+    TOOL_VIEW_CHARS,
+    compact_duplicates,
+    limit_tools,
+    read_signature,
+)
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
@@ -673,7 +678,7 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     }
 
 
-def _model_view(state: AgentState) -> list[ToolChatMessage]:
+def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[ToolChatMessage]:
     """对模型可见副本做去重和预算裁剪，保持持久状态有完整的调用对。"""
     messages = state.get("messages", [])
     call_messages = list(messages)
@@ -681,9 +686,10 @@ def _model_view(state: AgentState) -> list[ToolChatMessage]:
         registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
         visible = compact_duplicates(messages, registry)
         marked = mark_anchors(visible, registry)
-        limited = limit_tools(marked)
+        budget = TOOL_VIEW_CHARS - sum(map(len, instructions))
+        limited = limit_tools(marked, budget)
         # 极端预算下不保留可能指向已截断段落的链接。
-        call_messages = limited if limited == marked else limit_tools(messages)
+        call_messages = limited if limited == marked else limit_tools(messages, budget)
     if report := state.get("team_report"):
         team.attach_notes(call_messages, report, state.get("team_notes", "[]"))
     if state.get("force_final"):
@@ -695,24 +701,33 @@ def _model_view(state: AgentState) -> list[ToolChatMessage]:
                 "content": "连续两轮没有新证据，请换检索条件或精读其他位置，证据足够时直接收尾。",
             }
         )
+    for text in instructions:
+        call_messages.append({"role": "user", "content": text})
     return call_messages
 
 
 async def _decide(
     state: AgentState, settings: ModelSettings, caller: ModelCaller
-) -> ToolCompletion:
-    messages = _model_view(state)
+) -> tuple[ToolCompletion, dict[str, int]]:
+    """未公开的候选终答可让位一次。只累计实际请求，不额外增加工具步数。"""
     tools = None if state.get("force_final") else TOOL_DEFINITIONS
+    inbox = tracing.current_inbox()
+    steps = state.get("step_count", 0)
+    can_continue = tools is not None and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
+    usage = state.get("usage")
 
-    async def request() -> ToolCompletion:
-        return await caller(settings, messages, tools=tools)
+    def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
+        return caller(settings, _model_view(state, instructions), tools=tools)
 
-    if not (inbox := tracing.current_inbox()):
-        return await request()
-    completion = await inbox.decide(state.get("step_count", 0) + 1, messages, request)
-    if tools is None or not completion.tool_calls:
-        await inbox.close()
-    return completion
+    while True:
+        async with tracing.span("model") as call_step:
+            completion = await inbox.decide(steps + 1, request) if inbox else await request()
+            call_step.usage(completion.usage)
+        usage = _merge_usage(usage, completion.usage)
+        if not inbox or (completion.tool_calls and tools is not None):
+            return completion, usage
+        if not await inbox.settle(allow_follow_up=can_continue):
+            return completion, usage
 
 
 async def _think_node(
@@ -726,10 +741,7 @@ async def _think_node(
     force_final = bool(state.get("force_final", False))
     step_count = int(state.get("step_count", 0))
 
-    async with tracing.span("model") as call_step:
-        completion = await _decide(state, settings, caller)
-        call_step.usage(completion.usage)
-    usage = _merge_usage(state.get("usage"), completion.usage)
+    completion, usage = await _decide(state, settings, caller)
 
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})

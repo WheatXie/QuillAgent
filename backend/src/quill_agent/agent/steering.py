@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
+from datetime import UTC
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,11 +12,12 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from quill_agent.agent.trace_store import Factory
-from quill_agent.db.models import RunSteering
+from quill_agent.db.models import RunSteering, utcnow
 from quill_agent.errors import ApiError, ErrorCode
-from quill_agent.model_providers.client import ToolChatMessage, ToolCompletion
+from quill_agent.model_providers.client import ToolCompletion
 
 LIMIT = 16
+TOTAL_CHARS = 4096
 type Event = dict[str, object]
 
 
@@ -65,6 +67,10 @@ async def history(
         {
             **_status(row, active),
             "content": row.content,
+            "received_at": row.created_at.replace(tzinfo=UTC).isoformat(timespec="microseconds"),
+            "applied_at": row.applied_at.replace(tzinfo=UTC).isoformat(timespec="microseconds")
+            if row.applied_at
+            else None,
             "client_id": row.client_id,
         }
         for row in rows
@@ -84,6 +90,7 @@ class Inbox:
         self.lock = asyncio.Lock()
         self.active = True
         self.stopping = False
+        self.followed_up = False
         self.approval: asyncio.Future[bool] | None = None
         self.pause_id: str | None = None
         self.rows: dict[str, RunSteering] = {}
@@ -93,7 +100,7 @@ class Inbox:
         """仅在停顿凭据已经核验、轮换后调用，外键随断点一起轮换。"""
         if self.pause_id is None:
             return
-        async with self.factory() as db:
+        async with self.lock, self.factory() as db:
             self.applied = list(
                 await db.scalars(
                     select(RunSteering.content)
@@ -134,7 +141,8 @@ class Inbox:
                 if existing.content != form.content:
                     raise ApiError(ErrorCode.STEERING_CONFLICT)
                 return _status(existing, True)
-            if len(self.rows) >= LIMIT:
+            used = sum(map(len, self.applied)) + sum(len(r.content) for r in self.pending)
+            if len(self.rows) >= LIMIT or used + len(form.content) > TOTAL_CHARS:
                 raise ApiError(ErrorCode.STEERING_LIMIT)
             row = RunSteering(
                 session_id=self.session_id,
@@ -167,7 +175,7 @@ class Inbox:
                     RunSteering.session_id == self.session_id,
                     RunSteering.sequence.in_([row.sequence for row in batch]),
                 )
-                .values(step=step)
+                .values(step=step, applied_at=utcnow())
             )
         for row in batch:
             row.step = step
@@ -177,8 +185,7 @@ class Inbox:
     async def decide(
         self,
         step: int,
-        messages: list[ToolChatMessage],
-        call: Callable[[], Coroutine[Any, Any, ToolCompletion]],
+        call: Callable[[Sequence[str]], Coroutine[Any, Any, ToolCompletion]],
     ) -> ToolCompletion:
         """在主模型请求副本末尾注入，不改变工具配对或断点的用户消息切分位置。"""
         request: asyncio.Task[ToolCompletion] | None = None
@@ -186,23 +193,33 @@ class Inbox:
             if not self.active or self.stopping:
                 raise asyncio.CancelledError
             batch = self.pending
-            for text in [*self.applied, *(row.content for row in batch)]:
-                messages.append({"role": "user", "content": text})
+            instructions = [*self.applied, *(row.content for row in batch)]
             if batch:
                 # 先进入 provider，再确认采用。锁内仅等本机事务，后续输入属于下一次决策。
-                request = asyncio.Task(call(), loop=asyncio.get_running_loop(), eager_start=True)
+                request = asyncio.Task(
+                    call(instructions), loop=asyncio.get_running_loop(), eager_start=True
+                )
                 try:
-                    await _commit(self._adopt(batch, step))
+                    await _commit(self._adopt(batch, step + int(self.followed_up)))
                 except BaseException:
                     request.cancel()
                     await asyncio.gather(request, return_exceptions=True)
                     raise
-        return await request if request else await call()
+        return await request if request else await call(instructions)
+
+    async def settle(self, *, allow_follow_up: bool = False) -> bool:
+        """与收件共用同一把锁。要么为待采用指令再决策一次，要么关闭投递。"""
+        async with self.lock:
+            if not self.active:
+                return False
+            if allow_follow_up and not self.stopping and not self.followed_up and self.pending:
+                self.followed_up = True
+                return True
+            self.active = False
+            for row in self.pending:
+                self._emit(row)
+            return False
 
     async def close(self) -> None:
-        """终答、错误和取消都不把待收件冒充为已采用。"""
-        async with self.lock:
-            if self.active:
-                self.active = False
-                for row in self.pending:
-                    self._emit(row)
+        """错误和取消时不再请求模型。"""
+        await self.settle()

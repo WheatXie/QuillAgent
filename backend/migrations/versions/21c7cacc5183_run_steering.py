@@ -28,6 +28,7 @@ def upgrade() -> None:
         sa.Column("client_id", sa.String(64), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("step", sa.Integer()),
+        sa.Column("applied_at", sa.DateTime()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.UniqueConstraint("run_id", "client_id"),
     )

@@ -370,4 +370,5 @@ class RunSteering(Base):
     client_id: Mapped[str] = mapped_column(String(64))
     content: Mapped[str] = mapped_column(Text)
     step: Mapped[int | None] = mapped_column(Integer)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
