@@ -151,3 +151,27 @@ def test_output_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     receipt, _ = _turn(tmp_path, monkeypatch, team=False, script=script)
     meter = receipt["turn_budget"]
     assert meter["stop"] == "budget" and meter["outputs"] == [513] and meter["tools"] == 0
+
+
+def test_parent_conflict_after_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """超时后仅以主助手重新读取的原文提示差异，分支不领回证据。"""
+    respond = _TeamModel.__call__
+
+    async def read_both(model: _TeamModel, *args: Any, **kwargs: Any) -> ToolCompletion:
+        reply = await respond(model, *args, **kwargs)
+        if model.closed and "主助手独立" in model.main_view:
+            calls = tuple(
+                ToolCallRequest(key, "read_file", json.dumps({"file_id": key}))
+                for key in (model.env.file_a_id, model.env.file_b_id)
+            )
+            return ToolCompletion("", "", calls, USAGE)
+        return reply
+
+    monkeypatch.setattr(team, "BRANCH_SECONDS", 0.2)
+    monkeypatch.setattr(_TeamModel, "__call__", read_both)
+    receipt, _ = _turn(tmp_path, monkeypatch, fault="timeout", conflict=True)
+    report = receipt["team"]
+    assert receipt["registered"] == 2 and report["registered"] == 0
+    assert all(not branch["evidence_ids"] for branch in report["branches"])
+    assert report["conflicts"] == [[1, 2]]
+    assert "协作核对超时" in receipt["answer"] and "潜在冲突" in receipt["answer"]
