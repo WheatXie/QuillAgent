@@ -867,6 +867,12 @@ export function deriveTimelineSummary(input: {
   if (needsVerify) {
     return { tone: "danger", statusLabel: "待核对", headline: "续接边界已失效，请核对历史与进度" };
   }
+  if (
+    current &&
+    (typeof current.status !== "string" || !Object.hasOwn(STATUS_LABELS, current.status))
+  ) {
+    return { tone: "neutral", statusLabel: "状态未知" };
+  }
   if (live && (!current || current.status === "running")) {
     if (reconnecting) {
       return { tone: "warning", statusLabel: "重连中", headline: "连接断开，正在重连补齐输出…" };
@@ -965,6 +971,7 @@ export function deriveTimelineSummary(input: {
   if (status === "rejected") {
     return { tone: "warning", statusLabel: "已拒绝", headline: "人工已拒绝执行，原件未修改" };
   }
+  if (status === "skipped") return { tone: "neutral", statusLabel: STATUS_LABELS.skipped };
   const trail = steps && toolHeadline(steps, calls);
   if (status === "cancelled") {
     return {

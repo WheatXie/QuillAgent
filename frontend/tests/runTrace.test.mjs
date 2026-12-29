@@ -951,6 +951,21 @@ test("浮窗与行内读取同一运行状态，流中审批、重连、停止�
   }
 });
 
+test("未知根状态与跳过不冒充成功，不展示上游状态和原因", () => {
+  const ended = { live: false, stopped: false };
+  for (const status of ["future_status", "constructor", "secret-token", null]) {
+    const summary = deriveTimelineSummary({
+      ...ended,
+      run: { ...run, status, reason: "secret_reason" },
+    });
+    assert.deepEqual(summary, { tone: "neutral", statusLabel: "状态未知" });
+  }
+  assert.equal(
+    deriveTimelineSummary({ ...ended, run: { ...run, status: "skipped" } }).statusLabel,
+    "已跳过",
+  );
+});
+
 test("#24 流中显示最新工具动作，部分采纳按实际回执展示", () => {
   let calls = applyPublicToolEvent([], { type: "tool_call", call_id: "p1", name: "read_file" });
   calls = applyPublicToolEvent(calls, { type: "tool_call", call_id: "p2", name: "propose_studio" });
