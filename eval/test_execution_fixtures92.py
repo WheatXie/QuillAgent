@@ -141,6 +141,24 @@ def test_three_negative_controls_and_timeout_start_marker() -> None:
     )
 
 
+def test_calc_error_keeps_room_for_registered_traceback() -> None:
+    """The exact 286-byte synthetic traceback remains under this case's 1024-byte cap."""
+    case = fixtures.FIXTURES[3]
+    ending = "ValueError: fixture calculation error"
+    stderr = "T" * (286 - len(ending.encode())) + ending
+    result = _result(
+        ok=False,
+        exit_code=1,
+        stdout="",
+        stderr=stderr,
+        error="execution_failed",
+        truncated=False,
+    )
+    assert len(stderr.encode()) == 286 < case.output_limit_bytes
+    assert fixtures.classify(case, result) == "execution_error"
+    assert fixtures._record(case, result)["output_limit_bytes"] == 1024
+
+
 def test_invalid_json_uses_real_preflight_result_without_recording_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
