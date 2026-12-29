@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from qa_lib import metrics_history, metrics_operations, metrics_performance
+from qa_lib import metrics_history, metrics_operations, metrics_performance, retrieval_signals
 from qa_lib.attribution import Row, require
 
 # attribution 为只含 scripts/ 的启动环境定位仓库根目录。
@@ -66,6 +66,7 @@ _SCALARS = {
     **metrics_history.SCALARS,
     **metrics_operations.SCALARS,
     **metrics_performance.SCALARS,
+    **retrieval_signals.SCALARS,
 }
 
 

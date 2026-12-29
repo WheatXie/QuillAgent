@@ -5,6 +5,7 @@ import statistics
 
 from qa_lib.attribution import Row, require
 from qa_lib.metric_types import Bounds, Groups, Reading
+from qa_lib.retrieval_signals import check_removed
 
 RANK_VARIANT = "rrf_rerank.holdout.1800.current"
 SCALARS: dict[tuple[str, str], Bounds] = {
@@ -124,6 +125,14 @@ def _passages(groups: Groups) -> dict[str, Reading]:
 
 def _edit(groups: Groups) -> dict[str, Reading]:
     graded = {variant: _graded(rows, ("retrieval",)) for (_, variant), rows in groups.items()}
+    for (dataset, variant), rows in groups.items():
+        if dataset != "edit.v1":
+            continue
+        for row in rows:
+            if row["control"]:
+                check_removed(variant, row, row["control"], row["measurements"])
+            else:
+                require(row["measurements"].keys() == {"latency_ms"})
     direct = graded["direct"]
     vectors = graded["new_vectors"]
     samples = [r["measurements"]["latency_ms"] for r in direct]

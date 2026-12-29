@@ -5,6 +5,7 @@ from math import isclose
 from qa_lib import memory_signals
 from qa_lib.attribution import Row, digest, require
 from qa_lib.metric_types import Bounds, Groups, Reading
+from qa_lib.retrieval_signals import check_locator
 from qa_lib.state_signals import MAX_SIGNALS, check_control_signal
 
 _STATE = "state-trials.v1"
@@ -110,9 +111,10 @@ def _annotation(suite: str, groups: Groups) -> dict[str, Reading]:
     for row in groups["annotation.v1", "rotation"]:
         task, i = row["task_id"], row["attempt"]
         reject = bool(row["control"])
-        require(not row["measurements"] and i not in attempts.setdefault(task, {}))
+        require(i not in attempts.setdefault(task, {}))
+        require(reject or not row["measurements"])
         if reject:
-            require(row["control"] == task)
+            check_locator(row, row["control"], row["measurements"])
             controls.add(task)
         ok = _judge(row, ("locator",), refusal=reject, can_miss=not reject)
         if not ok:
