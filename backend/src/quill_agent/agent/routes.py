@@ -244,6 +244,7 @@ async def save_model_settings(form: schemas.SaveModelSettings) -> schemas.ModelS
             base_url=form.base_url,
             model=form.model,
             api_key=form.api_key,
+            supports_vision=form.supports_vision,
         )
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc

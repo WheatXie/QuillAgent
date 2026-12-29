@@ -89,6 +89,7 @@ class SaveModelSettings(BaseModel):
     base_url: str = Field(min_length=1, max_length=2048)
     model: str = Field(min_length=1, max_length=200)
     api_key: str | None = None
+    supports_vision: bool | None = Field(default=None, strict=True)
 
 
 class TestModelSettings(BaseModel):
@@ -467,6 +468,7 @@ class ModelSettingsOut(TypedDict):
     base_url: str
     model: str
     has_api_key: bool
+    supports_vision: bool
 
 
 class ModelTestOut(TypedDict):
@@ -623,6 +625,7 @@ def model_settings_out(current: ModelSettings) -> ModelSettingsOut:
         "base_url": current.base_url,
         "model": current.model,
         "has_api_key": bool(current.api_key),
+        "supports_vision": current.supports_vision,
     }
 
 

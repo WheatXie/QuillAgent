@@ -1178,6 +1178,7 @@ def _turn_settings(model: str | None, effort: schemas.AnswerEffort) -> ModelSett
     return replace(
         settings,
         model=model or settings.model,
+        supports_vision=settings.supports_vision and (model or settings.model) == settings.model,
         answer_instruction=instruction,
         expanded_context=effort == "deep",
     )
