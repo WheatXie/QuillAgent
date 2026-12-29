@@ -35,6 +35,7 @@ from quill_agent.db.engine import build_engine
 from quill_agent.db.models import File as FileRow
 from quill_agent.db.models import Project, new_id
 from quill_agent.model_providers.client import (
+    ProviderResponseError,
     TokenUsage,
     ToolCallRequest,
     ToolChatMessage,
@@ -790,6 +791,33 @@ def test_evidence_insufficient_refusal(
     asyncio.run(scenario())
 
 
+def _assert_tool_context(model: _ScriptedModel, events: list[dict[str, Any]]) -> None:
+    assert "尚未核实的前言" not in str(model.calls) + str(events)
+    assert "持续查证 FlashAttention" in str(model.calls[-1].messages)
+    request, result = model.calls[1].messages[-2:]
+    assert request["role"] == "assistant" and request["content"] is None
+    (call,) = request["tool_calls"]
+    assert call["id"] == "loop_1" and call["type"] == "function"
+    assert call["function"] == {
+        "name": "search_project",
+        "arguments": json.dumps({"query": "FlashAttention SRAM", "top_k": 1}),
+    }
+    assert result["role"] == "tool" and result["tool_call_id"] == "loop_1"
+    assert "[E1]" in str(result["content"])
+
+
+def test_force_final_rejects_tool_preamble() -> None:
+    """服务商无视收尾约束时，不能把调用前言当答案或重试工具。"""
+    call = ToolCallRequest(id="unexpected", name="list_files", arguments="{}")
+    model = _ScriptedModel([ToolCompletion("尚未核实的前言", "", (call,), None)])
+    with pytest.raises(ProviderResponseError) as error:
+        asyncio.run(
+            agent_graph._think_node({"force_final": True}, settings=_dummy_settings(), caller=model)
+        )
+    assert len(model.calls) == 1 and model.calls[0].tools is None
+    assert "尚未核实的前言" not in str(error.value)
+
+
 def test_max_steps_guardrail_forces_final(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -811,7 +839,7 @@ def test_max_steps_guardrail_forces_final(
             )
         call_no = sum(1 for m in messages if m.get("role") == "tool") + 1
         return ToolCompletion(
-            text="",
+            text="尚未核实的前言",
             reasoning="",
             tool_calls=(
                 ToolCallRequest(
@@ -848,6 +876,7 @@ def test_max_steps_guardrail_forces_final(
             assert model.calls[1].tools is not None
             assert model.calls[2].tools is None
             assert "本次可用工具" not in str(model.calls[2].messages[0])
+            _assert_tool_context(model, events)
             assert "FlashAttention" in final["answer"]
             assert len(final["refs"]) == 1
             assert final["refs"][0]["block_id"] == "fa_sram"
