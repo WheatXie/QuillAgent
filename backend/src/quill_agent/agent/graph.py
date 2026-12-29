@@ -141,7 +141,7 @@ class AgentState(TypedDict, total=False):
     brief: str
     answer_instruction: str
     reading_payload: str
-    explain_marks: bool
+    explain_marks: bool | Literal["crop"]
     expanded_context: bool
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
@@ -533,7 +533,7 @@ def _resolve_answer(
     registry: EvidenceRegistry,
     tool_trace: Sequence[Mapping[str, Any]],
     *,
-    explain_marks: bool = False,
+    explain_marks: bool | Literal["crop"] = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """确定性 Citation Verifier：防伪核验、拒绝无依据回答并展开行级 SourceLocator。"""
     if parsed.insufficient:
@@ -551,10 +551,11 @@ def _resolve_answer(
     reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
     # 先拒绝未登记引用，再允许对标记本身作无引文解读。正文中裸编号同样不可冒充证据。
     if explain_marks and not tool_trace and not parsed.citations:
+        source = "授权的局部图像" if explain_marks == "crop" else "阅读标记"
         reply = (
             UNVERIFIED_REPLY
             if re.search(r"(?i)(?<![a-z])e\s*[0-9]+", parsed.answer)
-            else "仅据阅读标记解读，未核验论文原文。\n\n" + parsed.answer
+            else f"仅据{source}解读，未核验论文原文。\n\n" + parsed.answer
         )
     # 纯笔记任务以最近一次保存结果为准，防止模型把先前的成功套在本次冲突上。
     if tool_trace and all(item.get("name") == "write_note" for item in tool_trace):
@@ -625,7 +626,7 @@ def _verify_final_answer(  # noqa: PLR0913  核验输入、可选协作记录、
     *,
     notes: str | None = None,
     step: tracing.Step | None = None,
-    explain_marks: bool = False,
+    explain_marks: bool | Literal["crop"] = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """拒答和防伪先于统计。只解释实际引用，不按候选补造引用。"""
     parsed = _parse_final_payload(raw_answer)

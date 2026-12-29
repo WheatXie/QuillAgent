@@ -89,6 +89,7 @@ class SaveModelSettings(BaseModel):
     base_url: str = Field(min_length=1, max_length=2048)
     model: str = Field(min_length=1, max_length=200)
     api_key: str | None = None
+    supports_vision: bool | None = Field(default=None, strict=True)
 
 
 class TestModelSettings(BaseModel):
@@ -400,6 +401,14 @@ class ReaderSelection(Record):
         return self
 
 
+class VisualConsent(Record):
+    """授权仅适用于同一请求的单个选框、PDF 原生旋转角和像素/点。"""
+
+    allow_once: bool = Field(strict=True)
+    rotation: int = Field(strict=True, ge=0, le=270, multiple_of=90)
+    scale: float = Field(strict=True, ge=0.5, le=3)
+
+
 class ReadingContext(Record):
     """客户端仅提交当前视口、瞬时选区与已选标识，批注内容由服务端解析。"""
 
@@ -407,6 +416,7 @@ class ReadingContext(Record):
     notes_version: int | None = Field(default=None, ge=1, strict=True)
     page: int | None = Field(default=None, ge=1, strict=True)
     selection: ReaderSelection | None = None
+    visual: VisualConsent | None = None
     selected_ids: tuple[Key, ...] = Field(default=(), max_length=8)
 
     @model_validator(mode="after")
@@ -416,6 +426,12 @@ class ReadingContext(Record):
             raise ValueError("请绑定选区对应的原件版本")
         if self.selected_ids and not self.notes_version:
             raise ValueError("请选择同一版本的批注")
+        if (
+            self.visual
+            and self.visual.allow_once
+            and (not self.selection or not self.selection.box or self.selection.page != self.page)
+        ):
+            raise ValueError("请在当前页框选要发送的单个区域")
         if len(set(self.selected_ids)) != len(self.selected_ids):
             raise ValueError("选择的批注重复")
         return self
@@ -442,6 +458,12 @@ class StreamTurn(CreateTurn):
     @model_validator(mode="after")
     def validate_reader(self) -> Self:
         """有选区时不能用检索范围猜测来源。"""
+        if (
+            self.reading_context
+            and self.reading_context.visual
+            and (self.resume_id or self.mode == "rag")
+        ):
+            raise ValueError("局部读图只适用于新研究回合")
         if self.reading_context and not self.active_file_id:
             raise ValueError("请指定活动文件")
         return self
@@ -467,6 +489,7 @@ class ModelSettingsOut(TypedDict):
     base_url: str
     model: str
     has_api_key: bool
+    supports_vision: bool
 
 
 class ModelTestOut(TypedDict):
@@ -623,6 +646,7 @@ def model_settings_out(current: ModelSettings) -> ModelSettingsOut:
         "base_url": current.base_url,
         "model": current.model,
         "has_api_key": bool(current.api_key),
+        "supports_vision": current.supports_vision,
     }
 
 
