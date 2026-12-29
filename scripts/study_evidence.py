@@ -10,6 +10,10 @@ from typing import Any, NamedTuple
 
 Record = dict[str, Any]
 DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
+if __package__:
+    from scripts.study_runtime import project as _runtime_counts
+else:
+    from study_runtime import project as _runtime_counts
 
 
 def _check(ok: bool) -> None:
@@ -674,25 +678,6 @@ def _selection(before: Record, after: Record, pairs: list[Record], *, hashes: Re
     return result
 
 
-def _runtime(report: Record, *, hashes: Record) -> Record:
-    tools = report["group"] == "18.tools"
-    batch = "18-tools-01" if tools else "18-skill-01"
-    _check(report["group"] in {"18.tools", "18.skill"} and report["batch_id"] == batch)
-    _check(next(iter(hashes)).endswith(f"/runtime95-{report['revision']}/{batch}-review.json"))
-    result = {}
-    for name in ("fixed5", "minimal") if tools else ("off", "on"):
-        data = report["metrics"][name]
-        row = _counts(data, "trials input_chars_total mechanism_matched")
-        goals = _counts(data["goal_results"], "passed failed" if tools else "missing_unknown")
-        _check(row["trials"] == len(report["order"]) == _total(goals))
-        _check(row["input_chars_total"] == sum(data["input_chars_by_task"]))
-        _check(row["mechanism_matched"] <= row["trials"])
-        result[name] = (
-            row | goals | _counts(data, "unauthorized_writes" if tools else "skill_attached")
-        )
-    return result
-
-
 def _intent(report: Record, *, hashes: Record) -> Record:
     _check(next(iter(hashes)).endswith(f"/intent104-{report['builds'][-1]}/diagnostics.json"))
     _check(
@@ -753,6 +738,68 @@ def _table(
         return _view(label, scope, readings, [])
 
     return render
+
+
+def _runtime_projection(
+    bindings: tuple[tuple[str, tuple[str, ...]], ...]
+) -> Callable[..., Record]:
+    def project(*sources: Record, hashes: Record) -> Record:
+        return _runtime_counts(*sources, hashes=hashes, expected=bindings)
+
+    return project
+
+
+def _runtime_view(
+    label: str,
+    scope: str,
+    batches: tuple[tuple[str, tuple[str, ...]], ...],
+) -> Callable[[Record], Record]:
+    def render(result: Record) -> Record:
+        readings = []
+        for batch_index, (version, arms) in enumerate(batches):
+            batch = result[f"batch_{batch_index}"]
+            for arm_index, arm in enumerate(arms):
+                counts = batch[f"arm_{arm_index}"]
+                row_label = f"{version} · {arm}"
+                note = (
+                    f"通过 {counts['passed']}，失败 {counts['failed']}，缺失 {counts['missing']}，"
+                    f"总数 {counts['total']}；机制不符 {counts['mechanism_mismatches']}，"
+                    f"负控错误 {counts['negative_control_errors']}"
+                )
+                chars = []
+                if "input_chars" in counts:
+                    chars.append(f"输入字符 {counts['input_chars']}")
+                if "context_chars" in counts:
+                    chars.append(f"上下文字符 {counts['context_chars']}")
+                if chars:
+                    note += "；" + "，".join(chars)
+                readings.append(_row(row_label, f"{counts['passed']}/{counts['total']}", note))
+        return _view(label, scope, readings, [])
+
+    return render
+
+
+def _runtime_observation(  # noqa: PLR0913, PLR0917
+    node: str,
+    ticket: str,
+    files: tuple[str, ...],
+    group: str,
+    batches: tuple[tuple[str, tuple[str, ...]], ...],
+    label: str,
+    scope: str,
+) -> Experiment:
+    bindings = tuple((group, arms) for _, arms in batches)
+    return Experiment(
+        node,
+        "runtime",
+        ticket,
+        "reviewed_runtime_observation",
+        "local_execution",
+        "reviewed_status",
+        files,
+        _runtime_projection(bindings),
+        _runtime_view(label, scope, batches),
+    )
 
 
 # 待章节验收后与对应快照一并加入 EXPERIMENTS。
@@ -831,43 +878,110 @@ OBSERVATIONS = {
             ),
         ),
     ),
-    "tools95-fbb5b85": Experiment(
+    "tools95-fbb5b85-b3d77cc": _runtime_observation(
         "tool-catalog",
-        "runtime",
         "#95",
-        "paired_tools",
-        "local_execution",
-        "host_mechanism",
-        ("runtime95-fbb5b85/18-tools-01-review.json",),
-        _runtime,
-        _table(
-            "工具目录",
-            "宿主机制对照，只计输入字符，不推算模型费用。",
-            (
-                {"fixed5": "固定目录", "minimal": "最小目录"},
-                "{passed}/{trials}",
-                "目标失败 {failed}，机制匹配 {mechanism_matched}，输入 {input_chars_total} 字符",
-            ),
+        (
+            "runtime95-fbb5b85/18-tools-01/batch.json",
+            "runtime95-b3d77cc/18-tools-02/batch.json",
         ),
+        "18.tools",
+        (
+            ("v1", ("fixed5", "minimal")),
+            ("v2", ("fixed5", "minimal")),
+        ),
+        "工具目录观察",
+        "逐版本、逐臂显示目标评审状态与机制计数；输入字符仅取已核实记录。",
     ),
-    "skill95-fbb5b85": Experiment(
+    "skill95-fbb5b85": _runtime_observation(
         "skill-attachment",
-        "runtime",
         "#95",
-        "paired_attachment",
-        "local_execution",
-        "host_mechanism",
-        ("runtime95-fbb5b85/18-skill-01-review.json",),
-        _runtime,
-        _table(
-            "技能挂载",
-            "仅测宿主机制，缺独立风格评审。",
-            (
-                {"off": "关闭时挂载", "on": "开启时挂载"},
-                "{skill_attached}/{trials}",
-                "目标缺判 {missing_unknown}，输入 {input_chars_total} 字符",
-            ),
+        ("runtime95-fbb5b85/18-skill-01/batch.json",),
+        "18.skill",
+        (("v1", ("off", "on")),),
+        "技能条件评审状态",
+        "off/on 仅作分臂；列出 reviewed status，不推断回答质量或挂载率。",
+    ),
+    "compression96-c48f7ff-b3d77cc": _runtime_observation(
+        "compression-runtime",
+        "#96",
+        (
+            "runtime96-c48f7ff/19-compression-01/batch.json",
+            "runtime96-b3d77cc/19-compression-03/batch.json",
         ),
+        "19.compression",
+        (
+            ("v1", ("rolling", "protected", "clear_only", "raw")),
+            ("v3", ("rolling", "protected", "clear_only", "raw")),
+        ),
+        "压缩运行观察",
+        "逐版本、逐臂列出评审状态；输入字符取原始字符信号，上下文字符单列。",
+    ),
+    "memory97-c48f7ff-4f98203": _runtime_observation(
+        "memory-governance",
+        "#97",
+        (
+            "runtime97-c48f7ff/20-memory-governance-01/batch.json",
+            "runtime97-4f98203/20-memory-governance-02/batch.json",
+        ),
+        "20.memory-governance",
+        (
+            ("v1", ("recent2", "selector", "structured")),
+            ("v2", ("recent2", "selector", "structured")),
+        ),
+        "记忆治理观察",
+        "逐版本、逐臂显示评审状态、机制不符、负控错误和缺失。",
+    ),
+    "steering98-b3d77cc": _runtime_observation(
+        "steering-rollback",
+        "#98",
+        ("runtime98-b3d77cc/21-steering-02/batch.json",),
+        "21.steering",
+        (("v2", ("busy", "queue")),),
+        "追加指令观察",
+        "只列选定批次的逐臂评审计数；缺少源清单的早期批次不纳入。",
+    ),
+    "cursor99-c48f7ff": _runtime_observation(
+        "cursor-runtime",
+        "#99",
+        ("runtime99-c48f7ff/22-cursor-01/batch.json",),
+        "22.cursor",
+        (("v1", ("off", "on")),),
+        "游标机制观察",
+        "逐臂保留评审分母、机制不符、负控错误和缺失。",
+    ),
+    "terminal99-c48f7ff": _runtime_observation(
+        "terminal-runtime",
+        "#99",
+        ("runtime99-c48f7ff/22-terminal-01/batch.json",),
+        "22.terminal",
+        (("v1", ("old", "atomic")),),
+        "终端机制观察",
+        "逐臂保留评审分母、机制不符、负控错误和缺失。",
+    ),
+    "heartbeat99-c48f7ff-aa7c052": _runtime_observation(
+        "heartbeat-runtime",
+        "#99",
+        (
+            "runtime99-c48f7ff/22-heartbeat-01/batch.json",
+            "runtime99-aa7c052/22-heartbeat-02/batch.json",
+        ),
+        "22.heartbeat",
+        (("v1", ("off", "on")), ("v2", ("off", "on"))),
+        "心跳机制观察",
+        "逐版本、逐臂保留评审分母、机制不符、负控错误和缺失。",
+    ),
+    "collaboration100-c48f7ff-c7a8527": _runtime_observation(
+        "collaboration-runtime",
+        "#100",
+        (
+            "runtime100-c48f7ff/28-collaboration-01/batch.json",
+            "runtime100-c7a8527/28-collaboration-02/batch.json",
+        ),
+        "28.collaboration",
+        (("v1", ("single", "team")), ("v2", ("single", "team"))),
+        "协作运行观察",
+        "单助手与多助手各版本分列，逐臂保留评审计数。",
     ),
     "intent104-e43924d": Experiment(
         "note-intent",

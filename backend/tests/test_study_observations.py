@@ -8,48 +8,96 @@ from scripts import study_history as history
 from scripts.study_evidence import OBSERVATIONS, _memory57, _sandbox92, _steer106
 
 
+def _runtime_batch(group: str, arms: tuple[str, ...], *, status: str = "passed") -> dict:
+    observations = []
+    reviewed = []
+    for arm in arms:
+        for index in range(4):
+            case = f"synthetic-{index}"
+            observations.append(
+                {
+                    "case_key": case,
+                    "arm": arm,
+                    "attempt_state": "projected",
+                    "projection": {
+                        "case_key": case,
+                        "arm": arm,
+                        "group_key": group,
+                        "usage": {"input_chars": 10 + index},
+                    },
+                }
+            )
+            reviewed.append(
+                {
+                    "case_key": case,
+                    "arm": arm,
+                    "review": {
+                        "case_key": case,
+                        "arm": arm,
+                        "group_key": group,
+                        "status": status,
+                        "mechanism_conformant": True,
+                        "negative_control": False,
+                    },
+                }
+            )
+    return {"group_key": group, "observations": observations, "reviewed_observations": reviewed}
+
+
 def test_catalog_append(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """临时登记一份合成报告，缺件、跨组、文本冒充计数均须拒绝。"""
-    key = "tools95-fbb5b85"
+    key = "tools95-fbb5b85-b3d77cc"
     exp = OBSERVATIONS[key]
     old = history.snapshot()
     old.pop(key, None)
     monkeypatch.setattr(history, "snapshot", old.copy)
     monkeypatch.setattr(history, "ROOT", tmp_path)
     monkeypatch.setitem(history.EXPERIMENTS, key, exp)
-    path = tmp_path / "eval/runs" / exp.batch / exp.files[0]
-    path.parent.mkdir(parents=True)
+    paths = [tmp_path / "eval/runs" / exp.batch / name for name in exp.files]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
     with pytest.raises(ValueError, match="missing"):
         history.append_snapshot()
 
-    row = {
-        "trials": 1,
-        "mechanism_matched": 1,
-        "input_chars_by_task": [7],
-        "input_chars_total": 7,
-        "goal_results": {"passed": 0, "failed": 1},
-        "unauthorized_writes": 0,
-    }
-    report = {
-        "group": "18.tools",
-        "revision": "fbb5b85",
-        "batch_id": "18-tools-01",
-        "order": ["never-export"],
-        "metrics": {"fixed5": row, "minimal": row},
-    }
-    path.write_text(json.dumps(report))
+    batches = [
+        _runtime_batch("18.tools", ("fixed5", "minimal")),
+        _runtime_batch("18.tools", ("fixed5", "minimal"), status="failed"),
+    ]
+    for path, batch in zip(paths, batches, strict=True):
+        path.write_text(json.dumps(batch))
     updated = json.loads(history.append_snapshot())
     proof = updated.pop(key)
-    assert updated == old and "never-export" not in str(proof)
-    assert [r["value"] for r in history.display(key, proof)["readings"]] == ["0/1", "0/1"]
-    other = report | {"group": "18.skill", "batch_id": "18-skill-01"}
-    path.write_text(json.dumps(other))
+    assert updated == old
+    view = history.display(key, proof)
+    assert [row["value"] for row in view["readings"]] == ["4/4", "4/4", "0/4", "0/4"]
+    assert all("输入字符" in row["note"] for row in view["readings"])
+    other = _runtime_batch("18.skill", ("fixed5", "minimal"))
+    paths[1].write_text(json.dumps(other))
     with pytest.raises(ValueError, match="binding"):
         history.append_snapshot()
-    row["mechanism_matched"] = "1"
-    path.write_text(json.dumps(report))
+    batches[1]["reviewed_observations"][0]["review"]["mechanism_conformant"] = "true"
+    paths[1].write_text(json.dumps(batches[1]))
     with pytest.raises(ValueError, match="binding"):
         history.append_snapshot()
+
+
+def test_runtime_observation_catalog_is_fixed_to_nine_experiments() -> None:
+    """Nine grouped experiments preserve all fourteen admitted batch sources."""
+    keys = {
+        "tools95-fbb5b85-b3d77cc",
+        "skill95-fbb5b85",
+        "compression96-c48f7ff-b3d77cc",
+        "memory97-c48f7ff-4f98203",
+        "steering98-b3d77cc",
+        "cursor99-c48f7ff",
+        "terminal99-c48f7ff",
+        "heartbeat99-c48f7ff-aa7c052",
+        "collaboration100-c48f7ff-c7a8527",
+    }
+    selected = {key: OBSERVATIONS[key] for key in keys}
+    assert sum(len(experiment.files) for experiment in selected.values()) == 14
+    assert all("b0f0145" not in " ".join(experiment.files) for experiment in selected.values())
+    assert all("runtime98-21aae93" not in " ".join(experiment.files) for experiment in selected.values())
 
 
 def test_selection_pairing() -> None:

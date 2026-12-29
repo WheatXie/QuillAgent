@@ -140,6 +140,15 @@ def test_missing_compression_rows_do_not_receive_filled_character_totals() -> No
     assert "input_chars" not in counters and "context_chars" not in counters
 
 
+def test_partial_character_coverage_omits_each_incomplete_total() -> None:
+    """A counter appears only when all four rows supply that exact signal."""
+    batch = _batch("19.compression")
+    del batch["observations"][0]["projection"]["signals"]["raw_chars"]
+    result = project(batch, hashes={"registered": "7" * 64})["batch_0"]["arm_0"]
+    assert "input_chars" not in result
+    assert result["context_chars"] == sum(50 + i for i in range(4))
+
+
 def test_reviewed_negative_controls_only_count_failed_reviews() -> None:
     """An unreviewed negative control is missing, not a failed negative control."""
     batch = _batch("21.steering")
@@ -166,3 +175,24 @@ def test_invalid_batch_bindings_are_rejected(mutation: str) -> None:
         hashes = {"one": "e" * 64, "two": "f" * 64}
     with pytest.raises(ValueError, match="binding"):
         project(batch, hashes=hashes)
+
+
+def test_registered_expectations_bind_group_arm_order_and_batch_order() -> None:
+    """Registered labels cannot drift when source or observation order changes."""
+    first = _batch("18.tools", arms=("fixed5", "minimal"))
+    second = deepcopy(first)
+    expectation = (("18.tools", ("fixed5", "minimal")),) * 2
+    result = project(
+        first,
+        second,
+        hashes={"first": "1" * 64, "second": "2" * 64},
+        expected=expectation,
+    )
+    assert list(result) == ["batch_0", "batch_1"]
+    with pytest.raises(ValueError, match="binding"):
+        project(
+            first,
+            second,
+            hashes={"first": "1" * 64, "second": "2" * 64},
+            expected=(expectation[1], ("18.tools", ("minimal", "fixed5"))),
+        )
