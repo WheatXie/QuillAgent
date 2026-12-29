@@ -204,7 +204,8 @@ class _Projection:
             if body.endswith(COMPRESSED_MARKER):
                 raise ApiError(ErrorCode.CONTEXT_LOST)
             tokens = set(extract_terms(body))
-            focus = next((terms for terms in topics if terms & tokens), None)
+            # 先定位命中原文的最新指令。若只命中原题词，直接沿用缓存。
+            focus = next((added & tokens for terms, added in topics if terms & tokens), None)
             if not focus:
                 continue
             summary = self.summary(key, body, minimal=False, focus=focus)

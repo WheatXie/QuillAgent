@@ -544,3 +544,18 @@ def test_focus_respects_remaining_dispatch_budget() -> None:
         assert message_chars(view.messages) <= budget
         assert ("密封运输" in str(view.messages[1])) == bool(headroom)
         assert "1.27 kPa" in str(view.messages[1]) and view.state == baseline.state
+
+
+def test_return_to_original_topic_restores_cached_excerpt() -> None:
+    """明确回到原题时，不能越过最新要求去复用更早的纠偏。"""
+    state = _steered_state()
+    cached = state["window"]["summaries"]["c1"]
+    shift = "改看避光保存"
+    focused = graph._model_view(state, [shift]).messages[2]
+    assert "资源占用" in cached and "避光保存" in str(focused)
+    for followup in ("继续", "只读，禁止落盘"):
+        assert graph._model_view(state, [shift, followup]).messages[2] == focused
+    for reset in ("改回资源占用", QUESTION, "请改为比较资源占用。"):
+        view = graph._model_view(state, [shift, reset, "继续"])
+        assert view.messages[2]["content"] == cached
+        assert not view.changed and state["window"]["summaries"]["c1"] == cached

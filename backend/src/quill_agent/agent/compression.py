@@ -33,16 +33,20 @@ def _terms(text: str) -> set[str]:
     return set(extract_terms(text)) | set(_NUMBER.findall(text))
 
 
-def focus_terms(question: str, instructions: Sequence[str]) -> list[set[str]]:
-    """按采用时间倒序提取新增主题，纯续跑不改变摘录。"""
+def focus_terms(question: str, instructions: Sequence[str]) -> list[tuple[set[str], set[str]]]:
+    """倒序保留每条指令的匹配词与新增词。重申原题时，之前的改口不再生效。"""
     original = set(extract_terms(question))
     topics = []
     for text in reversed(instructions):
         topic = re.sub(
             r"^\s*(?:请)?(?:继续|接着|往下|continue\b|proceed\b)吧?", "", text, flags=re.I
         )
-        if terms := set(extract_terms(topic)) - original:
-            topics.append(terms)
+        terms = set(extract_terms(topic))
+        if not terms:
+            continue
+        if terms <= original:
+            break
+        topics.append((terms, terms - original))
     return topics
 
 
