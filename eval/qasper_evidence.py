@@ -810,7 +810,9 @@ def _publish(directory: int, name: str, payload: bytes) -> None:
 
 def main() -> int:
     """Run the preregistered local comparison or replay its sanitized snapshot."""
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(
+        prog="qasper_evidence.py", description=__doc__, allow_abbrev=False, exit_on_error=False
+    )
     parser.add_argument(
         "--run-local", action="store_true", help="execute the one registered QASPER dev run"
     )
@@ -825,7 +827,13 @@ def main() -> int:
         type=Path,
         help="pinned replay input, or a new local output in an existing directory outside eval and cache",
     )
-    args = parser.parse_args()
+    # argparse's default diagnostics include the untrusted tokens and their values.
+    try:
+        args, extras = parser.parse_known_args()
+    except argparse.ArgumentError:
+        parser.error("invalid option syntax, see --help")
+    if extras:
+        parser.error("unexpected arguments, see --help")
     if args.run_local and args.snapshot is None:
         parser.error("--run-local requires an explicit new --snapshot")
     try:

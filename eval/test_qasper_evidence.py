@@ -251,3 +251,33 @@ def test_publish_does_not_clobber_or_leave_partial_output(
         assert list(tmp_path.iterdir()) == [path]
     else:
         assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code", "message"),
+    [
+        (["--typo", "private-control"], 2, "unexpected arguments"),
+        (["private-control"], 2, "unexpected arguments"),
+        (["--snapshot", "first", "/private-control/extra.gz"], 2, "unexpected arguments"),
+        (["--run-local=private-control"], 2, "invalid option syntax"),
+        (["--snapshot"], 2, "invalid option syntax"),
+        (["--run-local"], 2, "requires an explicit new --snapshot"),
+        (["--help"], 0, "directory containing the locked public archive"),
+    ],
+)
+def test_cli_never_echoes_untrusted_arguments(
+    arguments: list[str],
+    code: int,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Keep help and controlled diagnostics, including when argv[0] contains a private path."""
+    monkeypatch.setattr(sys, "argv", ["/private-control/private-control-tool", *arguments])
+    with pytest.raises(SystemExit) as exit_info:
+        qasper.main()
+    assert exit_info.value.code == code
+    output = capsys.readouterr()
+    assert "private-control" not in output.out + output.err
+    assert message in (output.err if code else output.out)
+    assert not (output.out if code else output.err)
