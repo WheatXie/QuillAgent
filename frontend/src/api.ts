@@ -957,13 +957,8 @@ export const api = {
   decideApproval,
 
   /** 拉上游模型列表。给了地址与 Key 就试这对，否则用已保存的 */
-  listModels: (form: { base_url?: string; api_key?: string } = {}) => {
-    const query = new URLSearchParams();
-    if (form.base_url) query.set("base_url", form.base_url);
-    if (form.api_key) query.set("api_key", form.api_key);
-    const search = query.toString();
-    return send<string[]>("GET", `/api/model-settings/models${search ? `?${search}` : ""}`);
-  },
+  listModels: (form: { base_url?: string; api_key?: string } = {}) =>
+    send<string[]>("POST", "/api/model-settings/models", form),
 
   /** 读模型设置，Key 不回传 */
   getModelSettings: (signal?: AbortSignal) =>
