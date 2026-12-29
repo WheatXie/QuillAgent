@@ -295,7 +295,10 @@ def test_append_and_recheck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def test_append_node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """按约定追加未测研究问题，原有读数保持不变；移除登记文件则失败。"""
     original = json.loads(history.build_registered())
-    late = _node("new-node", evidence=None, verification=None, conclusion=None, failure=None)
+    day = original["nodes"][-1]["date"]
+    late = _node(
+        "new-node", date=day, evidence=None, verification=None, conclusion=None, failure=None
+    )
     for file in history.NODES.glob("*.json"):
         (tmp_path / file.name).write_bytes(file.read_bytes())
     monkeypatch.setattr(history, "NODES", tmp_path)
@@ -304,11 +307,12 @@ def test_append_node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert new.pop("nodes") == [*original.pop("nodes"), late | {"status": "not_run"}]
     assert new == original
     extra = tmp_path / "99-next.json"
-    extra.write_text(json.dumps([_node("new-name", evidence="acceptance-a94cdb3")]))
+    extra.write_text(json.dumps([_node("new-name", date=day, evidence="acceptance-a94cdb3")]))
     with pytest.raises(ValueError, match="binding"):
         history.build_registered()
-    extra.write_text(json.dumps([late]))
-    (tmp_path / "02-evaluation.json").unlink()
+    extra.unlink()
+    # 删除末批，避免后续章节因引用缺失的前驱而先触发 parents 校验。
+    max(tmp_path.glob("*.json")).unlink()
     with pytest.raises(ValueError, match="missing"):
         history.build_registered()
 

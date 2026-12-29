@@ -1,4 +1,4 @@
-"""Answer-free counter projections for three dormant mechanism observations."""
+"""Answer-free counter projections for registered mechanism observations."""
 
 import pytest
 from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS
@@ -52,8 +52,8 @@ def _numeric_tree(value: object) -> bool:
     return isinstance(value, dict) and all(_numeric_tree(item) for item in value.values())
 
 
-def test_dormant_study_mechanisms_are_numeric_and_never_claim_approval() -> None:
-    """Render fixed mechanism counters while keeping every experiment dormant."""
+def test_registered_study_mechanisms_are_numeric_and_never_claim_approval() -> None:
+    """Render fixed mechanism counters through the same registered projections."""
     marks = OBSERVATIONS["marks144-94ec071"]
     reading = marks.project(
         _mark_report(displayed=2, false_offers=1),
@@ -160,7 +160,7 @@ def test_dormant_study_mechanisms_are_numeric_and_never_claim_approval() -> None
         "redirect152-fedf2e8",
         "catalog159-c0214e2",
     )
-    assert all(key in OBSERVATIONS and key not in EXPERIMENTS for key in keys)
+    assert all(EXPERIMENTS[key] is OBSERVATIONS[key] for key in keys)
     assert all(_numeric_tree(result) for result in (reading, shaped, harness_result))
     assert "0/4 → 4/4" in shapes.view(shaped)["readings"][0]["value"]
 
