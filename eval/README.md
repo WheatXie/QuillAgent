@@ -179,3 +179,21 @@ PYTHONPATH=eval backend/.venv/bin/python -S -c 'import json,sys,rag_score; from 
 ```
 
 全文需要本机 PDF 和 PyMuPDF 2.1。按[材料清单与重建步骤](../study/benchmarks/rag-v3/source/reproduction.md)运行页面抽取与 `eval/rag_transfer_rebuild.py`。对新输出调用 `rag_transfer.replay(path)` 只统计该次检索的原窗、前缀与字面切片。追加实验限定使用原先冻结的前五窗，独立重建步骤见[三点截取报告](../study/benchmarks/rag-v3/crop/report.md)。
+
+## QASPER 段落证据检索
+
+[预登记协议](datasets/qasper-evidence.v1.protocol.json)固定了 QASPER 0.3.0 官方 dev split、来源哈希、逐题对齐、指标、分母和单因素预算。数据卡将数据集标为 CC BY 4.0；来源与版本锁见 [allenai/qasper](https://huggingface.co/datasets/allenai/qasper)，论文为 [Dasigi et al., NAACL 2021](https://aclanthology.org/2021.naacl-main.365/)。数据集许可不推导每篇原始论文 PDF 的再分发许可。本轮未下载 PDF，原始 QASPER archive 仅保存在 `/Users/melonte/.local/share/folio/evals/qasper/`，仓库快照没有问题、答案或段落原文。
+
+正式的单次本地执行命令：
+
+```sh
+backend/.venv/bin/python -S eval/qasper_evidence.py --run-local
+```
+
+命令先验证官方 archive 与 dev JSON SHA-256，之后对完整 dev 的 281 篇、1005 题跑两路生产 BM25。每题只查对应论文的非空全文段落，`top_k=5`，一边只索引段文，另一边只给同一段加所属章节名。标题不输入，查询不含答案/金标/元数据。两边候选数、查询、调用数、BM25 参数和 top-k 相同；章节名新增的索引词数单列，不宣称文本量完全相同。没有向量、重排、生成或在线模型调用。
+
+覆盖分区为：888 题至少有一组唯一对齐文本证据，4 题仅有未映射文本证据，35 题仅有表/图证据，78 题无可评分文本证据；全部 1005 题都保留在覆盖分母。12 条重复段落标注有歧义，但对应问题也有可唯一对齐的文本注释，因此没有被额外排除。指标按评测协议对多名标注者逐组计分，报告 best-reference 与保守 union 两种口径。best-reference 对检索器更宽松，分数只代表段落证据排序，不代表回答正确。
+
+完整脱敏逐题检索序号、覆盖原因、分数、哈希和两份 `local_execution` case ledger 位于压缩快照 `eval/baselines/qasper-evidence.v1.json.gz`。目前正文 BM25 的 best-reference Recall@5 为 0.500571；加章节名为 0.513970，配对差 +0.013399（约 +1.34pp）。按预登记的 +2pp 优胜阈值及按论文聚类 bootstrap 区间 `[0.001106, 0.025980]`，本次分类为 `inconclusive`，不能宣称章节上下文达成预登记优胜标准。
+
+常规 CI 无需原始 archive；`./scripts/qa run --eval qasper-evidence --max-tokens 0` 会校验并复算仓库内脱敏快照，证据来源标记为 `frozen_replay`。这不替代或冒充本地算法执行。正式 run 的第一次尝试在 ledger 校验时因 `skipped` 行带 latency 而终止，未写出或输出指标；第二次只移除 skipped 行 latency，未改变数据、选样、打分或阈值。两次执行状态在快照 `execution_attempts` 中都保留。
