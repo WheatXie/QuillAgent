@@ -1,0 +1,1862 @@
+{
+  "schema_version": "folio.assessment-matrix.v1",
+  "source_spec": "docs/specs/folio-20261229/EVALUATION.md#6",
+  "status_semantics": {
+    "actual_status": "Evidence maturity for this assessment scope as of assessment_snapshot; executed, frozen-only, test-only, or not-built. It does not grant product eligibility.",
+    "historical_status": "Whether prior frozen evaluation evidence is registered; it does not mean this commit was evaluated.",
+    "local_status": "Evidence in the named assessment snapshot; not-run is explicit where that report did not select the scope.",
+    "quality": "Single-module evidence only. A missing value is not zero, and no cross-module total is computed."
+  },
+  "modules": [
+    {
+      "id": "document_parse_ocr",
+      "title": "文档解析与 OCR",
+      "kind": "core",
+      "methodology_module_id": "document_parse_ocr",
+      "actual_status": "test-only",
+      "historical_status": "frozen-only",
+      "local_status": "test-only",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "Not selected in the reviewed 25-step QA report.",
+        "evidence_types": []
+      },
+      "owner_role": "Document parsing and QA",
+      "commands": [
+        "./scripts/qa run parse"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "history.v1 public PDFs",
+            "unit": "documents",
+            "unique_cases": 8,
+            "trials": null,
+            "eligible": null,
+            "source": "eval/README.md",
+            "null_reason": "The referenced historical aggregate does not record this denominator component."
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "逻辑回归先检查块结构、生命周期和来源位置。解析分数只在同引擎、同 PDF 版本、同分母下比较。项目没有通用 OCR 及格线。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Repeated parsing is a proposed check; no current repeat count is registered."
+      },
+      "redlines": [
+        "Missing pages, invalid text, or block order drift must be visible.",
+        "Absent page objects are not scored as zero."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No module-specific run; unknown usage stays null, not zero."
+      },
+      "gaps": [
+        "The reviewed QA run did not rerun OCR quality.",
+        "No independent human OCR audit is registered."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/README.md",
+        "scripts/qa_lib/catalog.py"
+      ]
+    },
+    {
+      "id": "chunking",
+      "title": "证据切块",
+      "kind": "core",
+      "methodology_module_id": "chunking",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "chunking"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "local_execution",
+          "synthetic",
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Retrieval and QA",
+      "commands": [
+        "./scripts/qa run --eval chunking"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "local_execution",
+        "synthetic",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "chunking-pilot.v1 answerable",
+            "unit": "questions",
+            "unique_cases": 10,
+            "trials": 10,
+            "eligible": 9,
+            "source": "eval/baselines/history.v1.json"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "先看完整证据题数和失败归因，不设行业通用阈值。前后比较必须固定语料指纹、预算、问题集和证据标注。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": [
+          {
+            "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+            "evidence_type": "declared_summary_metrics",
+            "comparison_ref": "eval/runs/folio-20261229/qa-cases-1573cec/compare.json",
+            "recheck_command": "./scripts/qa compare eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json --strict",
+            "metrics": [
+              {
+                "key": "strategy_d_satisfied",
+                "baseline": 2,
+                "current": 1,
+                "unit": "题",
+                "denominator": 9
+              },
+              {
+                "key": "strategy_d_mrr",
+                "baseline": 0.2778,
+                "current": 0.2222,
+                "unit": "score",
+                "denominator": 9
+              },
+              {
+                "key": "strategy_d_ndcg",
+                "baseline": 0.2834,
+                "current": 0.1703,
+                "unit": "score",
+                "denominator": 9
+              }
+            ],
+            "note": "Existing strict compare reported regression; no new per-question rescore is claimed."
+          }
+        ]
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "One declared run per strategy in the reviewed report; no repeated-run claim."
+      },
+      "redlines": [
+        "All required evidence must fit in the budgeted context.",
+        "Keep the one no-answer case outside the nine answerable denominator."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Strategy D has three known strict-compare regressions; see the frozen observation below."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/chunking_eval.py",
+        "eval/baselines/history.v1.json"
+      ]
+    },
+    {
+      "id": "retrieval_fusion",
+      "title": "检索与融合",
+      "kind": "core",
+      "methodology_module_id": "retrieval_fusion",
+      "actual_status": "frozen-only",
+      "historical_status": "frozen-only",
+      "local_status": "frozen-only",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "rag-scifact",
+          "qasper-evidence"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Retrieval and QA",
+      "commands": [
+        "./scripts/qa run --eval rag-scifact"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "SciFact confirmation",
+            "unit": "queries",
+            "unique_cases": 300,
+            "trials": 300,
+            "eligible": 300,
+            "source": "study/benchmarks/rag-v3/official/report.md"
+          },
+          {
+            "dataset": "industry.v1 answerable",
+            "unit": "questions",
+            "unique_cases": 112,
+            "trials": 112,
+            "eligible": 112,
+            "source": "eval/baselines/industry.v1.json"
+          },
+          {
+            "dataset": "industry.v1 insufficient-evidence",
+            "unit": "questions",
+            "unique_cases": 16,
+            "trials": 16,
+            "eligible": 16,
+            "source": "eval/baselines/industry.v1.json"
+          },
+          {
+            "dataset": "industry.v1 rewrite diagnostics",
+            "unit": "rewrite trials",
+            "unique_cases": null,
+            "trials": 32,
+            "eligible": 32,
+            "source": "eval/baselines/industry.v1.json",
+            "null_reason": "Rewrite prompts can overlap the 112 answerable base cases and are not added to the independent 128-question count."
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "同一语料、候选深度、去重规则和评测版本下做逐题配对。当前分数融合虽提高平均值，但两种区间跨零、p=0.084809，未达到预登记胜出条件，因此应用保留原默认值。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Paired confirmation exists; this QA review did not rerun the encoder."
+      },
+      "redlines": [
+        "Use the same corpus, candidate depth, dedupe rule, and evaluation version.",
+        "Retrieval metrics do not establish answer or citation quality."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Current QA checks frozen ranks and fingerprints; no new encoder run.",
+        "No independent new-source set is claimed."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "study/benchmarks/rag-v3/official/report.md",
+        "eval/baselines/rag-scifact.json",
+        "eval/evidence_corpus.py",
+        "backend/tests/test_evidence_corpus.py"
+      ]
+    },
+    {
+      "id": "context_selection",
+      "title": "预算内上下文选择",
+      "kind": "core",
+      "methodology_module_id": "context_selection",
+      "actual_status": "frozen-only",
+      "historical_status": "frozen-only",
+      "local_status": "frozen-only",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "rag-transfer",
+          "rank-replay",
+          "passages"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Retrieval and QA",
+      "commands": [
+        "./scripts/qa run --eval rag-transfer"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "rag-transfer D16",
+            "unit": "questions",
+            "unique_cases": 16,
+            "trials": 16,
+            "eligible": 16,
+            "source": "study/benchmarks/rag-v3/transfer/report.md"
+          },
+          {
+            "dataset": "rag-transfer H32",
+            "unit": "questions",
+            "unique_cases": 32,
+            "trials": 32,
+            "eligible": 32,
+            "source": "study/benchmarks/rag-v3/transfer/report.md"
+          },
+          {
+            "dataset": "rank-replay holdout/1800",
+            "unit": "questions",
+            "unique_cases": 11,
+            "trials": 11,
+            "eligible": 11,
+            "source": "eval/rank_replay.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "本地没有行业通过线。只在相同问题、窗口、前五名和裁剪预算下逐题比较，并把 D16 与 H32 分开。不能用位置命中率宣称最终回答质量。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Crop variants reuse the same questions and are not independent validation."
+      },
+      "redlines": [
+        "Keep D16 and H32 separate.",
+        "Missing local candidate cache is a skip, not zero or pass."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Rank replay depends on a machine-local candidate cache."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/rag_transfer.py",
+        "eval/rank_replay.py",
+        "study/benchmarks/rag-v3/transfer/report.md"
+      ]
+    },
+    {
+      "id": "context_compression",
+      "title": "上下文与工具结果压缩",
+      "kind": "core",
+      "methodology_module_id": "context_compression",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "compression-paired",
+          "compression"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "local_execution",
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Agent context and QA",
+      "commands": [
+        "./scripts/qa run --eval compression-paired"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "local_execution",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "compression-paired answerable",
+            "unit": "questions",
+            "unique_cases": 11,
+            "trials": 11,
+            "eligible": 11,
+            "source": "eval/compression_paired.py"
+          },
+          {
+            "dataset": "compression-paired measurement-only",
+            "unit": "questions",
+            "unique_cases": 3,
+            "trials": 3,
+            "eligible": 0,
+            "source": "eval/compression_paired.py"
+          },
+          {
+            "dataset": "compression-paired tool activity",
+            "unit": "tool calls",
+            "unique_cases": 111,
+            "trials": 111,
+            "eligible": 111,
+            "source": "eval/compression_paired.py"
+          },
+          {
+            "dataset": "compression-paired required evidence",
+            "unit": "evidence items",
+            "unique_cases": 30,
+            "trials": 30,
+            "eligible": 30,
+            "source": "eval/compression_paired.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "分开报告证据数与 token 估算，不能用节省体积抵消证据丢失。新旧对比须固定工具批次、问题版本和证据标注。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Same frozen tool traces are replayed; no new model run."
+      },
+      "redlines": [
+        "Evidence loss cannot be compensated by shorter context.",
+        "Measurement-only rows do not enter answerable-case denominators."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Tool text token estimates are not provider billing or full prompt usage.",
+        "Final answer correctness was not reevaluated."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/compression_paired.py",
+        "eval/baselines/history.v1.json"
+      ]
+    },
+    {
+      "id": "answer_citation",
+      "title": "回答正确性与引用支持",
+      "kind": "core",
+      "methodology_module_id": "answer_citation",
+      "actual_status": "frozen-only",
+      "historical_status": "frozen-only",
+      "local_status": "frozen-only",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "industry"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Agent quality and human evaluator",
+      "commands": [
+        "./scripts/qa run --eval industry"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "frozen_replay",
+        "live_model"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "industry.v1 answerable",
+            "unit": "questions",
+            "unique_cases": 112,
+            "trials": 112,
+            "eligible": 112,
+            "source": "eval/baselines/industry.v1.json"
+          },
+          {
+            "dataset": "industry.v1 insufficient-evidence",
+            "unit": "questions",
+            "unique_cases": 16,
+            "trials": 16,
+            "eligible": 16,
+            "source": "eval/baselines/industry.v1.json"
+          },
+          {
+            "dataset": "cross-paper review",
+            "unit": "questions",
+            "unique_cases": 16,
+            "trials": 16,
+            "eligible": 16,
+            "source": "eval/README.md"
+          },
+          {
+            "dataset": "cross-paper required facts",
+            "unit": "facts",
+            "unique_cases": 32,
+            "trials": 32,
+            "eligible": 32,
+            "source": "eval/README.md"
+          },
+          {
+            "dataset": "cross-paper citation positions",
+            "unit": "citation positions",
+            "unique_cases": 43,
+            "trials": 43,
+            "eligible": 43,
+            "source": "eval/README.md"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "历史摘要集 108/112 仅作回归参照，拒答题另报。上线门槛要依据产品风险集制定。不能把历史分数或新双评结果当成通用阈值。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Historical same-family review is not independent human agreement."
+      },
+      "redlines": [
+        "Correctness, support, valid IDs, and expected paper set are separate requirements.",
+        "Human calibration is distinct from frozen judge results."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Independent human calibration has not been performed.",
+        "QA re-scores frozen answers; it does not generate answers."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/industry_score.py",
+        "eval/README.md",
+        "eval/goal_links.py",
+        "backend/src/quill_agent/agent/note_citations.py",
+        "backend/tests/test_note_citations.py"
+      ]
+    },
+    {
+      "id": "refusal_numeric",
+      "title": "拒答与数值证据",
+      "kind": "core",
+      "methodology_module_id": "refusal_numeric",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "industry",
+          "numeric-check",
+          "numeric-challenge",
+          "numeric-replay"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "synthetic",
+          "frozen_replay",
+          "local_execution"
+        ]
+      },
+      "owner_role": "Agent quality and numeric QA",
+      "commands": [
+        "./scripts/qa run citation && ./scripts/qa run --eval numeric-check --eval numeric-challenge"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "frozen_replay",
+        "local_execution",
+        "live_model"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "industry refusal",
+            "unit": "questions",
+            "unique_cases": 16,
+            "trials": 16,
+            "eligible": 16,
+            "source": "eval/README.md"
+          },
+          {
+            "dataset": "numeric-check",
+            "unit": "cases",
+            "unique_cases": 66,
+            "trials": 66,
+            "eligible": 66,
+            "source": "eval/numeric_evidence.py"
+          },
+          {
+            "dataset": "numeric-challenge",
+            "unit": "cases",
+            "unique_cases": 36,
+            "trials": 36,
+            "eligible": 36,
+            "source": "eval/numeric_evidence.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "历史摘要集拒答为 16/16。合成数值集规则核验为 66/66。36 题挑战初次为 27/36，修复后同题重放为 36/36。这不证明一般数学可靠。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Numeric challenge repair replay uses the same 36 cases."
+      },
+      "redlines": [
+        "Correct refusal and zero citations are required for no-answer cases.",
+        "Unit mismatch false positives and false negatives stay separate."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Synthetic rules do not establish general model or mathematical reliability.",
+        "No new model answer was generated."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/numeric_evidence.py",
+        "eval/README.md"
+      ]
+    },
+    {
+      "id": "memory_continuation",
+      "title": "记忆检索与任务续接",
+      "kind": "core",
+      "methodology_module_id": "memory_continuation",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "memory-paired",
+          "memory-check",
+          "memory-arena",
+          "memory-arena-blind"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "synthetic",
+          "frozen_replay",
+          "local_execution"
+        ]
+      },
+      "owner_role": "Agent memory and continuation",
+      "commands": [
+        "./scripts/qa run memory && ./scripts/qa run --eval memory-paired"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "frozen_replay",
+        "local_execution"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "memory-paired development",
+            "unit": "questions",
+            "unique_cases": 104,
+            "trials": 104,
+            "eligible": 104,
+            "source": "eval/memory_paired.py"
+          },
+          {
+            "dataset": "memory-paired blind",
+            "unit": "questions",
+            "unique_cases": 40,
+            "trials": 40,
+            "eligible": 40,
+            "source": "eval/memory_paired.py"
+          },
+          {
+            "dataset": "memory-check",
+            "unit": "questions",
+            "unique_cases": 20,
+            "trials": 20,
+            "eligible": 20,
+            "source": "eval/memory_metrics.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "召回、误带和整组正确要一起看。历史盲集全对从 20/40 升到 27/40、误带从 9 条降到 0，但目标找回从 29/33 降至 17/33，F1 从 0.6824 降到 0.6296。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "104-question development and 40-question blind sets are separate."
+      },
+      "redlines": [
+        "Report target recall, false carry-in, exact-set accuracy, and F1 together.",
+        "Excluded or missing choices are not correct."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Fixed sets do not represent independent real users or general model selection."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/memory_paired.py",
+        "eval/memory_metrics.py",
+        "backend/tests/test_agent_memory.py"
+      ]
+    },
+    {
+      "id": "agent_state_trace",
+      "title": "Agent 工具轨迹与终态",
+      "kind": "core",
+      "methodology_module_id": "agent_state_trace",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "agent-state",
+          "agent-reliability"
+        ],
+        "note": "agent-state deterministic script executed locally; it is synthetic, not a live-model run. agent-reliability is frozen replay.",
+        "evidence_types": [
+          "synthetic",
+          "local_execution",
+          "frozen_replay"
+        ],
+        "evidence_by_eval": {
+          "agent-state": [
+            "synthetic",
+            "local_execution"
+          ],
+          "agent-reliability": [
+            "frozen_replay"
+          ]
+        }
+      },
+      "owner_role": "Agent runtime and QA",
+      "commands": [
+        "./scripts/qa run agent && ./scripts/qa run --eval agent-state --eval agent-reliability"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "local_execution",
+        "frozen_replay",
+        "live_model"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "agent-state normal flows",
+            "unit": "flows",
+            "unique_cases": 11,
+            "trials": 11,
+            "eligible": 11,
+            "source": "eval/README.md"
+          },
+          {
+            "dataset": "agent-state negative controls",
+            "unit": "fault cases",
+            "unique_cases": 4,
+            "trials": 4,
+            "eligible": 4,
+            "source": "eval/README.md"
+          },
+          {
+            "dataset": "agent-reliability",
+            "unit": "questions / trials",
+            "unique_cases": 8,
+            "trials": 24,
+            "eligible": 24,
+            "source": "eval/baselines/agent-reliability.v1.json"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "四类故障都应被检出，正常流程满足终态与引用范围断言。缺失轮次要标缺失，不能算失败或零成本。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "recorded",
+        "detail": "The local agent-state script ran 11 normal flows and 4 negative controls; separate frozen reliability evidence has 8 questions × 3 attempts. This does not establish live-model stability."
+      },
+      "redlines": [
+        "All four registered negative controls must be detected.",
+        "Missing trials remain missing."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Mock state-machine results do not predict live model tool choices.",
+        "Per-trial live usage and latency are absent."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/state_trials.py",
+        "eval/agent_reliability.py",
+        "eval/baselines/agent-reliability.v1.json"
+      ]
+    },
+    {
+      "id": "subagents",
+      "title": "子 Agent 协作",
+      "kind": "core",
+      "methodology_module_id": "subagents",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "team-contrast"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "synthetic",
+          "local_execution",
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Agent collaboration and QA",
+      "commands": [
+        "./scripts/qa run team && ./scripts/qa run --eval team-contrast"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "local_execution",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "team-contrast answerable",
+            "unit": "questions",
+            "unique_cases": 12,
+            "trials": 12,
+            "eligible": 12,
+            "source": "eval/team_contrast.py"
+          },
+          {
+            "dataset": "team-contrast no-answer",
+            "unit": "questions",
+            "unique_cases": 3,
+            "trials": 3,
+            "eligible": 3,
+            "source": "eval/team_contrast.py"
+          },
+          {
+            "dataset": "team-contrast target evidence",
+            "unit": "evidence items",
+            "unique_cases": 24,
+            "trials": 24,
+            "eligible": 24,
+            "source": "eval/team_contrast.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "在相同题目和证据段上配对比较，完整题数与证据覆盖一起报告。历史团队与 pooled 都为 6/12、覆盖 14/24，团队拒答为 1/3。现有数据不支持仅凭协作结构上线。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Deterministic local strategies; no live subagent sample or repeated model run."
+      },
+      "redlines": [
+        "No-answer cases remain a separate refusal denominator.",
+        "Do not infer live multi-model quality or cost from rules."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "No live subagent effect, branch billing, or parallel latency was measured."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/team_contrast.py",
+        "backend/tests/test_research_team.py"
+      ]
+    },
+    {
+      "id": "sandbox",
+      "title": "沙箱与科研工具",
+      "kind": "core",
+      "methodology_module_id": "sandbox",
+      "actual_status": "test-only",
+      "historical_status": "not-recorded",
+      "local_status": "test-only",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "Not selected in the reviewed 25-step QA report.",
+        "evidence_types": []
+      },
+      "owner_role": "Sandbox and security QA",
+      "commands": [
+        "./scripts/qa run sandbox"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic"
+      ],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No dedicated quality sample denominator is registered for this scope."
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "已登记的隔离断言全部通过且失败时无容器残留。六重隔离是设计范围，不代表已经有红队覆盖率或通用安全通过线。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No repeated attack-suite result is recorded."
+      },
+      "redlines": [
+        "Missing image must not fall back to host execution.",
+        "Cancellation and resource limits must remain observable."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No module-specific run; unknown usage stays null, not zero."
+      },
+      "gaps": [
+        "A reproduction container run is not a sandbox attack assessment.",
+        "No complete attack-case denominator exists."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "scripts/qa_lib/catalog.py",
+        "eval/reproduction_eval.py"
+      ]
+    },
+    {
+      "id": "paper_reproduction",
+      "title": "论文数值复算",
+      "kind": "core",
+      "methodology_module_id": "paper_reproduction",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "reproduction"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "synthetic",
+          "local_execution",
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Research tools and QA",
+      "commands": [
+        "./scripts/qa run --eval reproduction"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "local_execution",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "reproduction built-in cases",
+            "unit": "cases",
+            "unique_cases": 2,
+            "trials": 2,
+            "eligible": 2,
+            "source": "eval/reproduction_eval.py"
+          },
+          {
+            "dataset": "approved container executions",
+            "unit": "executions",
+            "unique_cases": 4,
+            "trials": 4,
+            "eligible": 4,
+            "source": "eval/reproduction_eval.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "两个案例正向断言和来源检查通过、重复输出一致、未缩放负控按预期失败，才算固定案例通过。不能外推为科研复现通用认证。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "recorded",
+        "detail": "Four approved container executions are recorded for the fixed baseline."
+      },
+      "redlines": [
+        "Scaling negative control must differ as expected.",
+        "Missing image stays skipped; do not pull a replacement."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Two fixtures do not verify whole-paper methods or empirical conclusions."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/reproduction_eval.py",
+        "eval/baselines/history.v1.json"
+      ]
+    },
+    {
+      "id": "annotations",
+      "title": "论文批注与证据定位",
+      "kind": "core",
+      "methodology_module_id": "annotations",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "annotation",
+          "annotation-papers"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "synthetic",
+          "local_execution",
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Reading UI and annotation QA",
+      "commands": [
+        "./scripts/qa run --eval annotation"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "local_execution",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "annotation synthetic",
+            "unit": "base cases",
+            "unique_cases": 32,
+            "trials": 32,
+            "eligible": 32,
+            "source": "eval/annotation_eval.py"
+          },
+          {
+            "dataset": "annotation-papers",
+            "unit": "paper lines",
+            "unique_cases": 8,
+            "trials": 1152,
+            "eligible": 1152,
+            "source": "eval/README.md"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "合成集的定位和拒绝分别报告，不用总体准确率遮住某类漏检。真实文档抽样需要另定人工双标和仲裁规则。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "recorded",
+        "detail": "Four rotations are repeated presentations of the same 32 cases, not 128 independent cases."
+      },
+      "redlines": [
+        "Ambiguous locations must be rejected.",
+        "Missing local PDFs must remain a skip."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Synthetic anchoring does not measure model sentence selection.",
+        "No independent human label or real-browser result is attached."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/annotation_eval.py",
+        "scripts/qa_lib/catalog.py"
+      ]
+    },
+    {
+      "id": "editing_studio",
+      "title": "批注、编辑与工作台",
+      "kind": "core",
+      "methodology_module_id": "editing_studio",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "edit-bench"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "synthetic",
+          "frozen_replay",
+          "local_execution"
+        ]
+      },
+      "owner_role": "Studio and QA",
+      "commands": [
+        "./scripts/qa run studio && ./scripts/qa run --eval edit-bench"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic",
+        "frozen_replay",
+        "local_execution"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "edit-bench changes",
+            "unit": "operations",
+            "unique_cases": 144,
+            "trials": 144,
+            "eligible": 144,
+            "source": "eval/edit_bench.py"
+          },
+          {
+            "dataset": "edit-bench deletions",
+            "unit": "operations",
+            "unique_cases": 72,
+            "trials": 72,
+            "eligible": 72,
+            "source": "eval/edit_bench.py"
+          },
+          {
+            "dataset": "edit-bench rewrites",
+            "unit": "questions",
+            "unique_cases": 20,
+            "trials": 20,
+            "eligible": 20,
+            "source": "eval/edit_bench.py"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "删除内容不得回流，未改内容不应无故消失。历史直查 144/144、删除误命中 0/72、语义 Hit@3 为 14/20，仅作固定口径回归参照。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "Frozen vector ranking is replayed; no live user sessions were sampled."
+      },
+      "redlines": [
+        "Deleted content must not return.",
+        "Source replacement must not apply the old draft."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "Frozen vectors are not a new embedding run or user experience study."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/edit_bench.py",
+        "backend/tests/test_paper_studio.py",
+        "frontend/tests/studio.test.mjs"
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "Skills 与工具能力",
+      "kind": "core",
+      "methodology_module_id": "skills",
+      "actual_status": "test-only",
+      "historical_status": "not-recorded",
+      "local_status": "test-only",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "Not selected in the reviewed 25-step QA report.",
+        "evidence_types": []
+      },
+      "owner_role": "Agent skills and QA",
+      "commands": [
+        "./scripts/qa run skills"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "synthetic"
+      ],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No dedicated quality sample denominator is registered for this scope."
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "注册清单与运行 schema 一致，非法输入按约定拒绝，工具错误可观测。未经真实任务集验证的模型选 skill 能力仍属待测，没有统一业务门槛。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No real-task repeated trials are registered."
+      },
+      "redlines": [
+        "Unknown skill and invalid parameters must fail closed.",
+        "Undeclared tool calls must be rejected."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No module-specific run; unknown usage stays null, not zero."
+      },
+      "gaps": [
+        "Registry and schema fixtures do not measure natural-language selection or task success."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "backend/src/quill_agent/skills.py",
+        "backend/tests/test_project_skills.py",
+        "frontend/tests/skills.test.mjs"
+      ]
+    },
+    {
+      "id": "cost_latency_observability",
+      "title": "成本、延迟与运行可观测性",
+      "kind": "core",
+      "methodology_module_id": "cost_latency_observability",
+      "actual_status": "executed",
+      "historical_status": "frozen-only",
+      "local_status": "executed",
+      "local_run": {
+        "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+        "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+        "eval_ids": [
+          "search-bench"
+        ],
+        "note": "Deterministic local or frozen replay; see evidence_types.",
+        "evidence_types": [
+          "local_execution",
+          "frozen_replay"
+        ]
+      },
+      "owner_role": "Runtime observability and QA",
+      "commands": [
+        "./scripts/qa run --eval search-bench && ./scripts/qa compare"
+      ],
+      "command_scope": "Registered module check only; not product acceptance.",
+      "evidence_types": [
+        "local_execution",
+        "frozen_replay"
+      ],
+      "denominators": {
+        "status": "registered",
+        "items": [
+          {
+            "dataset": "search-bench",
+            "unit": "queries / hot observations",
+            "unique_cases": 22,
+            "trials": 65,
+            "eligible": 65,
+            "source": "eval/search_bench.py"
+          },
+          {
+            "dataset": "agent-reliability",
+            "unit": "questions / attempts",
+            "unique_cases": 8,
+            "trials": 24,
+            "eligible": 24,
+            "source": "eval/baselines/agent-reliability.v1.json"
+          }
+        ],
+        "reason": null
+      },
+      "quality": {
+        "threshold_state": "module_specific",
+        "policy": "绝对 P95 只在同硬件和工作负载下比较。报告要列样本数、失败数、token 口径和缺项。live 脚本尚无硬 token 熔断，QA 会在启动前拒绝。",
+        "baseline_ref": "eval/baselines/history.v1.json",
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "recorded",
+        "detail": "Search benchmark has three rounds; frozen agent trace lacks per-trial usage and latency."
+      },
+      "redlines": [
+        "Unknown duration or billing stays null, never zero.",
+        "Local estimates are not provider invoices."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": 0,
+        "denominator": null,
+        "gap": "No independent human calibration result is attached to this module row."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": 0,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "Current selected evaluation is offline; provider billing and full agent latency are not available."
+      },
+      "gaps": [
+        "No end-to-end live agent billing or trace-level latency evidence exists."
+      ],
+      "legacy_refs": [
+        "study/benchmarks/rag-v3/methodology/modules.json",
+        "eval/search_bench.py",
+        "eval/agent_reliability.py",
+        "eval/README.md"
+      ]
+    },
+    {
+      "id": "extension_skill",
+      "title": "扩展 A：Skill",
+      "kind": "extension",
+      "actual_status": "test-only",
+      "status_note": "Status describes evidence for this extension scope; base product components may exist.",
+      "historical_status": "not-recorded",
+      "local_status": "test-only",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "No extension-specific result in the reviewed 25-step report.",
+        "evidence_types": []
+      },
+      "owner_role": "Agent skills and QA",
+      "commands": [
+        "./scripts/qa run skills"
+      ],
+      "command_scope": "Related base regression only; does not validate extension acceptance.",
+      "evidence_types": [
+        "synthetic"
+      ],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No extension-specific task set or eligible denominator is registered."
+      },
+      "quality": {
+        "threshold_state": "not_measured",
+        "policy": "On-demand loading, conflicts, version compatibility, and failure fallback have no dedicated quality set.",
+        "baseline_ref": null,
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No extension-specific repeated trials."
+      },
+      "redlines": [
+        "A Skill must not bypass write preview or project isolation."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": null,
+        "denominator": null,
+        "gap": "No independent human review result is registered for this extension."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No extension-specific run; usage and cost remain unknown."
+      },
+      "gaps": [
+        "Base Skill registry and tests exist; extension-specific selection quality is unmeasured."
+      ],
+      "legacy_refs": [
+        "docs/specs/folio-20261229/EVALUATION.md",
+        "backend/src/quill_agent/skills.py",
+        "backend/tests/test_project_skills.py"
+      ]
+    },
+    {
+      "id": "extension_tool",
+      "title": "扩展 B：工具",
+      "kind": "extension",
+      "actual_status": "not-built",
+      "status_note": "Status describes evidence for this extension scope; base product components may exist.",
+      "historical_status": "not-recorded",
+      "local_status": "not-run",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "No extension-specific result in the reviewed 25-step report.",
+        "evidence_types": []
+      },
+      "owner_role": "Agent tools and QA",
+      "commands": [
+        "./scripts/qa run agent"
+      ],
+      "command_scope": "Related base regression only; does not validate extension acceptance.",
+      "evidence_types": [],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No extension-specific task set or eligible denominator is registered."
+      },
+      "quality": {
+        "threshold_state": "not_measured",
+        "policy": "Dynamic injection hit rate and parameter-boundary isolation have no registered evaluation.",
+        "baseline_ref": null,
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No extension-specific trials."
+      },
+      "redlines": [
+        "An irrelevant injected write tool must not induce a write.",
+        "Tool errors must not be presented as success."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": null,
+        "denominator": null,
+        "gap": "No independent human review result is registered for this extension."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No extension-specific run; usage and cost remain unknown."
+      },
+      "gaps": [
+        "Base tool tests do not validate dynamic tool injection."
+      ],
+      "legacy_refs": [
+        "docs/specs/folio-20261229/EVALUATION.md",
+        "backend/src/quill_agent/agent/tools.py",
+        "backend/tests/test_agent_graph.py"
+      ]
+    },
+    {
+      "id": "extension_memory",
+      "title": "扩展 C：记忆",
+      "kind": "extension",
+      "actual_status": "test-only",
+      "status_note": "Status describes evidence for this extension scope; base product components may exist.",
+      "historical_status": "not-recorded",
+      "local_status": "test-only",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "No extension-specific result in the reviewed 25-step report.",
+        "evidence_types": []
+      },
+      "owner_role": "Agent memory and QA",
+      "commands": [
+        "./scripts/qa run memory"
+      ],
+      "command_scope": "Related base regression only; does not validate extension acceptance.",
+      "evidence_types": [
+        "synthetic"
+      ],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No extension-specific task set or eligible denominator is registered."
+      },
+      "quality": {
+        "threshold_state": "not_measured",
+        "policy": "Conflict detection, stale-memory down-weighting, confirmation, and cleanup need separate checks.",
+        "baseline_ref": null,
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No extension-specific repeated trials."
+      },
+      "redlines": [
+        "Superseded conditions must not influence later answers or cross-session projects."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": null,
+        "denominator": null,
+        "gap": "No independent human review result is registered for this extension."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No extension-specific run; usage and cost remain unknown."
+      },
+      "gaps": [
+        "Core memory metrics do not evaluate conflict resolution or forgetting."
+      ],
+      "legacy_refs": [
+        "docs/specs/folio-20261229/EVALUATION.md",
+        "backend/src/quill_agent/agent/memory.py",
+        "backend/tests/test_agent_memory.py"
+      ]
+    },
+    {
+      "id": "extension_cross_session",
+      "title": "扩展 D：跨会话",
+      "kind": "extension",
+      "actual_status": "test-only",
+      "status_note": "Status describes evidence for this extension scope; base product components may exist.",
+      "historical_status": "not-recorded",
+      "local_status": "test-only",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "No extension-specific result in the reviewed 25-step report.",
+        "evidence_types": []
+      },
+      "owner_role": "Agent runtime and QA",
+      "commands": [
+        "./scripts/qa run memory && ./scripts/qa run trace"
+      ],
+      "command_scope": "Related base regression only; does not validate extension acceptance.",
+      "evidence_types": [
+        "synthetic"
+      ],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No extension-specific task set or eligible denominator is registered."
+      },
+      "quality": {
+        "threshold_state": "not_measured",
+        "policy": "Project isolation, event cursor replay, steering, and approval binding are separate from task continuation.",
+        "baseline_ref": null,
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No event-cursor replay trial is registered."
+      },
+      "redlines": [
+        "Old-session approval must not apply cross-session.",
+        "Replay must not repeat a write."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": null,
+        "denominator": null,
+        "gap": "No independent human review result is registered for this extension."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No extension-specific run; usage and cost remain unknown."
+      },
+      "gaps": [
+        "SSE cursor replay is absent; resume_id supports task continuation only."
+      ],
+      "legacy_refs": [
+        "docs/specs/folio-20261229/EVALUATION.md",
+        "backend/src/quill_agent/agent/service.py",
+        "backend/tests/test_research_pauses.py",
+        "backend/tests/test_continuation_actions.py"
+      ]
+    },
+    {
+      "id": "extension_ui",
+      "title": "扩展 E：UI",
+      "kind": "extension",
+      "actual_status": "not-built",
+      "status_note": "Status describes evidence for this extension scope; base product components may exist.",
+      "historical_status": "not-recorded",
+      "local_status": "not-run",
+      "local_run": {
+        "run_id": null,
+        "summary_ref": null,
+        "eval_ids": [],
+        "note": "No extension-specific result in the reviewed 25-step report.",
+        "evidence_types": []
+      },
+      "owner_role": "Frontend and human reviewer",
+      "commands": [
+        "./scripts/qa run studio"
+      ],
+      "command_scope": "Related base regression only; does not validate extension acceptance.",
+      "evidence_types": [],
+      "denominators": {
+        "status": "not_established",
+        "items": [],
+        "reason": "No extension-specific task set or eligible denominator is registered."
+      },
+      "quality": {
+        "threshold_state": "not_measured",
+        "policy": "Combined Work/Timeline acceptance requires real-browser and human review for privacy, keyboard, stop/undo, and first-screen behavior.",
+        "baseline_ref": null,
+        "known_regressions": []
+      },
+      "stability": {
+        "status": "not_measured",
+        "detail": "No real-browser repetitions or human review."
+      },
+      "redlines": [
+        "Approval must precede disk writes.",
+        "Private reasoning and secrets must not appear in UI.",
+        "Stop must reach a visible terminal state."
+      ],
+      "human_review": {
+        "status": "not_performed",
+        "reviewed_cases": null,
+        "denominator": null,
+        "gap": "No independent human review result is registered for this extension."
+      },
+      "cost": {
+        "latest_run_new_model_tokens": null,
+        "historical_model_tokens": null,
+        "provider_billing": null,
+        "end_to_end_agent_latency_ms": null,
+        "reason": "No extension-specific run; usage and cost remain unknown."
+      },
+      "gaps": [
+        "Workbench and Timeline components exist; extension-level browser acceptance has no attached result."
+      ],
+      "legacy_refs": [
+        "docs/specs/folio-20261229/EVALUATION.md",
+        "frontend/src/studio/Workbench.tsx",
+        "frontend/src/shell/ResearchTimeline.tsx"
+      ]
+    }
+  ],
+  "assessment_snapshot": {
+    "run_id": "20261229-074309-1573cec40d03-cfb0e5",
+    "summary_ref": "eval/runs/folio-20261229/qa-cases-1573cec/20261229-074309-1573cec40d03-cfb0e5/summary.json",
+    "evidence_type": "declared_summary_metrics",
+    "summary_status": "passed",
+    "offline_eval_suites": 24,
+    "candidate_suites": 1,
+    "step_count": 25,
+    "attachments": "consistent",
+    "quality_note": "Strict archive compare reports three Strategy D chunking regressions; execution status and quality status are separate.",
+    "git_commit": "1573cec40d03",
+    "comparison_ref": "eval/runs/folio-20261229/qa-cases-1573cec/compare.json",
+    "candidate_eval_ids": [
+      "research-goal"
+    ],
+    "candidate_scope": "research-goal.v1",
+    "candidate_passed": true,
+    "product_eligible": false
+  }
+}
