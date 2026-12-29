@@ -328,6 +328,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "eval/test_runtime36_protocol.py",
             "eval/test_runtime36_runner.py",
             "eval/test_runtime95.py",
+            "eval/test_runtime98_steering.py",
             "eval/test_memory53_panel.py",
             "eval/test_memory_evolution56.py",
             "eval/test_memory57_adapter.py",
