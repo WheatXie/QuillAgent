@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from quill_agent import schemas
 from quill_agent.agent import agreements, procedures
@@ -32,12 +33,22 @@ LABELS = {
 }
 
 
-class Feedback(agreements.Revision):
+class SignalRef(Record):
     """反馈只指向本会话已提交的回答，工具状态由宿主解析。"""
 
     message_id: str = Field(min_length=1, max_length=32)
     behavior: Behavior
     signal: Signal
+
+
+class Feedback(SignalRef, agreements.Revision):
+    """客户端不得提供本次观察时间或执行状态。"""
+
+
+class Observation(SignalRef):
+    """项目审阅版本作为逻辑时钟，不受系统时间回拨影响。"""
+
+    at: int
 
 
 class Decision(agreements.Revision):
@@ -81,7 +92,7 @@ class Ledger(Record):
     """只保存反馈指针。关闭后重新启用会轮换代号。"""
 
     generation: str = Field(default_factory=new_id)
-    signals: list[Feedback] = Field(default_factory=list, max_length=procedures.MAX_SOURCES)
+    signals: list[Observation] = Field(default_factory=list, max_length=procedures.MAX_SOURCES)
     decisions: dict[Behavior, Literal["approved", "rejected", "revoked"]] = Field(
         default_factory=dict
     )
@@ -124,10 +135,11 @@ def capture(
 
 
 async def _source(
-    db: AsyncSession, current: agreements.View, project: Project, generation: str, signal: Feedback
+    db: AsyncSession, current: agreements.View, project: Project, generation: str, signal: SignalRef
 ) -> Source | None:
     answer = await db.scalar(
         select(Message)
+        .options(defer(Message.content))
         .join(Session)
         .where(
             Message.id == signal.message_id,
@@ -185,10 +197,20 @@ async def _source(
     )
 
 
-def _item(project_id: str, key: Behavior, ledger: Ledger, sources: list[Source]) -> Item:
+def _item(project: Project, key: Behavior, ledger: Ledger, sources: list[Source]) -> Item:
     action = procedures.ACTIONS[key]
+    observed = {s.message_id: s.at for s in ledger.signals}
     events = [
-        procedures.Event(project_id, s.session_id, 0, key, s.signal, s.message_id, s.tool, True)
+        procedures.Event(
+            project.id,
+            s.session_id,
+            observed[s.message_id],
+            key,
+            s.signal,
+            s.message_id,
+            s.tool,
+            True,
+        )
         for s in sources
     ]
     task = next(name for name, actions in procedures.TASKS.items() if action in actions)
@@ -199,7 +221,9 @@ def _item(project_id: str, key: Behavior, ledger: Ledger, sources: list[Source])
         item.status = "stale"
     elif any(s.signal == "conflict" for s in sources):
         item.status = "conflict"
-    elif procedures.derive(events, project_id=project_id, cutoff=1, task=task):
+    elif procedures.derive(
+        events, project_id=project.id, cutoff=project.memory_version + 1, task=task
+    ):
         item.status = ledger.decisions.get(key, "pending")
     return item
 
@@ -212,7 +236,7 @@ async def _items(
         group = groups.setdefault(signal.behavior, [])
         if source := await _source(db, current, project, generation, signal):
             group.append(source)
-    return [_item(project.id, key, ledger, sources) for key, sources in groups.items()]
+    return [_item(project, key, ledger, sources) for key, sources in groups.items()]
 
 
 def _decide(ledger: Ledger, view: View, form: Decision) -> None:
@@ -231,7 +255,7 @@ def _decide(ledger: Ledger, view: View, form: Decision) -> None:
         raise ApiError(ErrorCode.MEMORY_CONFLICT)
 
 
-def _record(ledger: Ledger, form: Feedback) -> None:
+def _record(ledger: Ledger, form: Feedback, at: int) -> None:
     previous = next((s for s in ledger.signals if s.message_id == form.message_id), None)
     if previous:
         ledger.signals.remove(previous)
@@ -239,7 +263,10 @@ def _record(ledger: Ledger, form: Feedback) -> None:
     if len(ledger.signals) >= procedures.MAX_SOURCES:
         raise ApiError(ErrorCode.MEMORY_CONFLICT, "已有五条来源，请先遗忘不再需要的步骤")
     ledger.decisions.pop(form.behavior, None)
-    ledger.signals.insert(0, form)
+    ledger.signals.insert(
+        0,
+        Observation(at=at, message_id=form.message_id, signal=form.signal, behavior=form.behavior),
+    )
 
 
 async def snapshot(
@@ -289,7 +316,7 @@ async def review(
         source = await _source(db, current, project, generation, form)
         if not source or source.session_id != session_id:
             raise ApiError(ErrorCode.MEMORY_CONFLICT)
-        _record(ledger, form)
+        _record(ledger, form, version + 1)
     elif ledger and isinstance(form, Decision):
         _decide(ledger, view, form)
     project.procedures = ledger.model_dump() if ledger else None
