@@ -11,9 +11,11 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import pymupdf
 
+_DOI_PATTERN = re.compile(r"10\.[0-9]{4,9}/\S+")
 _ALLOWED_LICENSES = {
     "CC-BY-4.0": {
         "http://creativecommons.org/licenses/by/4.0/",
@@ -29,6 +31,10 @@ _ALLOWED_CASE_TYPES = {"single_paper", "cross_paper", "numeric_condition", "abst
 
 class CorpusValidationError(ValueError):
     """Raised when an offline evidence-corpus invariant is not satisfied."""
+
+
+class _IdentityError(CorpusValidationError):
+    """A fixed identity failure reason safe for CLI output."""
 
 
 def _read_json(path: Path) -> Any:  # noqa: ANN401 - JSON is validated at its boundary.
@@ -83,32 +89,89 @@ def _words(value: str) -> int:
     return len(value.split())
 
 
+def _identity_keys(record: dict[str, Any], kind: str) -> tuple[str, str]:
+    raw_doi, raw_title = record.get("doi"), record.get("title")
+    if not isinstance(raw_doi, str) or not isinstance(raw_title, str):
+        raise _IdentityError(f"invalid {kind}")
+    doi, title = normalize_doi(raw_doi), normalize_title(raw_title)
+    if not _DOI_PATTERN.fullmatch(doi) or not title:
+        raise _IdentityError(f"invalid {kind}")
+    return doi, title
+
+
+def _registered_pair(paper: dict[str, Any], alias: dict[str, Any], doi: str) -> bool:
+    identifiers = paper.get("persistent_ids")
+    version = alias.get("version")
+    source = alias.get("metadata_source_url")
+    prefix = "https://api.crossref.org/works/"
+    if (
+        not isinstance(identifiers, list)
+        or not isinstance(version, str)
+        or not version.strip()
+        or alias.get("relationship") != "Crossref has-preprint"
+        or not isinstance(source, str)
+        or not source.startswith(prefix)
+        or unquote(source.removeprefix(prefix)).casefold() != doi
+    ):
+        return False
+
+    def registered(role: str) -> list[str]:
+        return [
+            normalize_doi(item["value"])
+            for item in identifiers
+            if isinstance(item, dict)
+            and item.get("scheme") == "doi"
+            and item.get("role") == role
+            and isinstance(item.get("value"), str)
+        ]
+
+    return registered("publisher_version_of_record") == [normalize_doi(paper["doi"])] and (
+        registered(f"known_preprint_{version}") == [doi]
+    )
+
+
 def _all_source_identities(rows: list[dict[str, Any]]) -> tuple[set[str], set[str]]:
     dois: set[str] = set()
     titles: set[str] = set()
     for row in rows:
-        if not isinstance(row, dict):
-            continue
         raw_doi = row.get("doi") or row.get("DOI") or ""
         raw_url = row.get("url") or row.get("URL") or ""
-        doi = normalize_doi(str(raw_doi or raw_url))
-        if doi.startswith("10."):
+        raw_title = row.get("title") or row.get("Title") or ""
+        if not isinstance(raw_doi or raw_url, str) or not isinstance(raw_title, str):
+            raise _IdentityError("invalid historical manifest")
+        doi = normalize_doi(raw_doi or raw_url)
+        title = normalize_title(raw_title)
+        if _DOI_PATTERN.fullmatch(doi):
             dois.add(doi)
-        title = normalize_title(str(row.get("title") or row.get("Title") or ""))
+        elif raw_doi or not title:
+            raise _IdentityError("invalid historical manifest")
         if title:
             titles.add(title)
     return dois, titles
 
 
 def _load_legacy_manifest(path: Path) -> tuple[set[str], set[str]]:
-    raw = _read_json(path)
+    try:
+        raw = _read_json(path)
+    except (CorpusValidationError, UnicodeError):
+        raise _IdentityError("invalid historical manifest") from None
     if isinstance(raw, dict):
         rows = raw.get("papers") or raw.get("sources") or raw.get("records")
     else:
         rows = raw
     if not isinstance(rows, list):
-        raise CorpusValidationError(f"historical manifest has no paper list: {path}")
-    return _all_source_identities(rows)
+        raise _IdentityError("invalid historical manifest")
+    identities = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise _IdentityError("invalid historical manifest")
+        identities.append(row)
+        for field in ("known_preprint_aliases", "aliases"):
+            aliases = row.get(field, [])
+            if not isinstance(aliases, list) or not all(isinstance(a, dict) for a in aliases):
+                raise _IdentityError("invalid historical manifest")
+            identities.extend(aliases)
+    return _all_source_identities(identities)
 
 
 def _license_link_present(pdf_path: Path, page_no: int, license_url: str) -> bool:
@@ -503,12 +566,11 @@ def validate_dataset(
         paper_id = _required_text(paper, "paper_group_id", "paper")
         if paper_id in paper_by_id:
             raise CorpusValidationError(f"duplicate paper_group_id: {paper_id}")
-        doi = normalize_doi(_required_text(paper, "doi", paper_id))
-        title = normalize_title(_required_text(paper, "title", paper_id))
+        doi, title = _identity_keys(paper, "paper identity")
         if doi in doi_to_id:
-            raise CorpusValidationError(f"duplicate DOI within corpus: {doi}")
+            raise _IdentityError("duplicate DOI within corpus")
         if title in title_to_id:
-            raise CorpusValidationError(f"duplicate normalized title within corpus: {title}")
+            raise _IdentityError("duplicate normalized title within corpus")
         doi_to_id[doi] = paper_id
         title_to_id[title] = paper_id
 
@@ -572,29 +634,55 @@ def validate_dataset(
         if not _license_link_present(pdf_path, license_page, license_url):
             raise CorpusValidationError(f"source PDF license link missing for {paper_id}")
 
-        if legacy_manifest_path is not None:
-            legacy_dois, legacy_titles = _load_legacy_manifest(Path(legacy_manifest_path))
-            if doi in legacy_dois:
-                raise CorpusValidationError(f"historical DOI duplicate: {paper_id} {doi}")
-            if title in legacy_titles:
-                raise CorpusValidationError(f"historical title duplicate: {paper_id} {title}")
-        for alias in paper.get("known_preprint_aliases", []):
-            alias_doi = (
-                normalize_doi(str(alias.get("doi") or "")) if isinstance(alias, dict) else ""
-            )
-            alias_title = (
-                normalize_title(str(alias.get("title") or "")) if isinstance(alias, dict) else ""
-            )
-            if alias_doi and alias_doi in doi_to_id:
-                raise CorpusValidationError(
-                    f"duplicate version alias DOI within corpus: {alias_doi}"
-                )
-            if alias_title and alias_title in title_to_id:
-                raise CorpusValidationError(
-                    f"duplicate version alias title within corpus: {alias_title}"
-                )
         paper_by_id[paper_id] = paper
         license_counts[license_id] += 1
+
+    # Reserve every primary before any alias, including primaries later in the manifest.
+    for paper_id, paper in paper_by_id.items():
+        title = normalize_title(paper["title"])
+        aliases = paper.get("known_preprint_aliases", [])
+        if not isinstance(aliases, list):
+            raise _IdentityError("invalid version alias")
+        for alias in aliases:
+            if not isinstance(alias, dict):
+                raise _IdentityError("invalid version alias")
+            alias_doi, alias_title = _identity_keys(alias, "version alias")
+            if alias_doi in doi_to_id:
+                raise _IdentityError("duplicate version alias DOI within corpus")
+            if alias_title in title_to_id and (
+                title_to_id[alias_title] != paper_id or alias_title != title
+            ):
+                raise _IdentityError("duplicate version alias title within corpus")
+            if alias.get("industry_v1_match", False) is not False or (
+                alias_title == title and not _registered_pair(paper, alias, alias_doi)
+            ):
+                raise _IdentityError("invalid version alias registration")
+            doi_to_id[alias_doi] = paper_id
+            title_to_id[alias_title] = paper_id
+
+    # A second owner's registration contradicts the nested alias even without a title.
+    for paper_id, paper in paper_by_id.items():
+        identifiers = paper.get("persistent_ids", [])
+        if not isinstance(identifiers, list):
+            raise _IdentityError("invalid persistent identifiers")
+        for identifier in identifiers:
+            if not isinstance(identifier, dict):
+                raise _IdentityError("invalid persistent identifiers")
+            if identifier.get("scheme") != "doi":
+                continue
+            value = _required_text(identifier, "value", "registered DOI")
+            key = normalize_doi(value)
+            if not _DOI_PATTERN.fullmatch(key):
+                raise _IdentityError("invalid persistent identifiers")
+            if doi_to_id.setdefault(key, paper_id) != paper_id:
+                raise _IdentityError("ambiguous DOI registration")
+
+    if legacy_manifest_path is not None:
+        legacy_dois, legacy_titles = _load_legacy_manifest(Path(legacy_manifest_path))
+        if not legacy_dois.isdisjoint(doi_to_id):
+            raise _IdentityError("historical DOI duplicate")
+        if not legacy_titles.isdisjoint(title_to_id):
+            raise _IdentityError("historical title duplicate")
 
     cases_by_split = _load_cases(data_dir)
     case_ids: set[str] = set()
@@ -859,8 +947,11 @@ def main(argv: list[str] | None = None) -> int:
             require_target_size=True,
         )
     except CorpusValidationError as exc:
+        reason = str(exc)
+        if args.command == "validate" and not isinstance(exc, _IdentityError):
+            reason = "corpus validation failed"
         print(
-            json.dumps({"status": "invalid", "error": str(exc)}, ensure_ascii=False),
+            json.dumps({"status": "invalid", "error": reason}, ensure_ascii=False),
             file=sys.stderr,
         )
         return 1

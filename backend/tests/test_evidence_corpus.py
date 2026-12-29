@@ -325,3 +325,181 @@ def test_answerable_case_requires_evidence_for_every_atomic_claim(tmp_path: Path
 
     with pytest.raises(corpus.CorpusValidationError, match="does not cover every atomic claim"):
         corpus.validate_dataset(data_dir, library)
+
+
+def _register_preprint(paper: dict[str, Any], suffix: str, title: str) -> dict[str, Any]:
+    alias = {
+        "title": title,
+        "doi": f"10.5555/{suffix}",
+        "relationship": "Crossref has-preprint",
+        "version": "v1",
+        "metadata_source_url": f"https://api.crossref.org/works/10.5555%2F{suffix}",
+        "industry_v1_match": False,
+    }
+    paper["known_preprint_aliases"] = [alias]
+    paper["persistent_ids"] = [
+        {"scheme": "doi", "value": paper["doi"], "role": "publisher_version_of_record"},
+        {"scheme": "doi", "value": alias["doi"], "role": "known_preprint_v1"},
+    ]
+    return alias
+
+
+def test_registered_preprint_can_share_its_own_published_title(tmp_path: Path) -> None:
+    """A registered version pair counts as one paper even after title normalization."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    _register_preprint(manifest["papers"][0], "early", "FIRST: paper title!")
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert corpus.validate_dataset(data_dir, library)["paper_count"] == 2
+
+
+@pytest.mark.parametrize("fault", ["relation", "source", "owner", "version", "history", "missing"])
+def test_shared_title_requires_consistent_registration(tmp_path: Path, fault: str) -> None:
+    """An unsupported or conflicting claim of common ownership cannot waive a match."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    paper = manifest["papers"][0]
+    alias = _register_preprint(paper, "early", paper["title"])
+    if fault == "relation":
+        alias.pop("relationship")
+    elif fault == "source":
+        alias["metadata_source_url"] = "https://api.crossref.org/works/10.5555%2Fother"
+    elif fault == "owner":
+        paper["persistent_ids"][0]["value"] = "10.5555/other"
+    elif fault == "version":
+        paper["persistent_ids"][1]["value"] = "10.5555/other"
+    elif fault == "history":
+        alias["industry_v1_match"] = True
+    else:
+        paper.pop("persistent_ids")
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(corpus.CorpusValidationError, match=r"^invalid version alias registration$"):
+        corpus.validate_dataset(data_dir, library)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("other_alias", [False, True])
+@pytest.mark.parametrize("key", ["DOI", "title"])
+def test_cross_paper_version_collisions_are_order_independent(
+    tmp_path: Path, reverse: bool, other_alias: bool, key: str
+) -> None:
+    """Both earlier and later primary or preprint records reserve their identities."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    first, second = manifest["papers"]
+    other = _register_preprint(second, "draft", "Early title") if other_alias else second
+    alias = _register_preprint(first, "early", "Different title")
+    if key == "DOI":
+        alias["doi"] = "https://doi.org/" + other["doi"].upper()
+    else:
+        alias["title"] = other["title"].upper() + "!"
+    if reverse:
+        manifest["papers"].reverse()
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(
+        corpus.CorpusValidationError, match=f"^duplicate version alias {key} within corpus$"
+    ):
+        corpus.validate_dataset(data_dir, library)
+
+
+@pytest.mark.parametrize("historical_alias", [False, True])
+@pytest.mark.parametrize("key", ["DOI", "title"])
+def test_preprints_are_checked_against_history(
+    tmp_path: Path, historical_alias: bool, key: str
+) -> None:
+    """Recompute overlap even if the selected record declares no historical match."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    _register_preprint(manifest["papers"][0], "early", "Earlier title")
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    match = {"DOI": "https://doi.org/10.5555/EARLY"} if key == "DOI" else {"Title": "Earlier-title"}
+    row = (
+        {"title": "Earlier work", "known_preprint_aliases": [match]} if historical_alias else match
+    )
+    history = tmp_path / "legacy.json"
+    history.write_text(json.dumps([row]), encoding="utf-8")
+    with pytest.raises(corpus.CorpusValidationError, match=f"^historical {key} duplicate$"):
+        corpus.validate_dataset(data_dir, library, legacy_manifest_path=history)
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        None,
+        {},
+        [None],
+        [{}],
+        [{"doi": "10.5555/ok", "title": "!!!"}],
+        [{"doi": "10.bad/abc", "title": "Unique"}],
+        [{"doi": "10.5555/two words", "title": "Unique"}],
+        [{"doi": 123, "title": "Unique"}],
+        [{"doi": "10.5555/ok", "title": ["Unique"]}],
+    ],
+)
+def test_malformed_preprint_identity_fails_closed(tmp_path: Path, aliases: object) -> None:
+    """Reject malformed alias lists and identities with a bounded reason."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    manifest["papers"][0]["known_preprint_aliases"] = aliases
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(corpus.CorpusValidationError, match=r"^invalid version alias$"):
+        corpus.validate_dataset(data_dir, library)
+
+
+def test_preprint_cannot_reuse_its_own_primary_doi(tmp_path: Path) -> None:
+    """Title equality permits no DOI exception."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    _register_preprint(manifest["papers"][0], "FIRST", "First paper title")
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(
+        corpus.CorpusValidationError, match=r"^duplicate version alias DOI within corpus$"
+    ):
+        corpus.validate_dataset(data_dir, library)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "reason"),
+    [
+        ("doi", "not-a-doi", "invalid paper identity"),
+        ("title", "!!!", "invalid paper identity"),
+        ("doi", "10.5555/FIRST", "duplicate DOI within corpus"),
+        ("title", "First-paper-title", "duplicate normalized title within corpus"),
+    ],
+)
+def test_primary_identity_failures_emit_only_reasons(
+    tmp_path: Path, key: str, value: str, reason: str
+) -> None:
+    """Primary identity errors also omit titles and identifiers."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    manifest["papers"][1][key] = value
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(corpus.CorpusValidationError, match=f"^{reason}$"):
+        corpus.validate_dataset(data_dir, library)
+
+
+@pytest.mark.parametrize("payload", ["{", "{}", '[{"aliases":[{}]}]', '[{"doi":"10.bad"}]'])
+def test_bad_history_does_not_disclose_path(tmp_path: Path, payload: str) -> None:
+    """A historical input failure cannot expose its filesystem location."""
+    data_dir, library, _ = _valid_fixture(tmp_path)
+    history = tmp_path / "legacy.json"
+    history.write_text(payload, encoding="utf-8")
+    with pytest.raises(corpus.CorpusValidationError, match=r"^invalid historical manifest$"):
+        corpus.validate_dataset(data_dir, library, legacy_manifest_path=history)
+
+
+def test_another_paper_cannot_claim_the_registered_version(tmp_path: Path) -> None:
+    """A version identifier with two owners is ambiguous even with one nested alias."""
+    data_dir, library, manifest = _valid_fixture(tmp_path)
+    first, second = manifest["papers"]
+    _register_preprint(first, "early", first["title"])
+    second["persistent_ids"] = [first["persistent_ids"][1]]
+    (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(corpus.CorpusValidationError, match=r"^ambiguous DOI registration$"):
+        corpus.validate_dataset(data_dir, library)
+
+
+def test_validation_cli_hides_bad_manifest_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The CLI never relays arbitrary input paths in a validation failure."""
+    status = corpus.main(["validate", "--data-dir", str(tmp_path), "--library-dir", str(tmp_path)])
+    assert status == 1
+    assert json.loads(capsys.readouterr().err) == {
+        "status": "invalid",
+        "error": "corpus validation failed",
+    }

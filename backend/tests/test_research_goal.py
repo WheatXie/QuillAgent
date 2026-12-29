@@ -140,6 +140,12 @@ def test_swapped_citations_block_preview_but_original_goal_still_fails(tmp_path:
     assert case["terminal_confirmed"] and case["last_event"] == "done"
     assert report["ledger"]["rows"][0]["status"] == "failed"
     assert report["ledger"]["rows"][0]["failure"]["earliest_stage"] == "locator"
+    assert report["ledger"]["rows"][0]["failure"]["category"] == "LOCATOR"
+    assert report["ledger"]["rows"][0]["failure"]["unknown_items"] == []
+    assert case["diagnosis"]["protection"] == "blocked"
+    assert case["diagnosis"]["approval"] == "absent"
+    assert case["diagnosis"]["disk"] == "absent"
+    assert case["diagnosis"]["grading"] == "verified"
     (receipt,) = case["native_runs"]
     assert receipt["write_calls"] == 0 and receipt["approval"] is None
     assert receipt["write"] == "skipped"
