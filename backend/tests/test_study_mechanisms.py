@@ -1,7 +1,8 @@
 """Answer-free counter projections for three dormant mechanism observations."""
 
+import pytest
 from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS
-from scripts.study_mechanisms import _redirect_stage
+from scripts.study_mechanisms import _catalog159_163, _redirect_stage
 
 
 def _mark_report(*, displayed: int, false_offers: int) -> dict:
@@ -187,7 +188,6 @@ def test_redirect_stage_counts_target_satisfaction_and_unchanged_layer() -> None
                 "recorded_calls_only": True,
             },
         ],
-        expected_targets=1,
     )
     assert result == {
         "rows": 2,
@@ -200,3 +200,56 @@ def test_redirect_stage_counts_target_satisfaction_and_unchanged_layer() -> None
         "appended_rows": 2,
     }
     assert _numeric_tree(result)
+
+
+def test_redirect_stage_reports_control_offer_without_normalizing_it() -> None:
+    """Keep an inconsistent control result visible in projected counters."""
+    result = _redirect_stage(
+        [
+            {
+                "expect_offer": False,
+                "offers": 1,
+                "offered_after": [True],
+                "finding": "unexpected_preview",
+                "layer_unchanged": True,
+                "steering": ["entry-a", "entry-b"],
+                "recorded_calls_only": True,
+            }
+        ]
+    )
+    assert result["false_offers"] == 1
+    assert result["controls"] == 1
+
+
+def test_catalog_rejects_boolean_call_count() -> None:
+    """A bool cannot satisfy the integer call-count protocol."""
+    summary = {
+        "old": {"primary_calls": 1, "catalog_receipts": 0, "per_run": [1]},
+        "new": {"primary_calls": 1, "catalog_receipts": 1, "per_run": [1]},
+        "current_http_wire_tools_equal_history_and_export": 1,
+        "unchanged_layers": 1,
+    }
+    routes = {
+        "results": [
+            {
+                "trace_model": 1,
+                "provider_calls": 1,
+                "same_request_tools": True,
+                "same_trace_export": True,
+                "layer_unchanged": True,
+                "expect_offer": False,
+                "offers": 0,
+                "catalogs": [["list_files"]],
+                "routes": [{"tools": ["list_files"]}],
+            }
+        ]
+    }
+    with pytest.raises(ValueError):
+        _catalog159_163(
+            summary,
+            routes,
+            {"max_calls": 1, "retries": 0},
+            {"calls": True, "matched": True, "execution": 0},
+            {"candidates": 1},
+            hashes=dict.fromkeys(range(5), "d" * 64),
+        )
