@@ -7,13 +7,17 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+from scripts.qa_lib.attachments import read_attachments  # noqa: E402
 from scripts.qa_lib.case_registry import project_cases  # noqa: E402
 from scripts.qa_lib.catalog import EVAL_BY_ID  # noqa: E402
+from scripts.qa_lib.control_evidence import verify_controls  # noqa: E402
+from scripts.qa_lib.metric_evidence import verify_metrics  # noqa: E402
 from scripts.qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 
@@ -52,9 +56,7 @@ def test_numeric_variants(suite: str, n: int) -> None:
     assert _project(suite, report)["reason"] == "invalid_report"
 
 
-def test_replay_repeated_locator_does_not_merge_probes() -> None:
-    """同一引用位置的正反探针有不同任务编号，不能互换。"""
-    suite = "numeric-replay"
+def _probe_report() -> dict[str, Any]:
     cases = []
     for key, target in zip(
         [
@@ -88,12 +90,19 @@ def test_replay_repeated_locator_does_not_merge_probes() -> None:
         cases.append(
             {"id": key, "expected": target, "actual": target, "values": int(target != "skip")}
         )
-    report = {
+    return {
         "snapshot": "e84c693d54b46651e7ef0ae07456458bc71aa244a270eb088a3cff90dc4c0830",
         "probes_sha256": "e25de91c331e6878f97f726a4f33a2a6945487cec6e97a610ba17ddc42b32b14",
         "synthetic_controls": cases,
         "ungraded_history": [10, 8, 6],
     }
+
+
+def test_replay_repeated_locator_does_not_merge_probes() -> None:
+    """同一引用位置的正反探针有不同任务编号，不能互换。"""
+    suite = "numeric-replay"
+    report = _probe_report()
+    cases = report["synthetic_controls"]
     (group,) = _project(suite, report)["groups"]
     assert group["summary"]["unique_cases"] == group["summary"]["eligible"] == 11
     assert group["summary"]["negative_controls"]["passed"] == 3
@@ -146,9 +155,7 @@ def test_team_checks_branches_and_refusal_against_registration() -> None:
     assert _project(suite, report)["reason"] == "invalid_report"
 
 
-def test_reproduction_counts_repeat_and_guard_variants_separately() -> None:
-    """复算同一题重测与负控分支不能扩充独立题数。"""
-    suite = "reproduction"
+def _repro_report() -> dict[str, Any]:
     sample = '{"dimension": 64, "pairs": 4096, "levels": [-1, 1]}'
     scaled = "a53542de2a39728cec96815dcd3e1004d587d37260158243fc81ae1d2b09a1ee"
     note = "0ffd64f8efed09805fbaf7a7b90d08d27f67f236dd88df161b0a830d023cde42"
@@ -170,7 +177,7 @@ def test_reproduction_counts_repeat_and_guard_variants_separately() -> None:
         "537fdf869a334fbdf01065061bd0d43c77490436ce56e325283a6def7e24b8b3",
         '{"heads_1_ms": 0.261365, "heads_8_ms": 0.322235}',
     )
-    data = {
+    return {
         "runs": {
             "latency": latency,
             "scaled": run(1),
@@ -190,6 +197,13 @@ def test_reproduction_counts_repeat_and_guard_variants_separately() -> None:
         "repeat_stdout_identical": True,
         "variance_ratio": 64,
     }
+
+
+def test_reproduction_counts_repeat_and_guard_variants_separately() -> None:
+    """复算同一题重测与负控分支不能扩充独立题数。"""
+    suite = "reproduction"
+    data = _repro_report()
+    latency = data["runs"]["latency"]
     main, *controls = _project(suite, data)["groups"]
     assert main["summary"]["unique_cases"] == 2
     assert main["summary"]["eligible"] == 3
@@ -242,3 +256,116 @@ def test_evidence_injection_stays_out_of_artifacts(tmp_path: Path) -> None:
     )
     del report["predictions"]
     assert _project(suite, report)["reason"] == "aggregate_only"
+
+
+def _with_signals(numeric: bool) -> dict[str, Any]:
+    data = _probe_report() if numeric else _repro_report()
+    if numeric:
+        for i in (2, 7, 11):
+            data["synthetic_controls"][i - 1]["audit"] = {"probe": i, "matched": 0, "missing": 1}
+    else:
+        data["guards"] = {
+            name: {
+                "repeat": int(name == "repeat_old_revision"),
+                "http_status": 409,
+                "service_code": code,
+                "stale": int(name != "wrong_fingerprint"),
+                "approved": int(name == "repeat_old_revision"),
+                **(
+                    {"retained": 1, "history_size": 4}
+                    if name == "repeat_old_revision"
+                    else {"same_fingerprint": int(name == "changed_file"), "review": 1}
+                ),
+            }
+            for name, code in data["blocked"].items()
+        }
+    return data
+
+
+def _control_package(tmp_path: Path, suite: str) -> Path:
+    data = _with_signals(suite == "numeric-replay")
+    with patch("scripts.qa_lib.runner._check_eval_prereqs", return_value=[]):
+        plan = build_plan(SelectionRequest(evals=(suite,)))
+    proc = subprocess.CompletedProcess([], 0, json.dumps(data).encode(), b"")
+    with (
+        patch(
+            "scripts.qa_lib.runner._git_metadata",
+            return_value={"commit": "unknown", "branch": None, "dirty": None},
+        ),
+        patch("scripts.qa_lib.runner.subprocess.run", return_value=proc),
+    ):
+        code, report = execute_plan(plan, out_root=tmp_path)
+    assert code == 0
+    return Path(report["summary_json"])
+
+
+@pytest.mark.parametrize("suite", ["numeric-replay", "reproduction"])
+def test_control_readings(tmp_path: Path, suite: str) -> None:
+    """从模拟机器报告核对原生读数，移除读数只留声明，方差单列。"""
+    numeric = suite == "numeric-replay"
+    summary, details = read_attachments(_control_package(tmp_path, suite))
+    assert verify_metrics(summary, details)["suites"][suite]["verified"]
+    rows = verify_controls(summary, details)["records"]
+    assert len(rows) == (3 if numeric else 4)
+    assert sum(r["evidence"] == "variance_ratio" for r in rows) == int(not numeric)
+    assert all(r["finding"] == "detected" for r in rows)
+    readings = [
+        o["measurements"]
+        for g in details[suite]["groups"]
+        for o in g["observations"]
+        if "missing" in o["measurements"] or "repeat" in o["measurements"]
+    ]
+    assert len(readings) == 3
+    changes = (
+        [{"missing": 0}, {"matched": 1}, {"probe": 7}, {"missing": 1.0}]
+        if numeric
+        else [
+            {"approved": 1},
+            {"repeat": 1},
+            {"http_status": 200},
+            {"service_code": 40918},
+            {"review": False},
+        ]
+    )
+    for change in changes:
+        saved = readings[0].copy()
+        readings[0].update(change)
+        assert not verify_metrics(summary, details)["suites"][suite]["verified"]
+        assert (
+            sum(
+                r["finding"] == "detected" and r["evidence"] != "variance_ratio"
+                for r in verify_controls(summary, details)["records"]
+            )
+            < 3
+        )
+        readings[0].update(saved)
+    if not numeric:
+        repeat = next(m for m in readings if m["repeat"])
+        for key in ("retained", "stale", "approved", "history_size"):
+            previous = repeat[key]
+            repeat[key] = 0
+            assert "contradiction" in verify_controls(summary, details)["issues"]
+            repeat[key] = previous
+    for m in readings:
+        m.clear()
+    legacy = verify_controls(summary, details)["records"]
+    assert sum(r["finding"] == "unverified" for r in legacy) == 3
+    assert sum(r["finding"] == "detected" for r in legacy) == int(not numeric)
+
+
+def test_guards_cannot_supply_variance(tmp_path: Path) -> None:
+    """错将审批读数放进已核方差必须阻断，不能新增一次检出。"""
+    summary, details = read_attachments(_control_package(tmp_path, "reproduction"))
+    groups = {g["ledger"]["run"]["variant"]: g for g in details["reproduction"]["groups"]}
+    variance = groups["unscaled_control"]["observations"][0]["measurements"]
+    variance.update(groups["changed_file"]["observations"][0]["measurements"])
+    result = verify_controls(summary, details)
+    assert "contradiction" in result["issues"]
+    assert len(result["records"]) == 4
+    assert (
+        next(r["finding"] for r in result["records"] if r["variant"] == "unscaled_control")
+        == "contradiction"
+    )
+    groups["changed_file"]["controls"]["scaled"] = "PRIVATE_LABEL"
+    result = verify_controls(summary, details)
+    assert not result["records"] and "PRIVATE_LABEL" not in json.dumps(result)

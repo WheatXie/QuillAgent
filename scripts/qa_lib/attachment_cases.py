@@ -73,17 +73,9 @@ def _rebuild(group: Row) -> Row:
     return project_group(plan, run_id=run["run_id"])
 
 
-def check_cases(step: Row, detail: Row, raw: bytes, index: int) -> None:
-    """逐行重放判分、归因与控制组统计，校验索引和原始字节哈希。"""
-    suite = step["name"].removeprefix("eval:")
+def _check_gap(step: Row, detail: Row, expected: Row) -> None:
+    suite = expected["suite"]
     groups = detail["groups"]
-    adapter = ADAPTERS[suite]
-    require(isinstance(groups, list))
-    require(sum(len(g["ledger"]["rows"]) for g in groups) <= adapter.max_trials)
-    require(digest(step["case_summary"]) == digest(case_index(detail, raw, index)))
-    expected: Row = {"suite": suite, "schema_version": 1, "groups": groups, "reason": None}
-    if suite == "agent-state":
-        expected["history"] = {"baseline_id": step["baseline_id"], "reason": "aggregate_only"}
     category = step["diagnostics"]["category"]
     if category in ("missing_prerequisite", "launch_error"):
         require(
@@ -91,7 +83,18 @@ def check_cases(step: Row, detail: Row, raw: bytes, index: int) -> None:
             and detail["reason"]
             == ("launch_error" if category == "launch_error" else "missing_resource")
         )
-    if not groups:
+    if suite in {"team-contrast", "reproduction"} and category == "nonzero_exit":
+        require(
+            not groups
+            and (step["diagnostics"]["stdout"]["bytes"] == 0 or "early_stop" in step["diagnostics"])
+        )
+    if "early_stop" in step["diagnostics"]:
+        require(not groups)
+        expected.update(reason="early_stop", early_stop=step["diagnostics"]["early_stop"])
+    elif not groups:
+        require(
+            suite not in {"team-contrast", "reproduction"} or detail["reason"] != "invalid_report"
+        )
         require(
             detail["reason"]
             in {
@@ -106,6 +109,20 @@ def check_cases(step: Row, detail: Row, raw: bytes, index: int) -> None:
             }
         )
         expected["reason"] = detail["reason"]
+
+
+def check_cases(step: Row, detail: Row, raw: bytes, index: int) -> None:
+    """逐行重放判分、归因与控制组统计，校验索引和原始字节哈希。"""
+    suite = step["name"].removeprefix("eval:")
+    groups = detail["groups"]
+    adapter = ADAPTERS[suite]
+    require(isinstance(groups, list))
+    require(sum(len(g["ledger"]["rows"]) for g in groups) <= adapter.max_trials)
+    require(digest(step["case_summary"]) == digest(case_index(detail, raw, index)))
+    expected: Row = {"suite": suite, "schema_version": 1, "groups": groups, "reason": None}
+    if suite == "agent-state":
+        expected["history"] = {"baseline_id": step["baseline_id"], "reason": "aggregate_only"}
+    _check_gap(step, detail, expected)
     seen = set()
     for group in groups:
         require(adapter.capable and digest(group) == digest(_rebuild(group)))

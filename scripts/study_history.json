@@ -1,0 +1,189 @@
+{
+  "h47-convex": {
+    "tags": [
+      "H47",
+      "H32.convex"
+    ],
+    "date": "2026-12-29",
+    "version": "rag-transfer-v1/H32.convex@61e0e08",
+    "topics": [
+      "evaluation",
+      "retrieval"
+    ],
+    "kind": "frozen_case",
+    "execution_source": "frozen_replay",
+    "grading_source": "interval_containment",
+    "intent": "history_only",
+    "refs": {
+      "eval/baselines/rag-transfer.json": "d569ad3a14313d8bea7809a1bf30df96795e85d22901638bcfa5ccbcaad9c86f",
+      "eval/baselines/rag-crop.json": "7b60adcfc3bd256bb838545b494c99b06b8aa29a06a62798aa74544fc9385917"
+    },
+    "result": {
+      "target": [
+        "P011:7",
+        3157,
+        3289
+      ],
+      "windows": {
+        "full": [
+          2720,
+          3620
+        ],
+        "prefix": [
+          2720,
+          3170
+        ],
+        "query": [
+          2757,
+          3207
+        ],
+        "semantic": [
+          3170,
+          3620
+        ],
+        "center": [
+          2945,
+          3395
+        ]
+      }
+    }
+  },
+  "long-evidence09-85ed39d": {
+    "tags": [
+      "#09",
+      "long-evidence09"
+    ],
+    "date": "2026-12-29",
+    "version": "long-evidence09.v3@85ed39d",
+    "topics": [
+      "evaluation",
+      "retrieval"
+    ],
+    "kind": "preregistered_holdout",
+    "execution_source": "local_execution",
+    "grading_source": "coordinate_rule",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/long-evidence09-85ed39d/confirmation.json": "a57bdf5f7a4961f239d1367b6c6b17fc9e656345832d8b98c75662c27dc79b45"
+    },
+    "result": {
+      "registered_unique_cases": 24,
+      "completed_trials": 24,
+      "full_corpus": {
+        "bm25": {
+          "unique_cases": 20,
+          "trials": 20,
+          "eligible_cases": 20,
+          "complete_cases": 1,
+          "eligible_spans": 34,
+          "complete_spans": 2,
+          "unknown_judgment_cases": 0,
+          "missing_unknown_cases": 0
+        },
+        "rrf_03_07": {
+          "unique_cases": 20,
+          "trials": 20,
+          "eligible_cases": 20,
+          "complete_cases": 1,
+          "eligible_spans": 34,
+          "complete_spans": 1,
+          "unknown_judgment_cases": 0,
+          "missing_unknown_cases": 0
+        }
+      }
+    }
+  },
+  "qa-controls-43b64e1": {
+    "tags": [
+      "qa-controls-43b64e1"
+    ],
+    "date": "2026-12-29",
+    "version": "43b64e17343f",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "aggregate_audit",
+    "execution_source": "mixed_suites",
+    "grading_source": "control_review",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/qa-controls-43b64e1/20261229-085404-43b64e17343f-fb13ef/summary.json": "339cc0dec445c3f2f4cb072a9793d81db114578aa0c1afaee5b0f45056df538f",
+      "eval/runs/folio-20261229/independent-check-43b64e1-full.json": "af48d43b487e50fbd7700f7925d5f99ceff3290b3313dd85189020c4cf2e1ed7",
+      "eval/runs/folio-20261229/control-review-43b64e1.json": "de2533c1154a3d7d4d6db5da00fee5c5a84d1665cd6cfdfddfac41b9022e2323"
+    },
+    "result": {
+      "steps": {
+        "passed": 25,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      "coverage": {
+        "total_trials": 19834,
+        "missing_result": 5,
+        "unknown_judgment": 316,
+        "excluded": 309,
+        "measurement_only": 517,
+        "negative_controls": 1035,
+        "human_review": 0
+      },
+      "by_finding": {
+        "unverified": 28,
+        "detected": 14,
+        "satisfied": 662,
+        "failed": 292,
+        "excluded": 36,
+        "missing_result": 3
+      },
+      "blocked": true
+    }
+  },
+  "archive-26": {
+    "tags": [],
+    "date": "2026-12-29",
+    "version": "b6dda72",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "archive_note",
+    "execution_source": null,
+    "grading_source": null,
+    "intent": "history_only",
+    "refs": {
+      "docs/specs/folio-20261229/experiments/26-badcases.md": "0fc74d5b3a5291b47ae4b3edeff9f62e4ac2571ce436d02e3e646c64a6037d43"
+    },
+    "result": null
+  },
+  "archive-31": {
+    "tags": [],
+    "date": "2026-12-29",
+    "version": "334aaa6",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "archive_note",
+    "execution_source": null,
+    "grading_source": null,
+    "intent": "history_only",
+    "refs": {
+      "docs/specs/folio-20261229/experiments/31-tool-controls.md": "0a2a18e2d268ecbd069f6f6d5e56cd10b8afba80aff2b879aba05effb04e782c"
+    },
+    "result": null
+  },
+  "archive-32": {
+    "tags": [],
+    "date": "2026-12-29",
+    "version": "43b64e1",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "archive_note",
+    "execution_source": null,
+    "grading_source": null,
+    "intent": "history_only",
+    "refs": {
+      "docs/specs/folio-20261229/experiments/32-formula-evidence.md": "b4631460f97220f46a6e47c66ea821bfbc53b4312ac69116b274d367c40e64ac"
+    },
+    "result": null
+  }
+}

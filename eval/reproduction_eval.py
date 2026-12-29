@@ -26,6 +26,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 
+from early_stop import checkpoint, machine, reject
 from quill_agent.experiments.types import Plan, Record, Source
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -158,7 +159,7 @@ def _cleanup(names: set[str]) -> int:
             _docker("rm", "--force", name)
             forced += 1
         if _docker(*args):
-            raise RuntimeError("本次演示容器未能清理")
+            reject("container_remaining")
     return forced
 
 
@@ -221,22 +222,28 @@ class _Paper:
             and snapshot.image == "python:3.13-slim"
             and snapshot.timeout_seconds == 30
         ):
-            raise RuntimeError("待审方案与预先约定的实验不一致")
+            reject("snapshot_binding")
         body = {"approved": True, "fingerprint": reviewed.fingerprint}
         started = _report(await self.api.post(path + "/approve", json=body))
-        assert started.state == "running" and started.approved_at
+        assert started.state == "running" and started.approved_at, reject("approval_started")
         async with asyncio.timeout(45):
             while True:
                 if _ok(await self.api.get(path + "/progress"))["state"] != "running":
                     break
                 await asyncio.sleep(0.08)
         report = _report(await self.api.get(path))
-        assert report.snapshot == snapshot and report.fingerprint == reviewed.fingerprint
-        assert report.state == expected, (report.state, report.result)
+        assert report.snapshot == snapshot and report.fingerprint == reviewed.fingerprint, reject(
+            "snapshot_binding"
+        )
+        assert report.state == expected, reject("run_state")
         out = report.result
-        assert out and out.backend == "docker" and out.image_id and out.exit_code == 0
-        assert out.measured is not None and not out.truncated and not out.error
-        assert json.loads(out.stdout) == {plan.metric: out.measured}
+        assert out and out.backend == "docker" and out.image_id and out.exit_code == 0, reject(
+            "run_output"
+        )
+        assert out.measured is not None and not out.truncated and not out.error, reject(
+            "run_output"
+        )
+        assert json.loads(out.stdout) == {plan.metric: out.measured}, reject("run_output")
         return report
 
 
@@ -260,49 +267,114 @@ def _value(report: Record) -> float:
 
 
 async def _sample_runs(paper: _Paper) -> tuple[Record, Record, Record]:
-    plan = _sample(scaled=True)
-    first = await paper.run(await paper.draft(plan), plan)
-    new = _report(await paper.api.post(f"{paper.path}/{first.id}/repeat"))
-    assert new.id != first.id and new.snapshot.base_id == first.id
-    second = await paper.run(new, plan)
-    assert first.result and second.result and first.result.stdout == second.result.stdout
-    control_plan = _sample(scaled=False)
-    control = await paper.run(await paper.draft(control_plan), control_plan, "mismatch")
-    assert abs(_value(first) - 1) <= _TOLERANCE and abs(_value(control) - 1) > _TOLERANCE
-    assert math.isclose(_value(control), _DIM * _value(first), rel_tol=1e-12)
+    with checkpoint("scaled"):
+        plan = _sample(scaled=True)
+        first = await paper.run(await paper.draft(plan), plan)
+    with checkpoint("repeat"):
+        new = _report(await paper.api.post(f"{paper.path}/{first.id}/repeat"))
+        assert new.id != first.id and new.snapshot.base_id == first.id, reject("repeat_binding")
+        second = await paper.run(new, plan)
+        assert first.result and second.result and first.result.stdout == second.result.stdout, (
+            reject("repeat_output")
+        )
+    with checkpoint("unscaled_control"):
+        control_plan = _sample(scaled=False)
+        control = await paper.run(await paper.draft(control_plan), control_plan, "mismatch")
+        assert abs(_value(first) - 1) <= _TOLERANCE and abs(_value(control) - 1) > _TOLERANCE, (
+            reject("control_range")
+        )
+    with checkpoint("variance_ratio"):
+        assert math.isclose(_value(control), _DIM * _value(first), rel_tol=1e-12), reject(
+            "variance_ratio"
+        )
     return first, second, control
 
 
 def _blocked(response: httpx.Response, code: int) -> int:
-    assert response.status_code == 409 and response.json()["code"] == code
-    return code
-
-
-async def _guards(paper: _Paper, first: Record, pid: str, folder: Path) -> dict[str, int]:
-    draft = await paper.draft(_sample(scaled=True))
-    path = f"{paper.path}/{draft.id}"
-    api = paper.api
-    bad = {"approved": True, "fingerprint": "0" * 64}
-    wrong = _blocked(await api.post(path + "/approve", json=bad), 40917)
-    copy = folder / _NOTE.name
-    source = await asyncio.to_thread(copy.read_bytes)
-    assert sha256(source).hexdigest() == paper.digest
-    await asyncio.to_thread(copy.write_bytes, source + b"\n\nUpdated revision.\n")
-    assert _report(await api.get(path)).stale
-    approval = {"approved": True, "fingerprint": draft.fingerprint}
-    changed = _blocked(await api.post(path + "/approve", json=approval), 40918)
-    parsed = _ok(await api.post(f"/api/files/{paper.fid}/parse"))
-    assert parsed["parse_revision"] == 2
-    await _wait(api, pid, paper.fid, 2)
-    old = f"{paper.path}/{first.id}"
-    stale = _blocked(await api.post(old + "/repeat"), 40918)
-    retained = _report(await api.get(old))
-    assert (
-        retained.stale and retained.result == first.result and retained.snapshot == first.snapshot
+    assert response.status_code == 409, reject(
+        "guard_accepted" if 200 <= response.status_code < 300 else "guard_status"
     )
-    rows = _ok(await api.get(paper.path))["items"]
-    assert len(rows) == 4 and all(row["stale"] for row in rows)
-    assert _report(await api.get(path)).approved_at is None
+    actual = response.json()["code"]
+    assert type(actual) is int and actual == code, reject("guard_binding")
+    return actual
+
+
+def _response(response: httpx.Response, path: str, code: int) -> dict[str, int]:
+    actual = _blocked(response, code)
+    request = response.request
+    assert request.method == "POST" and request.url.path in {path + "/approve", path + "/repeat"}, (
+        reject("guard_binding")
+    )
+    return {
+        "repeat": int(request.url.path.endswith("/repeat")),
+        "http_status": response.status_code,
+        "service_code": actual,
+    }
+
+
+async def _approval(
+    paper: _Paper, draft: Record, body: dict[str, object], code: int
+) -> dict[str, int]:
+    path = f"{paper.path}/{draft.id}"
+    response = await paper.api.post(path + "/approve", json=body)
+    readings = _response(response, path, code)
+    sent = json.loads(response.request.content)
+    assert sent == body and sent["approved"] is True, reject("guard_binding")
+    # 只读同一草稿，避免将第二次拒绝后的终态套用到第一次审批。
+    after = _report(await paper.api.get(path))
+    assert after.id == draft.id and after.fingerprint == draft.fingerprint, reject("guard_binding")
+    return readings | {
+        "same_fingerprint": int(sent["fingerprint"] == draft.fingerprint),
+        "stale": int(after.stale),
+        "approved": int(after.approved_at is not None),
+        "review": int(after.state == "review" and after.result is None),
+    }
+
+
+async def _guards(
+    paper: _Paper, first: Record, pid: str, folder: Path
+) -> dict[str, dict[str, int]]:
+    with checkpoint("wrong_fingerprint"):
+        draft = await paper.draft(_sample(scaled=True))
+        path = f"{paper.path}/{draft.id}"
+        api = paper.api
+        bad = {"approved": True, "fingerprint": "0" * 64}
+        wrong = await _approval(paper, draft, bad, 40917)
+    with checkpoint("changed_file"):
+        copy = folder / _NOTE.name
+        source = await asyncio.to_thread(copy.read_bytes)
+        assert sha256(source).hexdigest() == paper.digest, reject("source_changed")
+        await asyncio.to_thread(copy.write_bytes, source + b"\n\nUpdated revision.\n")
+        assert _report(await api.get(path)).stale, reject("stale_flag")
+        approval = {"approved": True, "fingerprint": draft.fingerprint}
+        changed = await _approval(paper, draft, approval, 40918)
+    with checkpoint("repeat_old_revision"):
+        parsed = _ok(await api.post(f"/api/files/{paper.fid}/parse"))
+        assert parsed["parse_revision"] == 2, reject("revision_binding")
+        await _wait(api, pid, paper.fid, 2)
+        old = f"{paper.path}/{first.id}"
+        stale = _response(await api.post(old + "/repeat"), old, 40918)
+    with checkpoint("retention"):
+        retained = _report(await api.get(old))
+        assert (
+            retained.stale
+            and retained.result == first.result
+            and retained.snapshot == first.snapshot
+        ), reject("retention")
+        rows = _ok(await api.get(paper.path))["items"]
+        assert len(rows) == 4 and all(row["stale"] for row in rows), reject("retention")
+        assert _report(await api.get(path)).approved_at is None, reject("retention")
+        stale.update(
+            stale=int(retained.stale),
+            approved=int(retained.approved_at is not None),
+            retained=int(
+                retained.id == first.id
+                and retained.state == first.state
+                and retained.result == first.result
+                and retained.snapshot == first.snapshot
+            ),
+            history_size=len(rows),
+        )
     return {"wrong_fingerprint": wrong, "changed_file": changed, "repeat_old_revision": stale}
 
 
@@ -312,22 +384,28 @@ async def _suite(api: httpx.AsyncClient, root: Path) -> dict[str, object]:
     folder = root / "projects" / pid
     if not re.fullmatch(r"[0-9a-f]+", pid) or str(folder) != project["path"]:
         raise RuntimeError("仅能使用临时资料目录")
-    latency = await _upload(api, pid, _LATENCY, "增幅为")
-    if not _ok(await api.get(latency.path))["ready"]:
-        raise RuntimeError("需要预装本地镜像 python:3.13-slim，未尝试拉取或宿主执行")
-    plan = _latency(latency.source.quote)
-    original = await latency.run(await latency.draft(plan), plan)
-    values = json.loads(plan.input_json, parse_float=Decimal)
-    reference = (values["heads_8_ms"] / values["heads_1_ms"] - 1) * 100
-    assert math.isclose(_value(original), float(reference), rel_tol=1e-12)
+    with checkpoint("latency"):
+        latency = await _upload(api, pid, _LATENCY, "增幅为")
+        if not _ok(await api.get(latency.path))["ready"]:
+            raise RuntimeError("需要预装本地镜像 python:3.13-slim，未尝试拉取或宿主执行")
+        plan = _latency(latency.source.quote)
+        original = await latency.run(await latency.draft(plan), plan)
+        values = json.loads(plan.input_json, parse_float=Decimal)
+        reference = (values["heads_8_ms"] / values["heads_1_ms"] - 1) * 100
+        assert math.isclose(_value(original), float(reference), rel_tol=1e-12), reject(
+            "latency_value"
+        )
     sample = await _upload(api, pid, _NOTE, "原始点积")
     first, repeat, control = await _sample_runs(sample)
-    blocked = await _guards(sample, first, pid, folder)
-    assert original.result and first.result and control.result and repeat.result
-    assert (
-        len({x.image_id for x in (original.result, first.result, repeat.result, control.result)})
-        == 1
-    )
+    guards = await _guards(sample, first, pid, folder)
+    with checkpoint("images"):
+        assert original.result and first.result and control.result and repeat.result
+        assert (
+            len(
+                {x.image_id for x in (original.result, first.result, repeat.result, control.result)}
+            )
+            == 1
+        ), reject("image_binding")
     return {
         "source": _PAPER,
         "scope": "仅复算报告增幅与模拟 softmax 前分数方差，未重训或复测原硬件",
@@ -343,7 +421,8 @@ async def _suite(api: httpx.AsyncClient, root: Path) -> dict[str, object]:
         },
         "repeat_stdout_identical": True,
         "variance_ratio": _value(control) / _value(first),
-        "blocked": blocked,
+        "blocked": {name: m["service_code"] for name, m in guards.items()},
+        "guards": guards,
         "retained_old_result": True,
     }
 
@@ -375,6 +454,7 @@ def _machine(report: dict[str, Any]) -> dict[str, Any]:
         }
     keys = (
         "blocked",
+        "guards",
         "containers",
         "temporary_directory_removed",
         "retained_old_result",
@@ -389,24 +469,33 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", action="store_true", help="只输出逐题核验与原指标所需的机器报告")
     args = parser.parse_args()
-    if not __debug__:
-        raise RuntimeError("请勿禁用 Python 验收断言")
-    with TemporaryDirectory(prefix="quill-reproduction-") as work:
-        root = Path(work).resolve()
-        with patch.dict(os.environ, _environment(root), clear=True):
-            names: set[str] = set()
-            _observe(names)
-            try:
-                report = asyncio.run(_run(_app(root), root))
-            finally:
-                forced = _cleanup(names)
-            assert len(names) == 4, "预期只有四次已批准的容器运行"
-            report["containers"] = {"started": len(names), "remaining": 0, "forced_cleanup": forced}
-    report["temporary_directory_removed"] = not root.exists()
-    assert report["temporary_directory_removed"]
-    if args.cases:
-        report = _machine(report)
-    print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
+    with machine("reproduction", args.cases):
+        if not __debug__:
+            raise RuntimeError("请勿禁用 Python 验收断言")
+        with TemporaryDirectory(prefix="quill-reproduction-") as work:
+            root = Path(work).resolve()
+            with patch.dict(os.environ, _environment(root), clear=True):
+                names: set[str] = set()
+                _observe(names)
+                try:
+                    report = asyncio.run(_run(_app(root), root))
+                finally:
+                    with checkpoint("cleanup"):
+                        forced = _cleanup(names)
+                with checkpoint("container_count"):
+                    assert len(names) == 4, reject("container_count")
+                    report["containers"] = {
+                        "started": len(names),
+                        "remaining": 0,
+                        "forced_cleanup": forced,
+                    }
+        with checkpoint("directory_check"):
+            report["temporary_directory_removed"] = not root.exists()
+            assert report["temporary_directory_removed"], reject("directory_remaining")
+        if args.cases:
+            report = _machine(report)
+        output = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2)
+    print(output)
 
 
 if __name__ == "__main__":

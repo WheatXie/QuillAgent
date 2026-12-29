@@ -29,9 +29,9 @@ DEFAULT_DATASET = HERE / "datasets" / "state-trials.v1.json"
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
 
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT))
 
-from qa_lib.state_signals import check_control_signal, control_measurements  # noqa: E402
+from scripts.qa_lib.state_signals import check_control_signal, control_measurements  # noqa: E402
 
 # 防止导入生产配置时连接工作区 .env 中的数据库或数据目录。
 os.environ.setdefault("QUILL_DATABASE_URL", "sqlite+aiosqlite:///:memory:")

@@ -117,11 +117,11 @@ def test_behavioral_comparisons_and_missing_results(package: Path) -> None:
     assert all(
         r["purpose"] == "behavioral_negative"
         and r["defect_type"] == "no_evidence"
-        and r["evidence"] == "identity_only"
+        and r["evidence"] == "team_slots"
         for r in team
     )
     assert sum(r["finding"] == "failed" for r in team) == 8
-    assert sum(r["finding"] == "unverified" for r in team) == 4
+    assert sum(r["finding"] == "satisfied" for r in team) == 4
     blind = _rows(result, "memory-arena-blind")
     assert len(blind) == 270
     assert sum(r["finding"] == "excluded" for r in blind) == 36
@@ -209,3 +209,30 @@ def test_counts_do_not_qualify_unregistered_variants(package: Path) -> None:
     result = verify_controls(summary, details)
     record = next(r for r in result["records"] if r["trial_id"] == row["trial_id"])
     assert record["finding"] == "contradiction"
+
+
+@pytest.mark.parametrize(
+    "change", [{"refused": 0}, {"used_slots": 1}, {"arm": 2}, {"used_slots": False}, {"PRIVATE": 1}]
+)
+def test_team_behavior_binding(package: Path, change: Row) -> None:
+    """错臂、拒答矛盾和未授权观测不能核准。"""
+    summary, details = read_attachments(package)
+    group = next(
+        g for g in details["team-contrast"]["groups"] if g["ledger"]["run"]["variant"] == "one3"
+    )
+    trial = next(
+        r["trial_id"] for r in group["ledger"]["rows"] if r["status"] == "abstained_correct"
+    )
+    obs = next(o for o in group["observations"] if o["trial_id"] == trial)
+    assert obs["measurements"]["used_slots"] == 0
+    obs["measurements"].update(change)
+    result = verify_controls(summary, details)
+    assert "PRIVATE" not in json.dumps(result)
+    assert all(r["finding"] == "contradiction" for r in result["records"] if r["trial_id"] == trial)
+    obs["measurements"] = {}
+    assert (
+        next(r for r in verify_controls(summary, details)["records"] if r["trial_id"] == trial)[
+            "finding"
+        ]
+        == "unverified"
+    )

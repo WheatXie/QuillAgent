@@ -5,6 +5,8 @@ from collections import Counter
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Gap, Group, Row
 from qa_lib.evidence_checks import fields, trial
+from qa_lib.retrieval_signals import REJECT as _REJECT
+from qa_lib.retrieval_signals import check_locator
 
 _CASES = "cefd026aa102286f3fe83f5e76486672e8b3c014d46a6fe145393e8b55b96a67"
 _VALID = [
@@ -23,25 +25,6 @@ _VALID = [
     "range",
     "precise-number",
     "precise-word",
-]
-_REJECT = [
-    "absent",
-    "two-lines",
-    "same-line",
-    "wrong-start",
-    "wrong-end",
-    "inside-184",
-    "decimal-tail",
-    "decimal-head",
-    "thousands",
-    "dropped-minus",
-    "inside-word",
-    "unit-code",
-    "digits-apart",
-    "word-apart",
-    "cross-column",
-    "page-gap",
-    "column-range",
 ]
 # 依次冻结 {论文: PDF 字节 SHA256} 与 {论文: 有序页行 ID 列表}。判分不在指纹内。
 _PDFS = "8a56f97070264f5ea6383de66aa5f1853ac608a39bb0873b66d887652ac1f011"
@@ -89,7 +72,7 @@ def annotation(data: Row, *, papers: bool = False) -> list[Group]:
         raise Gap("aggregate_only")
     fields(
         data,
-        "cases_sha256 marks samples fingerprints independent rotations total_pages counts cases papers paper_totals",
+        "cases_sha256 marks observations samples fingerprints independent rotations total_pages counts cases papers paper_totals",
     )
     if data["cases_sha256"] != _CASES:
         raise Gap("fingerprint_mismatch")
@@ -99,6 +82,9 @@ def annotation(data: Row, *, papers: bool = False) -> list[Group]:
     )
     tasks = dict.fromkeys(_VALID + _REJECT, 4)
     require(data["marks"].keys() == tasks.keys())
+    observed = data["observations"]
+    require(observed.keys() == set(_REJECT))
+    require(all(type(v) is list and len(v) == 4 for v in observed.values()))
     rows = []
     cases = {}
     for task in tasks:
@@ -121,6 +107,10 @@ def annotation(data: Row, *, papers: bool = False) -> list[Group]:
                 )
                 | {"attempt": i}
             )
+            if task in _REJECT:
+                m = observed[task][i - 1]
+                require(m and check_locator(rows[-1], task, m) is (mark == "rejected"))
+                rows[-1]["measurements"] = m
         cases[task] = marks[0] if len(set(marks)) == 1 else "inconsistent"
     require(cases == data["cases"] and digest(Counter(cases.values())) == digest(data["counts"]))
     synthetic = Group(

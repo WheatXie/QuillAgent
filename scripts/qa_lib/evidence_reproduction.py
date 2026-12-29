@@ -3,6 +3,7 @@
 import math
 from decimal import Decimal
 
+from qa_lib import tool_signals
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Group, Row
 from qa_lib.evidence_checks import fields, trial
@@ -62,7 +63,8 @@ def reproduction(data: Row) -> list[Group]:
     """按原容差、重复一致性、对照方差比和审批状态分别判断。"""
     fields(
         data,
-        "runs blocked containers temporary_directory_removed retained_old_result repeat_stdout_identical variance_ratio",
+        "runs blocked containers temporary_directory_removed retained_old_result repeat_stdout_identical variance_ratio"
+        + (" guards" if "guards" in data else ""),
     )
     require(data["temporary_directory_removed"] is True and data["retained_old_result"] is True)
     containers = data["containers"]
@@ -119,11 +121,22 @@ def reproduction(data: Row) -> list[Group]:
             | {"measurements": {"variance": control}},
         ),
     ]
+    return groups + _guards(data)
+
+
+def _guards(data: Row) -> list[Group]:
+    groups = []
     require(data["blocked"].keys() == _GUARDS.keys())
+    if "guards" in data:
+        require(data["guards"].keys() == _GUARDS.keys())
     for name, expected in _GUARDS.items():
         code = data["blocked"][name]
         require(type(code) is int and code in _GUARDS.values())
-        groups.append(
-            _control(name, trial("scaled", code == expected, "approval", [name, code, expected]))
-        )
+        row = trial("scaled", code == expected, "approval", [name, code, expected])
+        if "guards" in data:
+            m = data["guards"][name]
+            require(m["service_code"] == code)
+            tool_signals.check("reproduction", name, "scaled", row["status"], m)
+            row["measurements"] = m
+        groups.append(_control(name, row))
     return groups

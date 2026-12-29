@@ -595,6 +595,13 @@ def _observations(
                     [task, key, hit],
                 )
             trial["measurements"] = {"latency_ms": ms}
+            if key in ("direct_miss", "index_miss"):
+                trial["measurements"].update(
+                    removed_hit=int(obs[key][i]),
+                    indexed=int(key == "index_miss"),
+                    document_no=int(doc),
+                    deletion_no=i + 1,
+                )
             rows[key].append(trial)
         samples[key].extend(values)
 

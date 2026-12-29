@@ -2,6 +2,7 @@
 
 import json
 
+from qa_lib import tool_signals
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Gap, Group, Row
 from qa_lib.evidence_checks import fields, registered, trial
@@ -61,20 +62,18 @@ def _judge(item: Row, spec: Row, arm: str, labels: set[str]) -> Row:
     row = trial(
         spec["id"], passed, missed or "abstention", [arm, spec["id"], item], refused=refused
     )
-    if arm == "team" and need:
-        order = (
-            "retrieval",
-            "selection",
-            "truncated",
-            "unused",
-            "verifier",
-            "wrong_slot",
-            "aligned",
-        )
-        row["measurements"] = {
-            f"slot_{i}": order.index(stages[label]) for i, label in enumerate(need, 1)
-        }
+    row["measurements"] = _measurements(arm, spec, item)
     return row
+
+
+def _measurements(arm: str, spec: Row, item: Row) -> Row:
+    need = spec["need"]
+    if not need:
+        return tool_signals.team_slots(arm, spec["id"], item)
+    if arm != "team":
+        return {}
+    order = (*_STAGES, "aligned")
+    return {f"slot_{i}": order.index(item["stages"][label]) for i, label in enumerate(need, 1)}
 
 
 def contrast(data: Row) -> list[Group]:

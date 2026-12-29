@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from qa_lib.attribution import unique_fields
+from qa_lib.cases_qasper import verified_snapshot
 from qa_lib.catalog import registered_test_files
 
 PYTEST_COUNT_RE = re.compile(
@@ -382,13 +383,10 @@ def _parse_rag_scifact(d: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _parse_qasper_evidence(d: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract only the registered local paragraph retrieval metrics from QASPER replay."""
-    dataset = d["dataset"]
-    coverage = d["coverage"]
-    metrics = d["metrics"]
-    if dataset["name"] != "QASPER" or dataset["version"] != "0.3.0" or dataset["split"] != "dev":
-        return []
-    if dataset["questions"] != 1005 or coverage["eligible_retrieval_denominator"] != 888:
-        return []
+    snapshot = verified_snapshot(d)
+    dataset = snapshot["dataset"]
+    coverage = snapshot["coverage"]
+    metrics = snapshot["metrics"]
     body = metrics["body"]
     section = metrics["section_context"]
     delta = metrics["section_minus_body"]
