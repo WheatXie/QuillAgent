@@ -155,6 +155,26 @@ def _count(value: object) -> int | None:
     return value if type(value) is int and 0 <= value <= 10**10 else None
 
 
+def _safe_route(raw: object, node: Node, root: str | None) -> trace_store.Route | None:
+    """回执整体可信才投影。禁止在子助手、其他模型或工具节点上借用主图目录。"""
+    if not root or node["parent_id"] != root or node["kind"] != "model" or node["name"] != "model":
+        return None
+    if not isinstance(raw, dict) or raw.keys() != {"reason", "candidate_count", "tools"}:
+        return None
+    reason, count, tools = raw["reason"], raw["candidate_count"], raw["tools"]
+    if (
+        reason not in ("unknown", "read_only", "explicit", "closed")
+        or type(count) is not int
+        or not isinstance(tools, list)
+        or not len(tools) <= count <= len(_TOOLS)
+        or (reason == "closed") != (count == 0)
+        or any(not isinstance(name, str) or name not in _TOOLS for name in tools)
+        or len(set(tools)) != len(tools)
+    ):
+        return None
+    return {"reason": reason, "candidate_count": count, "tools": list(tools)}
+
+
 def _citation_count(refs: object) -> int | None:
     """只数回执中可定位的证据。跨行去重编号，旧式无编号引用按关联条目计。"""
     if not isinstance(refs, list):
@@ -268,7 +288,9 @@ class _Trace:
         if self.emit:
             self.events.put_nowait({"type": "trace", "run": self.summary(), "node": node})
 
-    def begin(self, kind: Kind, name: str, parent: str | None) -> str | None:
+    def begin(
+        self, kind: Kind, name: str, parent: str | None, route: trace_store.Route | None = None
+    ) -> str | None:
         if self.ended.is_set() or len(self.nodes) >= trace_store.NODE_LIMIT:
             self.truncated = True
             self.dropped_count += 1
@@ -283,19 +305,20 @@ class _Trace:
         if kind in {"approval", "tool", "compression", "verification"} and not parent:
             parent = self.model_id
         self.starts[node_id] = time.monotonic()
-        self._publish(
-            {
-                **_start(),
-                "node_id": node_id,
-                "parent_id": None if kind == "run" else parent or self.id,
-                "kind": kind,
-                "name": label,
-                "attempt": self.attempts[key],
-                "prompt_tokens": None,
-                "completion_tokens": None,
-                "tokens": None,
-            }
-        )
+        node: Node = {
+            **_start(),
+            "node_id": node_id,
+            "parent_id": None if kind == "run" else parent or self.id,
+            "kind": kind,
+            "name": label,
+            "attempt": self.attempts[key],
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "tokens": None,
+        }
+        if self.mode == "agent" and (safe := _safe_route(route, node, self.id)):
+            node["route"] = safe
+        self._publish(node)
         return node_id
 
     def end(self, node_id: str, step: Step) -> None:
@@ -491,7 +514,9 @@ async def standalone_tool(factory: Factory, session_id: str, name: str) -> Async
 
 
 @asynccontextmanager
-async def span(kind: Kind, name: str = "") -> AsyncIterator[Step]:
+async def span(
+    kind: Kind, name: str = "", *, route: trace_store.Route | None = None
+) -> AsyncIterator[Step]:
     """显式边界；无流上下文（如同步调用、单测）不创建节点。"""
     step = Step()
     context = _context.get()
@@ -499,7 +524,7 @@ async def span(kind: Kind, name: str = "") -> AsyncIterator[Step]:
         yield step
         return
     trace, parent = context
-    node_id = trace.begin(kind, name, parent)
+    node_id = trace.begin(kind, name, parent, route)
     if node_id is None:
         yield step
         return
@@ -638,8 +663,12 @@ def _public_run(row: Run, session_id: str) -> Run:
     return run
 
 
-def _public_node(row: Node) -> Node:
-    node = _NODE.validate_python(row, strict=True)
+def _public_node(row: Node, root: str | None) -> Node:
+    clean = row.copy()
+    raw = clean.pop("route", None)
+    node = _NODE.validate_python(clean, strict=True)
+    if route := _safe_route(raw, node, root):
+        node["route"] = route
     _public_timing(node)
     node["node_id"] = _identifier(node.get("node_id")) or ""
     node["parent_id"] = _identifier(node.get("parent_id"))
@@ -669,10 +698,9 @@ async def get_run(factory: Factory, session_id: str, run_id: str) -> Detail:
     if trace and trace.session_id == session_id:
         return {**trace.summary(), "nodes": trace.snapshot()}
     detail = await trace_store.detail(factory, session_id, run_id)
-    return {
-        **_public_run(detail, session_id),
-        "nodes": [_public_node(node) for node in detail["nodes"]],
-    }
+    run = _public_run(detail, session_id)
+    root = run["run_id"] if run["mode"] == "agent" else None
+    return {**run, "nodes": [_public_node(node, root) for node in detail["nodes"]]}
 
 
 async def delete_run(factory: Factory, session_id: str, run_id: str) -> None:
@@ -717,12 +745,12 @@ def _timing(row: Timing) -> dict[str, object]:
     }
 
 
-def _export_span(node: Node) -> dict[str, object]:
+def _export_span(node: Node, root: str | None) -> dict[str, object]:
     kind = node["kind"] if node["kind"] in get_args(Kind.__value__) else "unknown"
     name = node.get("name")
     citations = node.get("citations")
     counts = ("registered", "cited", "inline", "unknown", "retained", "locators")
-    return {
+    result: dict[str, object] = {
         **_timing(node),
         "span_id": _identifier(node.get("node_id")),
         "parent_span_id": _identifier(node.get("parent_id")),
@@ -736,11 +764,15 @@ def _export_span(node: Node) -> dict[str, object]:
         "prompt_tokens": _count(node.get("prompt_tokens")),
         "completion_tokens": _count(node.get("completion_tokens")),
     }
+    if route := _safe_route(node.get("route"), node, root):
+        result["route"] = route
+    return result
 
 
 def diagnostic(detail: Detail) -> dict[str, object]:
     """只投影可核查字段，旧快照不补写新版本或计数。"""
-    spans = [_export_span(node) for node in detail["nodes"]]
+    root = detail.get("run_id") if detail.get("mode") == "agent" else None
+    spans = [_export_span(node, root) for node in detail["nodes"]]
     return {
         **_timing(detail),
         "purpose": "diagnostic",

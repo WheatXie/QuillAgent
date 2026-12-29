@@ -66,6 +66,14 @@ class Citations(TypedDict):
     quantities: NotRequired[QuantityCounts]
 
 
+class Route(TypedDict):
+    """仅记录本次实际派发的内置工具目录。"""
+
+    reason: str
+    candidate_count: int
+    tools: list[str]
+
+
 class Node(Timing):
     """只允许本地关联号、预定义分类与数值。"""
 
@@ -78,6 +86,7 @@ class Node(Timing):
     prompt_tokens: NotRequired[int | None]
     completion_tokens: NotRequired[int | None]
     citations: NotRequired[Citations]
+    route: NotRequired[Route]
 
 
 class Run(Timing):
