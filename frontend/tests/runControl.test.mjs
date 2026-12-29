@@ -6,7 +6,7 @@ import { deriveInlineSummary } from "../src/shell/timelineModel.ts";
 import {
   appendToDraftWithoutOverwrite,
   applySteeringPostFailure,
-  applySteeringPostReceipt,
+  deliverSteering,
   applySteeringSseEvent,
   beginSteeringSend,
   classifyRootTrace,
@@ -18,7 +18,7 @@ import {
   isConfirmedStopStatus,
   reconcileSteeringHistory,
   resolveCancelOutcome,
-  resolveSteeringClientId,
+  prepareSteering,
   runResumableTurn,
   settleSteeringOnRunEnd,
   shouldRestoreDraftOnFailure,
@@ -114,39 +114,101 @@ test("#23 SSE 解析：跨包拆切、多字节 UTF-8、CRLF/多行 data、心�
   assert.equal(parser.hasTrailingPartial(), false);
 });
 
+test("#106 响应丢失先核对，未决只许原号原文重试，收件或明确拒收后再分配", async (t) => {
+  const form = prepareSteering(EMPTY_STEERING_STATE, "  看图 2\n");
+  assert.equal(form.client_sequence, 1);
+  const calls = [];
+  const posts = [];
+  const row = { ...form, run_id: RUN_A, sequence: 1, status: "received", step: null };
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    calls.push(init.method);
+    if (init.method === "POST") {
+      posts.push(JSON.parse(init.body));
+      if (posts.length === 2) return Response.json({ code: 40941 }, { status: 409 });
+      throw new Error("响应丢失");
+    }
+    return Response.json(calls.length === 2 ? [] : [row]);
+  });
+  let state = beginSteeringSend(EMPTY_STEERING_STATE, form);
+  const lost = await deliverSteering("sess-1", RUN_A, form);
+  assert.equal(lost.retryable, true);
+  state = applySteeringPostFailure(state, form.client_id, lost.error, lost.retryable);
+  assert.equal(prepareSteering(state, "看图 2"), null);
+  const retry = prepareSteering(state, form.content, state.entries[0]);
+  assert.deepEqual(retry, form);
+  state = beginSteeringSend(state, retry);
+  const found = await deliverSteering("sess-1", RUN_A, retry, true);
+  assert.deepEqual(posts, [form, form]);
+  assert.deepEqual(calls, ["POST", "GET", "POST", "GET"]);
+  assert.equal(found.error, undefined);
+  state = reconcileSteeringHistory(state, found.items, RUN_A);
+  assert.equal(state.entries[0].status, "received");
+  state = reconcileSteeringHistory(
+    state,
+    [{ ...row, content: "异文", status: "applied", step: 3 }],
+    RUN_A,
+  );
+  assert.equal(state.entries[0].status, "received");
+  const next = prepareSteering(state, "另一条");
+  assert.equal(next.client_sequence, 2);
+  state = beginSteeringSend(state, next);
+  state = applySteeringPostFailure(state, next.client_id, "超过字数限制", false);
+  const edited = prepareSteering(state, "精简后");
+  assert.equal(edited.client_sequence, 2);
+  assert.notEqual(edited.client_id, next.client_id);
+  assert.equal(prepareSteering(EMPTY_STEERING_STATE, "新轮").client_sequence, 1);
+  assert.equal(appendToDraftWithoutOverwrite("新草稿 ", form.content), "新草稿 \n  看图 2\n");
+});
+
+test("#106 同号异文或同键异号不绑定本地原文，缺号终态不受迟到回执影响", async (t) => {
+  const form = prepareSteering(EMPTY_STEERING_STATE, "原文");
+  const event = {
+    type: "steering",
+    run_id: RUN_A,
+    sequence: 2,
+    status: "unapplied",
+    missing_sequence: 1,
+    step: null,
+  };
+  const row = { ...form, ...event, status: "received", missing_sequence: undefined };
+  t.mock.method(globalThis, "fetch", async (_, init) =>
+    init.method === "POST" ? Response.json({ code: 40942 }, { status: 409 }) : Response.json([row]),
+  );
+  const result = await deliverSteering("sess-1", RUN_A, form);
+  assert.equal(result.retryable, false);
+  assert.match(result.error, /冲突/);
+  let state = beginSteeringSend(EMPTY_STEERING_STATE, form);
+  state = applySteeringSseEvent(state, event, RUN_A);
+  state = reconcileSteeringHistory(state, result.items, RUN_A);
+  state = applySteeringPostFailure(state, form.client_id, result.error, false);
+  assert.equal(state.entries[0].missing_sequence, 1);
+  assert.equal(state.entries[0].status, "unapplied");
+  state = reconcileSteeringHistory(
+    beginSteeringSend(EMPTY_STEERING_STATE, form),
+    [{ ...row, sequence: 1, content: "其他原文", status: "applied", step: 3 }],
+    RUN_A,
+  );
+  assert.equal(state.entries[0].content, "其他原文");
+  assert.equal(state.entries[1].status, "sending");
+  assert.equal(state.entries[1].content, form.content);
+  assert.notEqual(state.entries[0].key, state.entries[1].key);
+});
+
+test("#106 明确缺号提示停止与未采用，保留原文供手工处理", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: 40951 }, { status: 409 }));
+  const form = prepareSteering(EMPTY_STEERING_STATE, "原文");
+  const result = await deliverSteering("sess-1", RUN_A, form);
+  assert.match(result.error, /缺少前序.*停止.*未采用/);
+  assert.equal(result.retryable, false);
+});
+
 test("#23 纠偏幂等、SSE/POST/GET 乱序不回退、未采用不伪造、中文草稿与慢响应保护", () => {
   const cid = createSteeringClientId();
   assert.match(cid, STEERING_CLIENT_ID_PATTERN);
 
-  // 同内容失败重试复用 client_id；内容修改必须换新 client_id 防 409 冲突
-  const reused = resolveSteeringClientId({
-    sessionId: "sess-1",
-    runId: RUN_A,
-    content: "保留蓝色那个，只改另一处",
-    previous: {
-      sessionId: "sess-1",
-      runId: RUN_A,
-      clientId: cid,
-      content: "保留蓝色那个，只改另一处",
-    },
-  });
-  assert.equal(reused, cid);
-
-  const edited = resolveSteeringClientId({
-    sessionId: "sess-1",
-    runId: RUN_A,
-    content: "保留蓝色那个，顺便检查图 2",
-    previous: {
-      sessionId: "sess-1",
-      runId: RUN_A,
-      clientId: cid,
-      content: "保留蓝色那个，只改另一处",
-    },
-  });
-  assert.notEqual(edited, cid);
-
+  const form = { client_id: cid, client_sequence: 1, content: "保留蓝色那个，只改另一处" };
+  let state = beginSteeringSend(EMPTY_STEERING_STATE, form);
   // SSE applied 先于 POST received 到达：绝不能从已采用回退到已接收
-  let state = beginSteeringSend(EMPTY_STEERING_STATE, cid, "保留蓝色那个，只改另一处");
   state = applySteeringSseEvent(
     state,
     { type: "steering", run_id: RUN_A, sequence: 1, status: "applied", step: 2 },
@@ -158,12 +220,16 @@ test("#23 纠偏幂等、SSE/POST/GET 乱序不回退、未采用不伪造、中
     { type: "steering", run_id: RUN_B, sequence: 1, status: "unapplied", step: null },
     RUN_A,
   );
-  state = applySteeringPostReceipt(state, cid, "保留蓝色那个，只改另一处", {
-    run_id: RUN_A,
-    sequence: 1,
-    status: "received",
-    step: null,
-  });
+  assert.equal(state.entries[0].status, "sending");
+  state = reconcileSteeringHistory(state, [
+    {
+      ...form,
+      run_id: RUN_A,
+      sequence: 1,
+      status: "received",
+      step: null,
+    },
+  ]);
   assert.equal(state.entries[0].status, "applied");
   assert.equal(state.entries[0].step, 2);
   assert.equal(state.entries[0].sequence, 1);
@@ -201,14 +267,18 @@ test("#23 纠偏幂等、SSE/POST/GET 乱序不回退、未采用不伪造、中
   assert.equal(state.entries[0].step, 2);
 
   // 未被模型采用的第二条在运行结束时落为 unapplied，绝不伪造 applied
-  const cid2 = createSteeringClientId();
-  state = beginSteeringSend(state, cid2, "补充看下表 3");
-  state = applySteeringPostReceipt(state, cid2, "补充看下表 3", {
-    run_id: RUN_A,
-    sequence: 2,
-    status: "received",
-    step: null,
-  });
+  const next = prepareSteering(state, "补充看下表 3");
+  assert.equal(next.client_sequence, 2);
+  state = beginSteeringSend(state, next);
+  state = reconcileSteeringHistory(state, [
+    {
+      ...next,
+      run_id: RUN_A,
+      sequence: 2,
+      status: "received",
+      step: null,
+    },
+  ]);
   state = settleSteeringOnRunEnd(state);
   assert.equal(state.entries[1].status, "unapplied");
   assert.equal(state.entries[1].step, null);
@@ -877,8 +947,10 @@ test("#23 API 线协议：steerRun POST/GET 与 resumable 参数编码正确且�
 
   const postReceipt = await api.steerRun("sess-1", RUN_A, {
     client_id: "cid_1",
+    client_sequence: 1,
     content: "保留蓝色那个",
   });
+  assert.equal(calls[0].body.client_sequence, 1);
   assert.equal(postReceipt.sequence, 1);
   assert.equal(postReceipt.status, "received");
 

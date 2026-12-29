@@ -67,7 +67,6 @@ import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
   api,
-  ApiFailure,
   type NormalizedBox,
   type ResearchContext,
   type RunDetail,
@@ -77,14 +76,14 @@ import {
 import {
   appendToDraftWithoutOverwrite,
   applySteeringPostFailure,
-  applySteeringPostReceipt,
   applySteeringSseEvent,
   beginSteeringSend,
   EMPTY_STEERING_STATE,
   isConfirmedStopStatus,
   reconcileSteeringHistory,
   resolveCancelOutcome,
-  resolveSteeringClientId,
+  prepareSteering,
+  deliverSteering,
   settleSteeringOnRunEnd,
   shouldRestoreDraftOnFailure,
   summarizeSteeringForTimeline,
@@ -2167,7 +2166,11 @@ function ReplyView({
           onLocatePreview={onLocatePreview}
           onReloadStudioLayer={onReloadStudioLayer}
           resolveFileName={resolveFileName}
-          onRetrySteering={(entry) => actions.retrySteering(turn.id, version.id, entry)}
+          onRetrySteering={
+            live && !reply.streamDone
+              ? (entry) => actions.retrySteering(turn.id, version.id, entry)
+              : undefined
+          }
           onRefillDraft={actions.refillDraft}
           onCopied={actions.copied}
         >
@@ -2901,7 +2904,8 @@ const EMPTY_THREAD: Thread = { root: null, turns: {} };
 
 function withSteeringHistory(reply: ThreadReply, items: SteeringHistoryItem[], runId: string) {
   if (reply.runId && reply.runId !== runId) return reply;
-  const steering = reconcileSteeringHistory(reply.steering, items, runId);
+  const history = reconcileSteeringHistory(reply.steering, items, runId);
+  const steering = reply.streamDone ? settleSteeringOnRunEnd(history) : history;
   const activity = steering.entries.reduce(
     (entries, item) => appendActivityEvent(entries, { type: "steering_entry", entryKey: item.key }),
     reply.activity,
@@ -3336,12 +3340,6 @@ export function AiChat({
   const [steeringSending, setSteeringSending] = useState(false);
   const steeringInFlightRef = useRef(false);
   const [steeringNotice, setSteeringNotice] = useState<string | null>(null);
-  const lastFailedSteeringRef = useRef<{
-    sessionId: string;
-    runId: string;
-    clientId: string;
-    content: string;
-  } | null>(null);
   const setAttachments = useCallback(
     (next: ChatAttachment[] | ((current: ChatAttachment[]) => ChatAttachment[])) => {
       const targetId = activeRef.current;
@@ -4103,6 +4101,14 @@ export function AiChat({
               : appendActivityEvent(current.activity, event),
           }));
         } else if (event.type === "error") {
+          const latest = findReply(active);
+          if (
+            latest?.runSessionId &&
+            latest.runId &&
+            Object.keys(latest.steering.receiptsBySeq).length
+          ) {
+            syncSteering(latest.runSessionId, latest.runId);
+          }
           throw new Error(event.message);
         }
       }
@@ -4397,15 +4403,13 @@ export function AiChat({
     const originChatId = active.chatId;
     const originTurnId = active.turnId;
     const originVersionId = active.versionId;
-    const clientId =
-      options.retryEntry?.clientId && options.retryEntry.content === check.content
-        ? options.retryEntry.clientId
-        : resolveSteeringClientId({
-            sessionId: sid!,
-            runId: rid!,
-            content: check.content,
-            previous: lastFailedSteeringRef.current,
-          });
+    const form = prepareSteering(reply.steering, check.content, options.retryEntry);
+    if (!form) {
+      const message = "上一条收件尚未确认，请先在原条目重试，或保留草稿到下一轮。";
+      setSteeringNotice(message);
+      announce(message);
+      return;
+    }
 
     steeringInFlightRef.current = true;
     setSteeringSending(true);
@@ -4414,10 +4418,10 @@ export function AiChat({
     updateThread(originChatId, (thread) =>
       withReply(thread, originTurnId, originVersionId, (current) => ({
         ...current,
-        steering: beginSteeringSend(current.steering, clientId, check.content),
+        steering: beginSteeringSend(current.steering, form),
         activity: appendActivityEvent(current.activity, {
           type: "steering_entry",
-          entryKey: `cid:${clientId}`,
+          entryKey: `cid:${form.client_id}`,
         }),
       })),
     );
@@ -4426,116 +4430,33 @@ export function AiChat({
       setInputFor(originChatId, "");
     }
 
-    void api
-      .steerRun(
-        sid!,
-        rid!,
-        { client_id: clientId, content: check.content },
-        AbortSignal.timeout(10000),
-      )
-      .then((receipt) => {
-        if (receipt.run_id !== rid) return;
-        if (lastFailedSteeringRef.current?.clientId === clientId) {
-          lastFailedSteeringRef.current = null;
-        }
-        const targetChatId =
-          chatsRef.current.find((item) => item.id === originChatId)?.id ??
-          chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
-        if (!targetChatId) return;
-        updateThread(targetChatId, (thread) =>
-          withReply(thread, originTurnId, originVersionId, (current) => ({
-            ...current,
-            steering: applySteeringPostReceipt(current.steering, clientId, check.content, receipt),
-          })),
+    const retry = reply.steering.entries.some((entry) => entry.clientId === form.client_id);
+    void deliverSteering(sid!, rid!, form, retry)
+      .then(({ items, error, retryable }) => {
+        const target = chatsRef.current.find((item) => item.thread.turns[originTurnId]);
+        if (!target) return;
+        updateThread(target.id, (thread) =>
+          withReply(thread, originTurnId, originVersionId, (current) => {
+            const next = withSteeringHistory(current, items, rid!);
+            if (!error || current.runId !== rid) return next;
+            return {
+              ...next,
+              steering: applySteeringPostFailure(next.steering, form.client_id, error, !!retryable),
+            };
+          }),
         );
-        announce(
-          receipt.status === "applied"
-            ? receipt.step != null
-              ? `追加指令已在第 ${receipt.step} 步采用`
-              : "追加指令已采用"
-            : "追加指令已接收，待下一步生效",
-        );
-      })
-      .catch((error: unknown) => {
-        const failure = error instanceof ApiFailure ? error : null;
-        const status = failure?.status ?? 0;
-        const retryable = status === 0 || status === 408 || status === 429 || status >= 500;
-        const message =
-          failure?.message ||
-          (error instanceof Error && error.message
-            ? error.message
-            : "追加指令未送达，请重试或稍后发送。");
-
-        if (retryable) {
-          lastFailedSteeringRef.current = {
-            sessionId: sid!,
-            runId: rid!,
-            clientId,
-            content: check.content,
-          };
-        } else if (lastFailedSteeringRef.current?.clientId === clientId) {
-          lastFailedSteeringRef.current = null;
-        }
-
-        const targetChatId =
-          chatsRef.current.find((item) => item.id === originChatId)?.id ??
-          chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
-        if (targetChatId) {
-          updateThread(targetChatId, (thread) =>
-            withReply(thread, originTurnId, originVersionId, (current) => ({
-              ...current,
-              steering: applySteeringPostFailure(current.steering, clientId, message, retryable),
-            })),
-          );
-        }
-
-        // 慢响应失败绝不覆盖用户已经开始输入的新草稿；仅当输入框仍为空且同会话时自动保留回填
-        const currentDraftNow = draftsRef.current[originChatId]?.text ?? "";
         if (
-          !options.retryEntry &&
+          error &&
+          !retryable &&
+          !retry &&
+          streamRef.current === active &&
           shouldRestoreDraftOnFailure({
             activeSessionId: activeRef.current,
             originSessionId: originChatId,
-            currentDraft: currentDraftNow,
+            currentDraft: draftsRef.current[originChatId]?.text ?? "",
           })
         ) {
-          setInputFor(originChatId, check.content);
-        }
-        if (activeRef.current === originChatId) {
-          setSteeringNotice(message);
-        }
-        announce(message);
-
-        // 疑似响应丢失时尝试只读对账 GET /steer，确认服务端是否已落库
-        if (retryable && sid && rid) {
-          void api
-            .listSteering(sid, rid, AbortSignal.timeout(5000))
-            .then((items) => {
-              const matched = items.find(
-                (item) => item.run_id === rid && item.client_id === clientId,
-              );
-              if (matched) {
-                if (lastFailedSteeringRef.current?.clientId === clientId) {
-                  lastFailedSteeringRef.current = null;
-                }
-                if ((draftsRef.current[originChatId]?.text ?? "") === check.content) {
-                  setInputFor(originChatId, "");
-                }
-                if (activeRef.current === originChatId) {
-                  setSteeringNotice(null);
-                }
-              }
-              const targetId =
-                chatsRef.current.find((item) => item.id === originChatId)?.id ??
-                chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
-              if (!targetId) return;
-              updateThread(targetId, (thread) =>
-                withReply(thread, originTurnId, originVersionId, (current) =>
-                  withSteeringHistory(current, items, rid),
-                ),
-              );
-            })
-            .catch(() => {});
+          setInputFor(originChatId, form.content);
         }
       })
       .finally(() => {
