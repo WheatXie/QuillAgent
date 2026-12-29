@@ -104,7 +104,10 @@ def _load_registry() -> dict[str, Any]:
                     if not character.isspace()
                 ):
                     raise ValueError("segment_font_glyph")
-                if any(source_font.text_length(line, REGION_FONT_SIZE) > x1 - x0 for line in lines):
+                if any(
+                    source_font.text_length(line, cast(int, REGION_FONT_SIZE)) > x1 - x0
+                    for line in lines
+                ):
                     raise ValueError("segment_line_overflow")
                 if y0 + 13 + max(0, len(lines) - 1) * REGION_LINE_GAP + REGION_FONT_SIZE > y1:
                     raise ValueError("segment_height_overflow")
@@ -187,12 +190,14 @@ def _assert_pairs(registry: dict[str, Any], pairs: dict[tuple[str, str], Path]) 
         scan = pymupdf.open(pairs[(doc_id, "raster_scan")])
         if len(vector) != len(doc_spec["pages"]) or len(scan) != len(vector):
             raise ValueError("paired_page_count")
-        for vector_page, scan_page in zip(vector, scan, strict=True):
+        for page_index in range(len(vector)):
+            vector_page = vector[page_index]
+            scan_page = scan[page_index]
             if not math.isclose(vector_page.rect.width, scan_page.rect.width, abs_tol=0.01):
                 raise ValueError("paired_page_width")
             if not math.isclose(vector_page.rect.height, scan_page.rect.height, abs_tol=0.01):
                 raise ValueError("paired_page_height")
-            if not scan_page.get_images(full=True) or scan_page.get_text().strip():
+            if not scan_page.get_images(full=True) or cast(str, scan_page.get_text()).strip():
                 raise ValueError("scan_not_image_only")
         vector.close()
         scan.close()
@@ -261,13 +266,30 @@ def _page_streams(payload: RunPayload) -> tuple[dict[int, str], dict[int, list[d
         sep = " " if existing else ""
         start = len(existing) + len(sep)
         pages[page] = existing + sep + text
+        line_spans: list[dict[str, Any]] = []
+        line_cursor = 0
+        for line in block.get("lines", []):
+            line_text = _canonical(str(line.get("text", "")))
+            if not line_text:
+                continue
+            line_start = text.find(line_text, line_cursor)
+            if line_start < 0:
+                continue
+            line_spans.append(
+                {
+                    "start": start + line_start,
+                    "end": start + line_start + len(line_text),
+                    "bbox": line.get("bbox"),
+                }
+            )
+            line_cursor = line_start + len(line_text)
         blocks_by_page.setdefault(page, []).append(
             {
                 "index": index,
                 "start": start,
                 "end": start + len(text),
                 "bbox": block["bbox"],
-                "lines": block.get("lines", []),
+                "lines": line_spans,
             }
         )
     return pages, blocks_by_page
@@ -305,8 +327,10 @@ def _evaluate_sample(
     location_hits = 0
     location_failures = 0
     line_location_hits = 0
+    line_location_failures = 0
+    line_location_unavailable = 0
     block_location_hits = 0
-    positions: dict[str, int] = {}
+    positions: dict[str, tuple[int, int]] = {}
     segment_pages: dict[str, int] = {}
     unique_counts: dict[str, int] = {}
 
@@ -330,32 +354,52 @@ def _evaluate_sample(
             for span in spans
             if span["start"] < occurrence + len(expected) and span["end"] > occurrence
         ]
-        first_block_index = min((int(span["index"]) for span in participants), default=-1)
-        positions[str(segment["id"])] = first_block_index
+        first_participant = (
+            min(participants, key=lambda span: int(span["index"])) if participants else None
+        )
+        if first_participant is not None:
+            positions[str(segment["id"])] = (
+                int(first_participant["index"]),
+                max(0, occurrence - int(first_participant["start"])),
+            )
         segment_pages[str(segment["id"])] = page_number
+        segment_end = occurrence + len(expected)
         exact_line_boxes = [
             line["bbox"]
             for span in participants
             for line in span["lines"]
-            if _canonical(str(line.get("text", ""))) == expected
+            if line["bbox"] and int(line["start"]) < segment_end and int(line["end"]) > occurrence
         ]
-        found_box = _box_union(exact_line_boxes or [span["bbox"] for span in participants])
-        if _intersects(found_box, [float(value) for value in segment["box"]]):
+        truth_box = [float(value) for value in segment["box"]]
+        block_box = _box_union([span["bbox"] for span in participants])
+        if _intersects(block_box, truth_box):
             location_hits += 1
-            if exact_line_boxes:
-                line_location_hits += 1
-            else:
-                block_location_hits += 1
+            block_location_hits += 1
         else:
             location_failures += 1
+        if exact_line_boxes:
+            if _intersects(_box_union(exact_line_boxes), truth_box):
+                line_location_hits += 1
+            else:
+                line_location_failures += 1
+        else:
+            line_location_unavailable += 1
 
     ordered_pairs = 0
     order_inversions = 0
     page_order_inversions = 0
+    missing_order_pairs = 0
+    duplicate_order_pairs = 0
     for left, right in itertools.pairwise(segments):
         left_id = str(left["id"])
         right_id = str(right["id"])
-        if unique_counts.get(left_id) != 1 or unique_counts.get(right_id) != 1:
+        left_count = unique_counts.get(left_id, 0)
+        right_count = unique_counts.get(right_id, 0)
+        if left_count == 0 or right_count == 0:
+            missing_order_pairs += 1
+            continue
+        if left_count != 1 or right_count != 1:
+            duplicate_order_pairs += 1
             continue
         ordered_pairs += 1
         if positions[left_id] > positions[right_id]:
@@ -380,8 +424,14 @@ def _evaluate_sample(
         "location_hits": location_hits,
         "location_failures": location_failures,
         "line_location_hits": line_location_hits,
+        "line_location_failures": line_location_failures,
+        "line_location_unavailable": line_location_unavailable,
         "block_location_hits": block_location_hits,
         "reading_order_pairs": ordered_pairs,
+        "reading_order_total_pairs": max(0, len(segments) - 1),
+        "reading_order_unscorable_pairs": missing_order_pairs + duplicate_order_pairs,
+        "reading_order_missing_pairs": missing_order_pairs,
+        "reading_order_duplicate_pairs": duplicate_order_pairs,
         "reading_order_inversions": order_inversions,
         "reading_order_accuracy": (
             round((ordered_pairs - order_inversions) / ordered_pairs, 6) if ordered_pairs else None
@@ -409,6 +459,36 @@ def _fake_payload_with_order(
             gold["blocks"][indices[0]],
         )
     return gold
+
+
+def _fake_payload_with_same_block_reversal(
+    doc_spec: dict[str, Any], registry: dict[str, Any]
+) -> RunPayload:
+    """Combine the first two registered segments into one reversed text block."""
+    payload = _gold_payload(doc_spec, registry)
+    page_spec = doc_spec["pages"][0]
+    first, second = page_spec["segments"][:2]
+    page_number = int(page_spec["page"])
+    first_box = [float(value) for value in first["box"]]
+    second_box = [float(value) for value in second["box"]]
+    merged = schema.make_block(
+        doc=str(doc_spec["id"]),
+        page=page_number,
+        index=0,
+        bbox=_box_union([first_box, second_box]) or first_box,
+        type="text",
+        text=f"{second['text']}\n{first['text']}",
+        source="synthetic-counterexample",
+    )
+    payload["blocks"] = [
+        merged,
+        *[
+            block
+            for index, block in enumerate(payload["blocks"])
+            if not (block["page"] == page_number and index < 2)
+        ],
+    ]
+    return payload
 
 
 def synthetic_check(registry: dict[str, Any]) -> dict[str, Any]:
@@ -439,6 +519,15 @@ def synthetic_check(registry: dict[str, Any]) -> dict[str, Any]:
     }:
         raise AssertionError("order_counterexample")
 
+    same_block_reversed = _fake_payload_with_same_block_reversal(doc, registry)
+    same_block_result = _evaluate_sample(doc, same_block_reversed, registry)
+    if (
+        same_block_result["exact_text_hits"] != expected
+        or same_block_result["reading_order_pairs"] != expected - 1
+        or same_block_result["reading_order_inversions"] != 1
+    ):
+        raise AssertionError("same_block_order_counterexample")
+
     cross_page_reversed = _gold_payload(doc, registry)
     cross_page_reversed["blocks"] = [
         block for block in cross_page_reversed["blocks"] if block["page"] == 2
@@ -454,6 +543,8 @@ def synthetic_check(registry: dict[str, Any]) -> dict[str, Any]:
     if (
         missing_result["missing_pages"] != 1
         or missing_result["missing_segments"] != 4
+        or missing_result["reading_order_missing_pairs"] != 4
+        or missing_result["reading_order_duplicate_pairs"] != 0
         or not {"missing_page", "missing_segment"}.issubset(missing_classes)
     ):
         raise AssertionError("missing_page_counterexample")
@@ -466,6 +557,8 @@ def synthetic_check(registry: dict[str, Any]) -> dict[str, Any]:
     if (
         duplicate_result["exact_text_hits"] != expected
         or duplicate_result["duplicate_extra_occurrences"] != 1
+        or duplicate_result["reading_order_missing_pairs"] != 0
+        or duplicate_result["reading_order_duplicate_pairs"] != 1
         or "duplicate_text" not in {item["class"] for item in _badcase_summary(duplicate_result)}
     ):
         raise AssertionError("duplicate_counterexample")
@@ -518,9 +611,12 @@ def synthetic_check(registry: dict[str, Any]) -> dict[str, Any]:
         },
         "negative_controls": {
             "order_swap": "detected",
+            "same_block_order": "detected",
             "cross_page_order": "detected",
             "page_omission": "detected",
+            "missing_order_pairs": "reported",
             "duplicate_text": "detected",
+            "duplicate_order_pairs": "reported",
             "empty_result": "detected",
         },
         "result_boundary": "synthetic-only; no parser execution; no raw text or paths",
@@ -529,10 +625,10 @@ def synthetic_check(registry: dict[str, Any]) -> dict[str, Any]:
 
 def _page_sizes_of(pdf_path: Path) -> dict[str, list[float]]:
     document = pymupdf.open(pdf_path)
-    sizes = {
-        str(index + 1): [round(page.rect.width, 2), round(page.rect.height, 2)]
-        for index, page in enumerate(document)
-    }
+    sizes: dict[str, list[float]] = {}
+    for index in range(len(document)):
+        page = document[index]
+        sizes[str(index + 1)] = [round(page.rect.width, 2), round(page.rect.height, 2)]
     document.close()
     return sizes
 
@@ -658,6 +754,7 @@ def _isolated_environment(tmp_root: Path) -> dict[str, str]:
         "TRANSFORMERS_OFFLINE": "1",
         "HF_HUB_DISABLE_TELEMETRY": "1",
         "MINERU_DEVICE_MODE": "cpu",
+        "PYTHON_DOTENV_DISABLED": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
 
@@ -848,10 +945,15 @@ def _sample_metrics_payload(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "document": {
             "reading_order_pairs": item["reading_order_pairs"],
+            "reading_order_total_pairs": item["reading_order_total_pairs"],
+            "reading_order_unscorable_pairs": item["reading_order_unscorable_pairs"],
+            "reading_order_missing_pairs": item["reading_order_missing_pairs"],
+            "reading_order_duplicate_pairs": item["reading_order_duplicate_pairs"],
             "reading_order_inversions": item["reading_order_inversions"],
             "reading_order_accuracy": item["reading_order_accuracy"],
+            "reading_order_primary_basis": "global block index, then normalized offset within block",
             "page_order_inversions": item["page_order_inversions"],
-            "score_reading_order": item["score_RO"],
+            "score_RO_block_level": item["score_RO"],
             "elapsed_ms": item["elapsed_ms"],
             "wall_ms": item["wall_ms"],
             "PERF_seconds": item["PERF"],
@@ -868,9 +970,13 @@ def _sample_metrics_payload(item: dict[str, Any]) -> dict[str, Any]:
             "exact_text_hits": item["exact_text_hits"],
             "missing_segments": item["missing_segments"],
             "duplicate_extra_occurrences": item["duplicate_extra_occurrences"],
+            "location_primary_basis": "union of intersecting text/title block rectangles",
             "location_hits": item["location_hits"],
             "location_failures": item["location_failures"],
             "line_location_hits": item["line_location_hits"],
+            "line_location_failures": item["line_location_failures"],
+            "line_location_unavailable": item["line_location_unavailable"],
+            "line_location_basis": "supplemental union of matched line rectangles",
             "block_location_hits": item["block_location_hits"],
         },
     }
@@ -895,6 +1001,19 @@ def _aggregate(
     attempted_runs: int,
 ) -> dict[str, Any]:
     by_doc: dict[str, list[str]] = {str(doc["id"]): [] for doc in registry["documents"]}
+    docs_by_id = {str(doc["id"]): doc for doc in registry["documents"]}
+
+    def _run_denominator(result: dict[str, Any], key: str) -> int:
+        doc_spec = docs_by_id.get(str(result["sample"])[:-1])
+        if doc_spec is None:
+            return 0
+        if key == "pages":
+            return len(doc_spec["pages"])
+        segments = sum(len(page["segments"]) for page in doc_spec["pages"])
+        if key == "segments":
+            return segments
+        return max(0, segments - 1)
+
     for result in run_results:
         code = str(result["sample"])
         doc_id = code[:-1]
@@ -916,8 +1035,51 @@ def _aggregate(
         len(statuses) == len(VARIANTS) and all(status == "empty_result" for status in statuses)
         for statuses in by_doc.values()
     )
+    completed_results = [
+        result for result in run_results if result["status"] in {"scored", "empty_result"}
+    ]
+    document_tr: dict[str, list[float]] = {doc_id: [] for doc_id in by_doc}
+    for sample, result in zip(samples, completed_results, strict=False):
+        doc_id = str(result["sample"])[:-1]
+        if doc_id in document_tr:
+            document_tr[doc_id].append(float(sample["TR_length_weighted"]))
+    sample_tr_values = [float(item["TR_length_weighted"]) for item in samples]
+    document_tr_means = {
+        doc_id: sum(values) / len(values) for doc_id, values in document_tr.items() if values
+    }
+    not_run_runs = sum(result["status"] == "not_run" for result in run_results)
+    visible_error_runs = sum(result["status"] == "visible_error" for result in run_results)
+    empty_result_runs = sum(result["status"] == "empty_result" for result in run_results)
+    planned_page_observations = sum(_run_denominator(item, "pages") for item in run_results)
+    planned_segment_observations = sum(_run_denominator(item, "segments") for item in run_results)
+    planned_order_pairs = sum(_run_denominator(item, "order_pairs") for item in run_results)
+    not_run_page_observations = sum(
+        _run_denominator(item, "pages") for item in run_results if item["status"] == "not_run"
+    )
+    failed_page_observations = sum(
+        _run_denominator(item, "pages") for item in run_results if item["status"] == "visible_error"
+    )
+    not_run_segment_observations = sum(
+        _run_denominator(item, "segments") for item in run_results if item["status"] == "not_run"
+    )
+    failed_segment_observations = sum(
+        _run_denominator(item, "segments")
+        for item in run_results
+        if item["status"] == "visible_error"
+    )
+    not_run_order_pair_observations = sum(
+        _run_denominator(item, "order_pairs") for item in run_results if item["status"] == "not_run"
+    )
+    failed_order_pair_observations = sum(
+        _run_denominator(item, "order_pairs")
+        for item in run_results
+        if item["status"] == "visible_error"
+    )
     order_pairs = sum(item["reading_order_pairs"] for item in samples)
     order_inversions = sum(item["reading_order_inversions"] for item in samples)
+    order_unscorable = sum(item["reading_order_unscorable_pairs"] for item in samples)
+    order_missing = sum(item["reading_order_missing_pairs"] for item in samples)
+    order_duplicate = sum(item["reading_order_duplicate_pairs"] for item in samples)
     return {
         "document": {
             "registered_documents": len(by_doc),
@@ -926,10 +1088,23 @@ def _aggregate(
             "failed_documents": failed_docs,
             "not_run_documents": not_run_docs,
             "all_empty_documents": all_empty_docs,
+            "empty_result_runs": empty_result_runs,
+            "visible_error_runs": visible_error_runs,
             "planned_document_variants": len(run_results),
             "attempted_document_variants": attempted_runs,
-            "not_run_document_variants": sum(item["status"] == "not_run" for item in run_results),
+            "not_run_document_variants": not_run_runs,
+            "document_variant_status_mismatch_count": abs(len(samples) - len(completed_results)),
+            "planned_reading_order_pairs": planned_order_pairs,
+            "measured_reading_order_pair_observations": sum(
+                item["reading_order_total_pairs"] for item in samples
+            ),
+            "not_run_reading_order_pair_observations": not_run_order_pair_observations,
+            "failed_reading_order_pair_observations": failed_order_pair_observations,
             "reading_order_pairs": order_pairs,
+            "reading_order_primary_basis": "global block index, then normalized offset within block",
+            "reading_order_unscorable_pairs": order_unscorable,
+            "reading_order_missing_pairs": order_missing,
+            "reading_order_duplicate_pairs": order_duplicate,
             "reading_order_inversions": order_inversions,
             "reading_order_accuracy": (
                 round((order_pairs - order_inversions) / order_pairs, 6) if order_pairs else None
@@ -940,18 +1115,35 @@ def _aggregate(
             "denominator_note": "Each engine runs two registered source documents in both variants; page denominator is 8 and segment denominator is 32 when all four runs complete.",
         },
         "page": {
-            "expected_pages": sum(item["expected_pages"] for item in samples),
+            "expected_pages": planned_page_observations,
+            "measured_page_observations": sum(item["expected_pages"] for item in samples),
+            "not_run_page_observations": not_run_page_observations,
+            "failed_page_observations": failed_page_observations,
             "pages_with_content": sum(item["pages_with_content"] for item in samples),
             "empty_pages": sum(item["empty_pages"] for item in samples),
             "missing_pages": sum(item["missing_pages"] for item in samples),
-            "mean_TR_length_weighted": (
-                round(sum(item["TR_length_weighted"] for item in samples) / len(samples), 6)
-                if samples
+            "sample_mean_TR_length_weighted": (
+                round(sum(sample_tr_values) / len(sample_tr_values), 6)
+                if sample_tr_values
                 else None
             ),
+            "document_macro_mean_TR_length_weighted": (
+                round(sum(document_tr_means.values()) / len(document_tr_means), 6)
+                if document_tr_means
+                else None
+            ),
+            "document_macro_covered_documents": len(document_tr_means),
+            "document_macro_registered_documents": len(by_doc),
+            "document_macro_excluded_documents": len(by_doc) - len(document_tr_means),
+            "document_TR_length_weighted_means": {
+                doc_id: round(value, 6) for doc_id, value in sorted(document_tr_means.items())
+            },
         },
         "segment": {
-            "expected_segments": sum(item["expected_segments"] for item in samples),
+            "expected_segments": planned_segment_observations,
+            "measured_segment_observations": sum(item["expected_segments"] for item in samples),
+            "not_run_segment_observations": not_run_segment_observations,
+            "failed_segment_observations": failed_segment_observations,
             "exact_text_hits": sum(item["exact_text_hits"] for item in samples),
             "missing_segments": sum(item["missing_segments"] for item in samples),
             "duplicate_extra_occurrences": sum(
@@ -960,7 +1152,13 @@ def _aggregate(
             "location_hits": sum(item["location_hits"] for item in samples),
             "location_failures": sum(item["location_failures"] for item in samples),
             "location_denominator": sum(item["exact_text_hits"] for item in samples),
+            "location_primary_basis": "union of intersecting text/title block rectangles",
             "line_location_hits": sum(item["line_location_hits"] for item in samples),
+            "line_location_failures": sum(item["line_location_failures"] for item in samples),
+            "line_location_unavailable": sum(item["line_location_unavailable"] for item in samples),
+            "line_location_denominator": sum(
+                item["line_location_hits"] + item["line_location_failures"] for item in samples
+            ),
             "block_location_hits": sum(item["block_location_hits"] for item in samples),
         },
     }
