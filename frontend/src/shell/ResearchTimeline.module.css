@@ -69,28 +69,9 @@
   color: var(--danger);
 }
 
-.textGroup {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 6px;
-  row-gap: 1px;
-}
-
 .statusWord {
   flex: none;
   font-weight: 550;
-  white-space: nowrap;
-}
-
-.headline {
-  min-width: 0;
-  flex: 1 1 110px;
-  overflow: hidden;
-  color: var(--foreground);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -163,108 +144,6 @@
 .openBtn:focus-visible {
   outline: var(--focus-outline-width, 2px) solid var(--focus-outline);
   outline-offset: 1px;
-}
-
-.toolTrail {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 0;
-  padding: 2px 0 0 25px;
-  list-style: none;
-}
-
-.toolItem {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.toolDot {
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: 9999px;
-  background: var(--border-strong);
-}
-
-.toolItem[data-outcome="running"] .toolDot,
-.toolItem[data-outcome="approved_pending"] .toolDot {
-  background: var(--accent);
-}
-
-.toolItem[data-outcome="approval"] .toolDot {
-  background: var(--warning);
-}
-
-.toolItem[data-outcome="success"] .toolDot {
-  background: color-mix(in oklab, var(--success) 75%, var(--border-strong));
-}
-
-.toolItem[data-outcome="error"] .toolDot {
-  background: var(--danger);
-}
-
-.toolName {
-  flex: none;
-  color: var(--foreground);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.toolPurpose {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.toolOverflow {
-  flex: none;
-  padding: 0 5px;
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 10.5px;
-  line-height: 1.45;
-  white-space: nowrap;
-}
-
-:global(:root[data-theme="dark"]) .toolOverflow {
-  background: var(--surface-inset);
-}
-
-.evidenceRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding-inline-start: 25px;
-}
-
-.evidenceLead {
-  color: var(--text-muted);
-  font-size: 10.5px;
-}
-
-.evidenceChip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  line-height: 1.5;
-}
-
-:global(:root[data-theme="dark"]) .evidenceChip {
-  background: var(--surface-inset);
 }
 
 .teamInline {
@@ -387,7 +266,6 @@
     animation: none;
   }
 
-  .strip,
   .openBtn {
     transition: none;
   }

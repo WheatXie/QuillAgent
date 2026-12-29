@@ -49,7 +49,8 @@ import {
 import {
   buildTimelineSteps,
   canDeleteTimelineRun,
-  deriveInlineSummary,
+  deriveTimelineSummary,
+  shortDuration,
   formatSanitizedCopySummary,
   isHistoricalReadOnly,
   modeTitle,
@@ -63,9 +64,6 @@ type Team = NonNullable<ResearchContext["team"]>;
 type Usage = NonNullable<ReturnType<typeof runUsage>>;
 
 export interface TimelineTurnData {
-  turnId: string;
-  versionId: string;
-  assistantId?: string;
   trace?: RunDetail;
   calls: PublicToolCall[];
   team?: Team;
@@ -76,7 +74,6 @@ export interface TimelineTurnData {
   reconnecting?: boolean;
   needsVerify?: boolean;
   steeringSummary?: TimelineSteeringSummary;
-  refCount: number;
 }
 
 export interface TimelineFloatProps {
@@ -86,13 +83,6 @@ export interface TimelineFloatProps {
   onClose: () => void;
   onReturnFocus: () => void;
 }
-
-const shortTime = (ms: number) =>
-  ms < 1000
-    ? `${Math.round(ms)}ms`
-    : ms < 60_000
-      ? `${(ms / 1000).toFixed(1)}s`
-      : `${Math.floor(ms / 60_000)}m ${Math.floor((ms / 1000) % 60)}s`;
 
 async function copyPlainText(text: string): Promise<boolean> {
   try {
@@ -286,7 +276,7 @@ export function TimelineFloat({
 
   const focusPoints = attention(traceSteps);
   const duration = current ? elapsed(current, active ? clock : null) : null;
-  const inlineSummary = deriveInlineSummary({
+  const summary = deriveTimelineSummary({
     run: targetRun,
     detail,
     steps,
@@ -296,8 +286,6 @@ export function TimelineFloat({
     stopping,
     reconnecting: Boolean(turnData?.reconnecting),
     needsVerify: Boolean(turnData?.needsVerify),
-    durationMs: duration,
-    refCount: turnData?.refCount ?? 0,
   });
   const archivedSteeringEntries =
     targetRun && targetRun.mode === "agent"
@@ -390,7 +378,7 @@ export function TimelineFloat({
   async function handleCopySummary() {
     const text = formatSanitizedCopySummary({
       mode: current?.mode,
-      statusLabel: inlineSummary.statusLabel,
+      statusLabel: summary.statusLabel,
       durationMs: duration,
       steps,
       usageText,
@@ -504,17 +492,16 @@ export function TimelineFloat({
                       ) : null}
                     </div>
                     <DialogPrimitive.Description className={s.subtitle}>
-                      <span className={s.statusPill} data-tone={inlineSummary.tone}>
-                        {inlineSummary.statusLabel}
+                      <span className={s.statusPill} data-tone={summary.tone}>
+                        {summary.statusLabel}
                       </span>
-                      {inlineSummary.headline &&
-                      inlineSummary.headline !== inlineSummary.statusLabel ? (
+                      {summary.headline && summary.headline !== summary.statusLabel ? (
                         <span className={s.headline}>
-                          {inlineSummary.headline.startsWith(`${inlineSummary.statusLabel}，`)
-                            ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 1)
-                            : inlineSummary.headline.startsWith(`${inlineSummary.statusLabel} · `)
-                              ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 3)
-                              : inlineSummary.headline}
+                          {summary.headline.startsWith(`${summary.statusLabel}，`)
+                            ? summary.headline.slice(summary.statusLabel.length + 1)
+                            : summary.headline.startsWith(`${summary.statusLabel} · `)
+                              ? summary.headline.slice(summary.statusLabel.length + 3)
+                              : summary.headline}
                         </span>
                       ) : null}
                       {duration !== null ? (
@@ -541,7 +528,7 @@ export function TimelineFloat({
                       {steeringSummaryLabel}
                     </p>
                   ) : null}
-                  {inlineSummary.tone === "waiting" ? (
+                  {summary.tone === "waiting" ? (
                     <p className={s.policyNote}>
                       审批预演与批准/拒绝操作在对话内进行，时间线仅同步状态。
                     </p>
@@ -652,7 +639,9 @@ export function TimelineFloat({
                                   </span>
                                   <span className={s.stepStatus}>{step.statusLabel}</span>
                                   {step.duration !== null ? (
-                                    <span className={s.stepTime}>{shortTime(step.duration)}</span>
+                                    <span className={s.stepTime}>
+                                      {shortDuration(step.duration)}
+                                    </span>
                                   ) : null}
                                 </span>
 

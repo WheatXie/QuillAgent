@@ -15,10 +15,10 @@ import type {
 } from "@/api";
 import type { RunStep } from "./runTrace";
 
-export type PublicToolCallStatus =
+type PublicToolCallStatus =
   "running" | "approval" | "approved_pending" | "success" | "denied" | "error" | "stopped";
 
-export type ApprovalDecisionState = "pending" | "approved" | "rejected" | "cancelled";
+type ApprovalDecisionState = "pending" | "approved" | "rejected" | "cancelled";
 
 export interface PublicToolCall {
   id: string;
@@ -57,8 +57,6 @@ export interface TimelineStep {
   locationBadges: string[];
   /** 审批与实际执行结果的分离说明，避免把已批准误读为已写入 */
   approvalNote?: string;
-  /** 明确标记该工具是否经 tool_result.ok 证实生效 */
-  resultOk?: boolean;
   start: number | null;
   duration: number | null;
   tokens: number | null;
@@ -69,36 +67,7 @@ export interface TimelineStep {
 export type InlineTone =
   "running" | "waiting" | "stopping" | "success" | "warning" | "danger" | "neutral";
 
-/** 回答流内精简工具进展条目：保留公共工具名、简短受控用途与结果，相邻重复可合并 */
-export interface InlineToolTrailItem {
-  key: string;
-  name: string;
-  label: string;
-  count: number;
-  purpose: string;
-  outcome: PublicToolCallStatus;
-}
-
-export interface InlineToolTrail {
-  items: InlineToolTrailItem[];
-  visible: InlineToolTrailItem[];
-  overflowCount: number;
-  overflowNames: string[];
-  headline: string;
-}
-
-export interface InlineRunSummary {
-  tone: InlineTone;
-  statusLabel: string;
-  headline: string;
-  toolTrail: InlineToolTrail;
-  evidenceBadges: string[];
-  durationMs: number | null;
-  stepCount: number;
-  readOnly: boolean;
-}
-
-export type TimelineOpenSource = "inline" | "unanswered" | "slash";
+type TimelineOpenSource = "inline" | "unanswered" | "slash";
 
 export interface TimelineTarget {
   sessionId: string;
@@ -111,7 +80,7 @@ export interface TimelineTarget {
   source: TimelineOpenSource;
 }
 
-export interface TimelineTurnCandidate {
+interface TimelineTurnCandidate {
   turnId: string;
   versionId: string;
   assistantId?: string;
@@ -291,7 +260,7 @@ export function sanitizePublicText(raw: unknown, maxLength = 140): string | unde
   return compact.length > maxLength ? `${compact.slice(0, maxLength - 1)}…` : compact;
 }
 
-export function sanitizeEvidenceIds(raw: unknown): string[] {
+function sanitizeEvidenceIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
@@ -780,7 +749,6 @@ export function buildTimelineSteps(input: {
           kind === "approval" || paired?.approvalDecision
             ? approvalOutcomeNote(paired, runEnded)
             : undefined,
-        resultOk: paired?.resultOk,
         start: step.start,
         duration: step.duration,
         tokens: step.tokens,
@@ -823,7 +791,6 @@ export function buildTimelineSteps(input: {
       summary: call.summary,
       locationBadges: formatLocationBadges(call.locations, call.evidenceIds),
       approvalNote: approvalOutcomeNote(call, runEnded),
-      resultOk: call.resultOk,
       start: null,
       duration,
       tokens: null,
@@ -831,221 +798,54 @@ export function buildTimelineSteps(input: {
   });
 }
 
-const TOOL_SHORT_PURPOSE: Record<string, string> = {
-  propose_studio: "生成改动预演",
-  read_annotations: "读取活动文件标记",
-  list_files: "确认可用来源",
-  search_project: "定位候选证据",
-  read_file: "核对原文",
-  run_python: "沙箱计算",
-  write_note: "保存研究笔记",
-};
-
-function stepOutcomeOf(step: TimelineStep): PublicToolCallStatus {
-  if (step.kind === "approval" && step.status === "running") return "approval";
-  if (step.statusLabel === "已批准，待执行") return "approved_pending";
-  if (step.status === "running") return "running";
-  if (step.status === "completed") return "success";
-  if (step.status === "rejected") return "denied";
-  if (step.status === "cancelled") return "stopped";
-  return "error";
-}
-
-function briefToolPurpose(input: {
-  name: string;
-  outcome: PublicToolCallStatus;
-  summary?: string;
-  reasonLabel?: string | null;
-  locationCount?: number;
-  resultOk?: boolean;
-}): string {
-  const { name, outcome, summary, reasonLabel, locationCount = 0, resultOk } = input;
-  if (outcome === "approval") return "等待确认";
-  if (outcome === "approved_pending") return "已批准，待回执";
-  if (outcome === "denied") return "未采纳";
-  if (outcome === "stopped") return "已停止";
-  if (outcome === "error") {
-    if (reasonLabel) return reasonLabel.length > 18 ? `${reasonLabel.slice(0, 17)}…` : reasonLabel;
-    return "未完成";
-  }
-  if (outcome === "running") {
-    return Object.hasOwn(TOOL_SHORT_PURPOSE, name) ? TOOL_SHORT_PURPOSE[name] : "核验请求";
-  }
-  // success
-  if (name === "propose_studio") {
-    if (resultOk === false) return "未写入";
-    const partialMatch = summary?.match(/（(\d+\/\d+)）/);
-    if (partialMatch) return `采纳 ${partialMatch[1]} 项`;
-    return "已采纳";
-  }
-  if (name === "read_annotations") {
-    return "已读取标记";
-  }
-  if (name === "list_files") {
-    const countMatch = summary?.match(/共\s*(\d+)\s*篇/);
-    return countMatch ? `共 ${countMatch[1]} 篇` : "确认可用来源";
-  }
-  if (name === "search_project" || name === "read_file") {
-    const countMatch = summary?.match(/共\s*(\d+)\s*条/);
-    if (countMatch) return `共 ${countMatch[1]} 条`;
-    if (locationCount > 0) return `${locationCount} 处依据`;
-    return name === "search_project" ? "定位候选证据" : "核对原文";
-  }
-  if (name === "run_python") return "计算完成";
-  if (name === "write_note") return "已保存笔记";
-  return "已完成";
-}
-
-/**
- * 汇总对话流内可见的简短公共工具轨迹（#16）：
- * - 仅使用真实观测到的工具步骤，绝不臆造步骤或暴露原始 JSON / 正文 / 推理
- * - 相邻重复且均已完成的同类工具合并（如「查看目录 ×2」），不同工具保留顺序
- * - 过多时保留首段与最新一步，其余简洁折叠计数
- */
-export function summarizeInlineToolTrail(input: {
-  steps: readonly TimelineStep[];
-  calls?: readonly PublicToolCall[];
-  maxVisible?: number;
-}): InlineToolTrail {
-  const { steps, calls = [], maxVisible = 3 } = input;
-
-  interface RawToolEntry {
-    id: string;
-    name: string;
-    label: string;
-    outcome: PublicToolCallStatus;
-    purpose: string;
-  }
-
-  const rawEntries: RawToolEntry[] = [];
-  const toolSteps = steps.filter((step) => step.kind === "tool");
-  const waitingApprovalStep = steps.find(
-    (step) => step.kind === "approval" && step.status === "running",
-  );
-
-  if (toolSteps.length > 0) {
-    for (const step of toolSteps) {
-      const name = step.toolName ?? "unknown";
-      const outcome = stepOutcomeOf(step);
-      rawEntries.push({
-        id: step.id,
-        name,
-        label: toolDisplayName(name),
-        outcome,
-        purpose: briefToolPurpose({
-          name,
-          outcome,
-          summary: step.summary,
-          reasonLabel: step.reasonLabel,
-          locationCount: step.locationBadges.length,
-          resultOk: step.resultOk,
-        }),
-      });
-    }
-    if (waitingApprovalStep && !rawEntries.some((entry) => entry.outcome === "approval")) {
-      const name = waitingApprovalStep.toolName ?? "unknown";
-      rawEntries.push({
-        id: waitingApprovalStep.id,
-        name,
-        label: toolDisplayName(name),
-        outcome: "approval",
-        purpose: "等待确认",
-      });
-    }
-  } else if (calls.length > 0) {
-    for (const call of calls) {
-      const reasonLabel =
-        call.errorCode && Object.hasOwn(FAILURE_LABELS, call.errorCode)
-          ? FAILURE_LABELS[call.errorCode]
-          : null;
-      rawEntries.push({
-        id: call.id,
-        name: call.name,
-        label: call.label,
-        outcome: call.status,
-        purpose: briefToolPurpose({
-          name: call.name,
-          outcome: call.status,
-          summary: call.summary,
-          reasonLabel,
-          locationCount: call.locations.length || call.evidenceIds.length,
-          resultOk: call.resultOk,
-        }),
-      });
-    }
-  }
-
-  // 合并相邻重复的已完成同类工具；进行中、等待确认或失败步骤保持独立可见
-  const merged: InlineToolTrailItem[] = [];
-  for (const entry of rawEntries) {
-    const prev = merged.at(-1);
-    if (
-      prev &&
-      prev.name === entry.name &&
-      prev.name !== "unknown" &&
-      prev.outcome === "success" &&
-      entry.outcome === "success"
-    ) {
-      prev.count += 1;
-      prev.purpose = Object.hasOwn(TOOL_SHORT_PURPOSE, entry.name)
-        ? TOOL_SHORT_PURPOSE[entry.name]
-        : entry.purpose;
+/** 浮窗只展示工具名。相邻成功调用合并，超过三组时保留前两组和最后一组。 */
+function toolHeadline(steps: readonly TimelineStep[], calls: readonly PublicToolCall[]): string {
+  const groups: { name: string; success: boolean; count: number }[] = [];
+  function append(name: string, success: boolean) {
+    const previous = groups.at(-1);
+    if (success && previous?.success && name !== "unknown" && previous.name === name) {
+      previous.count++;
     } else {
-      merged.push({
-        key: `${entry.id}:${merged.length}`,
-        name: entry.name,
-        label: entry.label,
-        count: 1,
-        purpose: entry.purpose,
-        outcome: entry.outcome,
-      });
+      groups.push({ name, success, count: 1 });
     }
   }
 
-  const limit = Math.max(1, maxVisible);
-  let visible = merged;
-  let overflowCount = 0;
-  let overflowNames: string[] = [];
-  if (merged.length > limit) {
-    const headCount = Math.max(1, limit - 1);
-    const folded = merged.slice(headCount, -1);
-    visible = [...merged.slice(0, headCount), merged[merged.length - 1]];
-    overflowCount = folded.length;
-    overflowNames = folded.map((item) =>
-      item.count > 1 ? `${item.label} ×${item.count}` : item.label,
-    );
+  for (const step of steps) {
+    if (step.kind === "tool") append(step.toolName ?? "unknown", step.status === "completed");
+  }
+  if (groups.length > 0) {
+    const waiting = steps.find((step) => step.kind === "approval" && step.status === "running");
+    if (waiting) append(waiting.toolName ?? "unknown", false);
+  } else {
+    // 旧记录可能只含阶段节点。没有工具步骤时，保留实际收到的公开调用。
+    for (const call of calls) append(call.name, call.status === "success");
   }
 
-  const formatChip = (item: InlineToolTrailItem) =>
-    item.count > 1 ? `${item.label} ×${item.count}` : item.label;
-  const headlineParts = visible.map(formatChip);
-  if (overflowCount > 0) {
-    headlineParts.splice(headlineParts.length - 1, 0, `+${overflowCount} 项`);
-  }
-
-  return {
-    items: merged,
-    visible,
-    overflowCount,
-    overflowNames,
-    headline: headlineParts.join(" · "),
-  };
+  const labels = groups.map(({ name, count }) =>
+    count > 1 ? `${toolDisplayName(name)} ×${count}` : toolDisplayName(name),
+  );
+  if (labels.length > 3) labels.splice(2, labels.length - 3, `+${labels.length - 3} 项`);
+  return labels.join(" · ");
 }
 
-/** 回答流内的极短动作摘要：流中跟随最新活动工具，结束后呈现可读工具轨迹与受控依据 */
-export function deriveInlineSummary(input: {
+interface TimelineSummary {
+  tone: InlineTone;
+  statusLabel: string;
+  headline?: string;
+}
+
+/** 行内只读状态。仅浮窗提供排好序的步骤，生成标题，不为逐字刷新重建整条时间线。 */
+export function deriveTimelineSummary(input: {
   run?: ResearchRun;
   detail?: RunDetail;
-  steps: readonly TimelineStep[];
+  steps?: readonly TimelineStep[];
   calls?: readonly PublicToolCall[];
   live: boolean;
   stopped: boolean;
   stopping?: boolean;
   reconnecting?: boolean;
   needsVerify?: boolean;
-  durationMs: number | null;
-  refCount?: number;
-}): InlineRunSummary {
+}): TimelineSummary {
   const {
     run,
     detail,
@@ -1053,246 +853,109 @@ export function deriveInlineSummary(input: {
     calls = [],
     live,
     stopped,
-    stopping = false,
-    reconnecting = false,
-    needsVerify = false,
-    durationMs,
-    refCount = 0,
+    stopping,
+    reconnecting,
+    needsVerify,
   } = input;
   const current = detail ?? run;
+  const reason = current?.reason;
   const stale = !live && current?.status === "running";
-  const activeRun = current ? current.status === "running" && !stale : live;
-  const toolTrail = summarizeInlineToolTrail({ steps, calls });
 
-  // 收集受控位置/证据徽标（优先来自工具公开位置，次选 trace 核验计数或外部引用数）
-  const allLocations: ToolLocation[] = [];
-  const allEvidenceIds: string[] = [];
-  for (const call of calls) {
-    for (const id of call.evidenceIds) allEvidenceIds.push(id);
-    for (const loc of call.locations) allLocations.push(loc);
+  if (stopping || (stale && stopped) || reason === "stop_unconfirmed") {
+    return { tone: "stopping", statusLabel: "停止中", headline: "正在等待服务端确认停止" };
   }
-  let evidenceBadges = formatLocationBadges(allLocations, allEvidenceIds, 3);
-  if (evidenceBadges.length === 0) {
-    const verificationStep = [...steps].reverse().find((step) => step.kind === "verification");
-    const retainedMatch = verificationStep?.citationSummary?.match(/保留\s+(\d+)/);
-    const retainedCount = retainedMatch ? Number(retainedMatch[1]) : 0;
-    if (retainedCount > 0) {
-      evidenceBadges = [`${retainedCount} 处核验依据`];
-    } else if (refCount > 0) {
-      evidenceBadges = [`${refCount} 处依据`];
-    }
-  }
-
-  const waitingCall = calls.find((call) => call.status === "approval");
-  const waitingStep = steps.find((step) => step.kind === "approval" && step.status === "running");
-  const runningCall = [...calls]
-    .reverse()
-    .find((call) => call.status === "running" || call.status === "approved_pending");
-  const runningStep = [...steps].reverse().find((step) => step.status === "running");
-
-  if (stopping || (stale && stopped) || current?.reason === "stop_unconfirmed") {
-    return {
-      tone: "stopping",
-      statusLabel: "停止中",
-      headline: "正在等待服务端确认停止",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: !live,
-    };
-  }
-
   if (needsVerify) {
-    return {
-      tone: "danger",
-      statusLabel: "待核对",
-      headline: "续接边界已失效，请核对历史与进度",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
-    };
+    return { tone: "danger", statusLabel: "待核对", headline: "续接边界已失效，请核对历史与进度" };
   }
-
-  if (reconnecting && activeRun) {
-    return {
-      tone: "warning",
-      statusLabel: "重连中",
-      headline: "连接断开，正在重连补齐输出…",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: false,
-    };
+  if (
+    current &&
+    (typeof current.status !== "string" || !Object.hasOwn(STATUS_LABELS, current.status))
+  ) {
+    return { tone: "neutral", statusLabel: "状态未知" };
   }
-
-  if (activeRun) {
-    if (waitingCall || waitingStep) {
+  if (live && (!current || current.status === "running")) {
+    if (reconnecting) {
+      return { tone: "warning", statusLabel: "重连中", headline: "连接断开，正在重连补齐输出…" };
+    }
+    const waiting = calls.find((call) => call.status === "approval");
+    const pending = (step: TimelineStep | RunNode) =>
+      step.kind === "approval" && step.status === "running";
+    const waitingStep = steps?.find(pending);
+    if (waiting || waitingStep || (!steps && detail?.nodes.some(pending))) {
       return {
         tone: "waiting",
         statusLabel: "等待确认",
-        headline: waitingCall
-          ? `等待确认 · ${waitingCall.label}`
-          : (waitingStep?.label ?? "等待人工确认"),
-        toolTrail,
-        evidenceBadges,
-        durationMs,
-        stepCount: steps.length,
-        readOnly: false,
+        headline: waiting ? `等待确认 · ${waiting.label}` : waitingStep?.label,
       };
     }
-    if (runningCall) {
+    const running = calls.findLast(
+      (call) => call.status === "running" || call.status === "approved_pending",
+    );
+    if (running?.status === "approved_pending") {
       return {
         tone: "running",
-        statusLabel: runningCall.status === "approved_pending" ? "已批准" : "进行中",
-        headline:
-          runningCall.status === "approved_pending"
-            ? `${runningCall.label} · 等待执行结果`
-            : cleanActionHeadline(runningCall.summary, runningCall.label),
-        toolTrail,
-        evidenceBadges,
-        durationMs,
-        stepCount: steps.length,
-        readOnly: false,
+        statusLabel: "已批准",
+        headline: `${running.label} · 等待执行结果`,
       };
     }
-    if (runningStep) {
-      return {
-        tone: "running",
-        statusLabel: "进行中",
-        headline: cleanActionHeadline(runningStep.summary, runningStep.label),
-        toolTrail,
-        evidenceBadges,
-        durationMs,
-        stepCount: steps.length,
-        readOnly: false,
-      };
-    }
+    const action = running ?? steps?.findLast((step) => step.status === "running");
     return {
       tone: "running",
       statusLabel: "进行中",
-      headline: modeTitle(current?.mode),
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: false,
+      headline: action
+        ? cleanActionHeadline(action.summary, action.label)
+        : modeTitle(current?.mode),
     };
   }
-
-  const rawStatus: RunStatus =
-    current?.status ??
-    (stopped
-      ? "cancelled"
-      : steps.some((step) => step.status === "failed")
-        ? "failed"
-        : "completed");
-  const reason = current?.reason ?? null;
-
-  if (stale && rawStatus === "running") {
+  if (stale) {
     return {
       tone: "danger",
       statusLabel: "连接中断",
-      headline:
-        steps.length > 0 ? `保留 ${steps.length} 步记录，终态未确认` : "连接中断，终态未确认",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
+      headline: steps?.length ? `保留 ${steps.length} 步记录，终态未确认` : "连接中断，终态未确认",
     };
   }
 
-  const failedStep = [...steps].reverse().find((step) => step.status === "failed");
-  const stoppedStep = [...steps]
-    .reverse()
-    .find(
-      (step) =>
-        step.status === "cancelled" ||
-        step.status === "interrupted" ||
-        step.status === "disconnected" ||
-        step.status === "paused",
-    );
-  const completedTools = steps.filter(
-    (step) => step.kind === "tool" && step.status === "completed",
-  );
-  const lastTool = completedTools.at(-1);
-
-  if (rawStatus === "failed") {
-    const why = (reason && FAILURE_LABELS[reason]) ?? failedStep?.reasonLabel;
+  // 无根回执时才从公开调用推断失败，单个工具出错不能覆盖整轮的终态。
+  const status =
+    current?.status ??
+    (stopped
+      ? "cancelled"
+      : calls.some((call) => call.status === "error")
+        ? "failed"
+        : "completed");
+  const failureCode = validFailureCode(reason);
+  const why = failureCode ? FAILURE_LABELS[failureCode] : undefined;
+  if (status === "failed") {
+    const failed = steps?.findLast((step) => step.status === "failed");
+    const cause = why ?? failed?.reasonLabel;
     return {
       tone: "danger",
       statusLabel: "失败",
-      headline: failedStep
-        ? `${failedStep.label}失败${why ? ` · ${why}` : ""}`
-        : why || `${modeTitle(current?.mode)}未完成`,
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
+      headline: failed
+        ? `${failed.label}失败${cause ? ` · ${cause}` : ""}`
+        : cause || `${modeTitle(current?.mode)}未完成`,
     };
   }
-
-  if (rawStatus === "interrupted" && reason === "timeout") {
-    return {
-      tone: "danger",
-      statusLabel: "已超时",
-      headline: stoppedStep ? `超时停在 ${stoppedStep.label}` : "运行超时，已保留已完成步骤",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
-    };
-  }
-
-  if (rawStatus === "interrupted" || rawStatus === "disconnected") {
-    const why = reason && FAILURE_LABELS[reason];
-    return {
-      tone: "danger",
-      statusLabel: rawStatus === "disconnected" ? "连接中断" : "意外中断",
-      headline: why || (stoppedStep ? `中断于 ${stoppedStep.label}` : "运行中断，已保留阶段快照"),
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
-    };
-  }
-
-  if (rawStatus === "cancelled") {
-    return {
-      tone: "neutral",
-      statusLabel: "已停止",
-      headline: toolTrail.headline
-        ? `已停止 · ${toolTrail.headline}`
-        : steps.length > 0
-          ? `已停止 · 保留 ${steps.length} 步记录`
-          : "已停止，未生成完整步骤",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
-    };
-  }
-
-  if (rawStatus === "paused") {
-    if (reason === "cancelled") {
+  if (status === "interrupted" || status === "disconnected") {
+    const last = steps?.findLast((step) =>
+      ["cancelled", "interrupted", "disconnected", "paused"].includes(step.status),
+    );
+    if (status === "interrupted" && reason === "timeout") {
       return {
-        tone: "neutral",
-        statusLabel: "已停止",
-        headline: "已停止，进度已保存",
-        toolTrail,
-        evidenceBadges,
-        durationMs,
-        stepCount: steps.length,
-        readOnly: true,
+        tone: "danger",
+        statusLabel: "已超时",
+        headline: last ? `超时停在 ${last.label}` : "运行超时，已保留已完成步骤",
       };
+    }
+    return {
+      tone: "danger",
+      statusLabel: STATUS_LABELS[status],
+      headline: why || (last ? `中断于 ${last.label}` : "运行中断，已保留阶段快照"),
+    };
+  }
+  if (status === "paused") {
+    if (reason === "cancelled") {
+      return { tone: "neutral", statusLabel: "已停止", headline: "已停止，进度已保存" };
     }
     return {
       tone: "warning",
@@ -1303,45 +966,28 @@ export function deriveInlineSummary(input: {
           : reason === "disconnected"
             ? "连接中断后已保存断点"
             : "已保存研究断点",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
     };
   }
-
-  if (rawStatus === "rejected") {
+  if (status === "rejected") {
+    return { tone: "warning", statusLabel: "已拒绝", headline: "人工已拒绝执行，原件未修改" };
+  }
+  if (status === "skipped") return { tone: "neutral", statusLabel: STATUS_LABELS.skipped };
+  const trail = steps && toolHeadline(steps, calls);
+  if (status === "cancelled") {
     return {
-      tone: "warning",
-      statusLabel: "已拒绝",
-      headline: "人工已拒绝执行，原件未修改",
-      toolTrail,
-      evidenceBadges,
-      durationMs,
-      stepCount: steps.length,
-      readOnly: true,
+      tone: "neutral",
+      statusLabel: "已停止",
+      headline: trail
+        ? `已停止 · ${trail}`
+        : steps?.length
+          ? `已停止 · 保留 ${steps.length} 步记录`
+          : "已停止，未生成完整步骤",
     };
   }
-
-  // completed
-  const headline =
-    toolTrail.headline ||
-    (steps.length > 0
-      ? completedTools.length === 1 && lastTool?.summary
-        ? cleanActionHeadline(lastTool.summary, lastTool.label)
-        : `共 ${steps.length} 步`
-      : modeTitle(current?.mode));
-
   return {
     tone: "success",
     statusLabel: "已完成",
-    headline,
-    toolTrail,
-    evidenceBadges,
-    durationMs,
-    stepCount: steps.length,
-    readOnly: true,
+    headline: trail || (steps?.length ? `共 ${steps.length} 步` : modeTitle(current?.mode)),
   };
 }
 
@@ -1482,7 +1128,7 @@ export function canDeleteTimelineRun(input: {
 
 /* ------------------------------------------- sanitized copy text export */
 
-function shortDuration(ms: number): string {
+export function shortDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
   return `${Math.floor(ms / 60_000)}m ${Math.floor((ms % 60_000) / 1000)}s`;

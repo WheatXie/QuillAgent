@@ -37,16 +37,9 @@ import {
   type ActivityEntry,
 } from "./activityStream";
 import type { SteeringEntry } from "./runControl";
-import { formatLocationBadges, type PublicToolCall } from "./timelineModel";
+import { formatLocationBadges, shortDuration, type PublicToolCall } from "./timelineModel";
 import type { CropPreview } from "./localCropPreview";
 import s from "./InlineActivityStream.module.css";
-
-const shortDuration = (ms: number) =>
-  ms < 1000
-    ? `${Math.round(ms)}ms`
-    : ms < 60_000
-      ? `${(ms / 1000).toFixed(1)}s`
-      : `${Math.floor(ms / 60_000)}m ${Math.floor((ms % 60_000) / 1000)}s`;
 
 function steeringStatusMeta(entry: SteeringEntry): {
   label: string;
