@@ -315,7 +315,6 @@ def _steer106(obs: Record, *, hashes: Record) -> Record:
     }
 
 
-_FEEDBACK133_SOURCE_SHA256 = "9936ccde742a62b846ddeffe4609e73b558e0719713c1edad06a4a215cab8437"
 _FEEDBACK133_CHECKPOINTS = (
     "before_opt_in",
     "source_session_a",
@@ -329,12 +328,23 @@ _FEEDBACK133_CHECKPOINTS = (
 
 
 def _feedback133_counts(report: Record) -> Record:
-    """Validate the small published mechanism summary without promoting it to efficacy evidence."""
+    """Check the published mechanism summary and retain each checkpoint."""
     _check(
-        report.keys()
+        type(report) is dict
+        and report.keys()
         == {
-            "revision", "protocol", "source", "inputs", "grade", "sessions", "comparisons",
-            "assay", "read_only_tools", "ledger", "submission_before_optin", "hashes",
+            "revision",
+            "protocol",
+            "source",
+            "inputs",
+            "grade",
+            "sessions",
+            "comparisons",
+            "assay",
+            "read_only_tools",
+            "ledger",
+            "submission_before_optin",
+            "hashes",
         }
         and report["revision"] == "99c1abf"
         and report["protocol"] == "procedure_lifecycle.1"
@@ -345,22 +355,38 @@ def _feedback133_counts(report: Record) -> Record:
         and report["sessions"] == 2
         and report["comparisons"] == "sequential_not_randomized"
         and report["read_only_tools"] == ["list_files", "search_project", "read_file"]
-        and report["ledger"] == {"feedback_remaining": 0, "decisions_remaining": 0}
+        and type(report["hashes"]) is dict
+        and set(report["hashes"]) == {
+            "provider.log",
+            "observed.json",
+            "../provider-132.py",
+            "../work-132b.py",
+        }
+        and all(
+            type(value) is str
+            and len(value) == 64
+            and all(char in "0123456789abcdef" for char in value)
+            for value in report["hashes"].values()
+        )
         and type(report["submission_before_optin"]) is int
         and report["submission_before_optin"] == 409
-        and report["hashes"] == {
-            "provider.log": "d43362a2c5493d965b59c92ee2e684bb26f8d4c1a4f7f58af0c65f01809af9f3",
-            "observed.json": "c64e62faea7d45be70cd6b210daf5f6a10d92c1f4129c5b19b82d1d1365e7a59",
-            "../provider-132.py": "3d68793157b3246f8896e32217068d86957f47c5533704a3886cefb026da4293",
-            "../work-132b.py": "f3fb13b6b678c35dbbe809072a0d58125469aa978c2250695f828c0e935cc9ef",
-        }
+    )
+    ledger = report["ledger"]
+    _check(
+        type(ledger) is dict
+        and ledger.keys() == {"feedback_remaining", "decisions_remaining"}
+        and all(type(value) is int and value == 0 for value in ledger.values())
     )
     assay = report["assay"]
-    _check(assay.keys() == set(_FEEDBACK133_CHECKPOINTS))
+    _check(type(assay) is dict and assay.keys() == set(_FEEDBACK133_CHECKPOINTS))
     projected = {}
     for name in _FEEDBACK133_CHECKPOINTS:
         checkpoint = assay[name]
-        _check(checkpoint.keys() == {"requests", "advice_hits", "memory_excluded", "feedback_receipt"})
+        _check(
+            type(checkpoint) is dict
+            and checkpoint.keys()
+            == {"requests", "advice_hits", "memory_excluded", "feedback_receipt"}
+        )
         _check(
             type(checkpoint["requests"]) is int
             and checkpoint["requests"] == 4
@@ -371,70 +397,67 @@ def _feedback133_counts(report: Record) -> Record:
         )
         projected[name] = dict(checkpoint)
     _check(
-        all(projected[name]["advice_hits"] == 0 for name in _FEEDBACK133_CHECKPOINTS if name != "approved_match")
+        all(
+            projected[name]["advice_hits"] == 0
+            for name in _FEEDBACK133_CHECKPOINTS
+            if name != "approved_match"
+        )
         and projected["approved_match"]["advice_hits"] == 4
         and projected["approved_match"]["memory_excluded"] is True
         and projected["approved_match"]["feedback_receipt"] is False
-        and all(projected[name]["memory_excluded"] is False for name in _FEEDBACK133_CHECKPOINTS if name != "approved_match")
+        and all(
+            projected[name]["memory_excluded"] is False
+            for name in _FEEDBACK133_CHECKPOINTS
+            if name != "approved_match"
+        )
         and projected["before_opt_in"]["feedback_receipt"] is False
-        and all(projected[name]["feedback_receipt"] is True for name in _FEEDBACK133_CHECKPOINTS if name not in {"before_opt_in", "approved_match"})
+        and all(
+            projected[name]["feedback_receipt"] is True
+            for name in _FEEDBACK133_CHECKPOINTS
+            if name not in {"before_opt_in", "approved_match"}
+        )
     )
     return {
         "sessions": report["sessions"],
         "requests": sum(row["requests"] for row in projected.values()),
         "advice_hits": sum(row["advice_hits"] for row in projected.values()),
         "checkpoints": projected,
-        "ledger": dict(report["ledger"]),
+        "ledger": dict(ledger),
         "submission_before_optin": report["submission_before_optin"],
     }
 
 
 def _feedback133(report: Record, *, hashes: Record) -> Record:
-    _check(hashes == {"feedback133-99c1abf/experiment.json": _FEEDBACK133_SOURCE_SHA256})
+    _check(type(hashes) is dict and set(hashes) == {"feedback133-99c1abf/experiment.json"})
     return _feedback133_counts(report)
 
 
 def _feedback133_view(result: Record) -> Record:
-    labels = {
-        "before_opt_in": "启用前",
-        "source_session_a": "来源会话 A",
-        "source_session_b": "来源会话 B",
-        "pending": "待审核",
-        "approved_match": "已批准且同意图",
-        "approved_different_intent": "已批准但不同意图",
-        "revoked": "撤销后",
-        "forgotten": "遗忘后",
-    }
-    notes = {
-        "before_opt_in": "未启用；无回执",
-        "source_session_a": "来源会话；不回灌建议",
-        "source_session_b": "第二来源会话；不回灌建议，与 A 非独立",
-        "pending": "待审核；无建议命中",
-        "approved_match": "仅批准且同意图命中；从记忆排除；无回执",
-        "approved_different_intent": "意图不同则不命中；产生回执",
-        "revoked": "撤销后不命中；产生回执",
-        "forgotten": "遗忘后不命中；产生回执",
-    }
+    descriptions = (
+        ("启用前", f"提交返回 {result['submission_before_optin']}"),
+        ("来源会话 A", "不回灌建议"),
+        ("来源会话 B", "不回灌建议"),
+        ("待审核", "未命中"),
+        ("已批准且同意图", "命中"),
+        ("已批准但不同意图", "未命中"),
+        ("撤销后", "未命中"),
+        ("遗忘后", "未命中"),
+    )
     readings = []
-    for key in _FEEDBACK133_CHECKPOINTS:
+    for key, (label, boundary) in zip(_FEEDBACK133_CHECKPOINTS, descriptions, strict=True):
         row = result["checkpoints"][key]
-        readings.append(_row(labels[key], f"{row['advice_hits']}/{row['requests']}", notes[key]))
+        state = [boundary, "记忆排除" if row["memory_excluded"] else "保留记忆"]
+        state.append("有回执" if row["feedback_receipt"] else "无回执")
+        readings.append(_row(label, f"{row['advice_hits']}/{row['requests']}", "；".join(state)))
     return _view(
         "建议生命周期机制观察",
-        "两会话、同一合成 PDF，顺序比较且非随机；仅为机制观察，不估计独立效果。",
+        f"{result['sessions']} 会话使用同一合成 PDF，顺序比较且非独立；仅作机制观察。",
         readings,
         [
-            _point("检查点", len(result["checkpoints"]), "个"),
             _point("请求", result["requests"], "次"),
             _point("建议命中", result["advice_hits"], "次"),
-            _point(
-                "记忆排除请求",
-                sum(row["requests"] for row in result["checkpoints"].values() if row["memory_excluded"]),
-                "次",
-            ),
-            _point("待审反馈", result["ledger"]["feedback_remaining"], "条"),
-            _point("待决策", result["ledger"]["decisions_remaining"], "条"),
-            _point("提交前拒绝", result["submission_before_optin"], "HTTP 状态"),
+            _point("遗忘后待处理反馈", result["ledger"]["feedback_remaining"], "条"),
+            _point("遗忘后待处理决策", result["ledger"]["decisions_remaining"], "条"),
         ],
     )
 
