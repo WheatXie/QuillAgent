@@ -145,18 +145,32 @@ export function useSessions(
 
   /** 主动向服务端重拉本会话的真实持久消息（用于续接失效或刷新后核对） */
   const refreshMessages = useCallback(async (sessionId: string) => {
-    const sid = sessionId;
-    if (!sid) return;
+    if (!sessionId) return;
+    const pid = projectRef.current;
+    const signal = AbortSignal.timeout(6000);
+    const isCurrent = () => projectRef.current === pid && selectedRef.current === sessionId;
+    if (pid) {
+      const match = (row: Session) => row.id === sessionId && row.project_id === pid;
+      void api
+        .listSessions(pid, signal)
+        .then((list) => {
+          const fresh = isCurrent() ? list.find(match) : undefined;
+          if (!fresh) return;
+          const merge = (row: Session) =>
+            match(row) && fresh.updated_at >= row.updated_at
+              ? { ...row, title: fresh.title, updated_at: fresh.updated_at }
+              : row;
+          setSessions((prev) => prev.map(merge));
+        })
+        .catch(() => {});
+    }
     try {
-      const rows = (await api.listMessages(sid, AbortSignal.timeout(6000))).filter(
-        (row) => row.session_id === sid,
-      );
-      if (selectedRef.current === sid) {
-        setLoaded({ sessionId: sid, rows });
-      }
+      const list = await api.listMessages(sessionId, signal);
+      const rows = list.filter((row) => row.session_id === sessionId);
+      if (isCurrent()) setLoaded({ sessionId, rows });
       return rows;
     } catch (error) {
-      if (selectedRef.current === sid) errorRef.current(error, "核对会话消息失败");
+      if (isCurrent()) errorRef.current(error, "核对会话消息失败");
     }
   }, []);
 
