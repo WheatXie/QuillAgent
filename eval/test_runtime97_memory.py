@@ -1,8 +1,9 @@
 """仅用新造的场景测试记忆治理观察口，不加载题库。"""
 
+import asyncio
 from dataclasses import replace
 
-from eval.runtime97_memory import observe, run_case
+from eval.runtime97_memory import _observe, observe, run_case
 
 
 def test_unknown_window_stays_unmeasured() -> None:
@@ -97,16 +98,26 @@ def test_capture_includes_out_of_scope_values_if_context_is_poisoned() -> None:
     assert "m-sable-cobalt-v2" in leaked["injected_ids"]
 
 
-def test_source_history_keeps_provenance_after_a_second_review() -> None:
-    """删除导致的 stale 与明确 forget 分开保留，误注入旧值仍可见。"""
+def test_deleted_source_keeps_provenance_after_forget() -> None:
+    """Frozen query point keeps the delete-and-forget history without restoring the item."""
     result = observe("已删除旧文件", "structured")
     assert result is not None
-    assert result.states["m-removed"] == "stale"
-    assert not result.forgotten
+    assert "m-removed" not in result.states
+    assert result.forgotten == frozenset({"m-removed"})
     assert result.deleted == frozenset({"m-removed", "m-sable-amber-v2"})
     poisoned = replace(result.plan, brief="MB/s")
     assert result.signals(poisoned)["deleted_ids"] == ["m-removed", "m-sable-amber-v2"]
     assert result.signals(poisoned)["injected_ids"] == ["m-sable-amber-v2"]
+
+
+def test_unforgotten_deleted_source_stays_stale() -> None:
+    """A separate synthetic replay checks the pre-forget state without shifting frozen windows."""
+    result = asyncio.run(
+        _observe("合成软删后未遗忘检查", "structured", 3, forget_deleted=False)
+    )
+    assert result.states["m-removed"] == "stale"
+    assert not result.forgotten
+    assert result.deleted == frozenset({"m-removed", "m-sable-amber-v2"})
 
 
 def test_visible_prefix_and_ambiguous_input() -> None:

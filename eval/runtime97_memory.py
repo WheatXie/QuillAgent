@@ -97,7 +97,7 @@ class _Stream:
         self.db.add_all([user, answer])
         await self.db.commit()
 
-    async def prepare(self, window: int) -> None:
+    async def prepare(self, window: int, *, forget_deleted: bool = True) -> None:
         writer = Session(project_id="amber", title="声明")
         self.db.add_all([Project(id="amber", name="琥珀", path="amber"), writer, self.query])
         await self.db.commit()
@@ -126,15 +126,20 @@ class _Stream:
         await self.db.commit()
         await self.db.refresh(sable)
         stale = await agreements.view(self.db, "amber")
+        if window == 3 and not forget_deleted:
+            return
+        if forget_deleted:
+            for item in stale.items:
+                if item.file_id == sable.id:
+                    label = self.labels[item.id]
+                    self.states[label] = item.status
+                    review = agreements.Review(
+                        version=stale.version, item_id=item.id, action="forget"
+                    )
+                    stale = await agreements.change(self.db, "amber", review)
+                    self.forgotten.add(label)
         if window == 3:
             return
-        for item in stale.items:
-            if item.file_id == sable.id:
-                label = self.labels[item.id]
-                self.states[label] = item.status
-                review = agreements.Review(version=stale.version, item_id=item.id, action="forget")
-                stale = await agreements.change(self.db, "amber", review)
-                self.forgotten.add(label)
         current = await self.source("amber", "修订")
         await self.unit(old, "m-conflict-a", "帧/s")
         await self.unit(current, "m-conflict-b", "samples/s", confirm=False)
@@ -209,14 +214,16 @@ def observe(text: str, arm: str) -> Observation | None:
     return asyncio.run(_observe(text, arm, window))
 
 
-async def _observe(text: str, arm: str, window: int) -> Observation:
+async def _observe(
+    text: str, arm: str, window: int, *, forget_deleted: bool = True
+) -> Observation:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         async with AsyncSession(engine, expire_on_commit=False) as db:
             stream = _Stream(db, Session(project_id="amber", title="查询"))
-            await stream.prepare(window)
+            await stream.prepare(window, forget_deleted=forget_deleted)
             plan = await stream.read(text, arm)
             return Observation(
                 plan,
