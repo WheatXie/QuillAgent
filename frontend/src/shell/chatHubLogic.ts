@@ -694,36 +694,19 @@ export function selectedChatModel<T extends BasicModel>(
 
 /* ------------------------------------------------ per-session draft store */
 
-export interface SessionDraft<TAttachment = unknown> {
-  text: string;
-  attachments: TAttachment[];
+export function updateDraftText(drafts: Record<string, string>, id: string, text: string) {
+  if ((drafts[id] ?? "") === text) return drafts;
+  if (text) return { ...drafts, [id]: text };
+  const next = { ...drafts };
+  delete next[id];
+  return next;
 }
 
-export function switchSessionDraft<TAttachment>(
-  store: Map<string, SessionDraft<TAttachment>>,
-  fromId: string,
-  toId: string,
-  current: SessionDraft<TAttachment>,
-): SessionDraft<TAttachment> {
-  if (fromId === toId) return current;
-  if (current.text || current.attachments.length > 0) {
-    store.set(fromId, current);
-  } else {
-    store.delete(fromId);
-  }
-  return store.get(toId) ?? { text: "", attachments: [] };
-}
-
-export function promoteSessionDraft<TAttachment>(
-  store: Map<string, SessionDraft<TAttachment>>,
-  draftId: string,
-  realId: string,
-): void {
-  if (draftId === realId) return;
-  const saved = store.get(draftId);
-  if (!saved) return;
-  store.delete(draftId);
-  if (!store.has(realId)) {
-    store.set(realId, saved);
-  }
+/** 首轮拿到正式会话 ID 后迁移未发送的追问，保留目标会话已有的草稿。 */
+export function moveDraftText(drafts: Record<string, string>, from: string, to: string) {
+  if (from === to || !drafts[from]) return drafts;
+  const next = { ...drafts };
+  if (!next[to]) next[to] = next[from];
+  delete next[from];
+  return next;
 }

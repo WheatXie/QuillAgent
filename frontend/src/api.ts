@@ -946,10 +946,6 @@ export const api = {
       signal,
     ),
 
-  /** 发一轮对话，等模型完整回复后一次拿回两条消息 */
-  sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
-    send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
-
   /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献，scope="project" 为跨全项目检索，mode 区分 rag / agent */
   streamTurn: streamTurnRequest,
 
