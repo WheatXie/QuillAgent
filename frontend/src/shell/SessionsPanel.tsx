@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { RunArchive, useRunArchive } from "./useRunArchive";
+import { SteeringArchive, useArchivedSteering } from "./useArchivedSteering";
 import {
   send,
   type ChatMode,
@@ -26,6 +27,7 @@ import {
 import { inkColor, type Ink } from "@/studio/ink";
 import { isMarkdown } from "./markdownSource";
 import {
+  detectVisualIntentWithoutConsent,
   evaluateVisualConsentGuard,
   type AttachedMark,
   type AttachedSelection,
@@ -227,6 +229,9 @@ export function SessionsPanel({
   const sources = useMemo(() => ({ files, jump: onRefSelect }), [files, onRefSelect]);
   const [activity, setActivity] = useState<AiChatActivity>(IDLE_ACTIVITY);
   const archive = useRunArchive(session?.id, activity.busy);
+  const steeringArchive = useArchivedSteering(session?.id, archive.rows, activity.busy);
+  // 记录曾授权读图的选区指纹：同一选区二次发问时提示授权已复位
+  const [visualResetForSelection, setVisualResetForSelection] = useState<string | null>(null);
 
   // 协作核对与记忆弹窗均绑定到当前会话/项目，切换时自然隔离，不跨项目残留
   const scopeKey = session?.id ?? projectId;
@@ -319,6 +324,27 @@ export function SessionsPanel({
         chatMode,
       }),
     [currentBinding, modelSupportsVision, chatMode],
+  );
+  const selectionIdentity = useMemo(
+    () =>
+      attachedSelection?.box
+        ? JSON.stringify([currentFileId, attachedSelection.page, attachedSelection.box])
+        : null,
+    [currentFileId, attachedSelection],
+  );
+  const wasVisualResetOnSameSelection = Boolean(
+    selectionIdentity && visualResetForSelection === selectionIdentity && !visualConsent,
+  );
+  const evaluateVisualPrompt = useCallback(
+    (draftText: string) =>
+      detectVisualIntentWithoutConsent({
+        text: draftText,
+        binding: currentBinding,
+        visualConsent,
+        guard: visualGuard,
+        wasResetOnSameSelection: wasVisualResetOnSameSelection,
+      }),
+    [currentBinding, visualConsent, visualGuard, wasVisualResetOnSameSelection],
   );
 
   // 发问那一刻的活动文件、范围、模式、阅读绑定与协作意图随本轮定格：中途切换不污染正在执行的回合
@@ -678,7 +704,9 @@ export function SessionsPanel({
                   ? "本次允许读图"
                   : !modelSupportsVision
                     ? "未声明视觉"
-                    : "允许本次读图"}
+                    : wasVisualResetOnSameSelection
+                      ? "授权已复位 · 允许读图"
+                      : "允许本次读图"}
               </span>
             </button>
           </Tooltip>
@@ -720,72 +748,82 @@ export function SessionsPanel({
       />
 
       <RunArchive.Provider value={archive}>
-        <JumpToSource.Provider value={sources}>
-          <AiChat
-            /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
-            key={projectId ?? "none"}
-            chatId={session?.id}
-            className={styles.chatSurface}
-            models={models}
-            defaultModel={modelId}
-            selectedModel={modelId}
-            respond={respond}
-            onApprovalDecision={onApprovalDecision}
-            onActivityChange={handleActivityChange}
-            initialMessages={seed}
-            history={history}
-            title={session?.title || "新对话"}
-            greeting=""
-            placeholder={
-              chatScope === "project"
-                ? "问全项目，输入 / 调命令"
-                : paper
-                  ? "问当前论文，输入 / 调命令"
-                  : "输入问题，或 / 调命令"
-            }
-            suggestions={SUGGESTIONS}
-            composerScope={composerScope}
-            composerBanner={composerBanner}
-            slashItems={slashItems}
-            onSlashSelect={handleSlashSelect}
-            onSlashMenuOpenChange={handleSlashMenuOpenChange}
-            onRegisterComposerFocus={registerComposerFocus}
-            onRegisterTimelineOpener={registerTimelineOpener}
-            draftRequest={draftRequest}
-            onStudioApplied={onStudioApplied}
-            onLocatePreview={onLocatePreview}
-            onReloadStudioLayer={onReloadStudioLayer}
-            resolveFileName={(fileId) => files.find((item) => item.id === fileId)?.name}
-            hasVisualConsent={visualConsent && visualGuard.allowed}
-            onVerifySession={onVerifySession}
-            captureMeta={() => {
-              const snap = snapshotRef.current;
-              if (snap.team) setTeamFor(null);
-              onTurnDispatched?.();
-              return {
-                ...createTurnSnapshot(snap),
-                ...(snap.readingBinding ? { readingBinding: snap.readingBinding } : {}),
-              };
-            }}
-            pausedContent={
-              session &&
-              chatMode === "agent" && (
-                <ContinueResearch
-                  key={session.id + JSON.stringify(session.memory)}
-                  sessionId={session.id}
-                  files={files}
-                />
-              )
-            }
-            renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
-            onModelChange={(next) => onModel(next.id)}
-            preferences={preferences}
-            onPrefsChange={onPrefs}
-            onNewChat={onCreate}
-            onSelectChat={onSelect}
-            onOpenSettings={onOpenSettings}
-          />
-        </JumpToSource.Provider>
+        <SteeringArchive.Provider value={steeringArchive}>
+          <JumpToSource.Provider value={sources}>
+            <AiChat
+              /* 仅在切换项目时重挂；首轮创建会话或历史消息到达时由内部平滑同步，保留实时工具轨迹与审批结果 */
+              key={projectId ?? "none"}
+              chatId={session?.id}
+              className={styles.chatSurface}
+              models={models}
+              defaultModel={modelId}
+              selectedModel={modelId}
+              respond={respond}
+              onApprovalDecision={onApprovalDecision}
+              onActivityChange={handleActivityChange}
+              initialMessages={seed}
+              history={history}
+              title={session?.title || "新对话"}
+              greeting=""
+              placeholder={
+                chatScope === "project"
+                  ? "问全项目，输入 / 调命令"
+                  : paper
+                    ? "问当前论文，输入 / 调命令"
+                    : "输入问题，或 / 调命令"
+              }
+              suggestions={SUGGESTIONS}
+              composerScope={composerScope}
+              composerBanner={composerBanner}
+              slashItems={slashItems}
+              onSlashSelect={handleSlashSelect}
+              onSlashMenuOpenChange={handleSlashMenuOpenChange}
+              onRegisterComposerFocus={registerComposerFocus}
+              onRegisterTimelineOpener={registerTimelineOpener}
+              draftRequest={draftRequest}
+              onStudioApplied={onStudioApplied}
+              onLocatePreview={onLocatePreview}
+              onReloadStudioLayer={onReloadStudioLayer}
+              resolveFileName={(fileId) => files.find((item) => item.id === fileId)?.name}
+              hasVisualConsent={visualConsent && visualGuard.allowed}
+              evaluateVisualPrompt={evaluateVisualPrompt}
+              onAuthorizeVisualOnce={() => {
+                setVisualResetForSelection(null);
+                onVisualConsentChange?.(true);
+              }}
+              onVerifySession={onVerifySession}
+              captureMeta={() => {
+                const snap = snapshotRef.current;
+                if (snap.team) setTeamFor(null);
+                if (snap.readingBinding?.visualAllowOnce && selectionIdentity) {
+                  setVisualResetForSelection(selectionIdentity);
+                }
+                onTurnDispatched?.();
+                return {
+                  ...createTurnSnapshot(snap),
+                  ...(snap.readingBinding ? { readingBinding: snap.readingBinding } : {}),
+                };
+              }}
+              pausedContent={
+                session &&
+                chatMode === "agent" && (
+                  <ContinueResearch
+                    key={session.id + JSON.stringify(session.memory)}
+                    sessionId={session.id}
+                    files={files}
+                  />
+                )
+              }
+              renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
+              onModelChange={(next) => onModel(next.id)}
+              preferences={preferences}
+              onPrefsChange={onPrefs}
+              onNewChat={onCreate}
+              onSelectChat={onSelect}
+              onOpenSettings={onOpenSettings}
+            />
+          </JumpToSource.Provider>
+        </SteeringArchive.Provider>
       </RunArchive.Provider>
     </section>
   );

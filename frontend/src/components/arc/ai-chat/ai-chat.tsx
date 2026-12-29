@@ -43,13 +43,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  CornerUpLeft,
   Database,
   FileText,
   Paperclip,
   Pencil,
   RefreshCw,
-  RotateCcw,
   Search,
   Square,
   Settings2,
@@ -101,6 +99,7 @@ import {
 import { mergeTrace } from "@/shell/runTrace";
 import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
 import { RunArchive } from "@/shell/useRunArchive";
+import { SteeringArchive } from "@/shell/useArchivedSteering";
 import { TimelineContext, type TimelineController } from "@/shell/TimelineContext";
 import { TimelineFloat, type TimelineTurnData } from "@/shell/TimelineFloat";
 import {
@@ -112,11 +111,20 @@ import {
   type PublicToolCall,
   type TimelineTarget,
 } from "@/shell/timelineModel";
-import { AgentApprovalCard, type AgentApprovalItem } from "@/shell/AgentApprovalCard";
+import { appendActivityEvent, deriveStopMessage, type ActivityEntry } from "@/shell/activityStream";
+import {
+  HistoricalSteeringSection,
+  HistoricalToolsStrip,
+  InlineActivityStream,
+} from "@/shell/InlineActivityStream";
+import { captureLocalSelectionCrop, revokeCropPreview } from "@/shell/localCropPreview";
+import { type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import {
   parseAcceptedStepsReceipt,
   parseStudioPreview,
   stripVisualFromMeta,
+  type ReaderBinding,
+  type VisualIntentPrompt,
 } from "@/shell/readingContext";
 import {
   applyDraftPrefix,
@@ -303,6 +311,8 @@ export type ChatStreamEvent =
       reason: string | null;
     }
   | { type: "saved"; assistantId: string; team?: ResearchContext["team"]; resumed?: boolean }
+  | { type: "progress"; call_id: string; message: string }
+  | { type: "crop_response" }
   | { type: "reasoning"; delta: string }
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
@@ -312,6 +322,8 @@ export type ChatStreamEvent =
       name: string;
       arguments: Record<string, unknown>;
       summary?: string;
+      page_start?: number;
+      page_end?: number;
     }
   | {
       type: "tool_result";
@@ -441,6 +453,10 @@ export interface AiChatProps {
   resolveFileName?: (fileId: string) => string | undefined;
   /** 当前是否开启了单轮局部读图授权（开启时不暗中把读图授权转为纯文本追加） */
   hasVisualConsent?: boolean;
+  /** 同一选区二次请求局部图但未授权时返回非阻塞授权入口提示 */
+  evaluateVisualPrompt?: (draftText: string) => VisualIntentPrompt | null;
+  /** 点击授权提示条中的“允许本次读图”时触发单轮读图授权 */
+  onAuthorizeVisualOnce?: () => void;
   /** 续接失效或停止未确认时，只读核对并刷新服务端真实持久历史（绝不重发提问） */
   onVerifySession?: (sessionId: string) => Promise<void> | void;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
@@ -471,6 +487,10 @@ interface ThreadReply {
   stopSavedCheckpoint?: boolean;
   /** 本轮运行中纠偏记录（严格按 runId 与 sequence 隔离） */
   steering: SteeringState;
+  /** 本轮事件时间顺序锚点（仅内存单源引用，不重复复制工具/审批/追加状态，绝不拼入正式答案） */
+  activity: ActivityEntry[];
+  /** 仅当轮获得读图授权且收到 crop_response 时持有的短驻内存局部选区 Blob URL，用完立即释放 */
+  cropPreviewUrl?: string;
   tools: ChatTool[];
   assistantId?: string;
   team?: ResearchContext["team"];
@@ -1233,100 +1253,6 @@ function SendStopButton({
   );
 }
 
-/** 运行中追加指令条目：呈现用户原文与服务端真实回执（已接收/已采用/结束未采用），未采用/失败支持人工复制或回填 */
-function SteeringStrip({
-  entries,
-  reduced,
-  onRetry,
-  onRefill,
-  onCopied,
-}: {
-  entries: readonly SteeringEntry[];
-  reduced: boolean;
-  onRetry: (entry: SteeringEntry) => void;
-  onRefill: (text: string) => void;
-  onCopied: (ok: boolean) => void;
-}) {
-  if (entries.length === 0) return null;
-
-  function statusMeta(entry: SteeringEntry): {
-    label: string;
-    tone: "muted" | "accent" | "success" | "warning" | "danger";
-  } {
-    switch (entry.status) {
-      case "sending":
-        return { label: "发送中…", tone: "muted" };
-      case "received":
-        return { label: "已接收 · 待生效", tone: "accent" };
-      case "applied":
-        return {
-          label: entry.step != null ? `已采用 · 第 ${entry.step} 步` : "已采用",
-          tone: "success",
-        };
-      case "unapplied":
-        return { label: "结束未采用", tone: "warning" };
-      case "failed":
-        return { label: "未送达", tone: "danger" };
-    }
-  }
-
-  return (
-    <ul className={styles.steeringList} aria-label="运行中追加指令">
-      {entries.map((entry) => {
-        const meta = statusMeta(entry);
-        const showActions = entry.status === "unapplied" || entry.status === "failed";
-        return (
-          <li key={entry.key} className={styles.steeringItem} data-status={entry.status}>
-            <div className={styles.steeringHead}>
-              <span className={styles.steeringBadge} data-tone={meta.tone} role="status">
-                {meta.label}
-              </span>
-              {entry.sequence !== undefined ? (
-                <span className={styles.steeringSeq}>#{entry.sequence}</span>
-              ) : null}
-              {showActions ? (
-                <span className={styles.steeringActions}>
-                  {entry.status === "failed" && entry.retryable ? (
-                    <button
-                      type="button"
-                      className={styles.steeringBtn}
-                      onClick={() => onRetry(entry)}
-                    >
-                      <RotateCcw size={11} strokeWidth={1.9} aria-hidden="true" />
-                      <span>重试</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className={styles.steeringBtn}
-                    title="回填到输入框"
-                    onClick={() => onRefill(entry.content)}
-                  >
-                    <CornerUpLeft size={11} strokeWidth={1.9} aria-hidden="true" />
-                    <span>回填</span>
-                  </button>
-                  <CopyAction
-                    text={entry.content}
-                    label="复制追加内容"
-                    reduced={reduced}
-                    onCopied={onCopied}
-                  />
-                </span>
-              ) : null}
-            </div>
-            <p className={styles.steeringContent}>{entry.content}</p>
-            {entry.status === "failed" && entry.error ? (
-              <p className={styles.steeringError} role="alert">
-                {entry.error}
-              </p>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function Composer({
   sessionKey,
   value,
@@ -1341,6 +1267,8 @@ function Composer({
   steeringSending,
   steeringNotice,
   onDismissSteeringNotice,
+  visualPrompt,
+  onAuthorizeVisualOnce,
   waitingApproval,
   placeholder,
   attachments,
@@ -1377,6 +1305,8 @@ function Composer({
   steeringSending: boolean;
   steeringNotice: string | null;
   onDismissSteeringNotice: () => void;
+  visualPrompt: VisualIntentPrompt | null;
+  onAuthorizeVisualOnce?: () => void;
   waitingApproval: boolean;
   placeholder: string;
   attachments: ChatAttachment[];
@@ -1715,6 +1645,44 @@ function Composer({
         ) : null}
       </AnimatePresence>
 
+      <AnimatePresence initial={false}>
+        {visualPrompt ? (
+          <motion.div
+            key="visual-reconsent-prompt"
+            className={styles.clip}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={
+              reduced
+                ? { duration: 0 }
+                : { height: RESIZE, opacity: { duration: 0.14, ease: [...ENTER] } }
+            }
+          >
+            <div className={styles.visualPromptBar} role="status">
+              <span className={styles.visualPromptText}>{visualPrompt.message}</span>
+              {visualPrompt.canAuthorize && onAuthorizeVisualOnce ? (
+                <button
+                  type="button"
+                  className={styles.visualPromptAction}
+                  onClick={onAuthorizeVisualOnce}
+                >
+                  允许本次读图
+                </button>
+              ) : visualPrompt.openSettings && onOpenSettings ? (
+                <button
+                  type="button"
+                  className={styles.visualPromptAction}
+                  onClick={onOpenSettings}
+                >
+                  模型设置
+                </button>
+              ) : null}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
       {composerBanner ? <div className={styles.composerBanner}>{composerBanner}</div> : null}
 
       <AnimatePresence initial={false}>
@@ -1814,6 +1782,8 @@ function Composer({
             onClick={(event) => syncCaretFromElement(event.currentTarget)}
             onKeyUp={(event) => syncCaretFromElement(event.currentTarget)}
             onKeyDown={(event) => {
+              // 绝不把 Ctrl+C / Cmd+C 等组合键误判为取消或发送
+              if (event.ctrlKey || event.metaKey || event.altKey) return;
               const justEndedComposition = performance.now() - compositionEndedAtRef.current < 40;
               const isComposing =
                 event.nativeEvent.isComposing ||
@@ -2140,6 +2110,8 @@ function ReplyView({
   onReloadStudioLayer?: AiChatProps["onReloadStudioLayer"];
   resolveFileName?: AiChatProps["resolveFileName"];
 }) {
+  const archive = useContext(RunArchive);
+  const steeringArchive = useContext(SteeringArchive);
   const reply = version.reply;
   const live = reply.status === "thinking" || reply.status === "streaming";
   const hasActiveTool =
@@ -2149,30 +2121,74 @@ function ReplyView({
         call.status === "approval" ||
         call.status === "approved_pending",
     ) || reply.approvals.some((item) => item.status === "pending");
+  const waitingApproval = reply.approvals.some((item) => item.status === "pending" && !item.frozen);
   const waiting = reply.status === "thinking" && !reply.text && !hasActiveTool && !reply.trace;
   const settled = reply.status === "done" || reply.status === "stopped";
   const visible = reply.text.slice(0, reply.shown);
+  const hasVisibleAnswer = visible.trim().length > 0;
+
+  const archivedRun =
+    !live && archive
+      ? matchArchivedRun(archive.rows, {
+          sessionId,
+          runId: reply.trace?.run_id,
+          assistantId: reply.assistantId ?? reply.id,
+        })
+      : undefined;
+  const archivedSteering =
+    archivedRun && archivedRun.mode === "agent"
+      ? steeringArchive?.get(archivedRun.run_id)
+      : undefined;
+
+  const useInlineStream =
+    live ||
+    reply.activity.length > 0 ||
+    reply.publicTools.length > 0 ||
+    reply.approvals.length > 0 ||
+    reply.steering.entries.length > 0;
+
+  const stopMessage = deriveStopMessage({
+    stopped: reply.status === "stopped",
+    stopSavedCheckpoint: reply.stopSavedCheckpoint,
+    cancelState: reply.cancelState,
+    hasVerifyNotice: Boolean(reply.verifyNotice),
+  });
+
+  const renderMarkdown = () =>
+    reply.shown > 0 ? (
+      <AnswerSources.Provider value={reply.refs}>
+        <Markdown
+          source={reply.text}
+          partial={!reply.streamDone || reply.shown < reply.text.length}
+          shown={reply.shown}
+          marks={reply.marks}
+          sources={reply.sources}
+        />
+      </AnswerSources.Provider>
+    ) : null;
 
   return (
     <div className={styles.reply} aria-busy={live || undefined} data-pending={live || undefined}>
-      <ReplyHeader key={reply.id} model={model} waiting={waiting} reduced={reduced} />
-      <ResearchTimeline
-        key={`timeline-${reply.id}`}
-        sessionId={sessionId}
-        turnId={turn.id}
-        versionId={version.id}
-        assistantId={reply.assistantId ?? reply.id}
-        trace={reply.trace}
-        team={reply.team}
-        resumed={reply.resumed}
-        calls={reply.publicTools}
-        live={live && !reply.streamDone}
-        stopped={reply.status === "stopped"}
-        stopping={Boolean(reply.stopping)}
-        reconnecting={reply.connectionState === "reconnecting"}
-        needsVerify={Boolean(reply.verifyNotice)}
-        refCount={reply.refs.length}
-      />
+      <div className={styles.replyTopBar}>
+        <ReplyHeader key={reply.id} model={model} waiting={waiting} reduced={reduced} />
+        <ResearchTimeline
+          key={`timeline-${reply.id}`}
+          sessionId={sessionId}
+          turnId={turn.id}
+          versionId={version.id}
+          assistantId={reply.assistantId ?? reply.id}
+          trace={reply.trace}
+          team={reply.team}
+          resumed={reply.resumed}
+          calls={reply.publicTools}
+          live={live && !reply.streamDone}
+          stopped={reply.status === "stopped"}
+          stopping={Boolean(reply.stopping)}
+          reconnecting={reply.connectionState === "reconnecting"}
+          needsVerify={Boolean(reply.verifyNotice)}
+          refCount={reply.refs.length}
+        />
+      </div>
       {reply.connectionState === "reconnecting" && live ? (
         <div className={styles.runBanner} data-tone="warning" role="status">
           <RefreshCw
@@ -2222,43 +2238,43 @@ function ReplyView({
           </button>
         </div>
       ) : null}
-      <SteeringStrip
-        entries={reply.steering.entries}
-        reduced={reduced}
-        onRetry={(entry) => actions.retrySteering(turn.id, version.id, entry)}
-        onRefill={actions.refillDraft}
-        onCopied={actions.copied}
-      />
-      {reply.approvals.length > 0 ? (
-        <div className={styles.approvals}>
-          {reply.approvals.map((approval) => (
-            <AgentApprovalCard
-              key={approval.approvalId}
-              approval={approval}
-              fileName={approval.preview ? resolveFileName?.(approval.preview.file_id) : undefined}
-              onApprove={(approvalId, acceptedSteps) =>
-                actions.decideApproval(turn.id, version.id, approvalId, true, acceptedSteps)
-              }
-              onDeny={(approvalId) =>
-                actions.decideApproval(turn.id, version.id, approvalId, false)
-              }
-              onLocatePreview={onLocatePreview}
-              onReloadStudioLayer={onReloadStudioLayer}
+      {useInlineStream ? (
+        <InlineActivityStream
+          entries={reply.activity}
+          calls={reply.publicTools}
+          approvals={reply.approvals}
+          steeringEntries={reply.steering.entries}
+          cropPreviewUrl={reply.cropPreviewUrl}
+          hasAnswerText={reply.shown > 0}
+          live={live && !reply.streamDone}
+          waitingApproval={waitingApproval}
+          reconnecting={reply.connectionState === "reconnecting"}
+          reduced={reduced}
+          renderAnswer={renderMarkdown}
+          onApprove={(approvalId, acceptedSteps) =>
+            actions.decideApproval(turn.id, version.id, approvalId, true, acceptedSteps)
+          }
+          onDeny={(approvalId) => actions.decideApproval(turn.id, version.id, approvalId, false)}
+          onLocatePreview={onLocatePreview}
+          onReloadStudioLayer={onReloadStudioLayer}
+          resolveFileName={resolveFileName}
+          onRetrySteering={(entry) => actions.retrySteering(turn.id, version.id, entry)}
+          onRefillDraft={actions.refillDraft}
+          onCopied={actions.copied}
+        />
+      ) : (
+        <>
+          {archivedRun ? <HistoricalToolsStrip run={archivedRun} detail={reply.trace} /> : null}
+          {archivedSteering && archivedSteering.entries.length > 0 ? (
+            <HistoricalSteeringSection
+              entries={archivedSteering.entries}
+              onRefill={actions.refillDraft}
+              onCopied={actions.copied}
             />
-          ))}
-        </div>
-      ) : null}
-      {reply.shown > 0 ? (
-        <AnswerSources.Provider value={reply.refs}>
-          <Markdown
-            source={reply.text}
-            partial={!reply.streamDone || reply.shown < reply.text.length}
-            shown={reply.shown}
-            marks={reply.marks}
-            sources={reply.sources}
-          />
-        </AnswerSources.Provider>
-      ) : null}
+          ) : null}
+          {renderMarkdown()}
+        </>
+      )}
       {/* 引用挂在对应回答下面，换文件或重挂会话都跟着这条消息走；正文显完再出 */}
       {reply.refs.length > 0 && reply.shown >= reply.text.length && renderRefs ? (
         <div className={styles.refSlot}>{renderRefs(reply.refs)}</div>
@@ -2285,14 +2301,10 @@ function ReplyView({
           </Button>
         </div>
       ) : null}
-      {reply.status === "stopped" && !reply.verifyNotice ? (
-        <p className={cx(styles.statusLine, styles.fadeIn)}>
-          <Square size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />
-          {reply.stopSavedCheckpoint
-            ? "已停止，进度已保存"
-            : reply.cancelState === "unconfirmed"
-              ? "停止状态未确认，请核对历史"
-              : "已停止"}
+      {stopMessage ? (
+        <p className={cx(styles.statusLine, styles.fadeIn)} role="status">
+          <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+          <span>{stopMessage}</span>
         </p>
       ) : null}
       {reply.status === "error" ? (
@@ -2310,7 +2322,7 @@ function ReplyView({
           </Button>
         </div>
       ) : null}
-      {reply.status !== "error" ? (
+      {reply.status !== "error" && (turn.versions.length > 1 || hasVisibleAnswer) ? (
         <div className={styles.actions} data-hidden={!settled || undefined}>
           {turn.versions.length > 1 ? (
             <Versions
@@ -2320,17 +2332,19 @@ function ReplyView({
               onChange={(index) => actions.select(turn.id, index)}
             />
           ) : null}
-          <div className={cx(styles.actionGroup, styles.hoverable)}>
-            <CopyAction
-              text={visible
-                .replace(/ ?\[\d{1,2}\]/g, "")
-                .replace(/\*\*/g, "")
-                .replace(/`(?!``)/g, "")
-                .trim()}
-              reduced={reduced}
-              onCopied={actions.copied}
-            />
-          </div>
+          {hasVisibleAnswer ? (
+            <div className={cx(styles.actionGroup, styles.hoverable)}>
+              <CopyAction
+                text={visible
+                  .replace(/ ?\[\d{1,2}\]/g, "")
+                  .replace(/\*\*/g, "")
+                  .replace(/`(?!``)/g, "")
+                  .trim()}
+                reduced={reduced}
+                onCopied={actions.copied}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -2978,6 +2992,7 @@ function newReply(id: string, model: string): ThreadReply {
     shown: 0,
     streamDone: false,
     steering: EMPTY_STEERING_STATE,
+    activity: [],
     tools: [],
     publicTools: [],
     approvals: [],
@@ -3052,6 +3067,7 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         resumed: message.resumed,
         tools: message.tools ?? [],
         steering: EMPTY_STEERING_STATE,
+        activity: [],
         publicTools: [],
         approvals: [],
         sources: message.sources ?? [],
@@ -3272,6 +3288,8 @@ export function AiChat({
   onReloadStudioLayer,
   resolveFileName,
   hasVisualConsent = false,
+  evaluateVisualPrompt,
+  onAuthorizeVisualOnce,
   onVerifySession,
   className,
 }: AiChatProps) {
@@ -3448,6 +3466,9 @@ export function AiChat({
   const [stream, setStream] = useState<ActiveStream | null>(null);
   // The stream identity has to survive a timer closure, so the loop reads the ref, not the render.
   const streamRef = useRef<ActiveStream | null>(null);
+  // 仅短驻内存的局部选区 Blob URL 登记表：切轮/重试/卸载立即 revoke，绝不入历史或跨轮泄漏
+  const cropBlobUrlsRef = useRef<Map<string, string>>(new Map());
+  const pendingCropRef = useRef<{ versionId: string; url: string | null } | null>(null);
 
   // 同步外部会话切换、标题更新与延迟到达的历史消息，但不销毁重挂载正在进行的对话实例，
   // 避免首轮 done 时把刚跑完的研究轨迹与审批结果卡闪没。
@@ -3822,6 +3843,52 @@ export function AiChat({
     const patch = (update: (reply: ThreadReply) => ThreadReply) =>
       updateThread(chatId, (thread) => withReply(thread, turnId, versionId, update));
 
+    // 仅当本轮明确开启一次性读图授权且非续跑时，从已渲染的当页局部选区捕获短驻内存缩略图；
+    // 只有真实 crop_response 到达才挂上本轮显示，未收到或出错立即 revoke。
+    const turnVersion = chatsRef.current
+      .find((item) => item.id === chatId)
+      ?.thread.turns[turnId]?.versions.find((item) => item.id === versionId);
+    const metaRec = turnVersion?.meta as { readingBinding?: ReaderBinding | null } | undefined;
+    const visualBinding =
+      !resumeId && metaRec?.readingBinding?.visualAllowOnce && metaRec.readingBinding.selection?.box
+        ? metaRec.readingBinding.selection
+        : null;
+    let cropReceived = false;
+    let cropAttached = false;
+    let streamFinished = false;
+    if (pendingCropRef.current?.url) {
+      revokeCropPreview(pendingCropRef.current.url);
+    }
+    pendingCropRef.current = visualBinding ? { versionId, url: null } : null;
+    if (visualBinding) {
+      void captureLocalSelectionCrop(visualBinding).then((url) => {
+        if (!url) return;
+        if (signal.aborted || streamFinished) {
+          if (cropReceived && !cropAttached) {
+            cropAttached = true;
+            const prevUrl = cropBlobUrlsRef.current.get(versionId);
+            if (prevUrl) revokeCropPreview(prevUrl);
+            cropBlobUrlsRef.current.set(versionId, url);
+            patch((current) => ({ ...current, cropPreviewUrl: url }));
+            return;
+          }
+          revokeCropPreview(url);
+          return;
+        }
+        if (cropReceived && !cropAttached) {
+          cropAttached = true;
+          const prevUrl = cropBlobUrlsRef.current.get(versionId);
+          if (prevUrl) revokeCropPreview(prevUrl);
+          cropBlobUrlsRef.current.set(versionId, url);
+          patch((current) => ({ ...current, cropPreviewUrl: url }));
+        } else if (pendingCropRef.current?.versionId === versionId) {
+          pendingCropRef.current.url = url;
+        } else {
+          revokeCropPreview(url);
+        }
+      });
+    }
+
     try {
       if (!simulated && !currentModel.id) {
         throw new Error("尚未配置可用模型，请先前往模型设置完成配置。");
@@ -3846,9 +3913,18 @@ export function AiChat({
           .then((items) => {
             patch((current) => {
               if (current.runId && current.runId !== rid) return current;
+              const nextSteering = reconcileSteeringHistory(current.steering, items, rid);
+              let nextActivity = current.activity;
+              for (const item of nextSteering.entries) {
+                nextActivity = appendActivityEvent(nextActivity, {
+                  type: "steering_entry",
+                  entryKey: item.key,
+                });
+              }
               return {
                 ...current,
-                steering: reconcileSteeringHistory(current.steering, items, rid),
+                steering: nextSteering,
+                activity: nextActivity,
               };
             });
           })
@@ -3884,6 +3960,34 @@ export function AiChat({
               trace: mergeTrace(current.trace, event),
             };
           });
+        } else if (event.type === "progress") {
+          patch((current) => ({
+            ...current,
+            activity: appendActivityEvent(current.activity, {
+              type: "progress",
+              call_id: event.call_id,
+              message: event.message,
+            }),
+          }));
+        } else if (event.type === "crop_response") {
+          cropReceived = true;
+          let attachedUrl: string | undefined;
+          if (pendingCropRef.current?.versionId === versionId && pendingCropRef.current.url) {
+            attachedUrl = pendingCropRef.current.url;
+            pendingCropRef.current = null;
+            cropAttached = true;
+            const prevUrl = cropBlobUrlsRef.current.get(versionId);
+            if (prevUrl) revokeCropPreview(prevUrl);
+            cropBlobUrlsRef.current.set(versionId, attachedUrl);
+          }
+          patch((current) => ({
+            ...current,
+            ...(attachedUrl ? { cropPreviewUrl: attachedUrl } : {}),
+            activity: appendActivityEvent(current.activity, {
+              type: "crop_response",
+              page: visualBinding?.page,
+            }),
+          }));
         } else if (event.type === "steering") {
           patch((current) => {
             if (current.runId && event.run_id !== current.runId) return current;
@@ -3957,6 +4061,11 @@ export function AiChat({
                 ...event,
                 type: "approval_required",
               }),
+              activity: appendActivityEvent(current.activity, {
+                type: "approval_reverified",
+                approval_id: event.approval_id,
+                call_id: event.call_id,
+              }),
             };
           });
         } else if (event.type === "stream_invalid") {
@@ -3974,6 +4083,7 @@ export function AiChat({
               status: event.status,
               message: event.message,
             },
+            publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
             approvals: current.approvals.map((item) =>
               item.status === "pending"
                 ? {
@@ -4077,6 +4187,10 @@ export function AiChat({
           patch((current) => ({
             ...current,
             publicTools: applyPublicToolEvent(current.publicTools, event),
+            activity: appendActivityEvent(current.activity, {
+              type: "tool_call",
+              call_id: event.call_id,
+            }),
           }));
         } else if (event.type === "tool_result") {
           let appliedEntry: { preview: StudioPreview; acceptedSteps?: number[] } | undefined;
@@ -4094,6 +4208,10 @@ export function AiChat({
           patch((current) => ({
             ...current,
             publicTools: applyPublicToolEvent(current.publicTools, event),
+            activity: appendActivityEvent(current.activity, {
+              type: "tool_result",
+              call_id: event.call_id,
+            }),
             approvals: current.approvals.map((entry) =>
               entry.callId === event.call_id
                 ? {
@@ -4142,6 +4260,11 @@ export function AiChat({
                   )
                 : [...current.approvals, item],
               publicTools: applyPublicToolEvent(current.publicTools, event),
+              activity: appendActivityEvent(current.activity, {
+                type: "approval_required",
+                approval_id: event.approval_id,
+                call_id: event.call_id,
+              }),
             };
           });
         } else if (event.type === "approval_resolved") {
@@ -4173,6 +4296,10 @@ export function AiChat({
             ...current,
             text: current.text + event.delta,
             status: "streaming",
+            activity: appendActivityEvent(current.activity, {
+              type: "text",
+              delta: event.delta,
+            }),
           }));
         } else if (event.type === "error") {
           throw new Error(event.message);
@@ -4210,6 +4337,14 @@ export function AiChat({
         ),
       }));
       finish(active, "error", message);
+    } finally {
+      streamFinished = true;
+      if (pendingCropRef.current?.versionId === versionId) {
+        if (pendingCropRef.current.url) {
+          revokeCropPreview(pendingCropRef.current.url);
+        }
+        pendingCropRef.current = null;
+      }
     }
   }
 
@@ -4487,6 +4622,10 @@ export function AiChat({
       withReply(thread, originTurnId, originVersionId, (current) => ({
         ...current,
         steering: beginSteeringSend(current.steering, clientId, check.content),
+        activity: appendActivityEvent(current.activity, {
+          type: "steering_entry",
+          entryKey: `cid:${clientId}`,
+        }),
       })),
     );
 
@@ -4892,6 +5031,11 @@ export function AiChat({
       if (stream) stopReply();
       const chatId = activeRef.current;
       const effectiveModelId = model?.id ?? modelId;
+      const staleUrl = cropBlobUrlsRef.current.get(versionId);
+      if (staleUrl) {
+        revokeCropPreview(staleUrl);
+        cropBlobUrlsRef.current.delete(versionId);
+      }
       updateThread(chatId, (thread) =>
         withTurn(thread, turnId, (turn) => ({
           ...turn,
@@ -5251,13 +5395,21 @@ export function AiChat({
     return () => window.clearTimeout(timer);
   }, [inView]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const cropBlobs = cropBlobUrlsRef.current;
+    return () => {
       window.clearTimeout(autoplayTimer.current);
       streamRef.current?.controller.abort();
-    },
-    [],
-  );
+      if (pendingCropRef.current?.url) {
+        revokeCropPreview(pendingCropRef.current.url);
+        pendingCropRef.current = null;
+      }
+      for (const url of cropBlobs.values()) {
+        revokeCropPreview(url);
+      }
+      cropBlobs.clear();
+    };
+  }, []);
 
   const groups = useMemo(() => {
     const order: string[] = [];
@@ -5389,6 +5541,8 @@ export function AiChat({
                 >
                   <UnansweredRuns
                     attached={turns.map(({ version }) => version.reply.trace?.run_id)}
+                    onRefillDraft={stableActions.refillDraft}
+                    onCopied={stableActions.copied}
                   />
                   {turns.length ? (
                     <div className={styles.thread}>
@@ -5487,6 +5641,8 @@ export function AiChat({
             steeringSending={steeringSending}
             steeringNotice={steeringNotice}
             onDismissSteeringNotice={() => setSteeringNotice(null)}
+            visualPrompt={!busy && evaluateVisualPrompt ? evaluateVisualPrompt(input) : null}
+            onAuthorizeVisualOnce={onAuthorizeVisualOnce}
             waitingApproval={waitingApproval}
             placeholder={placeholder}
             attachments={attachments}

@@ -435,7 +435,16 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+.replyTopBar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+  row-gap: 2px;
 }
 /* 引用条目贴着回答正文，窄栏里可以换行，不撑宽会话列 */
 .refSlot {
@@ -2080,6 +2089,56 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 同一选区二次请求局部图但未授权时的非阻塞授权入口提示 */
+.visualPromptBar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--accent-subtle) 75%, var(--surface));
+  color: var(--foreground);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.visualPromptText {
+  flex: 1 1 140px;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.visualPromptAction {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:global(:root[data-theme="dark"]) .visualPromptAction {
+  background: var(--surface-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .visualPromptAction:hover {
+    background: var(--accent-subtle);
+  }
 }
 
 /* 回合内的运行中追加记录列表：与审批卡/时间线共享 surface-muted 层级，明暗分明 */

@@ -481,18 +481,28 @@ export interface StreamInvalidEvent {
   message: string;
 }
 
-/** 流式回合的所有事件：追踪、正文、工具调用与结果、人工审批、运行中纠偏、失效边界、出错或完成落库 */
+/** 流式回合的所有事件：追踪、正文、工具调用与结果、阶段说明、裁片回执、人工审批、运行中纠偏、失效边界、出错或完成落库 */
 export type StreamEvent =
   | TraceEvent
   | StreamDelta
   | SteeringEvent
   | StreamInvalidEvent
   | {
+      type: "progress";
+      call_id: string;
+      message: string;
+    }
+  | {
+      type: "crop_response";
+    }
+  | {
       type: "tool_call";
       call_id: string;
       name: string;
       arguments: Record<string, unknown>;
       summary?: string;
+      page_start?: number;
+      page_end?: number;
     }
   | {
       type: "tool_result";
@@ -654,6 +664,7 @@ export interface StreamTurnInput {
   resume_id?: string;
   trace?: boolean;
   resumable?: boolean;
+  activity?: boolean;
   team?: boolean;
   content: string;
   effort?: "fast" | "balanced" | "deep";
@@ -700,6 +711,7 @@ async function* streamTurnRequest(
   const params = new URLSearchParams();
   if (input.resumable) params.set("resumable", "true");
   if (input.trace) params.set("trace", "true");
+  if (input.activity) params.set("activity", "true");
   const qs = params.toString();
   const response = await fetch(qs ? `${basePath}?${qs}` : basePath, {
     method: "POST",

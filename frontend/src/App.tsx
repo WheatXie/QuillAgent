@@ -469,7 +469,7 @@ function Shell() {
           mode: snapshotMode,
           team: meta?.team,
           trace: true,
-          ...(useResumableAgent ? { resumable: true } : {}),
+          ...(useResumableAgent ? { resumable: true, activity: true } : {}),
           ...(readerWire.active_file_id ? { active_file_id: readerWire.active_file_id } : {}),
           ...(readerWire.reading_context ? { reading_context: readerWire.reading_context } : {}),
         };
@@ -485,6 +485,8 @@ function Shell() {
             event.type === "run_started" ||
             event.type === "trace" ||
             event.type === "steering" ||
+            event.type === "progress" ||
+            event.type === "crop_response" ||
             event.type === "stream_disconnected" ||
             event.type === "stream_reconnected" ||
             event.type === "text" ||
