@@ -4,7 +4,10 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+import pytest
+
 import execution_fixtures92 as fixtures
+from quill_agent.agent import sandbox
 from quill_agent.agent.sandbox import _decode
 
 
@@ -138,9 +141,16 @@ def test_three_negative_controls_and_timeout_start_marker() -> None:
     )
 
 
-def test_invalid_json_uses_real_preflight_result_without_recording_message() -> None:
+def test_invalid_json_uses_real_preflight_result_without_recording_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The real Docker-mode preflight rejects bad JSON before touching Docker."""
     case = fixtures.FIXTURES[2]
+
+    async def fail_if_docker_is_touched() -> str | None:
+        raise AssertionError("invalid input reached Docker")
+
+    monkeypatch.setattr(sandbox, "_image_id", fail_if_docker_is_touched)
     result = asyncio.run(
         fixtures.run_python_sandbox(case.code, data_json=case.data_json, mode="docker")
     )
