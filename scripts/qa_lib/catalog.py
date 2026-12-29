@@ -112,6 +112,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         frontend_tests=(
             "frontend/tests/markdown-source.test.mjs",
             "frontend/tests/position.test.mjs",
+            "frontend/tests/outline-spy.test.mjs",
             "frontend/tests/library.test.mjs",
         ),
     ),
