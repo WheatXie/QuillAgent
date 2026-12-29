@@ -11,8 +11,10 @@ from typing import Any, NamedTuple
 Record = dict[str, Any]
 DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
 if __package__:
+    from scripts.study_mechanisms import _harness147, _marks144, _shapes149
     from scripts.study_runtime import project as _runtime_counts
 else:
+    from study_mechanisms import _harness147, _marks144, _shapes149
     from study_runtime import project as _runtime_counts
 
 
@@ -1355,6 +1357,126 @@ OBSERVATIONS = {
                 {"": "traceback 预算"},
                 "{traceback_truncated} 截断 / {traceback_not_truncated} 未截断",
                 "共 {traceback_budget_cases} 项",
+            ),
+        ),
+    ),
+    "marks144-94ec071": Experiment(
+        "mark-routing-review",
+        "backend",
+        "#144",
+        "mechanism_observation",
+        "local_execution",
+        "marked_reads_and_display_gate",
+        ("marks144-94ec071/before.json", "marks144-94ec071/after.json"),
+        _marks144,
+        _table(
+            "读取标记与回答展示",
+            "记录机制计数。负控未出现标记、图像或论文引用，不据此评价引用质量。",
+            ({"": "已传标记读取"}, "{reads[marked]}/{reads[registered]}", "前后均逐项记录"),
+            (
+                {"": "允许展示回答"},
+                "{display[before]} → {display[after]} / {display[denominator]}",
+                "仅计八个已传标记读取",
+            ),
+            (
+                {"": "误给预演分类"},
+                "{unexpected_offers[before]} → {unexpected_offers[after]}",
+                "按意外提案标记计",
+            ),
+            (
+                {"": "负控标记 / 图片 / 论文引用"},
+                "{controls[marks]} / {controls[images]} / {controls[paper_citations]}",
+                "四个无标记负控",
+            ),
+        ),
+    ),
+    "shapes149-3e009d1": Experiment(
+        "review-shape-gate",
+        "backend",
+        "#149",
+        "mechanism_observation",
+        "local_execution",
+        "shape_binding_and_approval_gate",
+        (
+            "shapes149-3e009d1/summary.json",
+            "shapes149-3e009d1/a.json",
+            "shapes149-3e009d1/b.json",
+            "shapes149-3e009d1/c.json",
+            "shapes149-3e009d1/d.json",
+        ),
+        _shapes149,
+        _table(
+            "圈框预演与目标校验",
+            "前三条复核前后配对，末条仅用修正后的固定高亮重测。属于机制观察，不代表模型质量。",
+            (
+                {"": "符合预期行为"},
+                "{valid_pairs[ok_before]}/{valid_pairs[count]} → {valid_pairs[ok_after]}/{valid_pairs[count]}",
+                "前三组加修正后的第四组",
+            ),
+            (
+                {"": "预演提案"},
+                "{valid_pairs[offers_before]} → {valid_pairs[offers_after]}",
+                "四组有效输入的总提案数",
+            ),
+            (
+                {"": "双目标绑定"},
+                "{valid_pairs[targets_before]}/{valid_pairs[count]} → {valid_pairs[targets_after]}/{valid_pairs[count]}",
+                "前后对照",
+            ),
+            (
+                {"": "层级未变"},
+                "{valid_pairs[layer_unchanged_before]}/{valid_pairs[count]} → {valid_pairs[layer_unchanged_after]}/{valid_pairs[count]}",
+                "前后对照",
+            ),
+            (
+                {"": "审批次数 / 写入次数"},
+                "{approvals[count]} / {approvals[writes]}",
+                "未记录审批或写入",
+            ),
+            (
+                {"": "首版高亮刺激剔除"},
+                "{invalidated_highlighter[count]}",
+                "夹具几何不匹配",
+            ),
+            (
+                {"": "修正高亮实传标记"},
+                "{fixed_highlighter[marks_per_attempt]}",
+                "重测 {fixed_highlighter[attempts]} 次，错误形状提案 {fixed_highlighter[wrong_shape_offers]}",
+            ),
+        ),
+    ),
+    "harness147-d246c9b": Experiment(
+        "compaction-cut-boundaries",
+        "backend",
+        "#147",
+        "pure_function_observation",
+        "local_synthetic_execution",
+        "boundary_and_anchor_indices",
+        ("harness147-d246c9b/results.json", "harness147-d246c9b/comparison.json"),
+        _harness147,
+        _table(
+            "压缩切分边界",
+            "真实纯函数的合成消息序列。计量单位不等同于 token，未运行完整压缩器。",
+            (
+                {"": "真实用户轮次锚点"},
+                "{anchors[real_users]}",
+                "控制提醒下标 {anchors[control_row]} 未入锚点",
+            ),
+            (
+                {"": "工具组边界前进 / 回退"},
+                "{tool_group[forward_from]}→{tool_group[forward_to]} / {tool_group[backward_from]}→{tool_group[backward_to]}",
+                "合成并行工具行",
+            ),
+            ({"": "可压缩窗口"}, "{window[rows]}", "合成消息行"),
+            (
+                {"": "自定义计量单位累计 / 上限"},
+                "{budget[synthetic_price_sum]} / {budget[synthetic_price_ceiling]}",
+                "合成消息序列，计量单位不等同于 token，未运行完整压缩器",
+            ),
+            (
+                {"": "两次运行输入 / 输出一致"},
+                "{comparison[same_input]} / {comparison[same_outputs]}",
+                "同一合成输入",
             ),
         ),
     ),
