@@ -52,6 +52,21 @@ class Focus:
             selected["text"] = selected["text"][:240]
             selected["quote"] = selected["quote"][:180]
 
+    @property
+    def text_only(self) -> bool:
+        """显式选区和引句不授权插入、版式或整段格式操作。"""
+        return bool(self.quote or self.box or _originals(self.question))
+
+    @property
+    def layout_requested(self) -> bool:
+        """即便单段编辑也不接受规划器自行添加版式更改。"""
+        return bool(
+            re.search(
+                r"排版|版式|页眉|页脚|页码|行距|行高|段距|缩进|字号|字体|页边距|纸张|编号",
+                self.question,
+            )
+        )
+
     def paragraphs(self, draft: Draft) -> list[tuple[Paragraph, str]]:
         """只投影当前页上用户指定的原句或段落。"""
         _check_page(self.question, self.page)

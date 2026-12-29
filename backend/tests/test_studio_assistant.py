@@ -369,3 +369,26 @@ def test_research_edit_needs_clarification(question: str, texts: list[str]) -> N
     """不唯一或超出指定页和总预算时整批停止，不静默改为首段。"""
     with pytest.raises(ApiError):
         _research_edit(question, *texts).context()
+
+
+def test_research_edit_requires_complete_visible_text_only() -> None:
+    """指定原句不授权换版式、改附近文字、扩大范围或只完成其中一处。"""
+    space = _research_edit("润色“Alpha”和“Beta”", "Alpha confidential", "Beta", "Gamma")
+    space.context()
+    a = op.Replace(op="replace", id="p0", old="Alpha", text="First")
+    b = op.Replace(op="replace", id="p1", old="Beta", text="Second")
+    layout = op.Typeset(op="layout", fields={"header": "surprise"})
+    for actions in [
+        [a],
+        [a, b, layout],
+        [a, b, op.Insert(op="insert_after", id="p1", text="new")],
+        [a, b, op.Replace(op="replace", id="p2", old="Gamma", text="Third")],
+        [a, b, op.Replace(op="replace", id="p0", old="confidential", text="other")],
+    ]:
+        with pytest.raises(op.RevisionError):
+            space.propose(op.Plan(summary="改稿", actions=actions))
+    assert len(space.propose(op.Plan(summary="改稿", actions=[a, b]))[1]) == 2
+    single = _research_edit("润色选区", "Alpha confidential", "Beta", quote="Alpha")
+    single.context()
+    with pytest.raises(op.RevisionError):
+        single.propose(op.Plan(summary="改稿", actions=[a, layout]))
