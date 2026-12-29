@@ -13,19 +13,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from qa_lib.attribution import missing_goal, project_goal
 from qa_lib.budget import BudgetGateResult, evaluate_budget, preview_paid_item
 from qa_lib.catalog import (
     DEFAULT_QA_OUT_ROOT,
     EVAL_BY_ID,
     MODULE_BY_NAME,
-    OFFLINE_EVALS,
     PAID_BY_ID,
     REPO_ROOT,
+    RESEARCH_GOAL,
     ModuleSpec,
     OfflineEvalSpec,
     PaidPreviewSpec,
     discover_test_files,
 )
+from qa_lib.coverage import evidence_lines, inventory
 from qa_lib.env_guard import (
     PgCheckResult,
     build_isolated_env,
@@ -172,7 +174,7 @@ def resolve_selection(
     modules, extra_evals, paid_from_mods, invalid = _resolve_module_tokens(_dedupe(req.modules))
 
     eval_tokens = (
-        [e.id for e in OFFLINE_EVALS]
+        list(EVAL_BY_ID)
         if req.all_evals
         else list(dict.fromkeys([*_dedupe(req.evals), *extra_evals]))
     )
@@ -293,7 +295,7 @@ def build_plan(req: SelectionRequest, repo_root: Path = REPO_ROOT) -> ExecutionP
         steps.append(
             PlannedStep(
                 name=f"eval:{spec.id}",
-                kind="offline_eval",
+                kind="candidate_eval" if spec == RESEARCH_GOAL else "offline_eval",
                 title=spec.title,
                 command=cmd,
                 cwd=str(repo_root),
@@ -378,6 +380,9 @@ def _collect_result(
         result["counts"] = parse_pytest_counts(proc.stdout.decode(errors="replace"))
     elif step.kind == "logic_frontend":
         result["counts"] = parse_node_tap_counts(proc.stdout.decode(errors="replace"))
+    elif step.eval_spec == RESEARCH_GOAL:
+        diagnostics["machine_report"] = diagnostics["stdout"]
+        result["attribution"] = project_goal(proc.stdout)
     elif passed and step.kind == "offline_eval":
         if not step.eval_spec:
             raise ValueError("未登记评测")
@@ -424,13 +429,23 @@ def _execute_step(
     result["diagnostics"]["stage"] = "collect"
     try:
         _collect_result(step, result, proc, scratch)
-    except (OSError, ValueError, OverflowError, RecursionError, AttributeError):
+    except (
+        OSError,
+        ValueError,
+        OverflowError,
+        RecursionError,
+        AttributeError,
+        KeyError,
+        TypeError,
+    ):
         result["counts"]["failed"] = 1
         result["diagnostics"]["category"] = "invalid_metrics"
         result["error"] = "未采集到有效质量指标，请核对报告格式与编码"
 
 
 def _step_identity(step: PlannedStep, index: int) -> tuple[str, str]:
+    if step.eval_spec == RESEARCH_GOAL:
+        return "eval:research-goal", "candidate_eval"
     if step.kind == "offline_eval" and step.eval_spec:
         return f"eval:{step.eval_spec.id}", "offline_eval"
     names = {
@@ -482,10 +497,18 @@ def _run_step(
     }
     if not missing:
         _execute_step(step, env=env, scratch=scratch / str(index), result=result)
+    if spec == RESEARCH_GOAL and "attribution" not in result:
+        result["attribution"] = missing_goal(result["diagnostics"]["category"])
     log = {k: result[k] for k in ("name", "status", "counts", "exit_code", "diagnostics")}
     (run_dir.parent / result["log_path"]).write_text(
         json.dumps(log, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    if "attribution" in result:
+        target = run_dir / "artifacts" / str(index)
+        target.mkdir()
+        (target / "attribution.json").write_text(
+            json.dumps(result["attribution"], ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     if result["metrics"]:
         target = run_dir / "artifacts" / str(index)
         target.mkdir()
@@ -521,6 +544,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
             f"| {step['name']} | {step['status']} | {c['passed']}/{c['failed']}/{c['skipped']} "
             f"| {step['duration_ms'] if step['duration_ms'] is not None else '—'} | `{step['log_path']}` |"
         )
+    lines.extend(evidence_lines(summary))
     metric_steps = [s for s in summary["steps"] if s.get("metrics")]
     if metric_steps:
         lines.extend(["", "## 质量指标"])
@@ -614,6 +638,7 @@ def execute_plan(
         "summary_json": f"{run_id}/summary.json",
         "summary_md": f"{run_id}/summary.md",
         "steps": results,
+        "coverage": inventory(results),
     }
     (run_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

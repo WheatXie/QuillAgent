@@ -19,8 +19,8 @@ from qa_lib.budget import preview_paid_item
 from qa_lib.catalog import (
     BASELINE_PATH,
     DEFAULT_QA_OUT_ROOT,
+    EVAL_BY_ID,
     LOGIC_MODULES,
-    OFFLINE_EVALS,
     PAID_PREVIEWS,
     REPO_ROOT,
 )
@@ -54,7 +54,7 @@ def _format_catalog_text() -> str:
         counts = f"BE:{len(mod.backend_tests)} FE:{len(mod.frontend_tests)}"
         lines.append(f"  - {mod.name:12s} {mod.title}（{counts}）— {mod.description}")
     lines.extend(["", "离线质量评测白名单（--eval <id> 或 eval:<id>，0 新增模型 token）："])
-    for ev in OFFLINE_EVALS:
+    for ev in EVAL_BY_ID.values():
         lines.append(f"  - {ev.id:18s} {ev.title}")
     lines.extend(["", "付费/在线项目（仅预算预览，无硬限，启动前拒绝执行）："])
     for paid in PAID_PREVIEWS:
@@ -211,7 +211,7 @@ def _handle_list(as_json: bool) -> int:
                         "baseline_id": e.baseline_id,
                         "replay_approx_tokens": e.replay_approx_tokens,
                     }
-                    for e in OFFLINE_EVALS
+                    for e in EVAL_BY_ID.values()
                 ],
                 "paid_previews": [preview_paid_item(p) for p in PAID_PREVIEWS],
             }

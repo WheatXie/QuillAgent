@@ -257,6 +257,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_blind_review.py",
             "backend/tests/test_qa_harness.py",
             "backend/tests/test_qa_privacy.py",
+            "backend/tests/test_qa_candidate.py",
             "eval/test_agent_reliability.py",
             "eval/test_compression_paired.py",
             "eval/test_industry_score.py",
@@ -774,7 +775,18 @@ PAID_PREVIEWS: tuple[PaidPreviewSpec, ...] = (
 )
 
 MODULE_BY_NAME: dict[str, ModuleSpec] = {m.name: m for m in LOGIC_MODULES}
-EVAL_BY_ID: dict[str, OfflineEvalSpec] = {e.id: e for e in OFFLINE_EVALS}
+# 单独登记候选。只有 OFFLINE_EVALS 有归档基线。
+RESEARCH_GOAL = OfflineEvalSpec(
+    id="research-goal",
+    title="跨文件核对与审批写入（脚本演练）",
+    description="临时 SQLite 与真实文件，按题检查研究任务终态和三项负控",
+    script="eval/research_goal.py",
+    args=(),
+    required_files=("eval/datasets/research-goal.v1.json",),
+    output_kind="stdout_json",
+    comparability_key="note.v1",
+)
+EVAL_BY_ID = {e.id: e for e in (*OFFLINE_EVALS, RESEARCH_GOAL)}
 PAID_BY_ID: dict[str, PaidPreviewSpec] = {p.id: p for p in PAID_PREVIEWS}
 
 
