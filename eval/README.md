@@ -179,3 +179,31 @@ PYTHONPATH=eval backend/.venv/bin/python -S -c 'import json,sys,rag_score; from 
 ```
 
 全文需要本机 PDF 和 PyMuPDF 2.1。按[材料清单与重建步骤](../study/benchmarks/rag-v3/source/reproduction.md)运行页面抽取与 `eval/rag_transfer_rebuild.py`。对新输出调用 `rag_transfer.replay(path)` 只统计该次检索的原窗、前缀与字面切片。追加实验限定使用原先冻结的前五窗，独立重建步骤见[三点截取报告](../study/benchmarks/rag-v3/crop/report.md)。
+
+## QASPER 段落证据检索
+
+本评测记录 QASPER 0.3.0 官方开发集（281 篇、1,005 题，非盲测）上的单因素篇内 BM25 检索对照。预登记协议 `eval/datasets/qasper-evidence.v1.protocol.json` 的 SHA-256 `2fd5c86af68c0388027d02e17e47db8e0adf2356b9d7bb088257e5756b5e1321` 仅指提交 `1a74923` 当时该文件的字节。按核对时的数据卡标注为 CC BY 4.0，固定版本来源：[allenai/qasper](https://huggingface.co/datasets/allenai/qasper/tree/fdc9d8214fbab5dd782958601db4d678e6934a54)、加载脚本 [qasper.py](https://huggingface.co/datasets/allenai/qasper/blob/fdc9d8214fbab5dd782958601db4d678e6934a54/qasper.py)（commit `fdc9d8214fbab5dd782958601db4d678e6934a54`，SHA-256 `381d623d4992118738c0a17b9c8219136f493eda381125716ab32b814d0b3c0a`）、论文 [Dasigi et al., NAACL 2021](https://aclanthology.org/2021.naacl-main.365/)；本仓库不作额外许可承诺，原始论文 PDF 的再分发权不由数据集许可推导，未下载或分发 PDF。
+
+### 文件与哈希边界
+
+- **外部原始压缩包（不入库，不自动下载）**：官方来源为 [qasper-train-dev-v0.3.tgz](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz)，须由本地缓存者自行放置于 `~/.local/share/folio/evals/qasper/qasper-train-dev-v0.3.tgz`（`10,835,856` 字节，SHA-256 `a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a`），并按原预登记协议校验压缩包及其中 `qasper-dev-v0.3.json`（SHA-256 `2ae7ee62a65b1c4225791c70de80c2aad4e8998cf1fd4f09a53103db4f21af93`）。
+- **仓库脱敏快照（随库保存）**：`eval/baselines/qasper-evidence.v1.json.gz`（`281,801` 字节，SHA-256 `a79c6ebb2f47ac393fbaae142e3f980a29965fe3037fb1206036785c3d84f6f3`），仅含匿名 ID、段落序号、指标、哈希和两份台账，不含问题、答案或原文。
+
+### 运行命令
+
+以下脚本参数按实际 CLI 提供（`--run-local`、`--cache-dir`、`--snapshot`），无需额外安装步骤：
+
+```sh
+# 1. 本地重跑（需先准备受锁 archive；必须先新建目标目录并用 --snapshot 写入新文件，勿在 2b20a9d 上用默认输出覆盖仓库冻结快照，重跑结果与原快照分开）
+out=$(mktemp -d) && backend/.venv/bin/python -S eval/qasper_evidence.py --run-local --cache-dir "$HOME/.local/share/folio/evals/qasper" --snapshot "$out/fresh.json.gz"
+
+# 2. 直接校验并复算脱敏快照（默认读仓库快照，可用 --snapshot 覆盖）
+backend/.venv/bin/python -S eval/qasper_evidence.py
+
+# 3. 常规 CI / QA 冻结复算（无需原始 archive，来源记为 frozen_replay）
+./scripts/qa run --eval qasper-evidence --max-tokens 0
+```
+
+### 结果与局限
+
+`888` 题纳入计分，`117` 题按分组优先级归入三个互斥排除类别（4 未映射文本、35 图表引用、78 无答案或空证据，并非该类绝对没有其他证据）。`body` 与 `section_context` 的 `best-reference` 均值 `Recall@5`（平均找回比例）为 `0.500571` 对 `0.513970`（`+0.013399`，95% 区间 `[0.001106, 0.025980]`），不同于“完整找齐”（任意一个可用参考证据组的全部段落均进前 5：`394/888` 对 `408/888`）；主指标未达预登记 `+2` 个百分点门槛，判定 `inconclusive`。首跑因 `skipped` 行含 `latency_ms` 校验失败，修复后仅去该字段复测，两次记录均保留。本评测仅反映外部英文公开开发集词法检索（非盲测），不涉及向量、重排、生成或回答正确性；自建中文题另算。

@@ -1,12 +1,13 @@
-"""QA 子进程输出的单向投影。原始字节只在内存或一次性目录内出现。"""
+"""QA 子进程输出的单向投影。登记脚本的机器报告仅经 stdout 传递，不防范恶意进程自行写盘。"""
 
 from __future__ import annotations
 
 import hashlib
+import json
 import math
-from pathlib import Path
 from typing import Any
 
+from qa_lib.attribution import unique_fields
 from qa_lib.catalog import OfflineEvalSpec
 from qa_lib.parsers import parse_eval_metrics, safe_load_json
 
@@ -18,23 +19,20 @@ def fingerprint(raw: bytes | None) -> dict[str, int | str] | None:
     return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
 
-def read_machine_report(spec: OfflineEvalSpec, stdout: bytes, scratch: Path) -> bytes | None:
-    """按登记的单一来源读取，禁止跟随指向临时目录外的产物。"""
-    if spec.output_kind == "stdout_json":
-        return stdout
-    if not spec.output_file:
-        return None
-    path = scratch / spec.output_file
-    if path.resolve() != scratch.resolve() / spec.output_file or not path.is_file():
-        return None
-    return path.read_bytes()
-
-
 def project_metrics(spec: OfflineEvalSpec, report: bytes | None) -> list[dict[str, Any]]:
     """仅登记解析器负责生成指标标识与单位；报告提供的值必须为有限数值。"""
     if report is None:
         return []
-    rows = parse_eval_metrics(spec.parser_key, safe_load_json(report.decode()))
+    # 管道协议只允许一个完整对象；其余旧脚本兼容前置进度行。
+    text = report.decode()
+    data = (
+        json.loads(text, object_pairs_hook=unique_fields)
+        if "--qa-stdout" in spec.args
+        else safe_load_json(text)
+    )
+    if not isinstance(data, dict):
+        return []
+    rows = parse_eval_metrics(spec.parser_key, data)
     result = []
     for row in rows:
         value = row["value"]
