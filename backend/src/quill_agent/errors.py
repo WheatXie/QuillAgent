@@ -54,6 +54,8 @@ class ErrorCode(IntEnum):
     STEERING_LIMIT = 40943
     STREAM_LIMIT = 40944
     RUN_SETTLING = 40945
+    CONTEXT_LOST = 40946
+    CONTEXT_FULL = 40947
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -96,6 +98,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.STEERING_LIMIT: "本轮追加指令已达上限，请保留文字",
     ErrorCode.STREAM_LIMIT: "可续接的运行或订阅过多，请稍后重试",
     ErrorCode.RUN_SETTLING: "回答正在提交，请等待最终结果",
+    ErrorCode.CONTEXT_LOST: "工具记录或原文定位已失效，无法核对证据。请检查文献版本并重新发起研究。",
+    ErrorCode.CONTEXT_FULL: "保留研究要求、数值和来源后仍超出上下文预算。请缩小文献范围或拆分问题。",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",

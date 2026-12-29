@@ -26,20 +26,10 @@ from langgraph.runtime import get_runtime
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
-from quill_agent.agent import numeric_evidence, retrieval, team, tracing
+from quill_agent.agent import context_window, numeric_evidence, retrieval, team, tracing
 from quill_agent.agent.anchors import mark_anchors
-from quill_agent.agent.compression import (
-    EXPANDED_NEIGHBOR_CHARS,
-    NEIGHBOR_CHARS,
-    TOOL_CONTEXT_COMPRESS_CHARS,
-    compress_early_tool_messages,
-)
-from quill_agent.agent.context_view import (
-    TOOL_VIEW_CHARS,
-    compact_duplicates,
-    limit_tools,
-    read_signature,
-)
+from quill_agent.agent.compression import TOOL_CONTEXT_COMPRESS_CHARS
+from quill_agent.agent.context_view import TOOL_VIEW_CHARS, compact_duplicates, read_signature
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
 from quill_agent.agent.tools import (
@@ -159,6 +149,7 @@ class AgentState(TypedDict, total=False):
     forged_citations: list[str]
     usage: dict[str, int]
     compressed_count: int
+    window: context_window.WindowState
     read_signature: str
     identical_batches: int
     completed_step: dict[str, Any]
@@ -696,18 +687,27 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     }
 
 
+def _project(
+    state: AgentState, messages: list[ToolChatMessage], trigger: int
+) -> context_window.Window:
+    return context_window.compact_window(
+        messages,
+        EvidenceRegistry.from_dict(state.get("evidence_registry")),
+        question=state.get("question", ""),
+        bindings={
+            call["call_id"]: call.get("evidence_ids", []) for call in state.get("tool_trace", [])
+        },
+        previous=state.get("window"),
+        trigger_chars=trigger,
+        expanded=bool(state.get("expanded_context")),
+        only_file_id=state.get("file_id") if state.get("scope") == "file" else None,
+        queries=_search_queries(messages),
+    )
+
+
 def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[ToolChatMessage]:
-    """对模型可见副本做去重和预算裁剪，保持持久状态有完整的调用对。"""
-    messages = state.get("messages", [])
-    call_messages = list(messages)
-    if state.get("step_count"):
-        registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
-        visible = compact_duplicates(messages, registry)
-        marked = mark_anchors(visible, registry)
-        budget = TOOL_VIEW_CHARS - sum(map(len, instructions))
-        limited = limit_tools(marked, budget)
-        # 极端预算下不保留可能指向已截断段落的链接。
-        call_messages = limited if limited == marked else limit_tools(messages, budget)
+    """先加入真正派发的用户指令，再核算完整输入。旧观察只从原始消息投影。"""
+    call_messages = list(state.get("messages", []))
     if report := state.get("team_report"):
         team.attach_notes(call_messages, report, state.get("team_notes", "[]"))
     if state.get("force_final"):
@@ -721,7 +721,12 @@ def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[Too
         )
     for text in instructions:
         call_messages.append({"role": "user", "content": text})
-    return call_messages
+    window = _project(state, call_messages, TOOL_VIEW_CHARS)
+    if not state.get("step_count") or window.state["summaries"]:
+        return window.messages
+    registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+    marked = mark_anchors(compact_duplicates(window.messages, registry), registry)
+    return marked if context_window.message_chars(marked) <= TOOL_VIEW_CHARS else window.messages
 
 
 async def _decide(
@@ -1092,14 +1097,8 @@ def _search_queries(messages: Sequence[ToolChatMessage]) -> dict[str, str]:
 
 def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     """节点 5：按阈值压缩早期超长工具输出并检查 max_steps 护栏，严禁改动 evidence_registry。"""
-    messages, did_compress = compress_early_tool_messages(
-        state.get("messages", []),
-        compress_chars,
-        question=state.get("question", ""),
-        neighbor_chars=EXPANDED_NEIGHBOR_CHARS if state.get("expanded_context") else NEIGHBOR_CHARS,
-        queries=_search_queries(state.get("messages", [])),
-    )
-    compressed_count = int(state.get("compressed_count", 0)) + (1 if did_compress else 0)
+    window = _project(state, state.get("messages", []), compress_chars)
+    compressed_count = int(state.get("compressed_count", 0)) + int(window.changed)
     step_count = int(state.get("step_count", 0))
     max_steps = int(state.get("max_steps") or DEFAULT_MAX_STEPS)
     stamp = read_signature(state.get("messages", []))
@@ -1115,7 +1114,7 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     )
 
     return {
-        "messages": messages,
+        "window": window.state,
         "compressed_count": compressed_count,
         "force_final": force_final,
         "read_signature": stamp,
@@ -1190,6 +1189,10 @@ def build_research_graph(
         return await _collaborate_node(state, tool_ctx=tool_ctx, settings=settings, caller=caller)
 
     async def think(state: AgentState) -> AgentState:
+        if (window := state.get("window")) and window["summaries"]:
+            await context_window.check_sources(
+                tool_ctx, EvidenceRegistry.from_dict(state.get("evidence_registry"))
+            )
         return await _think_node(state, settings=settings, caller=caller)
 
     async def run_tools(state: AgentState) -> AgentState:
