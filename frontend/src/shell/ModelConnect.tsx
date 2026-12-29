@@ -6,9 +6,11 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { PasswordField } from "@/components/arc/password-field/password-field";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { IconAction } from "./IconAction";
 import { ModelLogo } from "./ModelLogo";
 import { providerLabel } from "./modelMarks";
+import { resolveVisionForModelForm } from "./readingContext";
 import { SettingsSaveButton } from "./SettingsSaveButton";
 
 interface FormResult {
@@ -60,6 +62,20 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<FormResult | null>(null);
   const [probes, setProbes] = useState<Probe[]>([]);
+  // 视觉能力严格按 (base_url, model) 绑定，切换模型或地址绝不继承旧勾选
+  const [visionOverride, setVisionOverride] = useState<{ key: string; value: boolean } | null>(
+    null,
+  );
+
+  const visionKey = `${baseUrl.trim()}|${modelId.trim()}`;
+  const supportsVision = resolveVisionForModelForm({
+    savedBaseUrl: saved?.base_url ?? "",
+    savedModel: saved?.model ?? "",
+    savedSupportsVision: Boolean(saved?.supports_vision),
+    currentBaseUrl: baseUrl,
+    currentModel: modelId,
+    explicitOverride: visionOverride,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -175,7 +191,11 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
       setResult({ tone: "danger", text: "地址与模型 ID 必填" });
       return;
     }
-    const form: ModelSettingsInput = { base_url: url, model: name };
+    const form: ModelSettingsInput = {
+      base_url: url,
+      model: name,
+      supports_vision: supportsVision,
+    };
     if (apiKey.trim()) form.api_key = apiKey.trim();
     setSaving(true);
     setResult(null);
@@ -184,6 +204,7 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
       setSaved(next);
       setBaseUrl(next.base_url);
       setApiKey("");
+      setVisionOverride(null);
       setSavedSeq((count) => count + 1);
     } catch (error) {
       setResult({ tone: "danger", text: messageOf(error) });
@@ -282,6 +303,28 @@ export function ModelConnect({ modelId, onModelId }: ModelConnectProps) {
                 ))}
               </ul>
             )}
+          </div>
+
+          <div className="settingsGroup">
+            <div className="settingRow">
+              <div className="settingRowText">
+                <span className="settingLabel">局部读图能力（视觉模型）</span>
+                <span className="settingHint">
+                  仅当当前地址与模型支持图像理解时开启；换模型或换地址后默认关闭，发问时仍需逐轮授权单个选框。
+                </span>
+              </div>
+              <SegmentedControl
+                label="局部读图能力"
+                value={supportsVision ? "on" : "off"}
+                onValueChange={(value) =>
+                  setVisionOverride({ key: visionKey, value: value === "on" })
+                }
+                options={[
+                  { value: "off", label: "关" },
+                  { value: "on", label: "支持" },
+                ]}
+              />
+            </div>
           </div>
 
           {/* 连接测试：独立于保存主操作，顶部给目标与触发键，下方记每次返回 */}

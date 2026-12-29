@@ -261,6 +261,7 @@ export interface ModelSettings {
   base_url: string;
   model: string;
   has_api_key: boolean;
+  supports_vision?: boolean;
 }
 
 /** 连接测试结果，latency_ms 是整条请求的墙钟毫秒 */
@@ -277,6 +278,7 @@ export interface ModelSettingsInput {
   base_url: string;
   model: string;
   api_key?: string;
+  supports_vision?: boolean;
 }
 
 /** 向量模型设置的读取结果，Key 只回是否已配置 */
@@ -483,6 +485,7 @@ export type StreamEvent =
       call_id: string;
       tool: string;
       approved: boolean;
+      accepted_steps?: number[];
     }
   | { type: "error"; message: string }
   | {
@@ -548,6 +551,68 @@ export async function send<T>(
   return parse<T>(response);
 }
 
+/** 未旋转原页左上归一化框 [x0, y0, x1, y1] */
+export type NormalizedBox = readonly [number, number, number, number];
+
+/** 单页临时选区，至少包含文字摘录或有效选框 */
+export interface ReaderSelectionInput {
+  page: number;
+  quote?: string;
+  box?: NormalizedBox;
+}
+
+/** 单框单轮局部读图授权：rotation 须等于 PDF 页内原生旋转角，scale 范围 0.5–3 像素/pt */
+export interface VisualConsentInput {
+  allow_once: true;
+  rotation: 0 | 90 | 180 | 270;
+  scale: number;
+}
+
+/** 客户端仅提交视口页码、来源版本、瞬时选区与已选标注 ID，不传整份图层或截图 */
+export interface ReadingContextInput {
+  source_hash?: string;
+  notes_version?: number;
+  page?: number;
+  selection?: ReaderSelectionInput;
+  visual?: VisualConsentInput;
+  selected_ids?: string[];
+}
+
+export type StudioPreviewOperation =
+  | "annotate"
+  | "draw"
+  | "illustrate"
+  | "diagram"
+  | "reply"
+  | "replace"
+  | "format"
+  | "layout"
+  | "insert_after";
+
+/** propose_studio 审批事件里的单步预演明细 */
+export interface StudioPreviewStep {
+  /** 同组首项的 0 基索引；旧后端未提供时省略，沿用整批接口 */
+  group?: number;
+  operation: StudioPreviewOperation;
+  ids: string[];
+  page: number | null;
+  before: string;
+  after: string;
+  box?: NormalizedBox | null;
+  shape?: string | null;
+  ink?: string | null;
+}
+
+/** propose_studio 审批事件里的受控业务预演载荷 */
+export interface StudioPreview {
+  proposal_id: string;
+  file_id: string;
+  kind: "notes" | "draft";
+  version: number;
+  expires_at: string;
+  steps: StudioPreviewStep[];
+}
+
 /** 流式回合请求载荷 */
 export interface StreamTurnInput {
   resume_id?: string;
@@ -560,6 +625,8 @@ export interface StreamTurnInput {
   file_id?: string;
   scope?: ChatScope;
   mode?: ChatMode;
+  active_file_id?: string;
+  reading_context?: ReadingContextInput;
 }
 
 async function* streamTurnRequest(
@@ -576,6 +643,21 @@ async function* streamTurnRequest(
   if (input.scope) payloadBody.scope = input.scope;
   if (input.mode) payloadBody.mode = input.mode;
   if (input.team && input.mode === "agent" && !input.resume_id) payloadBody.team = true;
+  if (input.active_file_id) payloadBody.active_file_id = input.active_file_id;
+  if (input.active_file_id && input.reading_context && input.mode !== "rag") {
+    const rc = input.reading_context;
+    const sanitizedContext: ReadingContextInput = {
+      ...(rc.source_hash ? { source_hash: rc.source_hash } : {}),
+      ...(rc.notes_version !== undefined ? { notes_version: rc.notes_version } : {}),
+      ...(rc.page !== undefined ? { page: rc.page } : {}),
+      ...(rc.selection ? { selection: rc.selection } : {}),
+      ...(rc.selected_ids?.length ? { selected_ids: rc.selected_ids } : {}),
+      ...(!input.resume_id && rc.visual?.allow_once ? { visual: rc.visual } : {}),
+    };
+    if (Object.keys(sanitizedContext).length > 0) {
+      payloadBody.reading_context = sanitizedContext;
+    }
+  }
 
   const path = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
   const response = await fetch(input.trace ? path + "?trace=true" : path, {
@@ -629,16 +711,21 @@ export async function* streamTurn(
   );
 }
 
-/** 提交研究 Agent 高风险工具的人工审批裁决 */
+/** 提交研究 Agent 高风险工具的人工审批裁决；拒绝时绝不发送 accepted_steps */
 export async function decideApproval(
   sessionId: string,
   approvalId: string,
   approved: boolean,
+  acceptedSteps?: number[],
 ): Promise<ApprovalDecisionResult> {
+  const payload: { approved: boolean; accepted_steps?: number[] } = { approved };
+  if (approved && acceptedSteps !== undefined) {
+    payload.accepted_steps = acceptedSteps;
+  }
   return send<ApprovalDecisionResult>(
     "POST",
     `/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(approvalId)}`,
-    { approved },
+    payload,
   );
 }
 

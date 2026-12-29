@@ -65,8 +65,10 @@ import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
   api,
+  type NormalizedBox,
   type ResearchContext,
   type RunDetail,
+  type StudioPreview,
   type ToolLocation,
   type TraceEvent,
 } from "@/api";
@@ -86,6 +88,12 @@ import {
 } from "@/shell/timelineModel";
 import { AgentApprovalCard, type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import {
+  parseAcceptedStepsReceipt,
+  parseStudioPreview,
+  stripVisualFromMeta,
+} from "@/shell/readingContext";
+import {
+  applyDraftPrefix,
   canSendWithModels,
   filterAndSortSlashItems,
   parseSlashTrigger,
@@ -275,6 +283,7 @@ export type ChatStreamEvent =
       call_id: string;
       tool: string;
       approved: boolean;
+      accepted_steps?: number[];
     }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "refs"; refs: ChatRef[] }
@@ -328,7 +337,11 @@ export interface AiChatProps {
   /** 渲染回答下方的引用条目。条目由调用方生成，点击也由调用方处理 */
   renderRefs?: (refs: ChatRef[]) => ReactNode;
   /** 提交研究 Agent 高风险工具的人工审批裁决 */
-  onApprovalDecision?: (approvalId: string, approved: boolean) => Promise<void>;
+  onApprovalDecision?: (
+    approvalId: string,
+    approved: boolean,
+    acceptedSteps?: number[],
+  ) => Promise<void>;
   /** 实时汇报当前会话的流式、工具执行与等待审批状态，供外层范围与模式栏联动 */
   onActivityChange?: (activity: AiChatActivity) => void;
   /** 新提问创建时取一份上下文，随回合保存，重试沿用，不跟随当前页面变化 */
@@ -354,6 +367,21 @@ export interface AiChatProps {
   onRegisterComposerFocus?: (focus: (() => void) | null) => void;
   /** 注册 /timeline 快捷打开函数，按本会话最近有效记录打开独立时间线浮窗 */
   onRegisterTimelineOpener?: (opener: (() => boolean) | null) => void;
+  /** 从阅读/批注次级入口起草一句话（写入可编辑草稿，绝不自动代发） */
+  draftRequest?: { seq: number; text: string } | null;
+  /** propose_studio 经 tool_result.ok 证实写入后通知阅读区立即重载图层 */
+  onStudioApplied?: (preview: StudioPreview, acceptedSteps?: number[]) => void;
+  /** 点击预演步骤里的页码/区域定位回论文位置 */
+  onLocatePreview?: (target: {
+    fileId: string;
+    kind: "notes" | "draft";
+    page: number | null;
+    box?: NormalizedBox | null;
+  }) => void;
+  /** 冲突后点击重新载入对应图层 */
+  onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
+  /** 按 fileId 解析展示文件名（供预演卡头部显示） */
+  resolveFileName?: (fileId: string) => string | undefined;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
   className?: string;
 }
@@ -432,6 +460,7 @@ interface ChatActions {
     versionId: string,
     approvalId: string,
     approved: boolean,
+    acceptedSteps?: number[],
   ) => Promise<void>;
   copied: (ok: boolean) => void;
 }
@@ -1257,7 +1286,7 @@ function Composer({
   useLayoutEffect(() => {
     const mirror = mirrorRef.current;
     if (mirror) setFieldHeight(Math.min(Math.max(mirror.offsetHeight, 34), 168));
-  }, [value]);
+  }, [value, placeholder]);
 
   useEffect(() => {
     const mirror = mirrorRef.current;
@@ -1480,11 +1509,12 @@ function Composer({
       <div className={styles.composerFieldWrap}>
         <div className={styles.field} style={{ height: fieldHeight }}>
           <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">
-            {value + "\u200b"}
+            {(value || placeholder) + "\u200b"}
           </div>
           <textarea
             ref={inputRef}
             className={styles.input}
+            data-scrollable={fieldHeight >= 168 || undefined}
             value={value}
             rows={1}
             placeholder={placeholder}
@@ -1801,6 +1831,9 @@ function ReplyView({
   reduced,
   actions,
   renderRefs,
+  onLocatePreview,
+  onReloadStudioLayer,
+  resolveFileName,
 }: {
   sessionId: string;
   turn: TurnRecord;
@@ -1810,6 +1843,9 @@ function ReplyView({
   reduced: boolean;
   actions: ChatActions;
   renderRefs?: (refs: ChatRef[]) => ReactNode;
+  onLocatePreview?: AiChatProps["onLocatePreview"];
+  onReloadStudioLayer?: AiChatProps["onReloadStudioLayer"];
+  resolveFileName?: AiChatProps["resolveFileName"];
 }) {
   const reply = version.reply;
   const live = reply.status === "thinking" || reply.status === "streaming";
@@ -1848,12 +1884,15 @@ function ReplyView({
             <AgentApprovalCard
               key={approval.approvalId}
               approval={approval}
-              onApprove={(approvalId) =>
-                actions.decideApproval(turn.id, version.id, approvalId, true)
+              fileName={approval.preview ? resolveFileName?.(approval.preview.file_id) : undefined}
+              onApprove={(approvalId, acceptedSteps) =>
+                actions.decideApproval(turn.id, version.id, approvalId, true, acceptedSteps)
               }
               onDeny={(approvalId) =>
                 actions.decideApproval(turn.id, version.id, approvalId, false)
               }
+              onLocatePreview={onLocatePreview}
+              onReloadStudioLayer={onReloadStudioLayer}
             />
           ))}
         </div>
@@ -1931,6 +1970,9 @@ const Turn = memo(function Turn({
   reduced,
   actions,
   renderRefs,
+  onLocatePreview,
+  onReloadStudioLayer,
+  resolveFileName,
 }: {
   sessionId: string;
   turn: TurnRecord;
@@ -1941,6 +1983,9 @@ const Turn = memo(function Turn({
   reduced: boolean;
   actions: ChatActions;
   renderRefs?: (refs: ChatRef[]) => ReactNode;
+  onLocatePreview?: AiChatProps["onLocatePreview"];
+  onReloadStudioLayer?: AiChatProps["onReloadStudioLayer"];
+  resolveFileName?: AiChatProps["resolveFileName"];
 }) {
   const ref = useRef<HTMLElement>(null);
   useHeightFlip(ref, version.id, reduced);
@@ -1964,6 +2009,9 @@ const Turn = memo(function Turn({
           reduced={reduced}
           actions={actions}
           renderRefs={renderRefs}
+          onLocatePreview={onLocatePreview}
+          onReloadStudioLayer={onReloadStudioLayer}
+          resolveFileName={resolveFileName}
         />
       </div>
     </article>
@@ -2839,6 +2887,11 @@ export function AiChat({
   onSlashMenuOpenChange,
   onRegisterComposerFocus,
   onRegisterTimelineOpener,
+  draftRequest,
+  onStudioApplied,
+  onLocatePreview,
+  onReloadStudioLayer,
+  resolveFileName,
   className,
 }: AiChatProps) {
   const archive = useContext(RunArchive);
@@ -2967,6 +3020,32 @@ export function AiChat({
   );
   const [missingModelRequested, setMissingModelRequested] = useState(false);
   const showMissingModel = missingModelRequested && !hasSendableModel;
+  const onStudioAppliedRef = useRef(onStudioApplied);
+  useEffect(() => {
+    onStudioAppliedRef.current = onStudioApplied;
+  }, [onStudioApplied]);
+
+  // 次级入口起草一句话：写入当前会话草稿并聚焦输入框，绝不自动代发
+  const handledDraftSeqRef = useRef(0);
+  useEffect(() => {
+    if (!draftRequest || draftRequest.seq === handledDraftSeqRef.current) return;
+    handledDraftSeqRef.current = draftRequest.seq;
+    const targetId = activeRef.current;
+    let nextCaret = draftRequest.text.length;
+    setDrafts((prev) => {
+      const existing = prev[targetId] ?? { text: "", attachments: [] };
+      const applied = applyDraftPrefix(existing.text, draftRequest.text);
+      nextCaret = applied.caret;
+      return { ...prev, [targetId]: { ...existing, text: applied.text } };
+    });
+    requestAnimationFrame(() => {
+      const area = inputRef.current;
+      if (!area || !area.isConnected || area.disabled) return;
+      area.focus({ preventScroll: true });
+      const pos = Math.min(nextCaret, area.value.length);
+      area.setSelectionRange(pos, pos);
+    });
+  }, [draftRequest]);
   const [timelineTarget, setTimelineTarget] = useState<TimelineTarget | null>(null);
   const timelineTriggerRef = useRef<HTMLElement | null>(null);
   const [stream, setStream] = useState<ActiveStream | null>(null);
@@ -3363,12 +3442,46 @@ export function AiChat({
                 )
               : [...current.tools, event.tool],
           }));
-        } else if (event.type === "tool_call" || event.type === "tool_result") {
+        } else if (event.type === "tool_call") {
           patch((current) => ({
             ...current,
             publicTools: applyPublicToolEvent(current.publicTools, event),
           }));
+        } else if (event.type === "tool_result") {
+          let appliedEntry: { preview: StudioPreview; acceptedSteps?: number[] } | undefined;
+          if (event.name === "propose_studio" && event.ok) {
+            const matched = findReply(active)?.approvals.find(
+              (entry) => entry.callId === event.call_id,
+            );
+            if (matched?.preview) {
+              appliedEntry = {
+                preview: matched.preview,
+                acceptedSteps: matched.acceptedSteps,
+              };
+            }
+          }
+          patch((current) => ({
+            ...current,
+            publicTools: applyPublicToolEvent(current.publicTools, event),
+            approvals: current.approvals.map((entry) =>
+              entry.callId === event.call_id
+                ? {
+                    ...entry,
+                    result: {
+                      ok: event.ok,
+                      error: event.error,
+                      summary: event.summary,
+                    },
+                  }
+                : entry,
+            ),
+          }));
+          if (appliedEntry) {
+            onStudioAppliedRef.current?.(appliedEntry.preview, appliedEntry.acceptedSteps);
+          }
         } else if (event.type === "approval_required") {
+          const isStudio = event.tool === "propose_studio";
+          const parsedPreview = isStudio ? parseStudioPreview(event.preview) : null;
           patch((current) => {
             // 受限预演内容留在对话内审批卡；公开时间线仅记录脱敏后的待确认状态
             const item: AgentApprovalItem = {
@@ -3377,6 +3490,12 @@ export function AiChat({
               tool: event.tool,
               arguments: event.arguments,
               reason: event.reason,
+              ...(isStudio
+                ? {
+                    preview: parsedPreview ?? undefined,
+                    previewUnsafe: !parsedPreview,
+                  }
+                : {}),
               status: "pending",
             };
             const approvalExists = current.approvals.some(
@@ -3395,11 +3514,19 @@ export function AiChat({
         } else if (event.type === "approval_resolved") {
           patch((current) => ({
             ...current,
-            approvals: current.approvals.map((entry) =>
-              entry.approvalId === event.approval_id
-                ? { ...entry, status: event.approved ? "approved" : "rejected" }
-                : entry,
-            ),
+            approvals: current.approvals.map((entry) => {
+              if (entry.approvalId !== event.approval_id) return entry;
+              const total = entry.preview?.steps.length ?? 0;
+              const receiptSteps =
+                event.approved && total > 0
+                  ? parseAcceptedStepsReceipt(event.accepted_steps, total)
+                  : undefined;
+              return {
+                ...entry,
+                status: event.approved ? "approved" : "rejected",
+                ...(receiptSteps ? { acceptedSteps: receiptSteps } : {}),
+              };
+            }),
             publicTools: applyPublicToolEvent(current.publicTools, event),
           }));
         } else if (event.type === "sources") {
@@ -3591,7 +3718,8 @@ export function AiChat({
             id: versionId,
             prompt: prompt ?? current.prompt,
             attachments: current.attachments,
-            meta: paused?.meta ?? current.meta,
+            // 重试或编辑旧回合绝不复用一次性局部读图授权
+            meta: paused?.meta ?? stripVisualFromMeta(current.meta),
             reply: newReply(nextId("reply"), effectiveModelId),
             next: null,
           },
@@ -3630,7 +3758,18 @@ export function AiChat({
       const chatId = activeRef.current;
       const effectiveModelId = model?.id ?? modelId;
       updateThread(chatId, (thread) =>
-        withReply(thread, turnId, versionId, () => newReply(nextId("reply"), effectiveModelId)),
+        withTurn(thread, turnId, (turn) => ({
+          ...turn,
+          versions: turn.versions.map((version) =>
+            version.id === versionId
+              ? {
+                  ...version,
+                  meta: stripVisualFromMeta(version.meta),
+                  reply: newReply(nextId("reply"), effectiveModelId),
+                }
+              : version,
+          ),
+        })),
       );
       scrollToBottom();
       void beginStream(chatId, turnId, versionId);
@@ -3668,9 +3807,10 @@ export function AiChat({
           : "Feedback removed",
       );
     },
-    decideApproval: async (turnId, versionId, approvalId, approved) => {
+    decideApproval: async (turnId, versionId, approvalId, approved, acceptedSteps) => {
       const targetChatId = activeRef.current;
-      await onApprovalDecision?.(approvalId, approved);
+      const normalizedSteps = approved ? acceptedSteps : undefined;
+      await onApprovalDecision?.(approvalId, approved, normalizedSteps);
       updateThread(targetChatId, (thread) =>
         withReply(thread, turnId, versionId, (reply) => {
           const matched = reply.approvals.find((item) => item.approvalId === approvalId);
@@ -3678,7 +3818,11 @@ export function AiChat({
             ...reply,
             approvals: reply.approvals.map((item) =>
               item.approvalId === approvalId && item.status === "pending"
-                ? { ...item, status: approved ? "approved" : "rejected" }
+                ? {
+                    ...item,
+                    status: approved ? "approved" : "rejected",
+                    ...(normalizedSteps ? { acceptedSteps: normalizedSteps } : {}),
+                  }
                 : item,
             ),
             publicTools: matched
@@ -3688,6 +3832,7 @@ export function AiChat({
                   call_id: matched.callId,
                   tool: matched.tool,
                   approved,
+                  ...(normalizedSteps ? { accepted_steps: normalizedSteps } : {}),
                 })
               : reply.publicTools,
           };
@@ -4092,6 +4237,9 @@ export function AiChat({
                           reduced={reduced}
                           actions={stableActions}
                           renderRefs={renderRefs}
+                          onLocatePreview={onLocatePreview}
+                          onReloadStudioLayer={onReloadStudioLayer}
+                          resolveFileName={resolveFileName}
                         />
                       ))}
                     </div>

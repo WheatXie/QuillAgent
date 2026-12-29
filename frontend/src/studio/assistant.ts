@@ -5,6 +5,8 @@ export interface Job {
   lease: string;
 }
 export interface ProposalStep {
+  /** 同组首项的 0 基索引；旧后端未下发时省略，保持整批接口 */
+  group?: number;
   operation:
     | "reply"
     | "annotate"
@@ -67,6 +69,10 @@ export interface Stage {
   original?: Content;
   compare?: boolean;
   expires?: number;
+  /** 手动逐条审批时的当前选中 0 基索引集合；省略表示沿用整批 */
+  selected?: number[];
+  /** 40970 拆组或越界时的保留态可恢复提示 */
+  selectionError?: string;
 }
 
 /** 预览从已保存版本派生。等待落笔的标记也需要可测量位置，保持隐藏直到指针到达。 */
@@ -79,14 +85,22 @@ export function showChanges(stage: Stage | null): {
   const after = proposal?.content;
   const before = stage?.original;
   if (!stage || !proposal || !after || !before || stage.compare) return {};
-  if (stage.count >= proposal.steps.length)
+  const hasSubset =
+    stage.selected !== undefined &&
+    stage.count >= proposal.steps.length &&
+    stage.selected.length < proposal.steps.length;
+  if (stage.count >= proposal.steps.length && !hasSubset)
     return after.kind === "draft" ? { draft: after } : { notes: after };
-  const reached = proposal.steps.slice(0, stage.count);
+  const reached = hasSubset
+    ? proposal.steps.filter((_, index) => stage.selected!.includes(index))
+    : proposal.steps.slice(0, stage.count);
   const shown = new Set(reached.flatMap((s) => s.ids));
   if (after.kind === "draft" && before.kind === "draft") {
     const oldById = new Map(before.blocks.map((b) => [b.id, b]));
     const touched = new Set(
-      reached.flatMap((s) => (s.operation === "insert_after" ? s.ids.slice(1) : s.ids)),
+      reached.flatMap((s) =>
+        hasSubset ? s.ids : s.operation === "insert_after" ? s.ids.slice(1) : s.ids,
+      ),
     );
     return {
       draft: {
@@ -98,6 +112,14 @@ export function showChanges(stage: Stage | null): {
   }
   if (after.kind === "notes" && before.kind === "notes") {
     const oldById = new Map(before.items.map((m) => [m.id, m]));
+    if (hasSubset) {
+      return {
+        notes: {
+          ...after,
+          items: after.items.flatMap((m) => (shown.has(m.id) ? [m] : (oldById.get(m.id) ?? []))),
+        },
+      };
+    }
     const pending = new Set(
       after.items.filter((m) => !shown.has(m.id) && !oldById.has(m.id)).map((m) => m.id),
     );

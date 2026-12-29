@@ -1,9 +1,10 @@
 /** 阅读区面板：有文件时铺阅读器，没文件时是安静的空阅读台 */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Workbench } from "@/studio/Workbench";
+import { Workbench, type StudioController } from "@/studio/Workbench";
 import { paperColor } from "@/studio/ink";
 import type { BlocksPayload, FileNode } from "@/api";
+import type { AttachedMark, AttachedSelection } from "./readingContext";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import type {
   PDFViewerHandle,
@@ -47,6 +48,21 @@ export interface ReaderPanelProps {
   /** 信息栏被折起来时，这里出一个按钮把它叫回来 */
   metaHidden: boolean;
   onShowMeta: () => void;
+  studioRef?: RefObject<StudioController | null>;
+  onPageChange?: (page: number) => void;
+  onNotesMetaChange?: (
+    meta: { fileId: string; sourceHash: string; version: number } | null,
+  ) => void;
+  attachedSelection?: AttachedSelection | null;
+  onSelectRegion?: (selection: AttachedSelection | null) => void;
+  attachedMarks?: readonly AttachedMark[];
+  onToggleAttachedMark?: (mark: AttachedMark) => void;
+  onPruneAttachedMarks?: (existingIds: ReadonlySet<string>) => void;
+  onDraftInChat?: (draft: {
+    text: string;
+    mark?: AttachedMark;
+    selection?: AttachedSelection;
+  }) => void;
 }
 
 /**
@@ -171,6 +187,15 @@ export function ReaderPanel({
   highlight,
   metaHidden,
   onShowMeta,
+  studioRef,
+  onPageChange,
+  onNotesMetaChange,
+  attachedSelection,
+  onSelectRegion,
+  attachedMarks,
+  onToggleAttachedMark,
+  onPruneAttachedMarks,
+  onDraftInChat,
 }: ReaderPanelProps) {
   const cardRef = useRef<HTMLElement>(null);
   useSyncCardToHostWidth(cardRef, 180);
@@ -228,7 +253,21 @@ export function ReaderPanel({
         </div>
       ) : reading ? (
         <div className={styles.stage}>
-          <Workbench key={reading.id} file={reading} viewer={viewerRef} reveal={revealPdf}>
+          <Workbench
+            key={reading.id}
+            file={reading}
+            viewer={viewerRef}
+            reveal={revealPdf}
+            studioRef={studioRef}
+            onPageChange={onPageChange}
+            onNotesMetaChange={onNotesMetaChange}
+            attachedSelection={attachedSelection}
+            onSelectRegion={onSelectRegion}
+            attachedMarks={attachedMarks}
+            onToggleAttachedMark={onToggleAttachedMark}
+            onPruneAttachedMarks={onPruneAttachedMarks}
+            onDraftInChat={onDraftInChat}
+          >
             {(overlay, activePage) => (
               <Suspense
                 fallback={

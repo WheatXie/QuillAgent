@@ -32,6 +32,11 @@ const TEXT: Record<number, Notice> = {
   40905: { type: "info", title: "这份文件正在解析" },
   40906: { type: "info", title: "解析还没完成" },
   40907: { type: "info", title: "上一轮还在生成" },
+  40970: {
+    type: "warning",
+    title: "修订项选择无效",
+    description: "同一关联组需一起勾选，请调整后重新提交",
+  },
   41201: { type: "warning", title: "还没配置模型", openSettings: true },
   50001: { type: "error", title: "模型设置读不出来" },
   50201: { type: "error", title: "模型服务拒绝了这次请求" },

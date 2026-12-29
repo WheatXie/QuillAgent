@@ -74,3 +74,64 @@
     opacity: 0;
   }
 }
+
+.modeRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.regionLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.regionDraft {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px solid var(--accent);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+.regionDraft[data-warning] {
+  border-color: var(--warning);
+  background: color-mix(in oklab, var(--warning) 16%, transparent);
+}
+
+.attachedSelection {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border: 1.5px dashed var(--accent);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+}
+
+.regionHint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 14;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: 0 3px 14px rgb(12 26 56 / 0.12);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.regionHint:hover {
+  background: var(--surface-muted);
+}

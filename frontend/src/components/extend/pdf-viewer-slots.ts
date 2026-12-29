@@ -4,4 +4,5 @@ export const PDFToolbarSlots = createContext<{
   center?: ReactNode;
   below?: ReactNode;
   annotating?: boolean;
+  selectingRegion?: boolean;
 }>({});

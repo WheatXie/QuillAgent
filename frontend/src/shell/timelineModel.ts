@@ -66,10 +66,29 @@ export interface TimelineStep {
 export type InlineTone =
   "running" | "waiting" | "stopping" | "success" | "warning" | "danger" | "neutral";
 
+/** 回答流内精简工具进展条目：保留公共工具名、简短受控用途与结果，相邻重复可合并 */
+export interface InlineToolTrailItem {
+  key: string;
+  name: string;
+  label: string;
+  count: number;
+  purpose: string;
+  outcome: PublicToolCallStatus;
+}
+
+export interface InlineToolTrail {
+  items: InlineToolTrailItem[];
+  visible: InlineToolTrailItem[];
+  overflowCount: number;
+  overflowNames: string[];
+  headline: string;
+}
+
 export interface InlineRunSummary {
   tone: InlineTone;
   statusLabel: string;
   headline: string;
+  toolTrail: InlineToolTrail;
   evidenceBadges: string[];
   durationMs: number | null;
   stepCount: number;
@@ -122,7 +141,13 @@ const TOOL_ACTIONS: Record<string, string> = {
 
 const FAILURE_LABELS: Record<string, string> = {
   no_annotations: "暂无标记，请先圈选需要讨论的位置",
-  studio_conflict: "原件或标记已变化，请重新载入",
+  studio_conflict: "原件、图层或审批版本已变化，未采纳",
+  studio_invalid: "无法核对这次改动，未采纳",
+  studio_ambiguous: "目标不够明确，请指出页码或标记",
+  studio_unsafe: "无法安全展示全部差异，未采纳",
+  studio_failed: "未能生成预演，未采纳",
+  studio_revoked: "收到追加要求，旧预演已撤销",
+  studio_busy: "当前文件正在编辑，请稍后重试",
   invalid_path: "请使用不含路径的笔记文件名",
   user_rejected: "用户已拒绝，未执行",
   approval_revoked: "审批已撤销，未执行",
@@ -756,7 +781,208 @@ export function buildTimelineSteps(input: {
   });
 }
 
-/** 回答流内的极短动作摘要：流中跟随最新活动工具，结束后呈现结果概括与受控依据 */
+const TOOL_SHORT_PURPOSE: Record<string, string> = {
+  propose_studio: "生成改动预演",
+  read_annotations: "读取活动文件标记",
+  list_files: "确认可用来源",
+  search_project: "定位候选证据",
+  read_file: "核对原文",
+  run_python: "沙箱计算",
+  write_note: "保存研究笔记",
+};
+
+function stepOutcomeOf(step: TimelineStep): PublicToolCallStatus {
+  if (step.kind === "approval" && step.status === "running") return "approval";
+  if (step.statusLabel === "已批准，待执行") return "approved_pending";
+  if (step.status === "running") return "running";
+  if (step.status === "completed") return "success";
+  if (step.status === "rejected") return "denied";
+  if (step.status === "cancelled") return "stopped";
+  return "error";
+}
+
+function briefToolPurpose(input: {
+  name: string;
+  outcome: PublicToolCallStatus;
+  summary?: string;
+  reasonLabel?: string | null;
+  locationCount?: number;
+  resultOk?: boolean;
+}): string {
+  const { name, outcome, summary, reasonLabel, locationCount = 0, resultOk } = input;
+  if (outcome === "approval") return "等待确认";
+  if (outcome === "approved_pending") return "已批准，待回执";
+  if (outcome === "denied") return "未采纳";
+  if (outcome === "stopped") return "已停止";
+  if (outcome === "error") {
+    if (reasonLabel) return reasonLabel.length > 18 ? `${reasonLabel.slice(0, 17)}…` : reasonLabel;
+    return "未完成";
+  }
+  if (outcome === "running") {
+    return Object.hasOwn(TOOL_SHORT_PURPOSE, name) ? TOOL_SHORT_PURPOSE[name] : "核验请求";
+  }
+  // success
+  if (name === "propose_studio") {
+    if (resultOk === false) return "未写入";
+    const partialMatch = summary?.match(/（(\d+\/\d+)）/);
+    if (partialMatch) return `采纳 ${partialMatch[1]} 项`;
+    return "已采纳";
+  }
+  if (name === "read_annotations") {
+    return "已读取标记";
+  }
+  if (name === "list_files") {
+    const countMatch = summary?.match(/共\s*(\d+)\s*篇/);
+    return countMatch ? `共 ${countMatch[1]} 篇` : "确认可用来源";
+  }
+  if (name === "search_project" || name === "read_file") {
+    const countMatch = summary?.match(/共\s*(\d+)\s*条/);
+    if (countMatch) return `共 ${countMatch[1]} 条`;
+    if (locationCount > 0) return `${locationCount} 处依据`;
+    return name === "search_project" ? "定位候选证据" : "核对原文";
+  }
+  if (name === "run_python") return "计算完成";
+  if (name === "write_note") return "已保存笔记";
+  return "已完成";
+}
+
+/**
+ * 汇总对话流内可见的简短公共工具轨迹（#16）：
+ * - 仅使用真实观测到的工具步骤，绝不臆造步骤或暴露原始 JSON / 正文 / 推理
+ * - 相邻重复且均已完成的同类工具合并（如「查看目录 ×2」），不同工具保留顺序
+ * - 过多时保留首段与最新一步，其余简洁折叠计数
+ */
+export function summarizeInlineToolTrail(input: {
+  steps: readonly TimelineStep[];
+  calls?: readonly PublicToolCall[];
+  maxVisible?: number;
+}): InlineToolTrail {
+  const { steps, calls = [], maxVisible = 3 } = input;
+
+  interface RawToolEntry {
+    id: string;
+    name: string;
+    label: string;
+    outcome: PublicToolCallStatus;
+    purpose: string;
+  }
+
+  const rawEntries: RawToolEntry[] = [];
+  const toolSteps = steps.filter((step) => step.kind === "tool");
+  const waitingApprovalStep = steps.find(
+    (step) => step.kind === "approval" && step.status === "running",
+  );
+
+  if (toolSteps.length > 0) {
+    for (const step of toolSteps) {
+      const name = step.toolName ?? "unknown";
+      const outcome = stepOutcomeOf(step);
+      rawEntries.push({
+        id: step.id,
+        name,
+        label: toolDisplayName(name),
+        outcome,
+        purpose: briefToolPurpose({
+          name,
+          outcome,
+          summary: step.summary,
+          reasonLabel: step.reasonLabel,
+          locationCount: step.locationBadges.length,
+          resultOk: step.resultOk,
+        }),
+      });
+    }
+    if (waitingApprovalStep && !rawEntries.some((entry) => entry.outcome === "approval")) {
+      const name = waitingApprovalStep.toolName ?? "unknown";
+      rawEntries.push({
+        id: waitingApprovalStep.id,
+        name,
+        label: toolDisplayName(name),
+        outcome: "approval",
+        purpose: "等待确认",
+      });
+    }
+  } else if (calls.length > 0) {
+    for (const call of calls) {
+      const reasonLabel =
+        call.errorCode && Object.hasOwn(FAILURE_LABELS, call.errorCode)
+          ? FAILURE_LABELS[call.errorCode]
+          : null;
+      rawEntries.push({
+        id: call.id,
+        name: call.name,
+        label: call.label,
+        outcome: call.status,
+        purpose: briefToolPurpose({
+          name: call.name,
+          outcome: call.status,
+          summary: call.summary,
+          reasonLabel,
+          locationCount: call.locations.length || call.evidenceIds.length,
+          resultOk: call.resultOk,
+        }),
+      });
+    }
+  }
+
+  // 合并相邻重复的已完成同类工具；进行中、等待确认或失败步骤保持独立可见
+  const merged: InlineToolTrailItem[] = [];
+  for (const entry of rawEntries) {
+    const prev = merged.at(-1);
+    if (
+      prev &&
+      prev.name === entry.name &&
+      prev.name !== "unknown" &&
+      prev.outcome === "success" &&
+      entry.outcome === "success"
+    ) {
+      prev.count += 1;
+      prev.purpose = Object.hasOwn(TOOL_SHORT_PURPOSE, entry.name)
+        ? TOOL_SHORT_PURPOSE[entry.name]
+        : entry.purpose;
+    } else {
+      merged.push({
+        key: `${entry.id}:${merged.length}`,
+        name: entry.name,
+        label: entry.label,
+        count: 1,
+        purpose: entry.purpose,
+        outcome: entry.outcome,
+      });
+    }
+  }
+
+  const limit = Math.max(1, maxVisible);
+  let visible = merged;
+  let overflowCount = 0;
+  let overflowNames: string[] = [];
+  if (merged.length > limit) {
+    const headCount = Math.max(1, limit - 1);
+    const folded = merged.slice(headCount, -1);
+    visible = [...merged.slice(0, headCount), merged[merged.length - 1]];
+    overflowCount = folded.length;
+    overflowNames = folded.map((item) =>
+      item.count > 1 ? `${item.label} ×${item.count}` : item.label,
+    );
+  }
+
+  const formatChip = (item: InlineToolTrailItem) =>
+    item.count > 1 ? `${item.label} ×${item.count}` : item.label;
+  const headlineParts = visible.map(formatChip);
+  if (overflowCount > 0) {
+    headlineParts.splice(headlineParts.length - 1, 0, `+${overflowCount} 项`);
+  }
+
+  return {
+    items: merged,
+    visible,
+    overflowCount,
+    overflowNames,
+    headline: headlineParts.join(" · "),
+  };
+}
+
+/** 回答流内的极短动作摘要：流中跟随最新活动工具，结束后呈现可读工具轨迹与受控依据 */
 export function deriveInlineSummary(input: {
   run?: ResearchRun;
   detail?: RunDetail;
@@ -782,6 +1008,7 @@ export function deriveInlineSummary(input: {
   const current = detail ?? run;
   const stale = !live && current?.status === "running";
   const activeRun = current ? current.status === "running" && !stale : live;
+  const toolTrail = summarizeInlineToolTrail({ steps, calls });
 
   // 收集受控位置/证据徽标（优先来自工具公开位置，次选 trace 核验计数或外部引用数）
   const allLocations: ToolLocation[] = [];
@@ -814,6 +1041,7 @@ export function deriveInlineSummary(input: {
       tone: "stopping",
       statusLabel: "停止中",
       headline: "正在等待服务端确认停止",
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -829,6 +1057,7 @@ export function deriveInlineSummary(input: {
         headline: waitingCall
           ? `等待确认 · ${waitingCall.label}`
           : (waitingStep?.label ?? "等待人工确认"),
+        toolTrail,
         evidenceBadges,
         durationMs,
         stepCount: steps.length,
@@ -843,6 +1072,7 @@ export function deriveInlineSummary(input: {
           runningCall.status === "approved_pending"
             ? `${runningCall.label} · 等待执行结果`
             : cleanActionHeadline(runningCall.summary, runningCall.label),
+        toolTrail,
         evidenceBadges,
         durationMs,
         stepCount: steps.length,
@@ -854,6 +1084,7 @@ export function deriveInlineSummary(input: {
         tone: "running",
         statusLabel: "进行中",
         headline: cleanActionHeadline(runningStep.summary, runningStep.label),
+        toolTrail,
         evidenceBadges,
         durationMs,
         stepCount: steps.length,
@@ -864,6 +1095,7 @@ export function deriveInlineSummary(input: {
       tone: "running",
       statusLabel: "进行中",
       headline: modeTitle(current?.mode),
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -886,6 +1118,7 @@ export function deriveInlineSummary(input: {
       statusLabel: "连接中断",
       headline:
         steps.length > 0 ? `保留 ${steps.length} 步记录，终态未确认` : "连接中断，终态未确认",
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -916,6 +1149,7 @@ export function deriveInlineSummary(input: {
       headline: failedStep
         ? `${failedStep.label}失败${why ? ` · ${why}` : ""}`
         : why || `${modeTitle(current?.mode)}未完成`,
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -928,6 +1162,7 @@ export function deriveInlineSummary(input: {
       tone: "danger",
       statusLabel: "已超时",
       headline: stoppedStep ? `超时停在 ${stoppedStep.label}` : "运行超时，已保留已完成步骤",
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -941,6 +1176,7 @@ export function deriveInlineSummary(input: {
       tone: "danger",
       statusLabel: rawStatus === "disconnected" ? "连接中断" : "意外中断",
       headline: why || (stoppedStep ? `中断于 ${stoppedStep.label}` : "运行中断，已保留阶段快照"),
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -952,8 +1188,12 @@ export function deriveInlineSummary(input: {
     return {
       tone: "neutral",
       statusLabel: "已停止",
-      headline:
-        steps.length > 0 ? `已停止 · 保留 ${steps.length} 步记录` : "已停止，未生成完整步骤",
+      headline: toolTrail.headline
+        ? `已停止 · ${toolTrail.headline}`
+        : steps.length > 0
+          ? `已停止 · 保留 ${steps.length} 步记录`
+          : "已停止，未生成完整步骤",
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -966,6 +1206,7 @@ export function deriveInlineSummary(input: {
       tone: "warning",
       statusLabel: "已暂停",
       headline: reason === "disconnected" ? "连接中断后已保存断点" : "已保存研究断点",
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -978,6 +1219,7 @@ export function deriveInlineSummary(input: {
       tone: "warning",
       statusLabel: "已拒绝",
       headline: "人工已拒绝执行，原件未修改",
+      toolTrail,
       evidenceBadges,
       durationMs,
       stepCount: steps.length,
@@ -987,18 +1229,18 @@ export function deriveInlineSummary(input: {
 
   // completed
   const headline =
-    steps.length > 0
+    toolTrail.headline ||
+    (steps.length > 0
       ? completedTools.length === 1 && lastTool?.summary
         ? cleanActionHeadline(lastTool.summary, lastTool.label)
-        : completedTools.length > 0
-          ? `共 ${steps.length} 步 · ${completedTools.length} 次工具调用`
-          : `共 ${steps.length} 步`
-      : modeTitle(current?.mode);
+        : `共 ${steps.length} 步`
+      : modeTitle(current?.mode));
 
   return {
     tone: "success",
     statusLabel: "已完成",
     headline,
+    toolTrail,
     evidenceBadges,
     durationMs,
     stepCount: steps.length,
