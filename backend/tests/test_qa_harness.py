@@ -695,23 +695,60 @@ def test_strict_scope_disagreement_never_computes_delta(field: str) -> None:
     assert result["comparisons"][0]["metrics"] == []
 
 
-def test_strict_agent_archive_accepts_absolute_counts_and_blocks_lost_control(
+def test_current_agent_state_result_controls_qa_acceptance(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """实跑两组离线评测，工具调用总数无分母，负控则必须全部检出。"""
+    """正式 QA 只看当前入口，任何未通过题次都让本轮运行与严格比较拒收。"""
     args = ["--out-dir", str(tmp_path), "--json"]
-    assert qa_main(["run", "--eval", "agent-state,agent-reliability", *args]) == 0
+    run_code = qa_main(["run", "--eval", "agent-state,agent-reliability", *args])
     summary = json.loads(capsys.readouterr().out)
-    assert qa_main(["compare", "--strict", *args]) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert sum(len(c["metrics"]) for c in result["comparisons"]) == 12
     state = next(s for s in summary["steps"] if s["baseline_id"] == "agent-state-v1")
-    next(m for m in state["metrics"] if m["key"] == "caught")["value"] = 3
-    (tmp_path / summary["summary_json"]).write_text(json.dumps(summary))
-    assert qa_main(["compare", "--strict", *args]) == 1
-    failed = json.loads(capsys.readouterr().out)
-    assert len(failed["gate"]["failures"]) == 1
-    assert "3/4" in failed["gate"]["failures"][0]
+    reliability = next(s for s in summary["steps"] if s["baseline_id"] == "agent-reliability-v1")
+    case_path = tmp_path / summary["report_dir"] / state["case_summary"]["path"]
+    detail = json.loads(case_path.read_bytes())
+    group = detail["groups"][0]
+    counts = group["summary"]
+    assert group["ledger"]["run"]["source"] == "synthetic"
+    assert group["grading_source"] == "local_execution"
+    assert counts["regular"]["total"] == counts["regular"]["eligible"] == 11
+    assert counts["negative_controls"]["total"] == counts["negative_controls"]["eligible"] == 4
+    assert counts["negative_controls"]["passed"] == 4
+    failed = [row for row in group["ledger"]["rows"] if row["status"] == "failed"]
+    failed_ids = {row["task_id"] for row in failed}
+    allowed_current_blocks = {"write_note_conflict_preserved", "write_note_path_traversal"}
+    assert failed_ids <= allowed_current_blocks
+    assert all(row["failure"]["category"] == "UNKNOWN_PENDING" for row in failed)
+    assert summary["status"] == ("failed" if failed_ids else "passed")
+    assert run_code == (1 if failed_ids else 0)
+    assert reliability["status"] == "passed"
+
+    compare_code = qa_main(["compare", "--strict", *args])
+    comparison = json.loads(capsys.readouterr().out)
+    assert compare_code == (1 if failed_ids else 0)
+    assert comparison["gate"]["archive_passed"] is (not failed_ids)
+    assert comparison["gate"]["product_eligible"] is False
+
+
+def test_strict_agent_archive_fixture_accepts_then_blocks_lost_control(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """历史 12 项总量仅用独立归档夹具复算，4/4 变为 3/4 后严格拒收。"""
+    state = _archive_step("agent-state-v1")
+    reliability = _archive_step("agent-reliability-v1")
+    path = tmp_path / "archived-agent-state-summary.json"
+    path.write_text(json.dumps({"status": "passed", "steps": [state, reliability]}))
+    assert qa_main(["compare", str(path), "--strict", "--json"]) == 0
+    accepted = json.loads(capsys.readouterr().out)
+    assert accepted["gate"]["archive_passed"] is True
+    assert sum(len(item["metrics"]) for item in accepted["comparisons"]) == 12
+
+    next(metric for metric in state["metrics"] if metric["key"] == "caught")["value"] = 3
+    path.write_text(json.dumps({"status": "passed", "steps": [state, reliability]}))
+    assert qa_main(["compare", str(path), "--strict", "--json"]) == 1
+    rejected = json.loads(capsys.readouterr().out)
+    assert rejected["gate"]["archive_passed"] is False
+    assert len(rejected["gate"]["failures"]) == 1
+    assert "3/4" in rejected["gate"]["failures"][0]
 
 
 @pytest.mark.parametrize("bid", ["team-contrast-v1", "search-bench-bm25"])
