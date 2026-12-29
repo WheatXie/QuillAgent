@@ -52,7 +52,7 @@ _NAMES = {
     "agent": frozenset({"evidence_scout", "claim_reviewer"}),
     "model": frozenset({"history", "rewrite"}),
     "approval": _TOOLS,
-    "tool": _TOOLS,
+    "tool": _TOOLS | {"mcp_discover", "mcp_preview", "mcp_call", "mcp_reject"},
 }
 _REASONS = frozenset(
     {
@@ -455,6 +455,34 @@ class _Trace:
 # 与同会话锁一致：单进程、本机使用。任务上下文隔离并行助手，禁止混写。
 _active: dict[str, _Trace] = {}
 _context: ContextVar[tuple[_Trace, str | None] | None] = ContextVar("trace", default=None)
+
+
+@asynccontextmanager
+async def standalone_tool(factory: Factory, session_id: str, name: str) -> AsyncIterator[Run]:
+    """独立授权动作只保存终态，不占用对话锁、追加指令或消息。"""
+    trace = _Trace(session_id, "agent", False)
+    node_id = trace.begin("tool", name, trace.id)
+    run = trace.summary()
+    step = Step("rejected", "user_rejected") if name == "mcp_reject" else Step()
+    try:
+        yield run
+    except asyncio.CancelledError:
+        step = Step("cancelled", "cancelled")
+        raise
+    except Exception as exc:
+        step = Step("failed", _reason(exc))
+        if isinstance(exc, ApiError):
+            if exc.code == ErrorCode.MCP_UNAVAILABLE:
+                step.reason = "tool_error"
+            elif exc.code == ErrorCode.MCP_LIMIT:
+                step.reason = "over_limit"
+        raise
+    finally:
+        if node_id:
+            trace.end(node_id, step)
+        trace.finish(step)
+        await trace.persist(factory)
+        run.update(trace.summary())
 
 
 @asynccontextmanager
