@@ -61,7 +61,8 @@ def _uint(n: object) -> bool:
     return type(n) is int and n >= 0
 
 
-def _metric_domain(metric: Row, spec: OfflineEvalSpec) -> None:
+def check_metric_domain(metric: Row, spec: OfflineEvalSpec) -> None:
+    """汇总和逐题复算共用的数值域。"""
     key, unit = metric["key"], metric["unit"]
     absolute = (spec.baseline_id, spec.comparability_key, key, unit) in _ABSOLUTE
     n, value = metric["denominator"], metric["value"]
@@ -95,7 +96,7 @@ def _check_metrics(metrics: list[Row], spec: OfflineEvalSpec) -> None:
     for metric in metrics:
         require(metric.keys() == {"key", "label", "unit", "value", "denominator"})
         require(expected.pop(metric["key"]) == (metric["label"], metric["unit"]))
-        _metric_domain(metric, spec)
+        check_metric_domain(metric, spec)
     require(not expected)
 
 
