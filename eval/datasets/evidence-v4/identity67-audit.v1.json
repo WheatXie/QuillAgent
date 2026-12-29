@@ -1,0 +1,1412 @@
+{
+  "evidence_layers": {
+    "arxiv_atom": {
+      "observed_at": "2026-12-29T06:23:34Z",
+      "retried": false,
+      "retry_after": null,
+      "source": "ticket-55-contract",
+      "status": 429
+    },
+    "availability": {
+      "datacite_rows": 64,
+      "http_200_means_identity_verified": false,
+      "http_200_rows": 64,
+      "meaning": "fetchability only; HTTP 200 is not identity verification"
+    },
+    "citation_graph": {
+      "batch_citation_edge_count": 0,
+      "case_source_count_by_split": {
+        "dev": 24,
+        "holdout": 24
+      },
+      "citation_record_count": 0,
+      "component_count": 16,
+      "edge_count": 8,
+      "edges": [
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P001",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P003"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P002",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P004"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P007",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P009"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P008",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P010"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P013",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P015"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P014",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P016"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P019",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P021"
+        },
+        {
+          "case_count": 1,
+          "from_paper_group_id": "EV4-P020",
+          "kind": "shared_case_source",
+          "to_paper_group_id": "EV4-P022"
+        }
+      ],
+      "graph_projection_complete": true,
+      "node_count": 24,
+      "shared_case_edge_count": 8,
+      "split_conflicts": [],
+      "unresolved": []
+    },
+    "identity": {
+      "arxiv_url_id_exact_rows": 12,
+      "crossref_title_discrepancies": [
+        {
+          "category": "version_pair",
+          "crossref_composite_title_matches_history": false,
+          "datacite_title_matches_history": true,
+          "doi_exact": true,
+          "explanation": "DataCite title matches the historical name and IsVersionOf links a registered journal DOI",
+          "registered_relation_target_source_ids": [
+            "P022"
+          ],
+          "relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P022"
+        },
+        {
+          "category": "composite_title_match",
+          "crossref_composite_title_matches_history": true,
+          "datacite_title_matches_history": false,
+          "doi_exact": true,
+          "explanation": "the complete Crossref main title and subtitle match after normalization",
+          "registered_relation_target_source_ids": [],
+          "relation_types": [],
+          "source_id": "P061"
+        },
+        {
+          "category": "composite_title_match",
+          "crossref_composite_title_matches_history": true,
+          "datacite_title_matches_history": false,
+          "doi_exact": true,
+          "explanation": "the complete Crossref main title and subtitle match after normalization",
+          "registered_relation_target_source_ids": [],
+          "relation_types": [],
+          "source_id": "P067"
+        },
+        {
+          "category": "composite_title_match",
+          "crossref_composite_title_matches_history": true,
+          "datacite_title_matches_history": false,
+          "doi_exact": true,
+          "explanation": "the complete Crossref main title and subtitle match after normalization",
+          "registered_relation_target_source_ids": [],
+          "relation_types": [],
+          "source_id": "P068"
+        }
+      ],
+      "datacite_title_exact_rows": 64,
+      "direct_arxiv_doi_exact_rows": 52,
+      "expected_historical_rows": 96,
+      "explicit_arxiv_rows": 64,
+      "per_source_checks": [
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2603.05581",
+          "explicit_arxiv_ids": [
+            "2603.05581"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2603.05581",
+          "registered_relation_types": [],
+          "source_id": "P002",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2012.15267",
+          "explicit_arxiv_ids": [
+            "2012.15267"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2012.15267",
+          "registered_relation_types": [],
+          "source_id": "P003",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2109.03873",
+          "explicit_arxiv_ids": [
+            "2109.03873"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2109.03873",
+          "registered_relation_types": [],
+          "source_id": "P005",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2201.01437",
+          "explicit_arxiv_ids": [
+            "2201.01437"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2201.01437",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P006",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1016/j.trb.2023.02.004"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2203.10301",
+          "explicit_arxiv_ids": [
+            "2203.10301"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2203.10301",
+          "registered_relation_types": [],
+          "source_id": "P007",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "1911.03441",
+          "explicit_arxiv_ids": [
+            "1911.03441"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "1911.03441",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P008",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1007/978-3-030-17798-0_2"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2212.03956",
+          "explicit_arxiv_ids": [
+            "2212.03956"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2212.03956",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P009",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1007/s42421-021-00041-4"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2508.04811",
+          "explicit_arxiv_ids": [
+            "2508.04811"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2508.04811",
+          "registered_relation_types": [],
+          "source_id": "P011",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2009.01359",
+          "explicit_arxiv_ids": [
+            "2009.01359"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2009.01359",
+          "registered_relation_types": [],
+          "source_id": "P012",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2609.06194",
+          "explicit_arxiv_ids": [
+            "2609.06194"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2609.06194",
+          "registered_relation_types": [],
+          "source_id": "P018",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2407.13320",
+          "explicit_arxiv_ids": [
+            "2407.13320"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2407.13320",
+          "registered_relation_types": [],
+          "source_id": "P019",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2601.06533",
+          "explicit_arxiv_ids": [
+            "2601.06533"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2601.06533",
+          "registered_relation_types": [],
+          "source_id": "P020",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2204.00411",
+          "explicit_arxiv_ids": [
+            "2204.00411"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2204.00411",
+          "registered_relation_types": [],
+          "source_id": "P021",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2208.04360",
+          "explicit_arxiv_ids": [
+            "2208.04360"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2208.04360",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P022",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1038/s41597-024-03427-5"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2401.14065",
+          "explicit_arxiv_ids": [
+            "2401.14065"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2401.14065",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P023",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1016/j.esr.2022.100864"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "1910.08699",
+          "explicit_arxiv_ids": [
+            "1910.08699"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "1910.08699",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P024",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1016/j.jclepro.2019.118573"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2008.01613",
+          "explicit_arxiv_ids": [
+            "2008.01613"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2008.01613",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P029",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1145/3340531.3412733"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2612.09120",
+          "explicit_arxiv_ids": [
+            "2612.09120"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2612.09120",
+          "registered_relation_types": [],
+          "source_id": "P030",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2612.09276",
+          "explicit_arxiv_ids": [
+            "2612.09276"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2612.09276",
+          "registered_relation_types": [],
+          "source_id": "P031",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2101.11335",
+          "explicit_arxiv_ids": [
+            "2101.11335"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2101.11335",
+          "registered_relation_types": [],
+          "source_id": "P032",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2501.14256",
+          "explicit_arxiv_ids": [
+            "2501.14256"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2501.14256",
+          "registered_relation_types": [],
+          "source_id": "P033",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "1905.04201",
+          "explicit_arxiv_ids": [
+            "1905.04201"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "1905.04201",
+          "registered_relation_types": [],
+          "source_id": "P034",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2407.12153",
+          "explicit_arxiv_ids": [
+            "2407.12153"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2407.12153",
+          "registered_relation_types": [],
+          "source_id": "P036",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2603.19288",
+          "explicit_arxiv_ids": [
+            "2603.19288"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2603.19288",
+          "registered_relation_types": [],
+          "source_id": "P039",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2611.39911",
+          "explicit_arxiv_ids": [
+            "2611.39911"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2611.39911",
+          "registered_relation_types": [],
+          "source_id": "P040",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2605.17307",
+          "explicit_arxiv_ids": [
+            "2605.17307"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2605.17307",
+          "registered_relation_types": [],
+          "source_id": "P041",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2606.27462",
+          "explicit_arxiv_ids": [
+            "2606.27462"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2606.27462",
+          "registered_relation_types": [],
+          "source_id": "P042",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2607.03858",
+          "explicit_arxiv_ids": [
+            "2607.03858"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2607.03858",
+          "registered_relation_types": [],
+          "source_id": "P043",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2410.01175",
+          "explicit_arxiv_ids": [
+            "2410.01175"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2410.01175",
+          "registered_relation_types": [],
+          "source_id": "P044",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2606.30040",
+          "explicit_arxiv_ids": [
+            "2606.30040"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2606.30040",
+          "registered_relation_types": [],
+          "source_id": "P045",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2509.16115",
+          "explicit_arxiv_ids": [
+            "2509.16115"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2509.16115",
+          "registered_relation_types": [],
+          "source_id": "P046",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "1910.11840",
+          "explicit_arxiv_ids": [
+            "1910.11840"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "1910.11840",
+          "registered_relation_types": [],
+          "source_id": "P047",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2610.36491",
+          "explicit_arxiv_ids": [
+            "2610.36491"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2610.36491",
+          "registered_relation_types": [],
+          "source_id": "P048",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2611.25075",
+          "explicit_arxiv_ids": [
+            "2611.25075"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2611.25075",
+          "registered_relation_types": [],
+          "source_id": "P054",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2401.07104",
+          "explicit_arxiv_ids": [
+            "2401.07104"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2401.07104",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P055",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1016/j.scitotenv.2020.143702"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2406.10410",
+          "explicit_arxiv_ids": [
+            "2406.10410"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2406.10410",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P056",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1029/2023jd039920"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2409.09639",
+          "explicit_arxiv_ids": [
+            "2409.09639"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2409.09639",
+          "registered_relation_types": [],
+          "source_id": "P057",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2412.16306",
+          "explicit_arxiv_ids": [
+            "2412.16306"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2412.16306",
+          "registered_relation_types": [],
+          "source_id": "P058",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2505.24429",
+          "explicit_arxiv_ids": [
+            "2505.24429"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2505.24429",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P059",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1016/j.ocemod.2026.102782"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2310.15871",
+          "explicit_arxiv_ids": [
+            "2310.15871"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2310.15871",
+          "registered_relation_types": [],
+          "source_id": "P060",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "1909.07392",
+          "explicit_arxiv_ids": [
+            "1909.07392"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "1909.07392",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P064",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.1051/0004-6361/201936049"
+          ]
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2612.22387",
+          "explicit_arxiv_ids": [
+            "2612.22387"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2612.22387",
+          "registered_relation_types": [],
+          "source_id": "P073",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2609.19876",
+          "explicit_arxiv_ids": [
+            "2609.19876"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2609.19876",
+          "registered_relation_types": [],
+          "source_id": "P074",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2611.33656",
+          "explicit_arxiv_ids": [
+            "2611.33656"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2611.33656",
+          "registered_relation_types": [],
+          "source_id": "P075",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2306.13333",
+          "explicit_arxiv_ids": [
+            "2306.13333"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2306.13333",
+          "registered_relation_types": [],
+          "source_id": "P076",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2611.22144",
+          "explicit_arxiv_ids": [
+            "2611.22144"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2611.22144",
+          "registered_relation_types": [],
+          "source_id": "P077",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2208.09628",
+          "explicit_arxiv_ids": [
+            "2208.09628"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2208.09628",
+          "registered_relation_types": [],
+          "source_id": "P078",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2204.12380",
+          "explicit_arxiv_ids": [
+            "2204.12380"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2204.12380",
+          "registered_relation_types": [],
+          "source_id": "P079",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2309.09073",
+          "explicit_arxiv_ids": [
+            "2309.09073"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2309.09073",
+          "registered_relation_types": [],
+          "source_id": "P081",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2206.14202",
+          "explicit_arxiv_ids": [
+            "2206.14202"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2206.14202",
+          "registered_relation_types": [],
+          "source_id": "P082",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2609.05314",
+          "explicit_arxiv_ids": [
+            "2609.05314"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2609.05314",
+          "registered_relation_types": [],
+          "source_id": "P083",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "1905.10934",
+          "explicit_arxiv_ids": [
+            "1905.10934"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "1905.10934",
+          "registered_relation_types": [],
+          "source_id": "P084",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2510.21544",
+          "explicit_arxiv_ids": [
+            "2510.21544"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2510.21544",
+          "registered_relation_types": [],
+          "source_id": "P085",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2505.16319",
+          "explicit_arxiv_ids": [
+            "2505.16319"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2505.16319",
+          "registered_relation_types": [],
+          "source_id": "P086",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2007.05278",
+          "explicit_arxiv_ids": [
+            "2007.05278"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2007.05278",
+          "registered_relation_types": [],
+          "source_id": "P087",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2510.12049",
+          "explicit_arxiv_ids": [
+            "2510.12049"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2510.12049",
+          "registered_relation_types": [],
+          "source_id": "P088",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2505.23421",
+          "explicit_arxiv_ids": [
+            "2505.23421"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2505.23421",
+          "registered_relation_types": [],
+          "source_id": "P089",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2602.04464",
+          "explicit_arxiv_ids": [
+            "2602.04464"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2602.04464",
+          "registered_relation_types": [],
+          "source_id": "P090",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2609.13539",
+          "explicit_arxiv_ids": [
+            "2609.13539"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2609.13539",
+          "registered_relation_types": [],
+          "source_id": "P091",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2412.00920",
+          "explicit_arxiv_ids": [
+            "2412.00920"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2412.00920",
+          "registered_relation_types": [],
+          "source_id": "P092",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2611.08840",
+          "explicit_arxiv_ids": [
+            "2611.08840"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2611.08840",
+          "registered_relation_types": [],
+          "source_id": "P093",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2608.07055",
+          "explicit_arxiv_ids": [
+            "2608.07055"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2608.07055",
+          "registered_relation_types": [],
+          "source_id": "P094",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "direct_arxiv_doi",
+          "expected_arxiv_id": "2607.13331",
+          "explicit_arxiv_ids": [
+            "2607.13331"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": true,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": false,
+          "observed_arxiv_id": "2607.13331",
+          "registered_relation_types": [],
+          "source_id": "P095",
+          "version_relation_target_count": 0,
+          "version_relation_targets": []
+        },
+        {
+          "arxiv_id_exact": true,
+          "cohort_kind": "journal_doi_with_arxiv_url",
+          "expected_arxiv_id": "2106.09532",
+          "explicit_arxiv_ids": [
+            "2106.09532"
+          ],
+          "fetch_status": 200,
+          "historical_doi_exact": false,
+          "historical_title_exact": true,
+          "identity_verified": true,
+          "is_version_of_historical_doi": true,
+          "observed_arxiv_id": "2106.09532",
+          "registered_relation_types": [
+            "IsVersionOf"
+          ],
+          "source_id": "P096",
+          "version_relation_target_count": 1,
+          "version_relation_targets": [
+            "10.18653/v1/2021.ecnlp-1.3"
+          ]
+        }
+      ],
+      "registered_relation_type_counts": {
+        "IsVersionOf": 12
+      },
+      "url_group_is_version_of_history_rows": 12,
+      "verified_identity_rows": 64
+    },
+    "overlap": {
+      "alias_completeness": "not claimed beyond registered identifiers in evidence",
+      "historical_identity_gaps": [],
+      "historical_internal_overlaps": [],
+      "historical_source_count": 96,
+      "selected_source_count": 24,
+      "selected_to_history_overlaps": [],
+      "source_audit_hard_stops": []
+    }
+  },
+  "holdout_permission": "allowed_within_checked_scope",
+  "input_integrity": {
+    "case_and_citation_key_projection_sha256": "5d76c36cec1530ecc44f3148bfc6b0613d763336799dc9b83c156887283fb09c",
+    "case_projection_matches_lock": true,
+    "case_source_rows": 48,
+    "derived_evidence_sha256": "08456c14454e68afddde4f43831d78770346d5170d46b8bcebb6598b4950fc13",
+    "historical_keyset_matches_lock": true,
+    "historical_primary_key_and_version_source_sha256": "49ac30157e4584755b0449c24fa807fc568e537873a42b445ba6194dce92c0a3",
+    "historical_primary_key_count": 96,
+    "selected_identity_keyset_matches_lock": true,
+    "selected_identity_keyset_sha256": "33fcfdc8998904bbe80a898a8f2b62e1d834ebe6db2a6ffcddb249735776927c",
+    "selected_source_lock_fingerprint": "2081e34c2d243f5b0201c73a90830ac74ced207625a6263ca06015031a6a225d",
+    "selected_source_lock_matches_ticket_55": true
+  },
+  "limits": [
+    "Registered DOI, exact normalized title, DataCite identifier, version relation, and recorded arXiv URL fields were checked.",
+    "Unregistered aliases and relations absent from captured agency metadata remain outside this confirmation boundary.",
+    "The Crossref title comparison combines the complete main title and subtitle before exact normalization."
+  ],
+  "negative_controls": {
+    "all_passed": true,
+    "frozen_inputs_unchanged": {
+      "expected": true,
+      "observed": true
+    },
+    "missing_datacite_source_rejected": {
+      "expected": true,
+      "observed": true
+    },
+    "missing_historical_primary_key_rejected": {
+      "expected": true,
+      "observed": true
+    },
+    "source_audit_cross_split_citation": {
+      "expected": "rejected",
+      "fixture": "synthetic_cross_split_citation",
+      "observed": "rejected"
+    },
+    "title_subtitle_composite": {
+      "expected": false,
+      "observed": false
+    },
+    "untampered_url_version_pair": {
+      "expected": true,
+      "observed": true,
+      "source_id": "P006"
+    },
+    "version_edge_deleted": {
+      "expected": false,
+      "observed": false,
+      "source_id": "P006"
+    },
+    "version_edge_wrong_target": {
+      "expected": false,
+      "observed": false,
+      "source_id": "P006"
+    }
+  },
+  "schema_version": 1,
+  "scope_status": "confirmed_within_checked_public_registration_keys",
+  "source_lock_fingerprint": "2081e34c2d243f5b0201c73a90830ac74ced207625a6263ca06015031a6a225d"
+}
