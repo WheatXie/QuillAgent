@@ -40,29 +40,39 @@ class Target:
 
 
 _SUBJECT = re.compile(
-    r"热力?图|图例|图中|图上|图里|这张图|框线|曲线|柱状图|散点图|色块|像素|选区(?:内|里|中).{0,10}(?:颜色|什么色|线型)|"
+    r"热力?图|图例|图中|图上|图里|这[张块]图|框线|曲线|柱状图|散点图|色块|像素|"
     r"heat ?map|legend|pixels?|border|in (?:the|this) (?:figure|image|plot)",
     re.I,
 )
+_SELECTION = re.compile(
+    r"选区|[框圈][选出]?的?[这那]?(?:个|块|片|处|区域|图)|框[里内中]|"
+    r"\b(?:selection|(?:selected|boxed|circled) (?:area|region|part)|"
+    r"(?:area|region|part) I (?:selected|boxed|circled)|(?:this|the) box)\b",
+    re.I,
+)
+_APPEARANCE = re.compile(
+    r"颜色|什么色|深浅|色块|[红蓝绿黄紫黑白]色?吗|线型|线宽|虚线|实线|\b(?:colou?rs?|dashed|solid)\b",
+    re.I,
+)
 _DETAIL = re.compile(
-    r"颜色|什么色|深浅|色块|有什么|画了什么|看到了什么|描绘了什么|[红蓝绿黄紫黑白]色?吗|数值|里的值|的值是多少|读数|线型|线宽|虚线|实线|"
-    r"colou?r|value|dashed|solid|what (?:is|do you see) in",
+    r"有什么|画了什么|看到了什么|描绘了什么|数值|里的值|的值是多少|读数|value|what (?:is|do you see) in",
     re.I,
 )
 _STRUCTURAL = re.compile(
     r"批注|标注|标记|高亮|笔迹|原理|定义|映射|如何绘制|怎么画|如何设置|怎么设置|"
-    r"更改|改变|修改|改成|调整|编码|方法|如何生成|如何选择|怎么选|代表什么|含义|含意|"
-    r"annotation|highlight|colou?r map",
+    r"更改|改变|修改|改成|调整|编码|方法|如何生成|如何选择|怎么选|代表什么|含义|含意|提到|提及|"
+    r"mention|annotation|highlight|colou?r map|\b(?:change|edit|modify|set|mean(?:ing)?|represent|encode)\b",
     re.I,
 )
 _AMBIGUOUS = re.compile(
-    r"[红蓝绿黄紫黑白]色?的?(?:这|那)(?:个|处|条)|(?:这|那)?(?:两|几|多|[2-9])(?:处|个|条)|"
-    r"分别|另一处|哪个区域|the (?:blue|red|green) one",
+    r"[红蓝绿黄紫黑白]色?的?(?:这|那)(?:个|处|条)|(?:这|那)?(?:两|几|多|[2-9])(?:处|个|条|块|片)|"
+    r"分别|另一处|哪个区域|the (?:blue|red|green) one|"
+    r"\b(?:both|another|other|two) (?:selected )?(?:areas?|regions?|box(?:es)?|selections?)\b",
     re.I,
 )
 _DENIED = re.compile(
     r"(?:别|不要|不许|无需|禁止|不用|不想|不允许|不必).{0,8}(?:发|传|看图|读图|截图)|"
-    r"仅凭文字|只看批注|do(?: not|n't) (?:send|upload|share)",
+    r"(?:仅凭|只看|只用)(?:文字|文本)|只看批注|text[ -]only|(?:do not|don['’]t|never) (?:send|upload|share)",
     re.I,
 )
 
@@ -71,7 +81,12 @@ def plan(question: str, view: schemas.ReadingContext) -> Target | str | None:
     """只有明确要求辨认图中像素才考虑外发。"""
     if re.fullmatch(r"[红蓝绿黄紫黑白]色?的?那个[呢？?]*", question):
         return CLARIFY
-    if not (_SUBJECT.search(question) and _DETAIL.search(question)):
+    # 选区也可能只有文字，单问内容或数值时仍需明确指向图形。
+    appearance = _APPEARANCE.search(question)
+    if not (
+        (_SUBJECT.search(question) and (appearance or _DETAIL.search(question)))
+        or (_SELECTION.search(question) and appearance)
+    ):
         return None
     if _STRUCTURAL.search(question):
         return None
