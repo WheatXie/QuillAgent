@@ -138,11 +138,25 @@ def metric_error(
         return "缺少正整数分母或原始总量口径错误"
     if base.get("direction") not in ("higher_is_better", "lower_is_better", "neutral"):
         return "未知指标方向"
-    return _value_error(base, current)
+    if error := _value_error(base, current):
+        return error
+    limit = {
+        ("memory-check-v1", "memory_recall"): 100,
+        ("stage1-chunking-v1", "strategy_d_mrr"): 1,
+        ("stage1-chunking-v1", "strategy_d_ndcg"): 1,
+        ("rank-replay-holdout-1800", "holdout_1800_tokens"): math.inf,
+    }.get((entry["id"], base["key"]))
+    return "指标超出登记范围" if limit is not None and not 0 <= current["value"] <= limit else None
 
 
 def _metric_failure(bid: str, metric: dict[str, Any]) -> str | None:
     key, actual, total = metric["key"], metric["current"], metric["denominator"]
+    if (
+        bid == "reproduction-docker"
+        and key == "variance_ratio"
+        and not math.isclose(actual, 64, rel_tol=1e-12)
+    ):
+        return "同一批样本去除缩放后，方差比必须为 64"
     if bid == "agent-state-v1":
         if key == "caught" and (actual != 4 or total != 4):
             return f"负控检出 {actual}/{total}，要求 4/4"
