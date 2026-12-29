@@ -11,8 +11,25 @@ def _check(valid: object) -> None:
 
 
 def _nonnegative(value: object) -> int:
-    _check(type(value) is int and value >= 0)
+    if type(value) is not int or value < 0:
+        raise ValueError("binding")
     return value
+
+
+def _mapping(value: object) -> Record:
+    if not isinstance(value, dict):
+        raise ValueError("binding")
+    return value
+
+
+def _list(value: object) -> list[object]:
+    if not isinstance(value, list):
+        raise ValueError("binding")
+    return value
+
+
+def _rows(value: object) -> list[Record]:
+    return [_mapping(row) for row in _list(value)]
 
 
 def _marks144(before: Record, after: Record, *, hashes: Record) -> Record:
@@ -22,8 +39,8 @@ def _marks144(before: Record, after: Record, *, hashes: Record) -> Record:
     displayed: list[int] = []
     false_offers: list[int] = []
     for report in reports:
-        rows = report.get("cases")
-        _check(isinstance(rows, list) and len(rows) == 12)
+        rows = _rows(report.get("cases"))
+        _check(len(rows) == 12)
         marked_rows = [row for row in rows if _nonnegative(row.get("expected")) == 2]
         _check(len(marked_rows) == 8)
         marked.append(sum(_nonnegative(row.get("received")) == 2 for row in marked_rows))
@@ -53,13 +70,9 @@ def _marks144(before: Record, after: Record, *, hashes: Record) -> Record:
 def _shape_metrics(row: Record) -> Record:
     _check(type(row.get("ok")) is bool and type(row.get("bound_both_targets")) is bool)
     _check(type(row.get("layer_unchanged")) is bool and type(row.get("expected_offer")) is bool)
-    planner = row.get("planner")
-    _check(
-        isinstance(planner, list) and planner and all(isinstance(item, dict) for item in planner)
-    )
-    attempts = len(planner)
-    marks = sum(_nonnegative(attempt.get("marks")) for attempt in planner)
-    _check(all(_nonnegative(attempt.get("marks")) in (0, 2) for attempt in planner))
+    planner = _rows(row.get("planner"))
+    marks = [_nonnegative(attempt.get("marks")) for attempt in planner]
+    _check(marks and all(count in (0, 2) for count in marks))
     return {
         "offers": _nonnegative(row.get("offers")),
         "ok": row.get("ok") is True,
@@ -67,8 +80,8 @@ def _shape_metrics(row: Record) -> Record:
         "bound": row.get("bound_both_targets") is True,
         "unchanged": row.get("layer_unchanged") is True,
         "approved": int(row.get("decision") in {"approve", "approved", "accepted", "allow"}),
-        "attempts": attempts,
-        "marks": marks,
+        "attempts": len(planner),
+        "marks": sum(marks),
     }
 
 
@@ -76,14 +89,10 @@ def _shapes149(  # noqa: PLR0913
     summary: Record, a: Record, b: Record, c: Record, d: Record, *, hashes: Record
 ) -> Record:
     _check(len(hashes) == 5 and summary.get("pairs") == 4)
-    invalidated = summary.get("invalidated")
-    _check(
-        isinstance(invalidated, dict)
-        and invalidated.get("category") == "test_fixture_emitted_different_geometry"
-    )
-    rows = [source.get("observations") for source in (a, b, c, d)]
-    _check(all(isinstance(group, list) for group in rows))
-    ra, rb, rc, rd = rows
+    invalidated = _mapping(summary.get("invalidated"))
+    _check(invalidated.get("category") == "test_fixture_emitted_different_geometry")
+    _check(invalidated.get("cause") is not None)
+    ra, rb, rc, rd = (_rows(source.get("observations")) for source in (a, b, c, d))
     _check(len(ra) == len(rb) == 4 and len(rc) == len(rd) == 1)
     _check([row.get("case") for row in ra[:3]] == [row.get("case") for row in rb[:3]])
     _check(ra[3].get("case") == rb[3].get("case") == rc[0].get("case") == rd[0].get("case"))
@@ -102,10 +111,9 @@ def _shapes149(  # noqa: PLR0913
         and after[-1]["attempts"] == 3
         and after[-1]["marks"] == 6
     )
-    for section in (summary.get("before"), summary.get("after")):
-        _check(isinstance(section, dict))
-        _check(all(_nonnegative(stats.get("writes")) == 0 for stats in section.values()))
-    _check(summary.get("invalidated", {}).get("cause") is not None)
+    for section in ("before", "after"):
+        for stats in _mapping(summary.get(section)).values():
+            _check(_nonnegative(_mapping(stats).get("writes")) == 0)
     return {
         "valid_pairs": {
             "count": 4,
@@ -131,10 +139,9 @@ def _shapes149(  # noqa: PLR0913
 def _harness147(results: Record, comparison: Record, *, hashes: Record) -> Record:
     _check(len(hashes) == 2 and comparison.get("same_outputs") is True)
     _check(comparison.get("same_synthetic_input") is True)
-    transcript = results.get("transcript")
-    checks = results.get("checks")
-    _check(isinstance(transcript, dict) and isinstance(checks, dict))
-    anchors = transcript.get("real_user_anchor_indices_desc")
+    transcript = _mapping(results.get("transcript"))
+    checks = _mapping(results.get("checks"))
+    anchors = _list(transcript.get("real_user_anchor_indices_desc"))
     controls = transcript.get("hidden_reminder_indices")
     _check(
         transcript.get("row_count") == 21
@@ -142,16 +149,10 @@ def _harness147(results: Record, comparison: Record, *, hashes: Record) -> Recor
         and controls == [12]
         and 12 not in anchors
     )
-    forward = checks.get("forward_from_first_tool")
-    backward = checks.get("backward_after_first_tool")
-    window = checks.get("cut_window")
-    budget = checks.get("tail_budget")
-    _check(
-        isinstance(forward, dict)
-        and isinstance(backward, dict)
-        and isinstance(window, dict)
-        and isinstance(budget, dict)
-    )
+    forward = _mapping(checks.get("forward_from_first_tool"))
+    backward = _mapping(checks.get("backward_after_first_tool"))
+    window = _mapping(checks.get("cut_window"))
+    budget = _mapping(checks.get("tail_budget"))
     _check(
         (forward.get("input_index"), forward.get("output_index")) == (3, 5)
         and (backward.get("input_index"), backward.get("output_index")) == (4, 2)
@@ -175,7 +176,7 @@ def _harness147(results: Record, comparison: Record, *, hashes: Record) -> Recor
 
 
 def _redirect_stage(rows: object) -> Record:
-    _check(isinstance(rows, list) and all(isinstance(row, dict) for row in rows))
+    rows = _rows(rows)
     _check(all(type(row.get("expect_offer")) is bool for row in rows))
     targets = [row for row in rows if row.get("expect_offer") is True]
     controls = [row for row in rows if row.get("expect_offer") is False]
@@ -214,16 +215,12 @@ def _redirect_stage(rows: object) -> Record:
 
 def _redirect152(narrow: Record, after: Record, extra: Record, *, hashes: Record) -> Record:
     _check(len(hashes) == 3)
-    narrow_rows, after_rows, extra_rows = (
-        narrow.get("results"),
-        after.get("results"),
-        extra.get("results"),
-    )
-    _check(isinstance(narrow_rows, list) and isinstance(after_rows, list))
+    narrow_rows = _rows(narrow.get("results"))
+    after_rows = _rows(after.get("results"))
     _check([row.get("case") for row in narrow_rows] == [row.get("case") for row in after_rows])
     paired_before = _redirect_stage(narrow_rows)
     paired_after = _redirect_stage(after_rows)
-    separate_extra = _redirect_stage(extra_rows)
+    separate_extra = _redirect_stage(extra.get("results"))
     _check(
         paired_before["rows"] == paired_after["rows"]
         and paired_before["targets"] == paired_after["targets"]
@@ -266,48 +263,27 @@ def _catalog159_163(  # noqa: PLR0913, PLR0915
     hashes: Record,
 ) -> Record:
     _check(len(hashes) == 5)
-    rounds = routes_report.get("results")
-    old, new = summary.get("old"), summary.get("new")
-    _check(isinstance(rounds, list) and rounds)
-    _check(isinstance(old, dict) and isinstance(new, dict))
+    rounds = _rows(routes_report.get("results"))
+    _check(rounds)
+    old = _mapping(summary.get("old"))
+    new = _mapping(summary.get("new"))
+    flags = ("same_request_tools", "same_trace_export", "layer_unchanged", "expect_offer")
+    last_catalogs: list[list[object]] = []
     for row in rounds:
-        _check(
-            all(
-                type(row.get(key)) is bool
-                for key in ("same_request_tools", "same_trace_export", "layer_unchanged", "expect_offer")
-            )
-        )
-        catalogs, routes = row.get("catalogs"), row.get("routes")
-        _check(
-            isinstance(catalogs, list)
-            and isinstance(routes, list)
-            and len(catalogs) == len(routes)
-        )
-        _check(
-            all(
-                isinstance(catalog, list)
-                and isinstance(route, dict)
-                and isinstance(route.get("tools"), list)
-                and route["tools"] == catalog
-                for route, catalog in zip(routes, catalogs, strict=True)
-            )
-        )
+        _check(all(type(row.get(key)) is bool for key in flags))
+        last_catalogs = [_list(catalog) for catalog in _list(row.get("catalogs"))]
+        routes = _rows(row.get("routes"))
+        _check([_list(route.get("tools")) for route in routes] == last_catalogs)
     call_rows = sum(_nonnegative(row.get("trace_model")) for row in rounds)
     provider_rows = sum(_nonnegative(row.get("provider_calls")) for row in rounds)
     primary_before = _nonnegative(old.get("primary_calls"))
     primary_after = _nonnegative(new.get("primary_calls"))
     receipts_before = _nonnegative(old.get("catalog_receipts"))
     receipts_after = _nonnegative(new.get("catalog_receipts"))
-    before_runs, after_runs = old.get("per_run"), new.get("per_run")
-    _check(
-        isinstance(before_runs, list)
-        and isinstance(after_runs, list)
-        and len(before_runs) == len(after_runs) == len(rounds)
-    )
-    before_runs = [_nonnegative(value) for value in before_runs]
-    after_runs = [_nonnegative(value) for value in after_runs]
+    before_runs = [_nonnegative(value) for value in _list(old.get("per_run"))]
+    after_runs = [_nonnegative(value) for value in _list(new.get("per_run"))]
+    _check(len(before_runs) == len(after_runs) == len(rounds))
     matched = _nonnegative(summary.get("current_http_wire_tools_equal_history_and_export"))
-    last_catalogs = rounds[-1].get("catalogs")
     last_round = rounds[-1]
     _check(
         sum(before_runs) == primary_before
@@ -318,7 +294,6 @@ def _catalog159_163(  # noqa: PLR0913, PLR0915
         and _nonnegative(summary.get("unchanged_layers"))
         == sum(row.get("layer_unchanged") is True for row in rounds)
         and provider_rows >= call_rows
-        and isinstance(last_catalogs, list)
         and len(last_catalogs) == 2
         and last_round.get("expect_offer") is False
     )
@@ -331,9 +306,7 @@ def _catalog159_163(  # noqa: PLR0913, PLR0915
     executed = _nonnegative(result.get("execution"))
     candidates = _nonnegative(start.get("candidates"))
     _check(type(result.get("matched")) is bool)
-    _check(
-        calls <= max_calls
-    )
+    _check(calls <= max_calls)
     return {
         "catalog": {
             "rounds": len(rounds),

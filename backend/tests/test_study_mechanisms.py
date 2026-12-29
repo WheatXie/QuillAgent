@@ -284,3 +284,11 @@ def test_sdk27_keeps_modes_and_per_check_failures_separate() -> None:
     for bad in (first, second | {"persisted_traces": -1}, second | {"external_network": True}):
         with pytest.raises(ValueError, match="binding"):
             exp.project(first, bad, hashes=hashes)
+
+
+@pytest.mark.parametrize("cases", [None, [None] * 12])
+def test_marks_rejects_missing_list_or_nonrecord(cases: object) -> None:
+    """原件中缺少批次或含空行时，按绑定失败拒绝。"""
+    exp = OBSERVATIONS["marks144-94ec071"]
+    with pytest.raises(ValueError, match="binding"):
+        exp.project({"cases": cases}, {}, hashes=dict.fromkeys(exp.files, "a" * 64))
