@@ -17,7 +17,7 @@ from typing import Any
 from qa_lib.attribution import digest, missing_goal, project_goal
 from qa_lib.budget import BudgetGateResult, evaluate_budget, preview_paid_item
 from qa_lib.candidate_gate import PROTOCOL, candidate_gate, format_gate
-from qa_lib.case_registry import ADAPTERS, case_summary, project_cases
+from qa_lib.case_registry import ADAPTERS, project_cases, write_cases
 from qa_lib.catalog import (
     DEFAULT_QA_OUT_ROOT,
     EVAL_BY_ID,
@@ -537,11 +537,7 @@ def _run_step(
             detail["reason"] = "missing_resource" if missing else "launch_error"
         if spec.id == "agent-state":
             detail["history"] = {"baseline_id": spec.baseline_id, "reason": "aggregate_only"}
-        result["case_summary"] = case_summary(detail, f"artifacts/{index}/cases.json")
-        target.mkdir()
-        (target / "cases.json").write_text(
-            json.dumps(detail, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        result["case_summary"] = write_cases(detail, run_dir, index)
     if "attribution" in result:
         target.mkdir()
         (target / "attribution.json").write_text(

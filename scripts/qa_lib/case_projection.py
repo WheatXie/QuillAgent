@@ -6,9 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from eval.case_ledger import FAILURE, LABEL, SECRET, SUCCESS, UNSCORED, build_ledger
-
 from qa_lib.attribution import Row, require
+
+# attribution 为只含 scripts/ 的启动环境定位仓库根目录。
+# isort: split
+from eval.case_ledger import FAILURE, LABEL, SECRET, SUCCESS, UNSCORED, build_ledger
 
 OFFLINE = {"synthetic", "local_execution", "frozen_replay"}
 _REASONS = {
@@ -129,5 +131,8 @@ def project_group(group: Group) -> Row:
         "grading_source": group.grading_source,
         "controls": group.controls,
         "summary": summary,
-        "observations": list(observations),
+        "observations": [
+            obs | {"trial_id": row["trial_id"]}
+            for obs, row in zip(observations, trials, strict=True)
+        ],
     }

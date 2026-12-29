@@ -1,6 +1,8 @@
 """统一离线逐题接缝。仅静态登记套件可投影，任何缺口都不回显原始异常。"""
 
 import json
+from hashlib import sha256
+from pathlib import Path
 
 from qa_lib.attribution import require, unique_fields
 from qa_lib.case_projection import Adapter, Gap, Row, project_group
@@ -27,7 +29,24 @@ def project_cases(suite: str, report: bytes | None) -> Row:
         require(isinstance(obj, dict))
         groups = adapter.project(obj)
         require(adapter.capable and 0 < sum(len(g.rows) for g in groups) <= adapter.max_trials)
+        keys = {
+            (
+                g.dataset,
+                g.version,
+                g.variant,
+                g.source,
+                g.grading_source,
+                g.comparability_key or g.dataset,
+            )
+            for g in groups
+        }
+        require(len(keys) == len(groups))
         result["groups"] = [project_group(g) for g in groups]
+        if any(
+            g["ledger"]["counts"]["missing_unknown"] or g["ledger"]["counts"]["not_run"]
+            for g in result["groups"]
+        ):
+            result["reason"] = "incomplete_trials"
     except Gap as exc:
         result["reason"] = str(exc) if str(exc) in _GAPS else "invalid_report"
     except (
@@ -44,10 +63,15 @@ def project_cases(suite: str, report: bytes | None) -> Row:
     return result
 
 
-def case_summary(detail: Row, path: str) -> Row:
+def write_cases(detail: Row, run_dir: Path, index: int) -> Row:
     """摘要大小仅随口径数量增长，不内联任务、观测或控制项。"""
+    path = f"artifacts/{index}/cases.json"
+    raw = (json.dumps(detail, ensure_ascii=False, allow_nan=False) + "\n").encode()
+    (run_dir / path).parent.mkdir()
+    (run_dir / path).write_bytes(raw)
     return detail | {
         "path": path,
+        "sha256": sha256(raw).hexdigest(),
         "groups": [
             {
                 "run": g["ledger"]["run"],
