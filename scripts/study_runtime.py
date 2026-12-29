@@ -19,8 +19,18 @@ def _require(valid: object) -> None:
 def _integer(value: object) -> int | None:
     if value is None:
         return None
-    _require(type(value) is int and value >= 0)
+    if type(value) is not int or value < 0:
+        raise ValueError("binding")
     return value
+
+
+def _row_key(row: Record) -> tuple[str, str]:
+    _require(isinstance(row, dict))
+    case_key, arm = row.get("case_key"), row.get("arm")
+    if not isinstance(case_key, str) or not case_key or not isinstance(arm, str):
+        raise ValueError("binding")
+    _require(_ARM.fullmatch(arm))
+    return case_key, arm
 
 
 def _index_observations(
@@ -30,15 +40,8 @@ def _index_observations(
     arms: list[str] = []
     cases_by_arm: dict[str, set[str]] = {}
     for row in rows:
-        _require(isinstance(row, dict))
-        case_key, arm = row.get("case_key"), row.get("arm")
-        _require(
-            isinstance(case_key, str)
-            and case_key
-            and isinstance(arm, str)
-            and _ARM.fullmatch(arm) is not None
-        )
-        key = case_key, arm
+        key = _row_key(row)
+        case_key, arm = key
         _require(key not in by_key)
         by_key[key] = row
         if arm not in cases_by_arm:
@@ -65,12 +68,12 @@ def _index_observations(
 def _index_reviews(group: str, rows: list[Record], observations: ObservationMap) -> ObservationMap:
     reviews: ObservationMap = {}
     for row in rows:
-        _require(isinstance(row, dict))
-        case_key, arm, review = row.get("case_key"), row.get("arm"), row.get("review")
-        _require(isinstance(case_key, str) and isinstance(arm, str) and isinstance(review, dict))
-        key = case_key, arm
+        key = _row_key(row)
+        case_key, arm = key
         observation = observations.get(key)
-        _require(key not in reviews and observation is not None)
+        review = row.get("review")
+        if key in reviews or observation is None or not isinstance(review, dict):
+            raise ValueError("binding")
         _require(observation.get("attempt_state") == "projected")
         _require(review.get("group_key") == group and review.get("case_key") == case_key)
         _require(review.get("arm") == arm and review.get("status") in _REVIEW_STATUSES)
@@ -149,16 +152,20 @@ def _arm_counts(
     return counters
 
 
-def _batch(batch: Record) -> Record:
+def _batch(batch: Record, expected: tuple[str, tuple[str, ...]] | None = None) -> Record:
     _require(isinstance(batch, dict))
     group, observations, reviewed = (
         batch.get("group_key"),
         batch.get("observations"),
         batch.get("reviewed_observations"),
     )
-    _require(isinstance(group, str) and group and isinstance(observations, list))
-    _require(isinstance(reviewed, list))
+    if not isinstance(group, str) or not group:
+        raise ValueError("binding")
+    if not isinstance(observations, list) or not isinstance(reviewed, list):
+        raise ValueError("binding")
     by_key, arms, cases_by_arm = _index_observations(group, observations)
+    if expected is not None:
+        _require((group, tuple(arms)) == expected)
     reviews = _index_reviews(group, reviewed, by_key)
     # Arm labels are replaced with input-order slots; each batch stays separate.
     return {
@@ -179,7 +186,7 @@ def project(
     """
     _require(sources and isinstance(hashes, Mapping) and len(sources) == len(hashes))
     if expected is not None:
-        _require(len(expected) == len(sources))
+        _require(len(expected) == len(sources) and all(item is not None for item in expected))
     _require(
         all(
             isinstance(name, str)
@@ -188,16 +195,7 @@ def project(
             for name, value in hashes.items()
         )
     )
-    result = {}
-    for index, source in enumerate(sources):
-        _require(isinstance(source, dict))
-        if expected is not None:
-            group, arms = expected[index]
-            observations = source.get("observations")
-            _require(isinstance(observations, list) and all(isinstance(row, dict) for row in observations))
-            _require(
-                source.get("group_key") == group
-                and tuple(dict.fromkeys(row.get("arm") for row in observations)) == arms
-            )
-        result[f"batch_{index}"] = _batch(source)
-    return result
+    return {
+        f"batch_{index}": _batch(source, expected[index] if expected is not None else None)
+        for index, source in enumerate(sources)
+    }
