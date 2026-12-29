@@ -432,7 +432,7 @@ def _replay_current_case(
             repeats = int(obs.get("identical_batches", 0))
             force_final = bool(obs.get("force_final", False))
             if with_model_view:
-                view = _model_view(
+                projected = _model_view(
                     {
                         **state,
                         "messages": messages,
@@ -440,6 +440,8 @@ def _replay_current_case(
                         "identical_batches": repeats,
                     }
                 )
+                # 固定提交的隔离子进程直接返回消息列表，当前工作区的合成回归则返回 Window。
+                view = projected if isinstance(projected, list) else projected.messages
                 if view and view[0].get("content") != messages[0].get("content"):
                     counters["anchor_note_steps"] += 1
             else:
