@@ -44,6 +44,60 @@
 ./scripts/qa run retrieval --pg-url postgresql+asyncpg://quill:quill@127.0.0.1:5432/quill_test_tmp
 ```
 
+## 一份评测包能证明什么
+
+本机已有完整 `summary.json` 和同级 `artifacts` 目录时直接做只读核验，无需重跑。缺少本地材料时先运行前两条只读命令查看模块现状和计划缺项，再按环境决定是否离线执行第三条命令。
+
+```sh
+./scripts/qa assessment
+./scripts/qa plan --all-evals --max-tokens 0
+./scripts/qa run --all-evals --max-tokens 0
+```
+
+第三条命令属于可选步骤。运行全套离线评测需要样本语料、冻结报告、Docker 沙箱等前置条件，缺件会按状态记入结果，全程不调用在线模型。
+
+将 `run_dir` 设为用户本机选定且包含 `summary.json` 与同级 `artifacts` 的目录（例如 `eval/report/qa` 下某次运行产物目录），再显式把 `f` 指向其中的 `summary.json`，避免默认读取最新目录。
+
+```sh
+f="$run_dir/summary.json"
+./scripts/qa acceptance "$f"
+./scripts/qa acceptance "$f" --json
+```
+
+`acceptance` 读取传入的每份 `summary.json`、同级 `artifacts`、仓库固定基线 `eval/baselines/history.v1.json` 与登记文件，允许多包按从旧到新顺序传入并逐包单独裁定，禁止拼合多轮产物。JSON 输出含总项 `offline_passed` 和恒为 `false` 的总项 `product_eligible`，同时包含 `runs` 数组。登记缺失时 `runs` 数组依然存在，但内容可能为空。
+
+每份包在 `runs[]` 内包含四个独立字段。
+
+- `execution_complete` 表示全部 25 套已执行且状态通过，文件缺损或不可读时取 `null`，用于和未执行区分。
+- `coverage_complete` 表示计划与模块矩阵齐全，可以包含预先登记的缺测和未知判定。
+- `quality_passed` 要求 24 套归档对照的 110 项指标完成核验且严格可比无退化，`research-goal` 合成候选通过，负控（预先设计的应阻止、应拒答与应检出故障测试）核实无阻断，案例身份与追踪可用。
+- `product_eligible` 恒为 `false`，即便离线质量项与合成候选全部通过，也无法授予上线资格。
+
+退出码同样分成三档。
+
+- `0` 表示离线判据全部通过，目前仅在合成单测覆盖，真实评测包尚未拿到 `0`。
+- `1` 表示报告可读，但存在阻断项。
+- `2` 表示输入缺失、附件缺漏、登记不可读或多包时序冲突。
+
+统计范围含 21 个模块（16 个核心模块和 5 个扩展模块）、24 套归档对照和 1 套独立 `research-goal` 合成候选，合计 25 套。单模块可引用多套评测，多模块也可共享同一套，跨套或跨模块直接相加会重复计数。分组口径需区分 `unique_cases`（去重案例数）、`total_trials`（含重复执行的总题次）和 `eligible`（符合判定资格的题次）。假设某组有 3 道不同题各跑 2 次，其中 1 次缺返，其余 5 次均可判，对应 `unique_cases` 为 3、`total_trials` 为 6、`eligible` 为 5。110 项指标由 53 项现用、56 项冻结和 1 项混合组成。历史重放仅复现旧基线，观察类测量项不计入得分。缺测表示缺失样本或返回，未知判定表示现有规则无法定性，根因待核表示已判失败且原因未明，三者各自单列。长文确认、受限隔离试点、父块专项、公式专项及在线模型与人工评审均另行记录，统一入口的离线结果只覆盖已登记范围，未验收这些专项。
+
+遇到非零退出时，按下面顺序逐层排查。
+
+```sh
+./scripts/qa attachments "$f"
+./scripts/qa compare "$f" --strict
+./scripts/qa gate "$f"
+backend/.venv/bin/python -B scripts/qa_controls.py "$f"
+./scripts/qa badcases --summary "$f" --json
+./scripts/qa badcases --summary "$old" --summary "$new" --case "$case_id" --json
+```
+
+`attachments` 先核对所选子集的附件一致性，接着用 `compare --strict` 查严格基线退化，用 `gate` 看候选门禁，用 `qa_controls.py` 核对负控证据，再用 `badcases` 拉出失败索引。末行跨包追踪按从旧到新传入旧包和新包的 `summary.json` 路径（`old` 与 `new`），`case_id` 取 `badcases` 输出的 `case` 字段。验收只逐包裁定完整产物，禁止把两轮结果拼成一套齐全包。
+
+以 2026-12-29 干净提交 `43b64e1` 生成并由 `a94cdb3` 验收的本地包为例，全部 25 套已执行且覆盖完整，`quality_passed` 为 `false`，退出码为 1。严格比较检出切块 D 三项退化，满足题数从 2/9 降到 1/9，`MRR`（平均倒数排名）从 0.2778 降到 0.2222，`NDCG`（归一化折损累计增益）从 0.2834 降到 0.1703。另观测到原句直查 P50（中位耗时）从 0.534 升至 0.541 ms。同期 1035 题次负控（1021 行为测试、14 故障测试）含 662 符合、14 检出、292 失败、28 历史未核（前序归档为 677 未核）、36 排除和 3 缺返，实包尚未拿到退出 0。包内 5689 个失败题次含 31 条 `UNKNOWN_PENDING`（已判失败且根因待核）。
+
+最后留意追溯边界。哈希与复算核验能发现汇总数值与底层记录或登记观测值之间的不一致，边界在于无法证明全套底层原件与登记信息从未被同步改写。
+
 ## 隔离、预算与归档约束
 
 - **隔离**：`./scripts/qa` 每次运行都会创建临时 `QUILL_DATA_DIR`、临时 SQLite 库，并通过 `QUILL_QA_NO_DOTENV=1` 禁用 `dotenv.load_dotenv`（不读仓库 `.env`），同时清除常见外部 API 密钥变量；不传 `--pg-url` 或一次性 PG 服务不可达时，PostgreSQL 集成用例诚实标明跳过。
