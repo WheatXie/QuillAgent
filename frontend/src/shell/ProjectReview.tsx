@@ -330,12 +330,24 @@ function ProcedureList({
   view,
   change,
 }: ReviewContext & { session: Session; view: Procedures; change: Change }) {
-  const answers = feedbackAnswers(messages, files, session.id);
+  const answers = feedbackAnswers(messages, files, session.id, view.eligible_message_ids);
+  const replies = messages.filter(
+    (row) => row.session_id === session.id && row.role === "assistant",
+  );
+  const choices = answers.toReversed().map((row) => {
+    const preview = row.content.trim().replace(/\s+/g, " ");
+    return [
+      row.id,
+      `第 ${replies.indexOf(row) + 1} 条回答 · ${preview.slice(0, 32)}${preview.length > 32 ? "…" : ""}`,
+    ];
+  });
   function feedback(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const messageId = data.get("answer");
+    if (!answers.some((row) => row.id === messageId)) return;
     change("/feedback", {
-      message_id: data.get("answer"),
+      message_id: messageId,
       behavior: data.get("behavior"),
       signal: data.get("signal"),
     });
@@ -348,7 +360,7 @@ function ProcedureList({
             <option value="" disabled>
               选择有来源的回答
             </option>
-            {options(answers.toReversed().map((row) => [row.id, row.content.slice(0, 60)]))}
+            {options(choices)}
           </select>
           <select name="behavior" aria-label="研究步骤">
             {options(Object.entries(behaviors))}
@@ -362,7 +374,9 @@ function ProcedureList({
           <small>仅限启用后的只读研究。再次反馈会替换原反馈并重置相关审批。</small>
         </form>
       ) : (
-        <small>本会话暂无带有效依据的研究回答。</small>
+        <small>
+          本会话暂无可反馈的回答。只有启用经验步骤后、引用了真实来源的只读研究回答才能提交反馈。
+        </small>
       )}
       {!view.items.length && <small>不同会话的反馈相互支持后，才会提出待审步骤。</small>}
       {view.items.map((item) => (
@@ -388,13 +402,23 @@ function ProcedureList({
             const file = files.find((file) => file.id === source.file_id);
             return (
               <div key={source.message_id}>
+                <div>{file?.name ?? "文献不可用"}</div>
                 <small>
-                  {signals[source.signal]} ·{" "}
-                  {row ? "本会话" : `会话 ${source.session_id.slice(0, 8)}`} ·{" "}
-                  {source.tool === "read_file" ? "精读" : "检索"} · 消息{" "}
-                  {source.message_id.slice(0, 8)} · {file?.name ?? "文献不可用"} v
-                  {source.file_revision} · {source.evidence_id} · {source.block_id}
+                  {signals[source.signal]} · 证据 {source.evidence_id} ·{" "}
+                  {source.session_id === session.id ? "本会话" : "其他会话"} ·{" "}
+                  {source.tool === "read_file" ? "精读" : "检索"}
                 </small>
+                <details>
+                  <summary>
+                    <small>来源详情</small>
+                  </summary>
+                  <p>
+                    文件版本 {source.file_revision} · 文件 {source.file_id}
+                  </p>
+                  <p>会话 {source.session_id}</p>
+                  <p>消息 {source.message_id}</p>
+                  <p>原文块 {source.block_id}</p>
+                </details>
                 {target && (
                   <Button size="sm" variant="ghost" onClick={() => onLocate(target)}>
                     查看原文

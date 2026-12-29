@@ -69,6 +69,7 @@ export interface Agreements extends View {
   items: Agreement[];
 }
 export interface Procedures extends View {
+  eligible_message_ids?: string[];
   items: Procedure[];
 }
 
@@ -111,11 +112,20 @@ export function memoryReview(projectId: string, sessionId?: string) {
   };
 }
 
-export function feedbackAnswers(messages: Message[], files: FileNode[], sessionId: string) {
+export function feedbackAnswers(
+  messages: Message[],
+  files: FileNode[],
+  sessionId: string,
+  eligibleIds?: string[],
+) {
+  // 后端核验启用时间和只读操作，前端再排除本地已失效的引用。
+  if (!eligibleIds?.length) return [];
+  const eligible = new Set(eligibleIds);
   return messages.filter(
     (row) =>
       row.session_id === sessionId &&
       row.role === "assistant" &&
+      eligible.has(row.id) &&
       row.research_context?.enabled &&
       row.refs.some(
         (ref) =>
