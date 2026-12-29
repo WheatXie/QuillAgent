@@ -159,12 +159,16 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
     ModuleSpec(
         name="agent",
         title="研究 Agent 与流式问答",
-        description="6 节点状态图、人工审批 SSE、单篇问答、流式收尾、模型客户端与面板模块",
+        description="研究状态图、阅读选区、执行中追加指令、人工审批 SSE、单篇问答、流式收尾、模型客户端与面板模块",
         backend_tests=(
             "backend/tests/test_agent_graph.py",
             "backend/tests/test_agent_approval_stream.py",
             "backend/tests/test_agent_qa.py",
             "backend/tests/test_agent_stream.py",
+            "backend/tests/test_reading_context.py",
+            "backend/tests/test_visual_reading.py",
+            "backend/tests/test_resumable_stream.py",
+            "backend/tests/test_steering.py",
             "backend/tests/test_public_progress.py",
             "backend/tests/test_model_client.py",
         ),

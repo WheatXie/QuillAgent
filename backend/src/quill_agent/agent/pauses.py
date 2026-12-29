@@ -11,7 +11,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent.reading import Snapshot
+from quill_agent.agent.reading import Snapshot, recheck
 from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import ToolChatMessage
@@ -165,8 +165,8 @@ async def begin(
     return replace(scope, pause=row)
 
 
-async def prepare_action(db: AsyncSession, scope: RunScope) -> None:
-    """审批可能等很久。执行前再核对来源，并阻止崩溃后退回写入前的断点。"""
+async def check_action(db: AsyncSession, scope: RunScope) -> None:
+    """仅核验冻结的来源。重连或审批预检不得写入执行标记。"""
     session = await db.get(Session, scope.session_id)
     if session is None:
         raise ApiError(ErrorCode.RESUME_EXPIRED)
@@ -174,6 +174,13 @@ async def prepare_action(db: AsyncSession, scope: RunScope) -> None:
     digest = skills.choose(library, "research", scope.question).digest
     if scope.stamp != await _stamp(db, session, scope.file_id, digest, scope.snapshot):
         raise ApiError(ErrorCode.RESUME_EXPIRED)
+    if scope.snapshot:
+        await recheck(db, session.project_id, scope.snapshot, scope.file_id)
+
+
+async def prepare_action(db: AsyncSession, scope: RunScope) -> None:
+    """审批可能等很久。执行前再核对来源，并阻止崩溃后退回写入前的断点。"""
+    await check_action(db, scope)
     task = scope.pause
     if not task:
         return

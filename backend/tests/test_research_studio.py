@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message, Receive, Scope, Send
 from test_agent_approval_stream import (
     USAGE,
@@ -21,7 +22,10 @@ from test_paper_studio import desk as paper_desk
 from test_reading_context import _save
 from test_reading_context import offline as block_network
 from test_studio_assistant import _mock, _tool
+from test_visual_reading import _paper
+from test_visual_reading import requests_seen as vision_requests
 
+from quill_agent.agent import pauses, tracing
 from quill_agent.db.models import PaperLayer, utcnow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
@@ -33,6 +37,7 @@ from quill_agent.model_providers.client import (
 
 desk = paper_desk
 offline = block_network
+requests_seen = vision_requests
 
 
 def _call(name: str, **args: object) -> ToolCompletion:
@@ -119,9 +124,15 @@ def _streaming_client(env: _StreamEnv, queue: asyncio.Queue[dict[str, Any]]) -> 
 
 
 async def _preview(
-    api: httpx.AsyncClient, queue: asyncio.Queue[dict[str, Any]], body: dict[str, Any]
+    api: httpx.AsyncClient,
+    queue: asyncio.Queue[dict[str, Any]],
+    body: dict[str, Any],
+    *,
+    resumable: bool = False,
 ) -> tuple[asyncio.Task[httpx.Response], dict[str, Any]]:
-    task = asyncio.create_task(api.post("turns/stream?trace=true", json=body))
+    task = asyncio.create_task(
+        api.post("turns/stream", params={"trace": True, "resumable": resumable}, json=body)
+    )
     waiting = asyncio.create_task(queue.get())
     completed, _ = await asyncio.wait(
         [waiting, task], return_when=asyncio.FIRST_COMPLETED, timeout=4
@@ -450,6 +461,197 @@ def test_research_planner_cannot_change_operation(
             waiting.cancel()
             text = (await asyncio.wait_for(task, 4)).text
             assert "approval_required" not in text and "studio_invalid" in text
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def _proposal(monkeypatch: pytest.MonkeyPatch) -> _ScriptedModel:
+    model = _ScriptedModel([_call("propose_studio", action="annotate", page=1)])
+    _patch_agent_model(monkeypatch, model)
+    op = _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "待核对"})
+    _mock(monkeypatch, op, op)
+    return model
+
+
+def _hold_dispatch(monkeypatch: pytest.MonkeyPatch) -> tuple[asyncio.Event, asyncio.Event]:
+    checking, release = asyncio.Event(), asyncio.Event()
+    original = pauses.prepare_action
+
+    async def pause_dispatch(db: AsyncSession, scope: pauses.RunScope) -> None:
+        await original(db, scope)
+        checking.set()
+        await release.wait()
+
+    monkeypatch.setattr(pauses, "prepare_action", pause_dispatch)
+
+    return checking, release
+
+
+@pytest.mark.parametrize("after_click", [False, True])
+def test_steering_revokes_studio_without_adoption(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, after_click: bool
+) -> None:
+    """收到纠偏就撤销旧卡。终止写入不意味着已执行用户的新要求。"""
+    model = _proposal(monkeypatch)
+    checking, release = _hold_dispatch(monkeypatch)
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with (
+            _streaming_client(desk, queue) as api,
+            _studio_client(desk) as paper,
+            asyncio.timeout(6),
+        ):
+            task, event = await _preview(api, queue, _body(desk, "添加批注"))
+            path = "runs/" + (await api.get("runs")).json()[0]["run_id"] + "/steer"
+            if after_click:
+                (
+                    await api.post("approvals/" + event["approval_id"], json={"approved": True})
+                ).raise_for_status()
+                await checking.wait()
+            form = {"client_id": "cancel", "content": "先停止，再仔细核查隐含假设"}
+            assert (await api.post(path, json=form)).json()["status"] == "received"
+            release.set()
+            old = await api.post("approvals/" + event["approval_id"], json={"approved": True})
+            assert old.status_code in (404, 409)
+            output = (await task).text
+            events = _parse_sse_text(output)
+            assert [e["approved"] for e in events if e["type"] == "approval_resolved"] == [
+                after_click
+            ]
+            assert (
+                next(e for e in events if e["type"] == "tool_result")["error"] == "studio_revoked"
+            )
+            assert "user_rejected" not in output
+            assert "未执行" in events[-1]["assistant"]["content"]
+            assert not any(e.get("status") == "applied" for e in events)
+            assert form["content"] not in output and model.call_count == 1
+            [row] = (await api.get(path)).json()
+            assert (
+                row["content"] == form["content"]
+                and row["status"] == "unapplied"
+                and row["step"] is None
+            )
+            saved = (await paper.get("notes/archive")).json()
+            assert not saved["busy"] and saved["version"] == 1 and not saved["content"]["items"]
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_replay_rechecks_studio_and_excludes_spent_approvals(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """断线再订阅仅恢复当前预演。下一轮待审时不恢复上一轮卡片。"""
+    model = _proposal(monkeypatch)
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with (
+            _streaming_client(desk, queue) as api,
+            _studio_client(desk) as paper,
+            asyncio.timeout(8),
+        ):
+            body = _body(desk, "添加批注")
+            task, first = await _preview(api, queue, body, resumable=True)
+            path = "runs/" + (await api.get("runs")).json()[0]["run_id"] + "/events"
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            resumed = asyncio.create_task(api.get(path))
+            assert await queue.get() == first
+            old = "approvals/" + first["approval_id"]
+            (await api.post(old, json={"approved": False})).raise_for_status()
+            assert "未采纳" in (await resumed).text
+            next_turn, second = await _preview(api, queue, body, resumable=True)
+            assert first["approval_id"] != second["approval_id"]
+            assert "approval_required" not in (await api.get(path)).text
+            assert (await api.post(old, json={"approved": True})).status_code in (404, 409)
+            (
+                await api.post("approvals/" + second["approval_id"], json={"approved": True})
+            ).raise_for_status()
+            done = await next_turn
+            assert "已采纳" in done.text and model.call_count == 2
+            replay = await api.get("runs/" + done.headers["x-run-id"] + "/events")
+            assert "approval_required" not in replay.text and "待核对" not in replay.text
+            saved = (await paper.get("notes/archive")).json()
+            assert (
+                saved["version"] == 2 and not saved["busy"] and len(saved["content"]["items"]) == 1
+            )
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_replay_rejects_intervening_draft(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """草稿换版不会修改批注版本，仍然必须撤销预演并释放旧租约。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="edit")]))
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with (
+            _streaming_client(desk, queue) as api,
+            _studio_client(desk) as paper,
+            asyncio.timeout(6),
+        ):
+            base = (await paper.post("draft/open")).raise_for_status().json()
+            _mock(
+                monkeypatch,
+                _tool(
+                    {
+                        "op": "replace",
+                        "old": "FlashAttention",
+                        "text": "另一版",
+                        "id": base["content"]["blocks"][0]["id"],
+                    }
+                ),
+            )
+            task, event = await _preview(api, queue, _body(desk, "润色草稿"), resumable=True)
+            path = "runs/" + (await api.get("runs")).json()[0]["run_id"] + "/events"
+            async with desk.session_factory.begin() as db:
+                await db.execute(
+                    update(PaperLayer)
+                    .where(PaperLayer.file_id == desk.file_a_id, PaperLayer.kind == "draft")
+                    .values(version=2)
+                )
+            replay = await api.get(path)
+            assert "approval_expired" in replay.text and "另一版" not in replay.text
+            assert "studio_conflict" in (await task).text
+            old = await api.post("approvals/" + event["approval_id"], json={"approved": True})
+            assert old.status_code in (404, 409)
+            saved = (await paper.get("draft/archive")).json()
+            assert not saved["busy"] and saved["content"] == base["content"]
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_visual_turn_excludes_studio_and_steering(
+    desk: _StreamEnv, requests_seen: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """混合提问即使包含绘图指令，视觉轮也只可解释一次局部。"""
+
+    def forbid(*_args: object) -> None:
+        pytest.fail("视觉轮不应开放纠偏")
+
+    monkeypatch.setattr(tracing, "open_inbox", forbid)
+
+    async def run() -> None:
+        async with _client(desk) as api:
+            body = _paper(desk) | {"content": "这张图里是什么颜色？再画一个红框", "team": True}
+            await api.put("memory", json={"enabled": True, "brief": "PRIVATE_BRIEF"})
+            result = await api.post("turns/stream?resumable=true", json=body)
+            assert "局部" in result.text and "approval_required" not in result.text
+            (request,) = requests_seen
+            assert "tools" not in request and "PRIVATE_BRIEF" not in str(request)
+            assert "image_url" in str(request) and "DO_NOT_COPY" not in str(request)
+            previous = await api.get("runs/" + result.headers["x-run-id"] + "/events")
+            assert previous.text == result.text and len(requests_seen) == 1
+            async with desk.session_factory() as db:
+                assert await db.get(PaperLayer, (desk.file_a_id, "notes")) is None
         await desk.engine.dispose()
 
     asyncio.run(run())

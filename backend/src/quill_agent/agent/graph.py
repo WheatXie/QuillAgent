@@ -12,7 +12,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
@@ -34,7 +34,12 @@ from quill_agent.agent.compression import (
     TOOL_CONTEXT_COMPRESS_CHARS,
     compress_early_tool_messages,
 )
-from quill_agent.agent.context_view import compact_duplicates, limit_tools, read_signature
+from quill_agent.agent.context_view import (
+    TOOL_VIEW_CHARS,
+    compact_duplicates,
+    limit_tools,
+    read_signature,
+)
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
 from quill_agent.agent.reading import asks_about_marks
@@ -138,7 +143,7 @@ class AgentState(TypedDict, total=False):
     brief: str
     answer_instruction: str
     reading_payload: str
-    explain_marks: bool
+    explain_marks: bool | Literal["crop"]
     expanded_context: bool
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
@@ -530,7 +535,7 @@ def _resolve_answer(
     registry: EvidenceRegistry,
     tool_trace: Sequence[Mapping[str, Any]],
     *,
-    explain_marks: bool = False,
+    explain_marks: bool | Literal["crop"] = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """确定性 Citation Verifier：防伪核验、拒绝无依据回答并展开行级 SourceLocator。"""
     if parsed.insufficient:
@@ -552,10 +557,11 @@ def _resolve_answer(
         and not parsed.citations
         and all(item.get("name") == "read_annotations" and item.get("ok") for item in tool_trace)
     ):
+        source = "授权的局部图像" if explain_marks == "crop" else "阅读标记"
         reply = (
             UNVERIFIED_REPLY
             if re.search(r"(?i)(?<![a-z])e\s*[0-9]+", parsed.answer)
-            else "仅据阅读标记解读，未核验论文原文。\n\n" + parsed.answer
+            else f"仅据{source}解读，未核验论文原文。\n\n" + parsed.answer
         )
     # 纯笔记任务以最近一次保存结果为准，防止模型把先前的成功套在本次冲突上。
     if tool_trace and all(item.get("name") == "write_note" for item in tool_trace):
@@ -626,7 +632,7 @@ def _verify_final_answer(  # noqa: PLR0913  核验输入、可选协作记录、
     *,
     notes: str | None = None,
     step: tracing.Step | None = None,
-    explain_marks: bool = False,
+    explain_marks: bool | Literal["crop"] = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """拒答和防伪先于统计。只解释实际引用，不按候选补造引用。"""
     parsed = _parse_final_payload(raw_answer)
@@ -697,7 +703,7 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     }
 
 
-def _model_view(state: AgentState) -> list[ToolChatMessage]:
+def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[ToolChatMessage]:
     """对模型可见副本做去重和预算裁剪，保持持久状态有完整的调用对。"""
     messages = state.get("messages", [])
     call_messages = list(messages)
@@ -705,9 +711,10 @@ def _model_view(state: AgentState) -> list[ToolChatMessage]:
         registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
         visible = compact_duplicates(messages, registry)
         marked = mark_anchors(visible, registry)
-        limited = limit_tools(marked)
+        budget = TOOL_VIEW_CHARS - sum(map(len, instructions))
+        limited = limit_tools(marked, budget)
         # 极端预算下不保留可能指向已截断段落的链接。
-        call_messages = limited if limited == marked else limit_tools(messages)
+        call_messages = limited if limited == marked else limit_tools(messages, budget)
     if report := state.get("team_report"):
         team.attach_notes(call_messages, report, state.get("team_notes", "[]"))
     if state.get("force_final"):
@@ -719,7 +726,38 @@ def _model_view(state: AgentState) -> list[ToolChatMessage]:
                 "content": "连续两轮没有新证据，请换检索条件或精读其他位置，证据足够时直接收尾。",
             }
         )
+    for text in instructions:
+        call_messages.append({"role": "user", "content": text})
     return call_messages
+
+
+async def _decide(
+    state: AgentState,
+    settings: ModelSettings,
+    caller: ModelCaller,
+    definitions: Sequence[ToolDefinition],
+) -> tuple[ToolCompletion, dict[str, int]]:
+    """未公开的候选终答可让位一次。只累计实际请求，不额外增加工具步数。"""
+    tools = (
+        None if state.get("force_final") or state.get("explain_marks") == "crop" else definitions
+    )
+    inbox = tracing.current_inbox()
+    steps = state.get("step_count", 0)
+    can_continue = tools is not None and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
+    usage = state.get("usage")
+
+    def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
+        return caller(settings, _model_view(state, instructions), tools=tools)
+
+    while True:
+        async with tracing.span("model") as call_step:
+            completion = await inbox.decide(steps + 1, request) if inbox else await request()
+            call_step.usage(completion.usage)
+        usage = _merge_usage(usage, completion.usage)
+        if not inbox or (completion.tool_calls and tools is not None):
+            return completion, usage
+        if not await inbox.settle(allow_follow_up=can_continue):
+            return completion, usage
 
 
 async def _think_node(
@@ -731,14 +769,10 @@ async def _think_node(
 ) -> AgentState:
     """节点 2：调用模型思考下一步工具调用或直接收尾回答，并推送思考流与累计用量。"""
     messages = list(state.get("messages", []))
-    force_final = bool(state.get("force_final", False))
+    force_final = bool(state.get("force_final", False)) or state.get("explain_marks") == "crop"
     step_count = int(state.get("step_count", 0))
 
-    call_messages = _model_view(state)
-    async with tracing.span("model") as call_step:
-        completion = await caller(settings, call_messages, tools=None if force_final else tools)
-        call_step.usage(completion.usage)
-    usage = _merge_usage(state.get("usage"), completion.usage)
+    completion, usage = await _decide(state, settings, caller, tools)
 
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
@@ -876,14 +910,18 @@ async def _apply_studio(
     hooks = get_runtime(CheckpointHooks).context
     started = time.perf_counter()
     error = decision.get("failure")
-    if not error and not decision.get("approved"):
+    if not error and not await _allow_decision(decision):
         error = (
             "studio_conflict"
             if hooks and hooks.studio and hooks.studio.expired
             else "user_rejected"
         )
+    if inbox := tracing.current_inbox():
+        # 预演为本轮最后一步。在派发前收口，已收到的纠偏保留为未采用。
+        await inbox.settle()
+        if inbox.pending or inbox.stopping:
+            error = "studio_revoked"
     if not error and hooks and hooks.studio:
-        await hooks.before_action()
         error = await hooks.studio.accept(decision["approval_id"], ctx.project_id)
     elif not error:
         error = "studio_conflict"
@@ -914,6 +952,20 @@ async def _apply_studio(
             "content": summary,
         },
     )
+
+
+async def _allow_decision(decision: Mapping[str, Any]) -> bool:
+    if not decision.get("approved"):
+        return False
+    if decision["name"] not in APPROVAL_REQUIRED_TOOLS and decision["name"] != studio_tools.NAME:
+        return True
+    inbox = tracing.current_inbox()
+    if inbox and not await inbox.allow_action():
+        return False
+    if hooks := get_runtime(CheckpointHooks).context:
+        await hooks.before_action()
+    # 核验来源和写入保护标记也会让出执行权，必须在实际分发前再次检查。
+    return not inbox or await inbox.allow_action()
 
 
 async def _execute_single_decision(
@@ -964,7 +1016,7 @@ async def _execute_single_decision(
             {"role": "tool", "tool_call_id": call_id, "name": name, "content": notice},
         )
 
-    if not bool(decision.get("approved", False)):
+    if not await _allow_decision(decision):
         _emit_custom(
             {
                 "type": "tool_result",
@@ -999,8 +1051,6 @@ async def _execute_single_decision(
         }
         return trace, msg
 
-    if name in APPROVAL_REQUIRED_TOOLS and (hooks := get_runtime(CheckpointHooks).context):
-        await hooks.before_action()
     _emit_custom(
         {
             "type": "tool_call",
@@ -1087,6 +1137,10 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
                 step.status, step.reason = "skipped", "over_limit"
             elif decision.get("blocked") or trace.get("error") == "citation_conflict":
                 step.status, step.reason = "skipped", "invalid_input"
+            elif trace.get("error") == "studio_revoked":
+                step.status, step.reason = "interrupted", "cancelled"
+            elif trace.get("error") == "studio_conflict":
+                step.status, step.reason = "failed", "invalid_input"
             elif trace.get("approved") is False:
                 step.status, step.reason = "rejected", "user_rejected"
             elif not trace["ok"]:

@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
-from . import service, trace_store, tracing
+from . import replay, service, steering, trace_store, tracing
 from .public_events import public_events
 
 router = APIRouter(prefix="/api")
@@ -100,11 +100,12 @@ async def create_stream_turn(
     session_id: str,
     form: schemas.StreamTurn,
     trace: bool = False,
+    resumable: bool = False,
 ) -> StreamingResponse:
     """跑一轮流式对话，按 SSE 推公开进展、正文和终态。
 
     form.scope == "project" 时跨当前项目全部活跃文献检索；form.file_id 有值且非全项目
-    模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；断开时关掉上游流。
+    模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；默认断开时关掉上游流。显式续接模式保留生产者并启用运行诊断。
     """
     snapshot = await service.prepare_stream(
         session_id,
@@ -115,22 +116,28 @@ async def create_stream_turn(
     )
     turn_mode: schemas.ChatMode | None = "agent" if snapshot else form.mode
 
+    mode: trace_store.Mode = (
+        turn_mode or "rag" if form.scope == "project" or form.file_id else "chat"
+    )
+    source = service.stream_turn(
+        session_id,
+        form.content,
+        model=form.model,
+        effort=form.effort,
+        resume_id=form.resume_id,
+        team=form.team,
+        file_id=form.file_id,
+        scope=form.scope,
+        mode=turn_mode,
+        snapshot=snapshot,
+    )
+    if resumable:
+        run_id, stream = tracing.tracked_stream(
+            service.SessionFactory, session_id, mode, public_events(source), replay.RUN_TIMEOUT
+        )
+        return replay.start(session_id, run_id, stream)
+
     async def events() -> AsyncIterator[bytes]:
-        mode: trace_store.Mode = (
-            turn_mode or "rag" if form.scope == "project" or form.file_id else "chat"
-        )
-        source = service.stream_turn(
-            session_id,
-            form.content,
-            model=form.model,
-            effort=form.effort,
-            resume_id=form.resume_id,
-            team=form.team,
-            file_id=form.file_id,
-            scope=form.scope,
-            mode=turn_mode,
-            snapshot=snapshot,
-        )
         async with aclosing(
             tracing.observe(service.SessionFactory, session_id, mode, public_events(source), trace)
         ) as stream:
@@ -142,6 +149,17 @@ async def create_stream_turn(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/events")
+async def resume_events(
+    session_id: str,
+    run_id: str,
+    cursor: str | None = None,
+    last_event_id: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    """重订阅公开事件。没有启动、审批或执行工具的权限。"""
+    return await replay.subscribe(session_id, run_id, cursor, last_event_id)
 
 
 @router.get("/sessions/{session_id}/runs")
@@ -170,6 +188,25 @@ async def delete_run(session_id: str, run_id: str) -> dict[str, bool]:
     return {"ok": True}
 
 
+@router.post("/sessions/{session_id}/runs/{run_id}/steer")
+async def steer(session_id: str, run_id: str, form: steering.Instruction) -> steering.Event:
+    """仅向指定的活跃研究轮投递。"""
+    if not (inbox := tracing.find_inbox(session_id, run_id)):
+        raise ApiError(ErrorCode.STEERING_CLOSED)
+    return await inbox.receive(form)
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/steer")
+async def list_instructions(
+    session_id: str, run_id: str, response: Response
+) -> list[steering.Event]:
+    """本机会话私有内容，独立于诊断导出。"""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await steering.history(
+        service.SessionFactory, session_id, run_id, tracing.find_inbox(session_id, run_id)
+    )
+
+
 @router.post("/sessions/{session_id}/runs/{run_id}/cancel")
 async def cancel_run(session_id: str, run_id: str) -> dict[str, bool]:
     """用户主动停止正在运行的问答。"""
@@ -184,6 +221,8 @@ async def decide_approval(
     form: schemas.ApprovalDecision,
 ) -> schemas.ApprovalDecisionOut:
     """提交人工审批裁决，恢复对应流式研究 Agent 的挂起执行。"""
+    if form.approved and not await service.approval_available(session_id, approval_id):
+        raise ApiError(ErrorCode.APPROVAL_RESOLVED)
     return service.submit_approval_decision(
         session_id,
         approval_id,
@@ -225,6 +264,7 @@ async def save_model_settings(form: schemas.SaveModelSettings) -> schemas.ModelS
             base_url=form.base_url,
             model=form.model,
             api_key=form.api_key,
+            supports_vision=form.supports_vision,
         )
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc

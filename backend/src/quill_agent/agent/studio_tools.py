@@ -37,6 +37,7 @@ ERRORS = {
     "studio_ambiguous": "请指出要修改的是第几页的哪一处标记？",
     "studio_unsafe": "无法安全展示全部差异，未采纳。请改为更短的片段或移除敏感内容。",
     "studio_failed": "未能生成预演，未采纳。请检查模型设置后重试。",
+    "studio_revoked": "已收到追加要求，旧预演已撤销。新要求尚未执行，可从本轮追加记录中取回。",
     "studio_busy": "当前文件正在编辑，未采纳。请稍后重试。",
     "user_rejected": "未采纳，原有内容保持不变。",
 }
@@ -241,6 +242,27 @@ class Session:
         except ValueError:
             call["failure"] = "studio_invalid"
 
+    async def verify(self, db: AsyncSession, approval_id: str, *, write: bool = False) -> None:
+        """重连、审批及最终落笔都只认当前租约下同一份差异。"""
+        if not self.job or not self.preview or self.approval_id != approval_id:
+            raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
+        row = await store.layer(
+            db, store.Target(self.file_id, self.kind), self.job.version, write=write
+        )
+        proposal = row.proposal
+        if (
+            row.lease != self.job.lease
+            or not store.is_busy(row)
+            or not proposal
+            or proposal.get("id") != self.preview.proposal_id
+            or "content" not in proposal
+            or self.binding
+            != await asyncio.to_thread(
+                _binding, store.checked(row.payload), store.checked(proposal["content"])
+            )
+        ):
+            raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
+
     async def accept(self, approval_id: str, project_id: str) -> str | None:
         """仅接受服务端冻结的版本和提议编号。"""
         if not self.job or not self.preview or self.approval_id != approval_id:
@@ -250,15 +272,7 @@ class Session:
                 file = await store.active_file(db, self.file_id, lock=True)
                 if file.project_id != project_id:
                     raise ApiError(ErrorCode.LAYER_CONFLICT)
-                row = await store.layer(
-                    db, store.Target(self.file_id, self.kind), self.job.version, write=True
-                )
-                if not row.proposal or row.proposal.get("id") != self.preview.proposal_id:
-                    return "studio_conflict"
-                if self.binding != await asyncio.to_thread(
-                    _binding, store.checked(row.payload), store.checked(row.proposal["content"])
-                ):
-                    return "studio_conflict"
+                await self.verify(db, approval_id, write=True)
                 body = Confirm(**self.job.model_dump(), proposal_id=self.preview.proposal_id)
                 await assistant.accept(self.file_id, self.kind, body, db)
             self.job = None

@@ -16,6 +16,8 @@ from typing import Annotated, Any
 from weakref import WeakValueDictionary
 
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import delete, func, select, update
@@ -125,6 +127,7 @@ app.add_middleware(
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Run-ID"],
 )
 
 
@@ -520,6 +523,20 @@ def schedule_purge(deleted: FileRow) -> None:
             await purge_file(session, row)
 
     spawn(worker())
+
+
+@app.exception_handler(RequestValidationError)
+async def on_input_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """流式会话的跨字段校验可能回显整段选文，拒绝时不携带请求值。"""
+    if (
+        request.url.path.endswith("/turns/stream")
+        and isinstance(exc.body, dict)
+        and "reading_context" in exc.body
+    ):
+        return JSONResponse(
+            {"detail": "会话请求参数无效，请核对当前文件、选区和授权"}, status_code=422
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.exception_handler(ApiError)

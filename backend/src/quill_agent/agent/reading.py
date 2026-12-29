@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
+from quill_agent.agent import vision
 from quill_agent.db.models import File, PaperLayer
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.markdown_source import is_markdown
@@ -114,6 +115,7 @@ class Snapshot:
     notes_version: int | None
     truncated: bool
     page: int | None = None
+    visual: vision.Target | str | None = None
     pdf: bool = True
 
     @property
@@ -229,10 +231,16 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
         return None
     view = form.reading_context or schemas.ReadingContext()
     question = form.content.strip()
+    visual = vision.plan(question, view)
     explaining = _EXPLAIN.fullmatch(question)
     creating = actions(question)
     if not (
-        view.selection or view.selected_ids or creating or explaining or _REFERENCE.search(question)
+        visual
+        or view.selection
+        or view.selected_ids
+        or creating
+        or explaining
+        or _REFERENCE.search(question)
     ):
         # 普通研究只传本地身份，不打开磁盘或图层，更不改写旧客户端的快速问答路径。
         if form.mode != "agent" or not (form.file_id or form.scope == "project"):
@@ -261,11 +269,11 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
     payload, count, clipped = _project(
         file.id, Notes() if creating and not related else notes, view
     )
-    if not count and not view.selection and not creating:
+    if not count and not view.selection and not creating and not visual:
         raise ApiError(ErrorCode.LAYER_MISSING, "暂无批注，请先标记或划选需要讨论的区域")
     explain = bool(count and explaining)
     return Snapshot(
-        project_id, file.id, payload, count, explain, digest, version, clipped, view.page
+        project_id, file.id, payload, count, explain, digest, version, clipped, view.page, visual
     )
 
 
