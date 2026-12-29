@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { resolveChatModel, selectedChatModel } from "../src/shell/chatHubLogic.ts";
-import { markFor, providerLabel, toChatModel } from "../src/shell/modelMarks.ts";
+import { displayReplyModel, markFor, providerLabel, toChatModel } from "../src/shell/modelMarks.ts";
 
 test("WorkBuddy 模型沿用品牌图标，选值和提示保留完整 ID", () => {
   for (const [name, label] of [
@@ -90,9 +90,48 @@ test("#129 混元菜单下恢复智谱和未记录的回复，历史模型不进
   assert.notEqual(glm.mark, hy.mark);
   for (const id of ["", "   "]) {
     const missing = resolveChatModel(id, models, toChatModel);
+    assert.equal(missing.id, "");
     assert.equal(missing.name, "未记录模型");
-    assert.match(renderToStaticMarkup(createElement(missing.mark)), />\?<\/text>/);
+    assert.equal(missing.mark, markFor(""));
+    const svg = renderToStaticMarkup(createElement(missing.mark));
+    assert.match(svg, /^<svg\b/);
+    assert.doesNotMatch(svg, />\?<\/text>/);
   }
   assert.equal(selectedChatModel(models, glm.id), hy);
   assert.equal(selectedChatModel([hy, glm], glm.id), glm);
+});
+
+test("#183 区分本地提示、未记录模型与未知/已识别模型，不伪造模型 id", () => {
+  const hy = toChatModel("cn:hy4.1-flash");
+  const models = Object.freeze([hy]);
+  const glm = resolveChatModel("cn:glm-5.4", models, toChatModel);
+
+  const local = displayReplyModel(resolveChatModel("", models, toChatModel), "local");
+  const localBlank = displayReplyModel(resolveChatModel("   ", models, toChatModel), "local");
+  assert.equal(local.id, "");
+  assert.equal(local.name, "本地提示");
+  assert.equal(local.mark, localBlank.mark);
+  const localSvg = renderToStaticMarkup(createElement(local.mark));
+  assert.match(localSvg, /^<svg\b/);
+  assert.doesNotMatch(localSvg, />\?<\/text>/);
+
+  for (const origin of [undefined, null, "", "unknown"]) {
+    const missing = displayReplyModel(resolveChatModel("", models, toChatModel), origin);
+    assert.equal(missing.id, "");
+    assert.equal(missing.name, "未记录模型");
+    assert.equal(missing.mark, markFor(""));
+    assert.notEqual(missing.mark, local.mark);
+    assert.notEqual(missing.mark, hy.mark);
+  }
+
+  const unknown = displayReplyModel(resolveChatModel("acme-7b", models, toChatModel));
+  assert.equal(unknown.id, "acme-7b");
+  assert.equal(unknown.name, "acme-7b");
+  assert.equal(providerLabel(unknown.id), "其他");
+  assert.match(renderToStaticMarkup(createElement(unknown.mark)), />AC<\/text>/);
+
+  assert.equal(displayReplyModel(hy), hy);
+  assert.equal(displayReplyModel(glm), glm);
+  assert.equal(displayReplyModel(glm, "local"), glm);
+  assert.equal(selectedChatModel(models, local.id), hy);
 });
