@@ -566,6 +566,8 @@ def _timing(row: Timing) -> dict[str, object]:
 def _export_span(node: Node) -> dict[str, object]:
     kind = node["kind"] if node["kind"] in get_args(Kind.__value__) else "unknown"
     name = node.get("name")
+    citations = node.get("citations")
+    counts = ("registered", "cited", "inline", "unknown", "retained", "locators")
     return {
         **_timing(node),
         "span_id": _identifier(node.get("node_id")),
@@ -573,6 +575,9 @@ def _export_span(node: Node) -> dict[str, object]:
         "kind": kind,
         "name": name if name == kind or name in tuple(_NAMES.get(kind, ())) else "unknown",
         "attempt": _count(node.get("attempt")) or None,
+        "citations": {key: _count(citations.get(key)) for key in counts}
+        if kind == "verification" and isinstance(citations, dict)
+        else None,
         "tokens": _count(node.get("tokens")),
         "prompt_tokens": _count(node.get("prompt_tokens")),
         "completion_tokens": _count(node.get("completion_tokens")),

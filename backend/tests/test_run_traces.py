@@ -415,6 +415,7 @@ async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> No
             export["schema_version"] is export["policy_version"] is export["citation_count"] is None
         )
         assert all(n["attempt"] is n["duration_ms"] is None for n in export["spans"])
+        assert all(n["citations"] is None for n in export["spans"])
     assert restored["status"] == "interrupted" and restored["reason"] == "restart"
     assert all(step["status"] == "interrupted" and step["ended_at"] for step in restored["nodes"])
 
@@ -581,6 +582,10 @@ async def _assert_export(client: httpx.AsyncClient, url: str, run_id: str) -> No
         models[1]["span_id"],
     ]
     assert models[0]["tokens"] == 30 and models[0]["duration_ms"] >= 0
+    audit = next(n["citations"] for n in children if n["kind"] == "verification")
+    assert audit["registered"] >= 1 and audit["locators"] >= 1
+    assert audit["cited"] == audit["inline"] == audit["retained"] == 1
+    assert audit["unknown"] == 0
     for word in (SECRET, "FlashAttention", "session_id", "assistant_id", "reasoning", "arguments"):
         assert word not in response.text
 
