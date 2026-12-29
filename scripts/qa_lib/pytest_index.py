@@ -20,14 +20,15 @@ class _Index:
             raise ValueError
         self.items: dict[str, tuple[int, int]] = {}
         self.locations: Counter[tuple[int, int, str]] = Counter()
-        self.passed = self.skipped = self.collected = 0
+        self.passed = self.skipped = self.collected = self.missing = 0
+        self.collect_skipped = self.teardown_skipped = 0
 
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         """收集失败时只确认文件，无法知道未采集到多少测试。"""
         if report.failed:
             self.locations[self.files[Path(report.fspath).resolve()], 0, "collect"] += 1
         elif report.skipped:
-            self.skipped += 1
+            self.collect_skipped += 1
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         """仅在进程内以 nodeid 关联多阶段事件。"""
@@ -39,13 +40,17 @@ class _Index:
                 self.files[item.path.resolve()],
                 0 if line is None else line + 1,
             )
-        self.collected = len(session.items)
+        self.collected = self.missing = len(session.items)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """调用失败和前后置错误分别计数，同一位置的参数化失败聚合。"""
         location = self.items[report.nodeid]
+        if report.when == "call" or (report.when == "setup" and not report.passed):
+            self.missing -= 1
         if report.failed:
             self.locations[*location, report.when] += 1
+        elif report.skipped and report.when == "teardown":
+            self.teardown_skipped += 1
         elif report.skipped:
             self.skipped += 1
         elif report.when == "call":
@@ -66,7 +71,18 @@ def main() -> int:
         args = ["--rootdir=.", "-p", "no:cacheprovider", "--capture=sys", "--tb=no", "-q", *files]
         code = pytest.main(args, plugins=[index])
         rows = [[*key, count] for key, count in index.locations.items()]
-        json.dump([index.collected, index.passed, index.skipped, len(index.items), rows], pipe)
+        json.dump(
+            [
+                index.collected,
+                index.passed,
+                index.skipped,
+                index.missing,
+                index.collect_skipped,
+                index.teardown_skipped,
+                rows,
+            ],
+            pipe,
+        )
         return code
 
 

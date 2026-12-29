@@ -403,8 +403,8 @@ def _collect_pytest(
     interrupted = code == 2 or code < 0
     diagnostics["pytest"]["interrupted"] = interrupted
     try:
-        collect_pytest(proc.stdout, step.coverage_files, result)
-    except (ValueError, TypeError, RecursionError):
+        collect_pytest(proc.stdout, step.coverage_files, Path(step.cwd), result)
+    except (OSError, ValueError, TypeError, RecursionError):
         result["counts"]["errors"] = 1
         diagnostics["category"] = "pytest_interrupted" if interrupted else "invalid_pytest_index"
         result["error"] = "未取得可信的 pytest 索引，框架测试结果缺测"
@@ -517,6 +517,8 @@ def _initial_index(kind: str, run_id: str) -> dict[str, Any]:
             "issue": 66,
             "run_id": run_id,
             "collected": None,
+            "collect_skipped": None,
+            "teardown_skipped": None,
             "interrupted": False,
             "missing": None,
             "locations": [],
@@ -607,6 +609,10 @@ def _pytest_section(summary: dict[str, Any]) -> list[str]:
             missing = index["missing"] if index["missing"] is not None else "未知"
             interrupted = "是" if index["interrupted"] else "否"
             lines.extend(["", f"## 框架回归 #66 · 中断 {interrupted} · 缺测 {missing}"])
+            if index["collect_skipped"] or index["teardown_skipped"]:
+                lines.append(
+                    f"采集跳过 {index['collect_skipped']} · 清理跳过 {index['teardown_skipped']}"
+                )
             for row in index["locations"]:
                 line = f":{row['line']}" if row["line"] else ""
                 lines.append(f"- `{row['file']}{line}` {row['phase']} × {row['count']}")

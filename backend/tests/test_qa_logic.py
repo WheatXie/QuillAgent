@@ -21,6 +21,7 @@ def _run(
     target = tmp_path / f"backend/tests/{module}.py"
     target.parent.mkdir(parents=True)
     target.write_text(source)
+    (tmp_path / "backend/pyproject.toml").write_text("[tool.pytest.ini_options]\n")
     (tmp_path / "backend/.venv").symlink_to(ROOT / "backend/.venv")
     (tmp_path / "scripts").symlink_to(ROOT / "scripts")
     plan = build_plan(SelectionRequest(full=True), repo_root=tmp_path)
@@ -81,14 +82,15 @@ def test_collection_error_has_no_invented_test_or_line(tmp_path: Path) -> None:
     "payload",
     [
         "1 passed",
-        '[1, 1, 0, 0, [[0, 1, "PRIVATE_LABEL", 1]]]',
-        '[1, 0, 0, 0, [[42, 1, "call", 1]]]',
-        '[1, 0, 0, 0, [[0, 1, "call", 1]]]',
-        "[1, 0, 0, 0, []]",
-        "[1, 2, 0, 0, []]",
-        "[0, 0, 0, 0, []]",
+        '[1, 1, 0, 0, 0, 0, [[0, 1, "PRIVATE_LABEL", 1]]]',
+        '[1, 0, 0, 0, 0, 0, [[42, 1, "call", 1]]]',
+        '[1, 0, 0, 0, 0, 0, [[0, 1, "call", 1]]]',
+        "[1, 0, 0, 0, 0, 0, []]",
+        "[1, 2, 0, 0, 0, 0, []]",
+        "[1, 1, 1, 0, 0, 0, []]",
+        "[0, 0, 0, 0, 0, 0, []]",
     ],
-    ids=["text", "phase", "outside", "contradiction", "omission", "overcount", "empty"],
+    ids=["text", "phase", "outside", "contradiction", "omission", "overcount", "skipover", "empty"],
 )
 def test_unverified_success_is_an_index_error(tmp_path: Path, payload: str) -> None:
     """不可验证的报告即使零退出也拒绝放行。"""
@@ -170,3 +172,63 @@ def test_unregistered_file_is_not_executed_or_disclosed(tmp_path: Path) -> None:
     assert code != 0
     assert summary["totals"]["errors"] == 1
     assert "PRIVATE_LABEL" not in json.dumps(summary)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '[1, 0, 0, 0, 0, 0, [[0, 99999, "call", 1]]]',
+        '[2, 0, 0, 0, 0, 0, [[0, 1, "call", 1], [0, 1, "call", 1]]]',
+        '[9, 0, 0, 0, 0, 0, [[0, 1, "call", 1]]]',
+        '[1, 1, 0, 0, 0, 0, [[0, 1, "setup", 1]]]',
+        '[1, 0, 0, 0, 0, 0, [[0, 1, "teardown", 1]]]',
+        '[1, 1, 0, 0, 0, 0, [[0, 1, "teardown", 2]]]',
+    ],
+    ids=["line", "duplicate", "lost", "setup", "teardown_only", "teardown_extra"],
+)
+def test_contradictory_failure_is_not_archived(tmp_path: Path, payload: str) -> None:
+    """非零退出也不能记录无从证实的定位或数量。"""
+    file = tmp_path / "backend/tests/test_qa_harness.py"
+    file.parent.mkdir(parents=True)
+    file.write_text("def test_case(): pass")
+    plan = build_plan(SelectionRequest(full=True), repo_root=tmp_path)
+    command = (sys.executable, "-c", f"print({payload!r}); raise SystemExit(1)")
+    step = replace(plan.steps[0], command=command)
+    code, summary = execute_plan(
+        replace(plan, steps=(step,)), repo_root=tmp_path, out_root=tmp_path
+    )
+    assert code == 1
+    diagnostics = summary["steps"][0]["diagnostics"]
+    assert diagnostics["category"] == "invalid_pytest_index"
+    assert diagnostics["pytest"]["locations"] == []
+
+
+def test_root_relative_locations_and_non_case_skips(tmp_path: Path) -> None:
+    """backend 自有配置不能错配路径；模块和清理阶段跳过不能占用用例数。"""
+    (tmp_path / "eval").mkdir()
+    (tmp_path / "eval/test_rag_rank.py").write_text("\ndef test_fail(): assert False\n")
+    (tmp_path / "eval/test_rag_score.py").write_text(
+        "import pytest\npytest.skip('synthetic', allow_module_level=True)\n"
+    )
+    code, summary = _run(
+        tmp_path,
+        """import pytest
+@pytest.fixture
+def scope():
+    yield
+    pytest.skip("synthetic")
+def test_ok(scope): pass
+def test_fail(): assert False
+""",
+    )
+    assert code == 1
+    step = summary["steps"][0]
+    assert step["counts"] == {"passed": 1, "failed": 2, "skipped": 0, "errors": 0}
+    index = step["diagnostics"]["pytest"]
+    assert index["collected"] == 3 and index["missing"] == 0
+    assert index["collect_skipped"] == index["teardown_skipped"] == 1
+    assert "采集跳过 1 · 清理跳过 1" in Path(summary["summary_md"]).read_text()
+    assert {(row["file"], row["line"]) for row in index["locations"]} == {
+        ("test_qa_harness", 7),
+        ("test_rag_rank", 2),
+    }

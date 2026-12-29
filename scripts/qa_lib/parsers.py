@@ -573,47 +573,74 @@ def parse_eval_metrics(parser_key: str, payload: dict[str, Any] | None) -> list[
         return []
 
 
-def _pytest_location(row: list[Any], files: tuple[str, ...]) -> dict[str, Any]:
-    number, line, phase, count = row
-    if not (
-        type(number) is int
-        and 0 <= number < len(files)
-        and type(line) is int
-        and line >= 0
-        and phase in ("setup", "call", "teardown", "collect")
-        and type(count) is int
-        and count > 0
-    ):
-        raise ValueError
-    return {"file": Path(files[number]).stem, "line": line or None, "phase": phase, "count": count}
+def _pytest_locations(rows: list[Any], files: tuple[str, ...], root: Path) -> list[dict[str, Any]]:
+    locations = []
+    seen = set()
+    lengths: dict[int, int] = {}
+    for number, line, phase, count in rows:
+        key = (number, line, phase)
+        if not (
+            type(number) is int
+            and 0 <= number < len(files)
+            and type(line) is int
+            and line >= 0
+            and phase in ("setup", "call", "teardown", "collect")
+            and type(count) is int
+            and count > 0
+            and key not in seen
+        ):
+            raise ValueError
+        seen.add(key)
+        path = root / files[number]
+        if number not in lengths:
+            with path.open("rb") as source:
+                lengths[number] = sum(1 for _ in source)
+        if line > lengths[number] or (phase == "collect" and (line or count != 1)):
+            raise ValueError
+        locations.append({"file": path.stem, "line": line or None, "phase": phase, "count": count})
+    return locations
 
 
-def collect_pytest(raw: bytes, files: tuple[str, ...], result: dict[str, Any]) -> None:
-    """仅从登记文件表投影模块标识，拒绝子进程自带的路径或测试名称。"""
-    collected, passed, skipped, missing, rows = json.loads(raw, object_pairs_hook=unique_fields)
+def collect_pytest(raw: bytes, files: tuple[str, ...], root: Path, result: dict[str, Any]) -> None:
+    """每个采集项只能有一次主体结果，清理错误与采集错误单独计数。"""
+    *values, rows = json.loads(raw, object_pairs_hook=unique_fields)
+    collected, passed, skipped, missing, collect_skipped, teardown_skipped = values
     if not (
         files
         and set(files) <= registered_test_files()[0]
         and isinstance(rows, list)
-        and all(type(n) is int and n >= 0 for n in (collected, passed, skipped, missing))
+        and all(type(n) is int and n >= 0 for n in values)
     ):
         raise ValueError
-    counts = {"passed": passed, "skipped": skipped, "failed": 0, "errors": 0}
-    locations = [_pytest_location(row, files) for row in rows]
+    locations = _pytest_locations(rows, files, root)
+    totals = {"setup": 0, "call": 0, "teardown": 0, "collect": 0}
     for row in locations:
-        counts["failed" if row["phase"] == "call" else "errors"] += row["count"]
-    code = result["exit_code"]
-    if max(passed + counts["failed"], missing) > collected:
+        totals[row["phase"]] += row["count"]
+    finished = passed + skipped + totals["setup"] + totals["call"]
+    if finished + missing != collected or totals["teardown"] + teardown_skipped > finished:
         raise ValueError
-    if code == 0 and (locations or missing or not collected or passed + skipped < collected):
+    code = result["exit_code"]
+    if code == 0 and (locations or missing or not collected):
+        raise ValueError
+    if collect_skipped + totals["collect"] > len(files) or (code == 5 and collected):
         raise ValueError
     if code == 1 and not locations:
         raise ValueError
+    errors = totals["setup"] + totals["teardown"] + totals["collect"]
     if code not in (0, 1, 2, 5):
-        counts["errors"] += 1
-    if code in (3, 4, 5) or any(x["phase"] == "collect" for x in locations):
+        errors += 1
+    if code in (3, 4, 5) or totals["collect"]:
         missing = None
-    result["counts"] = counts
+    result["counts"] = {
+        "passed": passed,
+        "skipped": skipped,
+        "failed": totals["call"],
+        "errors": errors,
+    }
     result["diagnostics"]["pytest"].update(
-        collected=collected, missing=missing, locations=locations
+        collected=collected,
+        missing=missing,
+        locations=locations,
+        collect_skipped=collect_skipped,
+        teardown_skipped=teardown_skipped,
     )
