@@ -25,7 +25,8 @@ MAX_PNG = 384 * 1024
 MAX_ORIGINAL = 128 * 1024 * 1024
 TOO_LARGE = "未发送图像。请缩小框选范围或降低缩放比例。"
 NO_CAPABILITY = "当前模型未声明视觉能力，未发送图像，无法判断图形细节。"
-NO_CONSENT = "未获本轮局部读图授权，无法看到图形细节。请框选一个区域并允许本次发送。"
+NO_CONSENT = "本次未授权读图，未发送截图。若要查看，请选“允许本次读图”后再提问。"
+NO_SELECTION_CONSENT = "本次未授权读图，未发送截图。请先框选一个区域，再选“允许本次读图”后提问。"
 CLARIFY = "请在当前页框选一个具体区域。你想看哪一处图形细节？"
 
 
@@ -99,11 +100,11 @@ def _target(question: str, view: schemas.ReadingContext) -> Target | str:
     if _DENIED.search(question):
         return "本轮未发送图像，无法判断图形细节。"
     grant = view.visual
-    if not grant or not grant.allow_once:
-        return NO_CONSENT
     selection = view.selection
     if not selection or not selection.box or selection.page != view.page:
-        return CLARIFY
+        return CLARIFY if grant and grant.allow_once else NO_SELECTION_CONSENT
+    if not grant or not grant.allow_once:
+        return NO_CONSENT
     x, y, right, bottom = selection.box
     if (right - x) * (bottom - y) > MAX_AREA:
         return TOO_LARGE
