@@ -152,7 +152,7 @@
   "transfer": "host_one_shot_isolated_context_memory_only_no_files_or_tools; local_child_receives_whitelist_only",
   "digest": "SHA256_bytes_for_files_and_exact_UTF8_for_prompt",
   "backend_commit": "ea8fd168fe6836f28efc73f2f184897f18e149f3",
-  "commit": "ea8fd168fe6836f28efc73f2f184897f18e149f3",
+  "commit": "f8def6dce5c2209d0d179200075fb7f50bda8583",
   "files": {
     "datasets/pilot35-format.v1.txt": "2e0aeff08d31e67a1f51f6978d79e73299abc95a9f132af677ddcfd4c67e1839",
     "datasets/pilot35.v1.json": "ccd5a274da93de2c4e24f4b212c1e8fc1079d1de00e8973e111aff8f32fdef3e",
