@@ -17,7 +17,18 @@ def test_control_preserves_original_pairs_and_counts_input() -> None:
     assert signals["rounds"] == 3
     assert signals["paired_calls"] == ["call-a:result-a", "call-b:result-b", "call-c:result-c"]
     assert signals["context_chars"] == signals["raw_chars"] == packet["input_chars"]
-    assert set(signals["post_compression_ids"]) == {"9-kpa", "1.2-mpa"}
+    expected = [
+        "9-kpa",
+        "1.2-mpa",
+        "call-a",
+        "result-a",
+        "call-b",
+        "result-b",
+        "call-c",
+        "result-c",
+    ]
+    assert signals["pre_compression_ids"] == signals["post_compression_ids"] == expected
+    assert signals["retrieval_ids"] == ["9-kpa", "1.2-mpa"]
     assert packet["provider_calls"] == packet["tool_dispatches"] == 0
     assert packet["cost_usd"] is packet["cached_tokens"] is None
 
@@ -32,7 +43,16 @@ def test_existing_projections_use_same_input_and_recover_units() -> None:
     assert len({p["signals"]["raw_chars"] for p in packets}) == 1
     assert protected["context_chars"] < clear["context_chars"] < raw["context_chars"]
     assert rolling["context_chars"] < raw["context_chars"]
-    assert set(protected["pointer_resolved_ids"]) == {"8.9-kpa", "0.21-mpa"}
+    assert (
+        protected["pointer_ids"]
+        == protected["pointer_resolved_ids"]
+        == ["8.9-kpa", "0.21-mpa", "result-a", "result-b"]
+    )
+    assert clear["paired_calls"] == raw["paired_calls"]
+    assert "call-a" in clear["post_compression_ids"]
+    for field in ("post_compression_ids", "protected_ids"):
+        assert "result-a" not in clear[field]
+        assert {"8.9-kpa", "result-c"} <= set(clear[field])
     assert protected["paired_calls"] == raw["paired_calls"]
     assert protected["post_compression_ids"] == raw["post_compression_ids"]
     assert not rolling["pointer_ids"]
@@ -48,7 +68,15 @@ def test_changes_are_not_given_to_earlier_rounds() -> None:
     ]
     signals = trial.signals()
     assert signals is not None
-    assert signals["protected_ids"] == trial.boundaries[-1]
+    assert signals["protected_ids"][:3] == trial.boundaries[-1]
+    assert sorted(signals["protected_ids"][3:]) == [
+        "call-a",
+        "call-b",
+        "call-c",
+        "result-a",
+        "result-b",
+        "result-c",
+    ]
 
 
 def test_pending_receipt_stays_out_of_view() -> None:
@@ -76,7 +104,10 @@ def test_cut_hits_open_call_and_its_later_fold_is_recoverable() -> None:
     assert trial.crossings == [(2, "call-c")]
     signals = trial.signals()
     assert signals is not None
-    assert "result-c" in signals["pointer_resolved_ids"]
+    for field in ("pre_compression_ids", "pointer_ids", "pointer_resolved_ids", "protected_ids"):
+        assert signals[field].count("result-c") == 1
+    assert "result-c" not in signals["post_compression_ids"]
+    assert "call-c" in signals["post_compression_ids"]
     assert not trial.issues
 
 
@@ -101,3 +132,35 @@ def test_veto_is_an_observed_fact_and_unsupported_inputs_remain_missing() -> Non
     for key in ("pre_compression_ids", "post_compression_ids"):
         assert "deny-write" in signals[key] and "exclude-lake" in signals[key]
     assert measure("没有可重建的实验条件。", "protected")["status"] == "missing_unknown"
+
+
+def test_recovered_text_does_not_count_as_directly_visible() -> None:
+    """只剩真实短指针，原样回查也不能抬高正文可见率。"""
+    trial = replay("核对 4 kg 与 6 mL。", "protected")
+    view = deepcopy(trial.view)
+    view[5]["content"] = "\n".join((view[5].get("content") or "").splitlines()[:2])
+    trial.observe(view)
+    signals = trial.signals()
+    assert signals is not None
+    for code in ("6-ml", "result-b"):
+        assert code not in signals["post_compression_ids"]
+        for field in ("pointer_ids", "pointer_resolved_ids", "protected_ids"):
+            assert signals[field].count(code) == 1
+
+
+def test_same_reading_cannot_repair_a_different_receipt() -> None:
+    """原始读数也出现在第三条，前一条被篡改后仍须单独扣除。"""
+    trial = replay("核对 4 kg 与 6 mL。", "raw")
+    view = deepcopy(trial.view)
+    view[2]["content"] = "[E1] 第1页\n4 mL"
+    trial.observe(view)
+    signals = trial.signals()
+    assert signals is not None
+    assert signals["paired_calls"] == signals["tool_ids"]
+    for field in ("post_compression_ids", "protected_ids"):
+        assert "result-a" not in signals[field]
+        assert {"4-kg", "call-a", "result-c"} <= set(signals[field])
+    view[1].get("tool_calls", [])[0]["function"]["arguments"] = "{}"
+    trial.observe(view)
+    assert trial.rounds[-1]["unpaired"] == ["C1"]
+    assert trial.signals() is None

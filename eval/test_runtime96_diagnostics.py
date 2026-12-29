@@ -226,3 +226,21 @@ def test_interruption_after_loss_keeps_completed_prefix(isolated, monkeypatch):
     assert row["outcome"] == "observed_fault"
     assert row["rounds"][1]["lost"] == ["F1", "F2"]
     assert len(isolated[1]) == 1
+
+
+def test_receipt_evidence_must_agree_with_round_facts():
+    """即使同时伪造受保护集合，也不能把仅回查的独立回执记作可见。"""
+    trial = adapter.replay("在调用与回执的切点核对 3 kg。", "protected")
+    signals = trial.signals()
+    assert signals is not None
+    row = {"rounds": trial.rounds, "raw_chars": trial.raw, "arm": trial.arm}
+    diagnostics._check_signals(row, signals)
+    assert "result-c" not in signals["post_compression_ids"]
+    signals["post_compression_ids"].insert(1, "result-c")
+    signals["protected_ids"] = list(
+        dict.fromkeys(
+            trial.boundaries[-1] + signals["post_compression_ids"] + signals["pointer_resolved_ids"]
+        )
+    )
+    with pytest.raises(ValueError, match="diagnostics_invalid"):
+        diagnostics._check_signals(row, signals)
