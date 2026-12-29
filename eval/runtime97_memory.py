@@ -126,13 +126,10 @@ class _Stream:
         await self.db.commit()
         await self.db.refresh(sable)
         stale = await agreements.view(self.db, "amber")
-        if window == 3 and not forget_deleted:
-            return
         if forget_deleted:
             for item in stale.items:
                 if item.file_id == sable.id:
                     label = self.labels[item.id]
-                    self.states[label] = item.status
                     review = agreements.Review(
                         version=stale.version, item_id=item.id, action="forget"
                     )
