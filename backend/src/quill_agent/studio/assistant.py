@@ -14,10 +14,12 @@ from quill_agent import schemas, skills
 from quill_agent.db.engine import get_session
 from quill_agent.db.models import PaperLayer, utcnow
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.settings import ModelSettings
 from quill_agent.pdf_io import verified_hash
 
 from . import paper, passages, planner, store
 from .operations import Confirm, Job, Request, Review
+from .research_focus import Focus
 from .store import Target
 from .types import Kind, Notes, Snapshot, Version
 from .workspace import Workspace
@@ -29,6 +31,13 @@ _PLAN_SECONDS = 85
 _ART_SECONDS = 150
 _LEASE = timedelta(seconds=120)
 _REVIEW = timedelta(minutes=10)
+
+
+class ResearchRequest(Request):
+    """仅供宿主在内存传递。公开路由仍只接受 Request，不能客户端开启或覆盖。"""
+
+    focus: Focus
+    model: ModelSettings
 
 
 @dataclass(slots=True)
@@ -92,6 +101,8 @@ async def _read(db: AsyncSession, row: PaperLayer, target: Target, body: Request
         await paper.original(db, target.file_id),
         skills.choose(library, target.kind, body.instruction),
     )
+    if isinstance(body, ResearchRequest):
+        context.space.focus = body.focus
     if body.illustration:
         context.space.illustration = True
         # 从进入构图开始计时。强制关闭后即使客户端没能通知服务端，也不会长期锁页。
@@ -109,6 +120,8 @@ async def _prepare(source: _Source, body: Request) -> Review:
         )
     else:
         await asyncio.to_thread(verified_hash, source.original.path, source.original.fingerprint)
+    if isinstance(body, ResearchRequest):
+        return await planner.generate(space, body.instruction, source.selection, model=body.model)
     return await planner.generate(space, body.instruction, source.selection)
 
 

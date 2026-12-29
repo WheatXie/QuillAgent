@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses, reading, tracing, vision
+from quill_agent.agent import pauses, reading, studio_tools, tracing, vision
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -1330,7 +1330,23 @@ class _AgentRunContext:
     user_refs: list[schemas.MessageRef]
     receipt: schemas.ResearchContext
     scope: pauses.RunScope
+    studio: studio_tools.Session
     local_reply: str | None = None
+
+    def action_scope(self) -> pauses.RunScope:
+        """首次预演在原本无批注的文件上创建空层，校验时只认本次锁定的 v1。"""
+        snapshot = self.scope.snapshot
+        preview = self.studio.preview
+        if (
+            snapshot
+            and snapshot.notes_version is None
+            and preview
+            and preview.file_id == snapshot.file_id
+            and preview.kind == "notes"
+            and preview.version == 1
+        ):
+            return replace(self.scope, snapshot=replace(snapshot, notes_version=1))
+        return self.scope
 
     def checkpoints(self) -> CheckpointHooks:
         """断点随会话记忆开关启用。执行审批操作前始终核对来源。"""
@@ -1342,9 +1358,9 @@ class _AgentRunContext:
 
         async def before_action() -> None:
             async with SessionFactory() as db:
-                await pauses.prepare_action(db, self.scope)
+                await pauses.prepare_action(db, self.action_scope())
 
-        return CheckpointHooks(save_step, before_action)
+        return CheckpointHooks(save_step, before_action, studio=self.studio)
 
 
 async def _resolve_agent_scope(
@@ -1444,7 +1460,7 @@ async def _graph_for_turn(
         session_factory=SessionFactory,
         derived_dir=DERIVED_DIR,
         retriever_factory=_build_retriever,
-        reading=replace(snapshot, visual=None) if snapshot and snapshot.visual else snapshot,
+        reading=None if snapshot and snapshot.visual else snapshot,
     )
     if not snapshot or not snapshot.visual:
         return _build_agent_graph(tool_ctx, settings), None
@@ -1516,6 +1532,7 @@ async def _prepare_agent_run(
     if choice.resume_id:
         receipt["resumed_steps"] = int(restored.get("step", {}).get("step_count", 0))
     return _AgentRunContext(
+        studio=studio_tools.Session(SessionFactory, settings),
         graph=graph,
         local_reply=local_reply,
         thread_id=f"{session_id}:{new_id()}",
@@ -1542,10 +1559,33 @@ def _log_agent_usage(session_id: str, raw_usage: object) -> None:
 
 
 class _Approval(asyncio.Future[bool]):
-    def __init__(self, scope: pauses.RunScope) -> None:
+    def __init__(self, scope: pauses.RunScope, studio: studio_tools.Session | None) -> None:
         super().__init__()
         self.scope = scope
+        self.studio = studio
         self.inbox = tracing.current_inbox()
+
+    async def verify(self, approval_id: str) -> None:
+        """核验来源、断点及工作副本。仅使失效的预演结束，不批准任何操作。"""
+        try:
+            async with SessionFactory() as db:
+                await pauses.check_action(db, self.scope)
+                if task := self.scope.pause:
+                    current = await db.get(ResearchPause, task.id)
+                    if (
+                        not current
+                        or current.session_id != self.scope.session_id
+                        or current.stamp != task.stamp
+                    ):
+                        raise ApiError(ErrorCode.RESUME_EXPIRED)
+                if self.studio:
+                    await self.studio.verify(db, approval_id)
+        except ApiError:
+            # 过期的卡不再等待下一次点击。唤醒原生产者，让它释放自己的租约。
+            if self.studio and not self.done():
+                self.studio.expired = True
+                self.set_result(False)
+            raise
 
 
 async def approval_available(session_id: str, approval_id: str, run_id: str | None = None) -> bool:
@@ -1559,22 +1599,19 @@ async def approval_available(session_id: str, approval_id: str, run_id: str | No
         return run_id is None
     if run_id and (not future.inbox or future.inbox.run_id != run_id):
         return False
-    async with SessionFactory() as db:
-        await pauses.check_action(db, future.scope)
-        if task := future.scope.pause:
-            current = await db.get(ResearchPause, task.id)
-            if not current or current.session_id != session_id or current.stamp != task.stamp:
-                raise ApiError(ErrorCode.RESUME_EXPIRED)
+    await future.verify(approval_id)
     if future.inbox and not await future.inbox.allow_action():
         return False
     return not future.done()
 
 
 @contextmanager
-def _pending_approval(scope: pauses.RunScope, approval_id: str) -> Iterator[asyncio.Future[bool]]:
+def _pending_approval(
+    scope: pauses.RunScope, approval_id: str, studio: studio_tools.Session | None = None
+) -> Iterator[asyncio.Future[bool]]:
     """登记待人工审批 Future，并在恢复或客户端取消断开时立即清理。"""
     key = (scope.session_id, approval_id)
-    future = _Approval(scope)
+    future = _Approval(scope, studio)
     _PENDING_APPROVALS[key] = future
     if inbox := tracing.current_inbox():
         inbox.watch_approval(future)
@@ -1600,6 +1637,8 @@ async def _emit_agent_final(
     receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
     receipt["steps"] = int(final_event.get("steps", 0))
     trace = cast(list[dict[str, Any]], final_event.get("tool_trace") or [])
+    if ctx.scope.snapshot and any(t.get("name") == "read_annotations" for t in trace):
+        receipt["reading_stamp"] = ctx.scope.snapshot.stamp
     receipt["searches"] = sum(t.get("name") == "search_project" for t in trace)
     receipt["reads"] = sum(t.get("name") == "read_file" for t in trace)
     receipt["registered"] = len({eid for t in trace for eid in t.get("evidence_ids", [])})
@@ -1638,6 +1677,16 @@ class _SegmentResult:
     errored: bool = False
 
 
+def _record_denial(step: tracing.Step, studio: studio_tools.Session) -> None:
+    inbox = tracing.current_inbox()
+    if studio.expired:
+        step.status, step.reason = "failed", "invalid_input"
+    elif inbox and inbox.pending:
+        step.status, step.reason = "interrupted", "cancelled"
+    else:
+        step.status, step.reason = "rejected", "user_rejected"
+
+
 async def _run_agent_segment(
     ctx: _AgentRunContext,
     *,
@@ -1664,12 +1713,16 @@ async def _run_agent_segment(
                 if ev_type in _PASSTHROUGH_AGENT_EVENTS:
                     yield event
                 elif ev_type == "approval_required":
-                    with _pending_approval(ctx.scope, str(event.get("approval_id", ""))) as future:
+                    with _pending_approval(
+                        ctx.action_scope(),
+                        str(event.get("approval_id", "")),
+                        ctx.studio if ctx.studio.preview else None,
+                    ) as future:
                         async with tracing.span("approval", str(event.get("tool", ""))) as step:
                             yield event
-                            approved = await future
+                            approved = await ctx.studio.wait(future)
                             if not approved:
-                                step.status, step.reason = "rejected", "user_rejected"
+                                _record_denial(step, ctx.studio)
                             outcome.next_resume = {"approved": approved}
                     return
                 elif ev_type == "final":
@@ -1748,9 +1801,12 @@ async def _agent_stream_events(
             inbox.pause_id = ctx.scope.pause.id if ctx.scope.pause else None
             if choice.resume_id and inbox.pause_id:
                 await inbox.resume()
-        async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
-            async for event in stream:
-                yield event
+        try:
+            async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
+                async for event in stream:
+                    yield event
+        finally:
+            await ctx.studio.close()
     except ApiError as exc:
         yield {"type": "error", "message": exc.message}
 

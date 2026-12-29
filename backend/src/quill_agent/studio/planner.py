@@ -213,7 +213,7 @@ async def _run(
         answer = await client.complete_with_tools(
             model,
             messages,
-            tools=_tools(draft, illustration=space.illustration),
+            tools=_tools(draft, illustration=space.illustration)[: 1 if space.focus else None],
             timeout_seconds=140 if space.illustration else 46,
         )
         preview = await asyncio.to_thread(_result, space, answer, messages)
@@ -226,10 +226,16 @@ async def _run(
     raise ApiError(ErrorCode.LAYER_INVALID, "没能核对所有改动。请指定更短的原句，或一次只改一处。")
 
 
-async def generate(space: Workspace, instruction: str, selection: skills.Selection) -> Review:
+async def generate(
+    space: Workspace,
+    instruction: str,
+    selection: skills.Selection,
+    *,
+    model: settings.ModelSettings | None = None,
+) -> Review:
     """默认只发送片段。原页图像只从本次明确请求的 page 读取。"""
     try:
-        model = settings.load_settings()
+        model = model or settings.load_settings()
         if not model.configured:
             raise ApiError(ErrorCode.MODEL_NOT_CONFIGURED)
         return await _run(space, instruction, selection, model)

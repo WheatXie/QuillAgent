@@ -13,6 +13,7 @@ from quill_agent import schemas
 from quill_agent.agent import vision
 from quill_agent.db.models import File, PaperLayer
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.markdown_source import is_markdown
 from quill_agent.pdf_io import verified_hash
 from quill_agent.studio import source, store
 from quill_agent.studio.types import Annotation, Notes
@@ -59,6 +60,48 @@ _CREATE = re.compile(
 )
 
 
+_EDIT = re.compile(
+    r"改稿|编辑稿|修改.{0,8}(稿|段|句|标题|摘要|结论)|润色|改写|重写|排版|替换|\b(?:rewrite|revise|edit)\b",
+    re.I,
+)
+_ART = re.compile(r"手绘|画[一只个幅张]|插画|素描|\b(?:sketch|illustrate)\b", re.I)
+_DRAW = re.compile(
+    r"(?:画|加|绘制|标出).{0,9}(?:框|圈|箭头|线|图)|框出|圈出|圈起来|\bdraw (?:a |an )?(?:circle|rectangle|arrow|box)(?! plot)\b",
+    re.I,
+)
+_ANNOTATE = re.compile(
+    r"(?:添加|写|做|回复|补充|新增|留言|修改).{0,12}批注|批注.{0,5}(?:补充|回复|修改)|(?:批注|标注|高亮|注释)一下|(?:请|帮我)(?:给|在).{0,30}批注",
+    re.I,
+)
+
+
+def actions(question: str) -> list[str]:
+    """粗分预演能力，宿主只接受与用户明确要求相符的工具。"""
+    if re.search(r"不要|不必|别改|只读|无需修改|不修改|do not", question, re.I) or asks_about_marks(
+        question
+    ):
+        return []
+    if _EDIT.search(question):
+        return ["edit"]
+    if _DRAW.search(question):
+        return ["draw", "annotate"]
+    if _ART.search(question):
+        return ["illustrate", "draw"]
+    return ["annotate"] if _ANNOTATE.search(question) or _CREATE.search(question) else []
+
+
+def asks_about_marks(question: str) -> bool:
+    """模型自行取回标记后，仍仅允许对标记本身作无论文引文的解读。"""
+    return bool(
+        _EXPLAIN.fullmatch(question.strip())
+        or re.fullmatch(
+            r"(?:请|帮我)?(?:看看|解释|对比|比较|解读)(?:一下)?(?:[左右上下][边侧方])?"
+            r"(?:[这那])?(?:[一二两三几0-9]+)?(?:笔|处圈画|个圈|个框|条线)[。？?]*",
+            question.strip(),
+        )
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     """只在本轮内存中保留模型所需的投影。"""
@@ -73,6 +116,7 @@ class Snapshot:
     truncated: bool
     page: int | None = None
     visual: vision.Target | str | None = None
+    pdf: bool = True
 
     @property
     def stamp(self) -> str:
@@ -189,7 +233,7 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
     question = form.content.strip()
     visual = vision.plan(question, view)
     explaining = _EXPLAIN.fullmatch(question)
-    creating = not explaining and _CREATE.search(question)
+    creating = actions(question)
     if not (
         visual
         or view.selection
@@ -213,9 +257,18 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
             notes_version=view.notes_version,
             truncated=False,
             page=view.page,
+            pdf=not is_markdown(file.name),
         )
     notes, digest, version = await _read_notes(db, file, view)
-    payload, count, clipped = _project(file.id, notes, view)
+    # 独立绘图或改稿只核验图层版本，不能把同页无关批注交给主模型。
+    related = (
+        view.selected_ids
+        or _REFERENCE.search(question)
+        or re.search(r"那个|这两处|那两处|标的|已有|另一处", question)
+    )
+    payload, count, clipped = _project(
+        file.id, Notes() if creating and not related else notes, view
+    )
     if not count and not view.selection and not creating and not visual:
         raise ApiError(ErrorCode.LAYER_MISSING, "暂无批注，请先标记或划选需要讨论的区域")
     explain = bool(count and explaining)
