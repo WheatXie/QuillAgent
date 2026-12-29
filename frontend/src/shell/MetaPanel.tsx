@@ -1,28 +1,10 @@
-/** 信息栏面板：文件元信息、目录、以及文件级操作菜单 */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import {
-  BookOpen,
-  Ellipsis,
-  FileScan,
-  HardDrive,
-  Layers,
-  ListTree,
-  Pencil,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+/** 阅读区目录浮层。章节优先，统计按需展开。 */
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { ChevronDown, Ellipsis, FileScan, Pencil, Search, Trash2, X } from "lucide-react";
 import type { BlocksPayload, FileNode } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
+import { Button } from "@/components/arc/button/button";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { ExperimentDesk } from "@/experiments/ExperimentDesk";
@@ -53,8 +35,6 @@ export interface MetaPanelProps {
   onJumpOutline: (entry: OutlineEntry) => void;
 }
 
-const RAIL_INSET = 5;
-
 function OutlineItem({
   entry,
   depth,
@@ -72,11 +52,10 @@ function OutlineItem({
   const clampedDepth = Math.min(depth, 4);
 
   return (
-    <li className={styles.outlineItem}>
+    <li>
       <motion.button
         type="button"
         className={styles.outlineRow}
-        data-active={active}
         data-depth={clampedDepth}
         aria-current={active ? "true" : undefined}
         style={{ "--depth": clampedDepth } as CSSProperties}
@@ -139,172 +118,23 @@ export function MetaPanel({
   const issue = reading && recovery(reading, repair?.id === reading.id ? repair.kind : undefined);
   const markdown = reading && isMarkdown(reading.name);
   const canParse = reading && ["ready", "failed", "stale"].includes(reading.status);
-  const nameRef = useRef<HTMLDivElement>(null);
+  const [showInfo, setShowInfo] = useState(false);
   const outlineRef = useRef<HTMLOListElement>(null);
 
-  // 双端弹性目录指示条：全部走 MotionValue，滚动跟随不引发 React 重渲染
-  const barTop = useMotionValue(0);
-  const barBottom = useMotionValue(0);
-  const barOpacity = useMotionValue(0);
-  const barHeight = useTransform(() => Math.max(6, barBottom.get() - barTop.get()));
-
-  const topAnimRef = useRef<ReturnType<typeof animate> | null>(null);
-  const bottomAnimRef = useRef<ReturnType<typeof animate> | null>(null);
-  const opacityAnimRef = useRef<ReturnType<typeof animate> | null>(null);
-  const docIdRef = useRef<string | null>(reading?.id ?? null);
-  const hasSnappedRef = useRef(false);
-
-  const stopIndicatorAnims = useCallback(() => {
-    topAnimRef.current?.stop();
-    bottomAnimRef.current?.stop();
-    opacityAnimRef.current?.stop();
-    topAnimRef.current = null;
-    bottomAnimRef.current = null;
-    opacityAnimRef.current = null;
+  // 只在打开时聚焦，异步解析和滚动跟随不会抢走菜单或修复按钮的焦点。
+  useLayoutEffect(() => {
+    const list = outlineRef.current;
+    const target =
+      list?.querySelector<HTMLButtonElement>("button[aria-current]") ??
+      list?.querySelector("button");
+    target?.focus({ preventScroll: true });
   }, []);
 
-  /** 按当前 active DOM 节点更新指示条端点；instant 为 true 时直接落位（首次/换文档/尺寸变化） */
-  const syncIndicator = useCallback(
-    (instant: boolean) => {
-      const list = outlineRef.current;
-      const activeRow = list?.querySelector<HTMLElement>('[data-active="true"]') ?? null;
-
-      if (!list || !activeRow || !activeKey) {
-        stopIndicatorAnims();
-        hasSnappedRef.current = false;
-        if (instant || reduced) {
-          barOpacity.jump(0);
-        } else {
-          opacityAnimRef.current = animate(barOpacity, 0, { duration: 0.14 });
-        }
-        return;
-      }
-
-      const item = activeRow.closest("li") ?? activeRow;
-      const nextTop = item.offsetTop + RAIL_INSET;
-      const nextBottom = Math.max(nextTop + 8, item.offsetTop + item.offsetHeight - RAIL_INSET);
-
-      stopIndicatorAnims();
-
-      if (instant || reduced || !hasSnappedRef.current) {
-        hasSnappedRef.current = true;
-        barTop.jump(nextTop);
-        barBottom.jump(nextBottom);
-        barOpacity.jump(1);
-        return;
-      }
-
-      opacityAnimRef.current = animate(barOpacity, 1, { duration: 0.12 });
-
-      const currTop = barTop.get();
-      const currBottom = barBottom.get();
-      const currCenter = (currTop + currBottom) * 0.5;
-      const nextCenter = (nextTop + nextBottom) * 0.5;
-
-      if (Math.abs(nextCenter - currCenter) < 1) {
-        topAnimRef.current = animate(barTop, nextTop, { duration: 0.14, ease: [0.22, 1, 0.36, 1] });
-        bottomAnimRef.current = animate(barBottom, nextBottom, {
-          duration: 0.14,
-          ease: [0.22, 1, 0.36, 1],
-        });
-        return;
-      }
-
-      const movingDown = nextCenter > currCenter;
-      if (movingDown) {
-        bottomAnimRef.current = animate(barBottom, nextBottom, READER_MOTION.indicatorLead);
-        topAnimRef.current = animate(barTop, nextTop, READER_MOTION.indicatorTrail);
-      } else {
-        topAnimRef.current = animate(barTop, nextTop, READER_MOTION.indicatorLead);
-        bottomAnimRef.current = animate(barBottom, nextBottom, READER_MOTION.indicatorTrail);
-      }
-    },
-    [activeKey, barBottom, barOpacity, barTop, reduced, stopIndicatorAnims],
-  );
-
-  useLayoutEffect(() => {
-    const nextDocId = reading?.id ?? null;
-    const docChanged = docIdRef.current !== nextDocId;
-    docIdRef.current = nextDocId;
-    if (docChanged) {
-      hasSnappedRef.current = false;
-    }
-    syncIndicator(docChanged);
-    return () => stopIndicatorAnims();
-  }, [reading?.id, rows, activeKey, syncIndicator, stopIndicatorAnims]);
-
-  // 面板拖拽变宽/变窄时同步重测行高与位置，防止指示条错位
   useEffect(() => {
-    const list = outlineRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      syncIndicator(true);
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [syncIndicator, reading?.id, rows.length]);
-
-  // 读到第 28 页时选中行可能落在列表视口外，看不见就不知道自己读到哪。
-  // 用 nearest 而不是 center：只在真的看不见时挪最小的一段，别跟用户翻目录的动作抢
-  useEffect(() => {
-    if (!activeKey) return;
-    const row = outlineRef.current?.querySelector('[data-active="true"]');
-    row?.scrollIntoView({ block: "nearest" });
+    outlineRef.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [activeKey]);
 
-  // 文件名横向溢出状态直接写 DOM 属性，仅在真实溢出方向显示边缘淡出
-  const syncNameOverflow = useCallback(() => {
-    const element = nameRef.current;
-    if (!element) return;
-    const maxScroll = element.scrollWidth - element.clientWidth;
-    const overflowing = maxScroll > 1;
-    element.dataset.overflow = overflowing ? "true" : "false";
-    element.dataset.fadeLeft = overflowing && element.scrollLeft > 2 ? "true" : "false";
-    element.dataset.fadeRight =
-      overflowing && element.scrollLeft < maxScroll - 2 ? "true" : "false";
-  }, []);
-
-  useEffect(() => {
-    const element = nameRef.current;
-    if (!element) return;
-    element.scrollLeft = 0;
-    syncNameOverflow();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(syncNameOverflow);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [reading?.id, reading?.name, syncNameOverflow]);
-
-  /** 名字放不下时可以直接按住左右拖，触控板横向滑也行 */
-  function panName(event: ReactPointerEvent<HTMLDivElement>) {
-    const element = nameRef.current;
-    if (!element || element.scrollWidth <= element.clientWidth + 1) return;
-    const startX = event.clientX;
-    const startLeft = element.scrollLeft;
-    element.setPointerCapture(event.pointerId);
-    element.dataset.panning = "true";
-
-    const move = (moveEvent: PointerEvent) => {
-      element.scrollLeft = startLeft - (moveEvent.clientX - startX);
-      syncNameOverflow();
-    };
-    const stop = () => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", stop);
-      element.removeEventListener("pointercancel", stop);
-      delete element.dataset.panning;
-      syncNameOverflow();
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", stop);
-    element.addEventListener("pointercancel", stop);
-  }
-
-  const activeIndex = useMemo(() => {
-    if (!activeKey) return -1;
-    return rows.findIndex((row) => row.entry.key === activeKey);
-  }, [activeKey, rows]);
-
+  const activeIndex = rows.findIndex((row) => row.entry.key === activeKey);
   const outlineCounter =
     rows.length > 0
       ? activeIndex >= 0
@@ -315,7 +145,8 @@ export function MetaPanel({
   return (
     <div className={`card ${styles.panel}`}>
       <header className="cardHead">
-        <span className="cardTitle">{reading ? "文献信息" : "项目概览"}</span>
+        <span className="cardTitle">{reading ? "目录" : "项目概览"}</span>
+        {reading && outlineCounter && <span className={styles.counter}>{outlineCounter}</span>}
         <div className="headActions">
           {reading && (
             <DropdownMenu
@@ -358,131 +189,96 @@ export function MetaPanel({
 
       {reading ? (
         <>
-          <div className={styles.headMeta}>
-            <div className={styles.nameRow}>
-              <div
-                className={styles.nameTrack}
-                ref={nameRef}
-                title={reading.name}
-                onPointerDown={panName}
-                onScroll={syncNameOverflow}
-              >
-                {reading.name}
+          <ScrollArea className={styles.outlineScroll} label="文献目录" fade={8}>
+            {rows.length > 0 ? (
+              <ol className={styles.outlineList} ref={outlineRef}>
+                {rows.map(({ entry, depth }) => (
+                  <OutlineItem
+                    key={entry.key}
+                    entry={entry}
+                    depth={depth}
+                    active={entry.key === activeKey}
+                    onJump={onJumpOutline}
+                  />
+                ))}
+              </ol>
+            ) : blocks ? (
+              <p className={styles.outlineEmpty}>本文档没有目录</p>
+            ) : outlineFailed ? (
+              <div className={styles.recovery} role="status">
+                <span>目录暂时没加载出来</span>
+                <button type="button" onClick={onReloadOutline}>
+                  重新加载
+                </button>
               </div>
-              <span className={styles.statusWrap}>
-                <Badge size="sm" tone={STATUS[reading.status].tone} dot>
-                  {STATUS[reading.status].label}
-                </Badge>
-              </span>
-            </div>
-
-            <div className={styles.factsWell} aria-label="文献基础信息">
-              <span className={styles.fact} title="文件大小">
-                <HardDrive className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
-                <span className={styles.factValue}>{formatSize(reading.size_bytes)}</span>
-              </span>
-              {blocks && !markdown && (
-                <span className={styles.fact} title="页数">
-                  <BookOpen className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
-                  <span className={styles.factValue}>{blocks.page_count} 页</span>
-                </span>
+            ) : reading.status === "failed" || reading.status === "stale" ? (
+              <p className={styles.outlineEmpty} data-tone="danger">
+                暂无可用目录
+              </p>
+            ) : (
+              <p className={styles.outlineEmpty}>
+                <span className={styles.parsingPulse} aria-hidden="true" />
+                正在解析目录…
+              </p>
+            )}
+          </ScrollArea>
+          {issue && (
+            <motion.div
+              className={styles.recovery}
+              role="status"
+              key={issue.text}
+              initial={reduced ? false : { opacity: 0, y: -3 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+            >
+              <span>{issue.text}</span>
+              {issue.action && (
+                <motion.button
+                  type="button"
+                  disabled={!!repair}
+                  onClick={() => issue.action && onRepair(reading, issue.action)}
+                  whileTap={reduced ? undefined : { scale: 0.95 }}
+                >
+                  {issue.label}
+                </motion.button>
               )}
-              {rows.length > 0 && (
-                <span className={styles.fact} title="目录条目">
-                  <ListTree className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
-                  <span className={styles.factValue}>{rows.length} 章</span>
-                </span>
-              )}
-              {blocks && (
-                <span className={styles.fact} title={markdown ? "段落数" : "文字块数"}>
-                  <Layers className={styles.factIcon} size={13} strokeWidth={1.7} aria-hidden />
-                  <span className={styles.factValue}>
-                    {blocks.blocks.length} {markdown ? "段" : "块"}
-                  </span>
-                </span>
-              )}
-            </div>
+            </motion.div>
+          )}
+          <footer className={styles.footer}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-expanded={showInfo}
+              onClick={() => setShowInfo(!showInfo)}
+            >
+              文献信息
+              <ChevronDown className={styles.chevron} size={14} aria-hidden />
+            </Button>
+            <Badge size="sm" tone={STATUS[reading.status].tone} dot>
+              {STATUS[reading.status].label}
+            </Badge>
             <ExperimentDesk
               key={reading.id}
               file={reading}
               blocks={blocks}
               onJump={onJumpOutline}
             />
-            {issue && (
-              <motion.div
-                className={styles.recovery}
-                role="status"
-                key={issue.text}
-                initial={reduced ? false : { opacity: 0, y: -3 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, ease: "easeOut" }}
-              >
-                <span>{issue.text}</span>
-                {issue.action && (
-                  <motion.button
-                    type="button"
-                    disabled={!!repair}
-                    onClick={() => issue.action && onRepair(reading, issue.action)}
-                    whileTap={reduced ? undefined : { scale: 0.95 }}
-                  >
-                    {issue.label}
-                  </motion.button>
-                )}
-              </motion.div>
-            )}
-          </div>
-
-          <section className={styles.outlineSection} aria-label="文献目录">
-            <div className={styles.outlineHead}>
-              <span className={styles.outlineHeadLabel}>目录</span>
-              {outlineCounter ? (
-                <span className={styles.outlineHeadMeta}>{outlineCounter}</span>
-              ) : null}
-            </div>
-
-            <ScrollArea className={styles.outlineScroll} label="文献信息分区内容" fade={18}>
-              {rows.length > 0 ? (
-                <ol className={styles.outlineList} ref={outlineRef}>
-                  <motion.span
-                    className={styles.activeRailBar}
-                    aria-hidden="true"
-                    style={{
-                      y: barTop,
-                      height: barHeight,
-                      opacity: barOpacity,
-                    }}
-                  />
-                  {rows.map(({ entry, depth }) => (
-                    <OutlineItem
-                      key={entry.key}
-                      entry={entry}
-                      depth={depth}
-                      active={entry.key === activeKey}
-                      onJump={onJumpOutline}
-                    />
-                  ))}
-                </ol>
-              ) : blocks ? (
-                <p className={styles.outlineEmpty}>本文档无大纲</p>
-              ) : outlineFailed ? (
-                <div className={styles.recovery} role="status">
-                  <span>目录暂时没加载出来</span>
-                  <button type="button" onClick={onReloadOutline}>
-                    重新加载
-                  </button>
+            {showInfo && (
+              <div className={styles.info}>
+                <div>{reading.name}</div>
+                <div className={styles.facts}>
+                  <span>{formatSize(reading.size_bytes)}</span>
+                  {blocks && !markdown && <span>{blocks.page_count} 页</span>}
+                  {rows.length > 0 && <span>{rows.length} 章</span>}
+                  {blocks && (
+                    <span>
+                      {blocks.blocks.length} {markdown ? "段" : "块"}
+                    </span>
+                  )}
                 </div>
-              ) : reading.status === "failed" || reading.status === "stale" ? (
-                <p className={styles.outlineEmpty} data-tone="danger">
-                  暂无可用目录
-                </p>
-              ) : (
-                <p className={styles.outlineEmpty}>
-                  <span className={styles.parsingPulse} aria-hidden="true" />
-                  正在解析目录…
-                </p>
-              )}
-            </ScrollArea>
-          </section>
+              </div>
+            )}
+          </footer>
         </>
       ) : (
         summary
