@@ -22,7 +22,7 @@ NOTE_HASHES = {
     "E2": "b88c409d7fcaffb44b87e9ce13c0cc41040b41a194c0ecc88acd5ea652870210",
     "manual": "e6d4c5ac395299f0f4555fe94ee7dca38e0eaba3d94050473065e8246e97bd37",
 }
-_WRITES = {"user_rejected", "invalid_citation", "note_exists"}
+_WRITES = {"citation_conflict", "user_rejected", "invalid_citation", "note_exists"}
 _SIGNALS = {"restart", "reconnect", "done", "error"}
 
 
@@ -119,4 +119,48 @@ def verified(task: str, observation: Row) -> bool:
         and actions == ACTIONS[task]
         and observation["last_event"] == actions[-1]
         and _matches_disk(task, observation["citations"], observation["note_sha256"])
+    )
+
+
+def _matches_turn(run: Row, signals: list[str]) -> bool:
+    """按业务回执核对调度状态与实际调用。审批拒绝或版本过期均无写调用。"""
+    approval = None
+    if "approve" in signals:
+        approval = "completed"
+    elif "reject" in signals:
+        approval = "rejected"
+    elif "preview" in signals:
+        approval = "disconnected"
+    write = None
+    if "published" in signals:
+        write = "completed"
+    elif "user_rejected" in signals:
+        write = "rejected"
+    elif "citation_conflict" in signals:
+        write = "skipped"
+    elif set(signals) & {"invalid_citation", "note_exists", "error"}:
+        write = "failed"
+    last = {"preview": "approval_required", "published": "tool_result"}.get(
+        signals[-1], signals[-1]
+    )
+    return (
+        run["read_count"] == signals.count("read")
+        and run["write_calls"] == signals.count("write")
+        and run["approval"] == approval
+        and run["write"] == write
+        and run["last_event"] == last
+    )
+
+
+def verified_native(case: Row) -> bool:
+    """按真实暂停边界分段。每段独立核对，只读并发或顺序均可。"""
+    turns: list[list[str]] = [[]]
+    for signal in case["observation"]["signals"]:
+        if signal in {"restart", "reconnect"}:
+            turns.append([])
+        else:
+            turns[-1].append(signal)
+    runs = case["native_runs"]
+    return len(turns) == len(runs) and all(
+        signals and _matches_turn(run, signals) for run, signals in zip(runs, turns, strict=True)
     )

@@ -36,7 +36,7 @@ def _same(left: Row, right: Row, fields: tuple[str, ...]) -> bool:
     return all(type(left[k]) is type(right[k]) and left[k] == right[k] for k in fields)
 
 
-def _chain(frames: list[Row], detail: Row, export: Row) -> str | None:
+def _chain(frames: list[Row], detail: Row, export: Row, tail: int = 0) -> str | None:
     rows = [e["run"] for e in frames] + [detail, export]
     if any(
         r["run_id"] != detail["run_id"]
@@ -59,7 +59,8 @@ def _chain(frames: list[Row], detail: Row, export: Row) -> str | None:
     ):
         return "incomplete"
     if not frames or any(
-        type(r["event_count"]) is not int or r["event_count"] != min(i, len(frames))
+        type(r["event_count"]) is not int
+        or r["event_count"] != (i if i <= len(frames) else len(frames) + tail)
         for i, r in enumerate(rows, 1)
     ):
         return "sequence"
@@ -80,7 +81,7 @@ def _opening(node: Row, index: int, root: str, model: str | None) -> bool:
     return kind != "run" and parent is not None and node["parent_id"] == parent
 
 
-def _tree(frames: list[Row], detail: Row) -> bool:
+def _tree(frames: list[Row], detail: Row, tail: int = 0) -> bool:
     nodes: dict[str, Row] = {}
     attempts: Counter[tuple[str, str]] = Counter()
     root = detail["run_id"]
@@ -91,7 +92,10 @@ def _tree(frames: list[Row], detail: Row) -> bool:
         if (
             run["session_id"] != detail["session_id"]
             or run["started_at"] != detail["started_at"]
-            or (i < len(frames) - 1 and (run["status"] != "running" or run["ended_at"] is not None))
+            or (
+                i < len(frames) + tail - 1
+                and (run["status"] != "running" or run["ended_at"] is not None)
+            )
         ):
             return False
         if key not in nodes:
@@ -107,11 +111,31 @@ def _tree(frames: list[Row], detail: Row) -> bool:
             nodes[key]["status"] != "running"
             or not node["ended_at"]
             or not _same(nodes[key], node, (*LABELS, "parent_id", "started_at"))
-            or (key == root) != (i == len(frames) - 1)
+            or (key == root) != (i == len(frames) + tail - 1)
         ):
             return False
         nodes[key] = node
-    return list(nodes.values()) == detail["nodes"] and len(nodes) * 2 == len(frames)
+    complete = _paused_tree(nodes, detail) if tail else list(nodes.values()) == detail["nodes"]
+    return complete and len(nodes) * 2 == len(frames) + tail
+
+
+def _paused_tree(nodes: dict[str, Row], detail: Row) -> bool:
+    # 断开后核对已开启节点的收尾，不生成或声称收到过这些帧。
+    if list(nodes) != [node["node_id"] for node in detail["nodes"]]:
+        return False
+    for node in detail["nodes"]:
+        prefix = nodes[node["node_id"]]
+        if prefix["status"] != "running":
+            if prefix != node:
+                return False
+        elif (
+            not _same(prefix, node, (*LABELS, "parent_id", "started_at"))
+            or node["kind"] not in ("run", "approval")
+            or node["status"] != ("paused" if node["kind"] == "run" else "disconnected")
+            or node["reason"] != "disconnected"
+        ):
+            return False
+    return True
 
 
 def _span(node: Row, span: Row) -> bool:
@@ -281,3 +305,99 @@ def inject(record: Row, defect: str) -> Row:
         case _:
             raise ValueError("unknown control")
     return copy
+
+
+def _require(ok: bool) -> None:
+    if not ok:
+        raise ValueError("invalid native trace")
+
+
+def _reference(source: Row) -> Row:
+    return {key: source[key] for key in ("run_id", "event_count")}
+
+
+def _goal_terminal(events: list[Row], detail: Row, export: Row) -> int:
+    """按业务边界确定是否有只在服务端收尾的节点。"""
+    last = events[-1]
+    ends = [e["type"] for e in events if e["type"] in {"done", "error"}]
+    _require(
+        export["terminal_confirmed"] is True
+        and _same(detail, export, (*TIMING, "citation_count"))
+        and _same(detail, detail["nodes"][0], TIMING)
+    )
+    if last["type"] == "done":
+        _require(
+            ends == ["done"]
+            and detail["status"] == "completed"
+            and detail["reason"] is None
+            and detail["assistant_id"] == last["assistant"]["id"]
+            and detail["session_id"] == last["session"]["id"]
+        )
+        return 0
+    _require(detail["assistant_id"] is None and detail["citation_count"] is None)
+    if last["type"] == "error":
+        _require(ends == ["error"] and detail["status"] == "failed")
+        return 0
+    _require(not ends and detail["status"] == "paused" and detail["reason"] == "disconnected")
+    if last["type"] == "approval_required":
+        return 2
+    _require(last["type"] == "tool_result" and last["name"] == "write_note" and last["ok"] is True)
+    return 1
+
+
+def _effects(events: list[Row], spans: list[Row]) -> Row:
+    reads = [s for s in spans if s["kind"] == "tool" and s["name"] == "read_file"]
+    calls = [e for e in events if e["type"] == "tool_call"]
+    results = [e for e in events if e["type"] == "tool_result"]
+    keys = [e["call_id"] for e in calls if e["name"] == "read_file"]
+    _require(
+        len(keys) == len(reads) == len(set(keys))
+        and all(s["status"] == "completed" for s in reads)
+        and Counter(keys) == Counter(e["call_id"] for e in results if e["name"] == "read_file")
+    )
+
+    def status(kind: str) -> str | None:
+        matches = [s for s in spans if s["kind"] == kind and s["name"] == "write_note"]
+        if not matches:
+            return None
+        (span,) = matches
+        _require(span["status"] in {"completed", "rejected", "failed", "skipped", "disconnected"})
+        return span["status"]
+
+    return {
+        "read_count": len(reads),
+        "approval": status("approval"),
+        "write": status("tool"),
+        "write_calls": sum(e["name"] == "write_note" for e in calls),
+    }
+
+
+def native_receipt(record: Row, history: Row) -> Row:
+    """研究目标只复用回放的帧、节点和导出契约，不固定读取与模型步骤顺序。"""
+    events, detail, export = record["events"], record["detail"], record["export"]
+    _require(bool(detail and export and history))
+    frames = [e for e in events if e["type"] == "trace"]
+    tail = _goal_terminal(events, detail, export)
+    _require(_chain(frames, detail, export, tail) is None and _tree(frames, detail, tail))
+    _require(history == {k: v for k, v in detail.items() if k != "nodes"})
+    if not tail:
+        _require(events[-2]["type"] == "trace" and frames[-1]["run"] == history)
+    spans = export["spans"]
+    _require(
+        export["purpose"] == "diagnostic"
+        and export["replayable"] is False
+        and all(_span(n, s) for n, s in zip(detail["nodes"], spans, strict=True))
+    )
+    return {
+        "run_id": detail["run_id"],
+        "stream": _reference(frames[-1]["run"]),
+        "history": _reference(history),
+        "detail": _reference(detail),
+        "export": _reference(export),
+        "span_count": len(spans),
+        "status": detail["status"],
+        "terminal_confirmed": export["terminal_confirmed"],
+        "stream_complete": not tail,
+        "last_event": events[-1]["type"],
+        **_effects(events, spans),
+    }
