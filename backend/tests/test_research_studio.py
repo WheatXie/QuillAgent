@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import update
+from starlette.types import Message, Receive, Scope, Send
 from test_agent_approval_stream import (
     USAGE,
     _parse_sse_text,
@@ -14,10 +16,13 @@ from test_agent_approval_stream import (
     _ScriptedModel,
     _StreamEnv,
 )
+from test_paper_studio import _client as _studio_client
 from test_paper_studio import desk as paper_desk
 from test_reading_context import _save
 from test_reading_context import offline as block_network
+from test_studio_assistant import _mock, _tool
 
+from quill_agent.db.models import PaperLayer, utcnow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
     ToolCallRequest,
@@ -89,6 +94,362 @@ def test_read_annotations_bound_to_active_file(
             assert event["name"] == "read_annotations" and event["ok"] is not forged
             assert not any(e["type"] == "approval_required" for e in events)
             assert ("右边是第二处标记" in result.text) is not forged
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def _streaming_client(env: _StreamEnv, queue: asyncio.Queue[dict[str, Any]]) -> httpx.AsyncClient:
+    """在真实 ASGI send 边界读取审批卡，HTTP 客户端仍等待完整 SSE。"""
+
+    async def pipe(scope: Scope, receive: Receive, send: Send) -> None:
+        async def capture(message: Message) -> None:
+            if message["type"] == "http.response.body":
+                for event in _parse_sse_text(message.get("body", b"").decode()):
+                    if event["type"] == "approval_required":
+                        queue.put_nowait(event)
+            await send(message)
+
+        await app(scope, receive, capture)
+
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=pipe),
+        base_url=f"http://test/api/sessions/{env.session_id}/",
+    )
+
+
+async def _preview(
+    api: httpx.AsyncClient, queue: asyncio.Queue[dict[str, Any]], body: dict[str, Any]
+) -> tuple[asyncio.Task[httpx.Response], dict[str, Any]]:
+    task = asyncio.create_task(api.post("turns/stream?trace=true", json=body))
+    waiting = asyncio.create_task(queue.get())
+    completed, _ = await asyncio.wait(
+        [waiting, task], return_when=asyncio.FIRST_COMPLETED, timeout=4
+    )
+    if waiting not in completed:
+        waiting.cancel()
+        if not task.done():
+            task.cancel()
+            pytest.fail("未收到审批")
+        pytest.fail(f"未收到审批 {task.result().text[-800:]}")
+    return task, waiting.result()
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_review_before_commit(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, approved: bool
+) -> None:
+    """Studio 实际预演先到 HTTP，再按唯一审批号确认或拒绝。"""
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate", page=1)])
+    )
+    sent = _mock(
+        monkeypatch, _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "术语说明"})
+    )
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            body = _body(desk, "请给第1页的 Original 添加一条批注")
+            task, event = await _preview(api, queue, body)
+            preview = event["preview"]
+            assert preview["file_id"] == desk.file_a_id and preview["version"] == 1
+            step = preview["steps"][0]
+            assert (
+                step["page"] == 1
+                and step["after"] == "术语说明"
+                and step["before"] == "Original"
+                and step["box"]
+            )
+            assert "image_png_base64" not in str(sent)
+            pending = (await paper.get("notes/archive")).json()
+            assert pending["busy"] and pending["content"]["items"] == []
+            url = "approvals/" + event["approval_id"]
+            (await api.post(url, json={"approved": approved})).raise_for_status()
+            result = await asyncio.wait_for(task, 4)
+            assert "lease" not in result.text and "不公开推理" not in result.text
+            events = _parse_sse_text(result.text)
+            assert not [e for e in events if e["type"] == "error"], result.text[-350:]
+            assert next(e for e in events if e["type"] == "tool_result")["ok"] is approved
+            done = next(e for e in events if e["type"] == "done")
+            assert ("已采纳" if approved else "未采纳") in done["assistant"]["content"]
+            saved = (await paper.get("notes/archive")).json()
+            assert not saved["busy"] and saved["version"] == 1 + approved
+            assert len(saved["content"]["items"]) == int(approved)
+            assert (await api.post(url, json={"approved": True})).status_code in (404, 409)
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("action", "prompt", "operation"),
+    [
+        (
+            "draw",
+            "在第1页加个红框",
+            {"op": "draw", "shape": "box", "points": [[0.4, 0.4], [0.6, 0.6]], "ink": "rose"},
+        ),
+        (
+            "illustrate",
+            "在第1页手绘一只猫",
+            {"op": "illustrate", "motif": "cat", "ink": "jade", "center": [0.5, 0.5]},
+        ),
+        (
+            "edit",
+            "把草稿的 FlashAttention 润色为 Fast attention",
+            {"op": "replace", "old": "FlashAttention", "text": "Fast attention"},
+        ),
+    ],
+)
+def test_natural_studio_actions(
+    desk: _StreamEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    prompt: str,
+    operation: dict[str, Any],
+) -> None:
+    """图形、手绘和草稿都先生成实际差异，不默认发送整页。"""
+    offered: list[set[str]] = []
+
+    def choose(
+        _messages: Sequence[ToolChatMessage], tools: Sequence[ToolDefinition] | None
+    ) -> ToolCompletion:
+        assert "私密左侧" not in str(_messages)
+        offered.append({t["function"]["name"] for t in tools or ()})
+        return _call("propose_studio", action=action, page=1)
+
+    _patch_agent_model(monkeypatch, _ScriptedModel([choose]))
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as studio:
+                await _save(studio, desk)
+            kind = "draft" if action == "edit" else "notes"
+            if kind == "draft":
+                base = (await paper.post("draft/open")).raise_for_status().json()
+                operation["id"] = base["content"]["blocks"][0]["id"]
+            sent = _mock(monkeypatch, _tool(operation))
+            body = _body(desk, prompt)
+            body.pop("mode")
+            task, event = await _preview(api, queue, body)
+            assert "propose_studio" in offered[0] and len(offered) == 1
+            step = event["preview"]["steps"][0]
+            assert step["operation"] == operation["op"]
+            assert "Original page" not in str(sent) and "image_png_base64" not in str(sent)
+            assert step["box"] if kind == "notes" else step["after"] == "Fast attention"
+            await api.post("approvals/" + event["approval_id"], json={"approved": True})
+            assert "已采纳" in (await asyncio.wait_for(task, 4)).text
+            saved = (await paper.get(kind + "/archive")).json()
+            assert saved["version"] == (2 if kind == "draft" else 3) and not saved["busy"]
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+async def _act(
+    case: str,
+    api: httpx.AsyncClient,
+    desk: _StreamEnv,
+    approval: str,
+    task: asyncio.Task[httpx.Response],
+) -> None:
+    if case == "reject_tamper":
+        response = await api.post(approval, json={"approved": True, "content": {"items": []}})
+        assert response.status_code in (400, 422)
+        await api.post(approval, json={"approved": False})
+    elif case == "disconnect":
+        task.cancel()
+    elif case == "stop":
+        runs = (await api.get("runs")).json()
+        (await api.post("runs/" + runs[0]["run_id"] + "/cancel")).raise_for_status()
+    else:
+        if case == "file_changed":
+            (desk.projects_dir / desk.project_id / "flash_attention.pdf").write_bytes(b"changed")
+        else:
+            async with desk.session_factory() as db:
+                await db.execute(
+                    update(PaperLayer)
+                    .where(PaperLayer.file_id == desk.file_a_id)
+                    .values(lease_until=utcnow())
+                )
+                await db.commit()
+        await api.post(approval, json={"approved": True})
+
+
+@pytest.mark.parametrize("case", ["reject_tamper", "stop", "disconnect", "file_changed", "expired"])
+def test_lease_and_terminal_boundaries(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """网络断开、显式停止、超期和换版都只能丢弃预演，不改变纸面。"""
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate", page=1)])
+    )
+    _mock(
+        monkeypatch, _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "私密候选"})
+    )
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            task, event = await _preview(api, queue, _body(desk, "添加批注"))
+            approval = "approvals/" + event["approval_id"]
+            await _act(case, api, desk, approval, task)
+            if case == "disconnect":
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+                async with asyncio.timeout(1):
+                    while (await paper.get("notes/archive")).json()["busy"]:  # noqa: ASYNC110  只能通过 HTTP 观察断开后的异步回收
+                        await asyncio.sleep(0.01)
+            else:
+                output = await asyncio.wait_for(task, 4)
+                assert "已采纳" not in output.text
+            saved = (await paper.get("notes/archive")).json()
+            assert saved["version"] == 1 and not saved["busy"] and not saved["content"]["items"]
+            assert (await api.post(approval, json={"approved": True})).status_code in (404, 409)
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("prompt", "args", "error"),
+    [
+        ("给蓝色那个批注补充一句", {"action": "annotate"}, "studio_ambiguous"),
+        ("添加批注", {"action": "annotate", "file_id": "foreign"}, "studio_invalid"),
+        ("添加批注", {"action": "annotate", "page": 99}, "studio_invalid"),
+        ("解释这些指标的变化", {"action": "edit"}, "studio_invalid"),
+        ("添加批注", {"action": "annotate"}, "studio_unsafe"),
+    ],
+)
+def test_blocked_proposals(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, prompt: str, args: dict[str, Any], error: str
+) -> None:
+    """不可靠的目标、超范围和无法安全展示的内容不能进入审批。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", **args)]))
+    sent = _mock(
+        monkeypatch,
+        _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "sk-exampleFakeKey"}),
+    )
+
+    async def run() -> None:
+        async with (
+            _client(desk) as api,
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as studio,
+        ):
+            await _save(studio, desk)
+            result = await asyncio.wait_for(api.post("turns/stream", json=_body(desk, prompt)), 4)
+            assert "approval_required" not in result.text and "exampleFakeKey" not in result.text
+            events = _parse_sse_text(result.text)
+            assert next(e for e in events if e["type"] == "tool_result")["error"] == error
+            assert len(sent) == int(error == "studio_unsafe")
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind", ["notes", "draft"])
+def test_intervening_version_wins(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """批准时即便保留过期租约，旧预演也不得覆盖另一个版本。"""
+    action = "annotate" if kind == "notes" else "edit"
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action=action, page=1)])
+    )
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            base = (await paper.post(f"{kind}/open")).raise_for_status().json()
+            if kind == "draft":
+                prompt = "润色草稿"
+                args = {
+                    "op": "replace",
+                    "id": base["content"]["blocks"][0]["id"],
+                    "old": "FlashAttention",
+                    "text": "another",
+                }
+            else:
+                prompt = "添加批注"
+                args = {"op": "annotate", "line": 1, "quote": "Original", "text": "旧提议"}
+            _mock(monkeypatch, _tool(args))
+            task, event = await _preview(api, queue, _body(desk, prompt))
+            async with desk.session_factory() as db:
+                await db.execute(
+                    update(PaperLayer)
+                    .where(PaperLayer.file_id == desk.file_a_id, PaperLayer.kind == kind)
+                    .values(version=2)
+                )
+                await db.commit()
+            await api.post("approvals/" + event["approval_id"], json={"approved": True})
+            result = await asyncio.wait_for(task, 4)
+            assert "studio_conflict" in result.text
+            saved = (await paper.get(f"{kind}/archive")).json()
+            assert (
+                saved["version"] == 2 and saved["content"] == base["content"] and not saved["busy"]
+            )
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_no_unreviewed_replacement(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """即使标识相同，等待期间替换的候选也不属于已看过的差异。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate")]))
+    _mock(monkeypatch, _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "已展示"}))
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            task, event = await _preview(api, queue, _body(desk, "添加一条批注"))
+            async with desk.session_factory() as db:
+                row = await db.get(PaperLayer, (desk.file_a_id, "notes"))
+                assert row and row.proposal
+                item = row.proposal["content"]["items"][0]
+                row.proposal = {
+                    **row.proposal,
+                    "content": {"kind": "notes", "items": [dict(item, text="未经展示")]},
+                }
+                await db.commit()
+            await api.post("approvals/" + event["approval_id"], json={"approved": True})
+            result = await asyncio.wait_for(task, 4)
+            assert "studio_conflict" in result.text
+            current = (await paper.get("notes/archive")).json()
+            assert current["content"]["items"] == [] and not current["busy"]
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_research_planner_cannot_change_operation(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """明确画框时，规划器不能把任务换成文字批注。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="draw")]))
+    _mock(
+        monkeypatch,
+        _tool({"op": "draw", "shape": "note", "points": [[0.4, 0.5]], "text": "错误任务"}),
+    )
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api:
+            task = asyncio.create_task(api.post("turns/stream", json=_body(desk, "请画一个红框")))
+            waiting = asyncio.create_task(queue.get())
+            await asyncio.wait((task, waiting), return_when=asyncio.FIRST_COMPLETED, timeout=4)
+            if waiting.done():
+                await api.post(
+                    "approvals/" + waiting.result()["approval_id"], json={"approved": False}
+                )
+            waiting.cancel()
+            text = (await asyncio.wait_for(task, 4)).text
+            assert "approval_required" not in text and "studio_invalid" in text
         await desk.engine.dispose()
 
     asyncio.run(run())

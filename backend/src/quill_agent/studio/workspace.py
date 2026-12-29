@@ -8,6 +8,7 @@ from quill_agent.errors import ApiError, ErrorCode
 from . import operations as op
 from . import passages, store
 from .layout import Canvas
+from .research_focus import Focus
 from .search import search_draft
 from .types import CONTENT, Annotation, Box, Content, Draft, Notes, Paragraph, Point
 
@@ -90,6 +91,7 @@ class Workspace:
     selected: str | None
     page: passages.Page | None = None
     illustration: bool = False
+    focus: Focus | None = None
     _excerpts: dict[str, list[str]] = field(default_factory=dict, init=False)
     _shown: dict[int, str] = field(default_factory=dict, init=False)
 
@@ -109,9 +111,15 @@ class Workspace:
             if self.page is None:
                 raise op.RevisionError("缺少原页")
             data = _focus(self.base, self.page, self.selected)
+            if self.focus:
+                self.focus.notes(data)
             self._shown = {row["line"]: row["text"] for row in data["lines"]}
             return data
         blocks = self.base.blocks
+        if self.focus:
+            self.selected = self.focus.paragraph(self.base)
+            block = next(b for b in blocks if b.id == self.selected)
+            return {"selected": self.selected, "blocks": [self._read(block, block.text[:600])]}
         pos = next((i for i, b in enumerate(blocks) if b.id == self.selected), None)
         if self.selected and pos is None:
             raise ApiError(ErrorCode.LAYER_INVALID, "请重新选择段落")
@@ -131,6 +139,8 @@ class Workspace:
         """查当前编辑版，搜索返回的片段也需要原句精确匹配。"""
         if not isinstance(self.base, Draft):
             raise op.RevisionError("在批注模式不能搜索编辑稿")
+        if self.focus:
+            raise op.RevisionError("只能操作此次选中的段落")
         rows = {b.id: b for b in self.base.blocks if b.text}
         hits = search_draft([(b.id, b.text) for b in rows.values()], query, limit=_LOOKUP_RESULTS)
         return [self._read(rows[h["block_id"]], h["excerpt"]) for h in hits]

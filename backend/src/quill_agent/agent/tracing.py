@@ -35,12 +35,20 @@ _SAVE_WINDOW = 0.04
 _SAVE_TIMEOUT = 0.30
 _HEARTBEAT_SECONDS = 5.0
 _TOOLS = frozenset(
-    {"read_annotations", "list_files", "read_file", "search_project", "run_python", "write_note"}
+    {
+        "propose_studio",
+        "read_annotations",
+        "list_files",
+        "read_file",
+        "search_project",
+        "run_python",
+        "write_note",
+    }
 )
 _SOURCE_FIELDS = frozenset({"evidence_scout", "claim_reviewer", "team_retained"})
 _MAX_SOURCES = 4
 _NAMES = {
-    "prepare": frozenset({"reading_context", "active_file"}),
+    "prepare": frozenset({"reading_context", "active_file", "studio_preview"}),
     "agent": frozenset({"evidence_scout", "claim_reviewer"}),
     "model": frozenset({"history", "rewrite"}),
     "approval": _TOOLS,

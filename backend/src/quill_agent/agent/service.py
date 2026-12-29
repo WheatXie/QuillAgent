@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses, reading, tracing
+from quill_agent.agent import pauses, reading, studio_tools, tracing
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -1327,6 +1327,7 @@ class _AgentRunContext:
     user_refs: list[schemas.MessageRef]
     receipt: schemas.ResearchContext
     scope: pauses.RunScope
+    studio: studio_tools.Session
     snapshot: reading.Snapshot | None = None
 
     def checkpoints(self) -> CheckpointHooks:
@@ -1341,7 +1342,7 @@ class _AgentRunContext:
             async with SessionFactory() as db:
                 await pauses.prepare_action(db, self.scope)
 
-        return CheckpointHooks(save_step, before_action)
+        return CheckpointHooks(save_step, before_action, studio=self.studio)
 
 
 async def _resolve_agent_scope(
@@ -1480,6 +1481,7 @@ async def _prepare_agent_run(
         receipt["resumed_steps"] = int(restored.get("step", {}).get("step_count", 0))
     return _AgentRunContext(
         graph=_build_agent_graph(tool_ctx, settings),
+        studio=studio_tools.Session(SessionFactory, settings),
         snapshot=choice.snapshot,
         thread_id=f"{session_id}:{new_id()}",
         initial_input=dict(initial),
@@ -1600,7 +1602,7 @@ async def _run_agent_segment(
                     with _pending_approval(session_id, str(event.get("approval_id", ""))) as future:
                         async with tracing.span("approval", str(event.get("tool", ""))) as step:
                             yield event
-                            approved = await future
+                            approved = await ctx.studio.wait(future)
                             if not approved:
                                 step.status, step.reason = "rejected", "user_rejected"
                             outcome.next_resume = {"approved": approved}
@@ -1668,9 +1670,12 @@ async def _agent_stream_events(
             scoped_file_id=scoped_file_id,
             choice=choice,
         )
-        async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
-            async for event in stream:
-                yield event
+        try:
+            async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
+                async for event in stream:
+                    yield event
+        finally:
+            await ctx.studio.close()
     except ApiError as exc:
         yield {"type": "error", "message": exc.message}
 

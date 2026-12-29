@@ -447,10 +447,10 @@ class StreamTurn(CreateTurn):
         return self
 
 
-class ApprovalDecision(BaseModel):
+class ApprovalDecision(Record):
     """人工审批工具执行的裁决请求体。"""
 
-    approved: bool
+    approved: bool = Field(strict=True)
 
 
 class ApprovalDecisionOut(TypedDict):
