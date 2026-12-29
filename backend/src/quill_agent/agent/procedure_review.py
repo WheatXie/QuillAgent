@@ -88,14 +88,25 @@ class View(agreements.Revision):
     items: list[Item]
 
 
+class Consent(Record):
+    """已审阅的具体步骤、来源及适用任务发生变化时必须重新征求同意。"""
+
+    status: Literal["approved", "rejected", "revoked"]
+    stamp: str
+
+
+def _stamp(item: Item) -> str:
+    tasks = sorted(name for name, actions in procedures.TASKS.items() if item.action in actions)
+    payload = item.model_dump_json(exclude={"status"})
+    return sha256(f"{tasks}:{payload}".encode()).hexdigest()
+
+
 class Ledger(Record):
     """只保存反馈指针。关闭后重新启用会轮换代号。"""
 
     generation: str = Field(default_factory=new_id)
     signals: list[Observation] = Field(default_factory=list, max_length=procedures.MAX_SOURCES)
-    decisions: dict[Behavior, Literal["approved", "rejected", "revoked"]] = Field(
-        default_factory=dict
-    )
+    decisions: dict[Behavior, Consent] = Field(default_factory=dict)
 
 
 def capture(
@@ -224,7 +235,8 @@ def _item(project: Project, key: Behavior, ledger: Ledger, sources: list[Source]
     elif procedures.derive(
         events, project_id=project.id, cutoff=project.memory_version + 1, task=task
     ):
-        item.status = ledger.decisions.get(key, "pending")
+        decision = ledger.decisions.get(key)
+        item.status = decision.status if decision and decision.stamp == _stamp(item) else "pending"
     return item
 
 
@@ -248,9 +260,11 @@ def _decide(ledger: Ledger, view: View, form: Decision) -> None:
         ledger.signals = [s for s in ledger.signals if s.behavior != key]
         ledger.decisions.pop(key, None)
     elif item.status == "pending" and form.action in ("approve", "reject"):
-        ledger.decisions[key] = "approved" if form.action == "approve" else "rejected"
+        ledger.decisions[key] = Consent(
+            status="approved" if form.action == "approve" else "rejected", stamp=_stamp(item)
+        )
     elif item.status == "approved" and form.action == "revoke":
-        ledger.decisions[key] = "revoked"
+        ledger.decisions[key] = Consent(status="revoked", stamp=_stamp(item))
     else:
         raise ApiError(ErrorCode.MEMORY_CONFLICT)
 
@@ -282,7 +296,7 @@ async def snapshot(
     generation = f"{gate.version}:{ledger.generation}" if ledger else ""
     items = await _items(db, current, project, ledger, generation) if ledger else []
     token = sha256(
-        f"{session.id}:{session.memory_epoch}:{current.version}:{items}".encode()
+        f"{session.id}:{session.memory_epoch}:{current.version}:{[(i.status, _stamp(i)) for i in items]}".encode()
     ).hexdigest()
     view = View(version=token, enabled=bool(ledger), items=items)
     return view, ledger, generation

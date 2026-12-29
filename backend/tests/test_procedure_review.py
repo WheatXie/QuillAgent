@@ -9,6 +9,7 @@ from test_agent_approval_stream import _multitool_model, _patch_agent_model, _St
 from test_agent_memory import _run, _setup, _turn, _update_file
 from test_project_memory import _client, _confirm, _create, _forget, _switch
 
+from quill_agent.agent import procedure_review
 from quill_agent.db.models import Project, new_id, utcnow
 
 
@@ -248,5 +249,22 @@ def test_other_project_cannot_reuse_receipt(
                 "signal": "correction",
             }
             assert (await api.post(_path(sid) + "/feedback", json=form)).status_code == 409
+
+    _run(env, run)
+
+
+def test_new_checklist_text_cannot_inherit_consent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """候选短语更新必须重新审阅同一行为。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+
+    async def run() -> None:
+        async with _client() as api:
+            await _pending(api, env, monkeypatch)
+            await _submit(api, env.session_id, "/review", behavior=KEY, action="approve")
+            monkeypatch.setitem(procedure_review.LABELS, "check_source", "更新后的只读步骤")
+            current = (await api.get(_path(env.session_id))).json()
+            assert current["items"][0]["status"] == "pending"
 
     _run(env, run)
