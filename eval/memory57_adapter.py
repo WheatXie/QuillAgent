@@ -10,7 +10,7 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Literal
 
@@ -22,9 +22,10 @@ ARMS: tuple[Arm, ...] = ("A", "B", "C")
 
 @dataclass(frozen=True, slots=True)
 class ProductSignal:
-    """A procedure event paired with the product-validated source pointer."""
+    """A project-scoped product observation paired with its validated source."""
 
-    event: procedures.Event
+    project_id: str
+    observation: procedure_review.Observation
     source: procedure_review.Source | None
 
 
@@ -51,7 +52,7 @@ class PreparedArms:
     case_id: str
     memory_text: Mapping[Arm, str]
     step_codes: Mapping[Arm, tuple[str, ...]]
-    fact_keys: Mapping[Arm, tuple[str, ...]]
+    preference_keys: Mapping[Arm, tuple[str, ...]]
     step_source_counts: Mapping[str, int]
     step_source_sha256: Mapping[str, str]
     rejected_source_count: int
@@ -64,17 +65,19 @@ class PreparedArms:
 
 
 def _source_matches(signal: ProductSignal) -> bool:
-    event, source = signal.event, signal.source
+    observation, source = signal.observation, signal.source
     if source is None:
         return False
     return (
-        event.source_id == source.message_id
-        and event.session_id == source.session_id
-        and event.signal == source.signal
-        and event.tool == source.tool
-        and event.at >= 0
-        and event.success is True
+        observation.message_id == source.message_id
+        and observation.signal == source.signal
+        and observation.at >= 0
     )
+
+
+def preference_key_code(key: str) -> str | None:
+    """Expose only the product's fixed preference vocabulary in score artifacts."""
+    return key if key in agreements.VALUES else None
 
 
 def _visible_signals(
@@ -91,20 +94,22 @@ def _visible_signals(
     excluded_project = 0
     excluded_future = 0
     for signal in snapshot.signals:
-        event = signal.event
-        if event.project_id != snapshot.project_id:
+        observation = signal.observation
+        if signal.project_id != snapshot.project_id:
             excluded_project += 1
             continue
-        if event.at > snapshot.cutoff:
+        if observation.at > snapshot.cutoff:
             excluded_future += 1
             continue
-        if event.source_id in seen:
+        if observation.message_id in seen:
             raise ValueError("source ids must be unique in the frozen snapshot")
-        seen.add(event.source_id)
+        seen.add(observation.message_id)
         if not _source_matches(signal):
             rejected += 1
         visible.append(signal)
-    visible.sort(key=lambda row: (row.event.at, row.source.message_id), reverse=True)
+    visible.sort(
+        key=lambda row: (row.observation.at, row.observation.message_id), reverse=True
+    )
     return tuple(visible), rejected, excluded_project, excluded_future
 
 
@@ -113,16 +118,16 @@ def _review_items(
 ) -> tuple[tuple[procedure_review.Item, ...], dict[str, int], dict[str, str], int]:
     by_behavior: dict[str, list[ProductSignal]] = defaultdict(list)
     for signal in signals:
-        by_behavior[signal.event.behavior].append(signal)
+        by_behavior[signal.observation.behavior].append(signal)
 
     ledger = procedure_review.Ledger(
         generation="memory57-snapshot",
         signals=[
             procedure_review.Observation(
-                at=row.event.at,
-                message_id=row.event.source_id,
-                signal=row.event.signal,
-                behavior=row.event.behavior,
+                at=row.observation.at,
+                message_id=row.observation.message_id,
+                signal=row.observation.signal,
+                behavior=row.observation.behavior,
             )
             for row in signals
         ],
@@ -175,7 +180,8 @@ def _fingerprint(
         "agreement_view": snapshot.agreements.model_dump(mode="json"),
         "signals": [
             {
-                "event": asdict(row.event),
+                "project_id": row.project_id,
+                "observation": row.observation.model_dump(mode="json"),
                 "source": row.source.model_dump(mode="json") if row.source else None,
             }
             for row in visible
@@ -263,15 +269,17 @@ def prepare_arms(snapshot: Snapshot) -> PreparedArms:
         arm: hashlib.sha256(memory_text[arm].encode("utf-8")).hexdigest()
         for arm in ARMS
     }
-    fact_keys = tuple(item.key for item in accepted)
+    preference_keys = tuple(
+        code for item in accepted if (code := preference_key_code(item.key)) is not None
+    )
     return PreparedArms(
         case_id=snapshot.case_id,
         memory_text=memory_text,
         step_codes=step_codes_by_arm,
-        fact_keys={
+        preference_keys={
             "A": (),
-            "B": fact_keys,
-            "C": fact_keys,
+            "B": preference_keys,
+            "C": preference_keys,
         },
         step_source_counts=source_counts,
         step_source_sha256=source_hashes,

@@ -6,7 +6,7 @@ from dataclasses import replace
 
 from eval.memory57_adapter import ProductSignal, Snapshot, prepare_arms
 
-from quill_agent.agent import agreements, procedure_review, procedures
+from quill_agent.agent import agreements, procedure_review
 
 
 def _fact_view() -> agreements.View:
@@ -43,23 +43,19 @@ def _signal(session_id: str, at: int, message_id: str) -> ProductSignal:
         file_revision=3,
         block_id=f"block-{message_id}",
     )
-    event = procedures.Event(
-        project_id="project-1",
-        session_id=session_id,
+    observation = procedure_review.Observation(
+        message_id=message_id,
         at=at,
         behavior="source_before_claim",
         signal="correction",
-        source_id=message_id,
-        tool="read_file",
-        success=True,
     )
-    return ProductSignal(event=event, source=source)
+    return ProductSignal(project_id="project-1", observation=observation, source=source)
 
 
 def _decision(
     signals: tuple[ProductSignal, ...], status: str = "approved"
 ) -> procedure_review.Consent:
-    newest_first = sorted(signals, key=lambda row: row.event.at, reverse=True)
+    newest_first = sorted(signals, key=lambda row: row.observation.at, reverse=True)
     item = procedure_review.Item(
         behavior="source_before_claim",
         action="check_source",
@@ -175,11 +171,11 @@ def test_cross_project_and_mismatched_receipt_sources_are_excluded() -> None:
     other_project = _signal("s-x", 10, "m-x")
     other_project = replace(
         other_project,
-        event=replace(other_project.event, project_id="project-2"),
+        project_id="project-2",
     )
     mismatched_source = replace(
         second,
-        source=second.source.model_copy(update={"tool": "search_project"}),
+        source=second.source.model_copy(update={"message_id": "other-message"}),
     )
     valid = first
     snapshot = Snapshot(
