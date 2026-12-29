@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from qa_state_fixture import assert_state_rejections
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -31,7 +32,7 @@ def package(tmp_path_factory: pytest.TempPathFactory) -> Path:
         )
     )
     code, report = execute_plan(plan, out_root=tmp_path_factory.mktemp("controls"))
-    assert code == 0
+    assert_state_rejections(code, report)
     return Path(report["report_dir"]) / "summary.json"
 
 

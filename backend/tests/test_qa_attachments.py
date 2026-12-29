@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from qa_state_fixture import assert_state_rejections, passing_package
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -25,7 +26,7 @@ def package(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """一次真实合成脚本执行供各对照复制。"""
     plan = build_plan(SelectionRequest(evals=("agent-state", "research-goal")))
     code, report = execute_plan(plan, out_root=tmp_path_factory.mktemp("runs"))
-    assert code == 0
+    assert_state_rejections(code, report)
     return Path(report["report_dir"])
 
 
@@ -42,6 +43,18 @@ def test_detached_summary(
 def moved(package: Path, tmp_path: Path) -> Path:
     """包可以迁移和改名。"""
     return shutil.copytree(package, tmp_path / "moved") / "summary.json"
+
+
+@pytest.fixture(scope="module")
+def successful(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """通过的回放才有可迁移的指标文件。"""
+    return passing_package(tmp_path_factory.mktemp("passing")).parent
+
+
+@pytest.fixture
+def moved_success(successful: Path, tmp_path: Path) -> Path:
+    """保留原始成功包供每次篡改前独立复制。"""
+    return shutil.copytree(successful, tmp_path / "moved_success") / "summary.json"
 
 
 def test_portable(moved: Path) -> None:
@@ -70,11 +83,11 @@ def test_portable(moved: Path) -> None:
         "artifacts/2/attribution.json",
     ],
 )
-def test_symlink(moved: Path, name: str) -> None:
+def test_symlink(moved_success: Path, name: str) -> None:
     """链接到原字节也必须拒绝。"""
-    target = moved.parent / name
-    target.symlink_to(target.rename(moved.parent.parent / "private"))
-    assert verify_attachments(moved)["issues"] == ["unsafe_path"]
+    target = moved_success.parent / name
+    target.symlink_to(target.rename(moved_success.parent.parent / "private"))
+    assert verify_attachments(moved_success)["issues"] == ["unsafe_path"]
 
 
 @pytest.mark.parametrize(
@@ -206,9 +219,9 @@ def test_goal_links(moved: Path, fault: str) -> None:
         "duplicate",
     ],
 )
-def test_summary_allowlist(moved: Path, field: str) -> None:
+def test_summary_allowlist(moved_success: Path, field: str) -> None:
     """不可信摘要不得经指标、错误、路径、计数或附带登记字段夹带原文。"""
-    report = json.loads(moved.read_bytes())
+    report = json.loads(moved_success.read_bytes())
     step = report["steps"][0]
     target, key = {
         "top": (report, "raw"),
@@ -227,10 +240,10 @@ def test_summary_allowlist(moved: Path, field: str) -> None:
         "duplicate": (step["metrics"][1], "key"),
     }[field]
     target[key] = step["metrics"][0]["key"] if field == "duplicate" else "private-text"
-    moved.write_text(json.dumps(report))
-    metric_file = moved.parent / "artifacts/1/metrics.json"
+    moved_success.write_text(json.dumps(report))
+    metric_file = moved_success.parent / "artifacts/1/metrics.json"
     metric_file.write_text(json.dumps({"name": step["name"], "metrics": step["metrics"]}))
-    assert verify_attachments(moved)["issues"] == ["invalid_evidence"]
+    assert verify_attachments(moved_success)["issues"] == ["invalid_evidence"]
 
 
 def test_skips_and_launch_failure(tmp_path: Path) -> None:
@@ -351,10 +364,10 @@ def test_mixed_regression_and_offline(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "name", ["artifacts/1/metrics.json", "artifacts/1/cases.json", "artifacts/2/attribution.json"]
 )
-def test_each_attachment(moved: Path, name: str) -> None:
+def test_each_attachment(moved_success: Path, name: str) -> None:
     """逐一删除附件，保留摘要也必须报缺件。"""
-    (moved.parent / name).unlink()
-    assert verify_attachments(moved)["issues"] == ["missing_attachment"]
+    (moved_success.parent / name).unlink()
+    assert verify_attachments(moved_success)["issues"] == ["missing_attachment"]
 
 
 def test_other_run_same_name(tmp_path: Path) -> None:
@@ -431,9 +444,9 @@ def test_measurement_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert "measurement_only" in capsys.readouterr().out
 
 
-def test_missing_machine_fingerprint(moved: Path) -> None:
+def test_missing_machine_fingerprint(moved_success: Path) -> None:
     """成功的离线步骤不能抹掉与管道报告的联系。"""
-    summary = json.loads(moved.read_bytes())
+    summary = json.loads(moved_success.read_bytes())
     summary["steps"][0]["diagnostics"]["machine_report"] = None
-    moved.write_text(json.dumps(summary))
-    assert verify_attachments(moved)["issues"] == ["invalid_evidence"]
+    moved_success.write_text(json.dumps(summary))
+    assert verify_attachments(moved_success)["issues"] == ["invalid_evidence"]

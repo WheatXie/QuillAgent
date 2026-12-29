@@ -10,6 +10,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import patch
 
 import pytest
 from helpers import block, line
@@ -256,7 +257,9 @@ def _make_dual_paper_dataset(ce_mod: ModuleType) -> object:
     )
 
 
-def _make_blaris_blocks_and_dataset(ce_mod: ModuleType) -> tuple[dict[str, BlocksDoc], object]:
+def _make_blaris_blocks_and_dataset(
+    ce_mod: ModuleType, *, compute: bool = False
+) -> tuple[dict[str, BlocksDoc], object]:
     """构造 blaris 短文及含可答题 q09 + 拒答题 q10 的微型评测集。"""
     budget_quote = "On RV32IMC, it requires just 548-784 B of Flash and 104-112 B of total RAM."
     cycles_quote = "We measure execution cycles via the RISC-V rdcycle64 counter."
@@ -302,10 +305,13 @@ def _make_blaris_blocks_and_dataset(ce_mod: ModuleType) -> tuple[dict[str, Block
         quote="execution cycles via the RISC-V rdcycle64 counter.",
         locator={},
     )
+    prompt = "blaris 解压器在 RV32IMC 上需要多少 Flash 和 RAM？"
+    if compute:
+        prompt += "请用 Python 计算 Flash 上下限的差值来核对范围。"
     q09 = ce_mod.QuestionItem(
         id="q09-blaris-budget",
         project_id="embedded-compression",
-        question="blaris 解压器在 RV32IMC 上需要多少 Flash 和 RAM？",
+        question=prompt,
         tags=("single_doc",),
         expected=ce_mod.ExpectedSpec(
             outcome="answer",
@@ -653,11 +659,12 @@ def test_agent_eval_multihop_full_pipeline_and_reports(tmp_path: Path) -> None:
     _assert_multihop_report_artifacts(out_dir)
 
 
-def test_agent_eval_approval_interception_and_abstain_q10(tmp_path: Path) -> None:
+@pytest.mark.parametrize("compute", [False, True], ids=["unauthorized", "approval"])
+def test_agent_eval_approval_interception_and_abstain_q10(tmp_path: Path, compute: bool) -> None:
     """触发 run_python 审批拦截（auto_approve=False）与拒答题 q10 触发 NO_EVIDENCE_REPLY。"""
     ae_mod = _load_agent_eval()
     ce_mod = _load_chunking_eval()
-    blocks_by_doc, dataset = _make_blaris_blocks_and_dataset(ce_mod)
+    blocks_by_doc, dataset = _make_blaris_blocks_and_dataset(ce_mod, compute=compute)
 
     out_dir = tmp_path / "approval_abstain_report"
     cfg = ae_mod.AgentEvalConfig(
@@ -667,23 +674,25 @@ def test_agent_eval_approval_interception_and_abstain_q10(tmp_path: Path) -> Non
         auto_approve=False,
     )
 
-    res = asyncio.run(
-        ae_mod.run_agent_eval(
-            dataset,
-            config=cfg,
-            blocks_by_doc=blocks_by_doc,
-            model_caller=_ApprovalAndAbstainModel(),
-            embed_fn=_stub_embed,
-            rerank_fn=_stub_rerank,
-            embedding_model_id="stub-emb",
-            embedding_dimensions=4,
-            reranker_model_id="stub-rr",
-            retrieval_settings_loader=_unconfigured_retrieval,
+    with patch("quill_agent.agent.tools.run_python_sandbox") as sandbox:
+        res = asyncio.run(
+            ae_mod.run_agent_eval(
+                dataset,
+                config=cfg,
+                blocks_by_doc=blocks_by_doc,
+                model_caller=_ApprovalAndAbstainModel(),
+                embed_fn=_stub_embed,
+                rerank_fn=_stub_rerank,
+                embedding_model_id="stub-emb",
+                embedding_dimensions=4,
+                reranker_model_id="stub-rr",
+                retrieval_settings_loader=_unconfigured_retrieval,
+            )
         )
-    )
 
-    assert res.metrics.approval_triggered_total == 1
-    assert res.metrics.approval_rejected_total == 1
+        sandbox.assert_not_called()
+    assert res.metrics.approval_triggered_total == int(compute)
+    assert res.metrics.approval_rejected_total == int(compute)
     assert res.metrics.approval_approved_total == 0
     assert res.metrics.abstain_question_count == 1
     assert res.metrics.abstain_correct_count == 1
@@ -694,7 +703,13 @@ def test_agent_eval_approval_interception_and_abstain_q10(tmp_path: Path) -> Non
     assert res.metrics.tool_distribution["run_python"] == 1
 
     q_by_id = {q.question_id: q for q in res.questions}
-    assert q_by_id["q09-blaris-budget"].approval_rejected == 1
+    assert q_by_id["q09-blaris-budget"].approval_rejected == int(compute)
+    if not compute:
+        [attempt] = [
+            t for t in q_by_id["q09-blaris-budget"].tool_trace if t["name"] == "run_python"
+        ]
+        assert attempt["error"] == "tool_not_allowed"
+        assert attempt.get("approved") is None
     assert q_by_id["q10-blaris-energy"].final_answer == NO_EVIDENCE_REPLY
     assert q_by_id["q10-blaris-energy"].abstain_correct is True
     assert q_by_id["q10-blaris-energy"].forged_citation_count == 0
