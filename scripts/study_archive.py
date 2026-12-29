@@ -381,6 +381,15 @@ class Projection:
         """章节、留存量、需复核段落和逐节映射均通过顺序号定位。"""
         sections = []
         for child in node.walk():
+            if (
+                child.tag == "details"
+                and any(c.omitted for c in child.children)
+                and not any(
+                    c.tag == "p" and c.plain() and not policy.reason(c.plain())
+                    for c in child.children
+                )
+            ):
+                raise ValueError("edit")
             if child.tag in {"h1", "h2", "section"} and ("id" in child.attrs or page == "qa"):
                 target = self.ids.get((page, child.seq), slug)
                 sections.append({"seq": child.seq, "tag": child.tag, "target": target})
