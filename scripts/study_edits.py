@@ -1,4 +1,4 @@
-"""本机编辑清单只含受控分类，盖写仅允许替换可见的纯文字。"""
+"""本机编辑清单只含受控分类，按锚点替换纯文字或排除已复核的普通段落。"""
 
 import hashlib
 import re
@@ -151,6 +151,7 @@ HEADING_QUESTION = re.compile(
 HEADINGS = {"h1", "h2", "h3", "h4"}
 BODY = {"p", "li", "dd", "dt", "blockquote", "pre", "small", "td", "th", "figcaption", "svg"}
 INLINE = {"", "b", "strong", "i", "span", "small", "em", "u", "br"}
+CONTAINERS = {"root", "html", "body", "main", "article", "section", "header", "aside", "div"}
 Row = dict[str, Any]
 
 
@@ -164,16 +165,23 @@ def topics(value: str) -> list[str]:
 
 
 def check(change: Row) -> None:
-    """仅允许无标记、无敏感字段的纯文字。"""
-    if not isinstance(change, dict) or set(change) != {"article", "seq", "anchor", "text"}:
-        raise ValueError("edit")
-    text = change["text"]
+    """每个锚点只允许一项操作，排除原因固定，文字仍按原规则校验。"""
+    binding = {"article", "seq", "anchor"}
     if (
-        not isinstance(change["article"], str)
+        not isinstance(change, dict)
+        or not binding <= change.keys()
+        or not isinstance(change["article"], str)
         or not re.fullmatch(r"A[0-9]{3}", change["article"])
         or type(change["seq"]) is not int
         or not isinstance(change["anchor"], str)
         or not re.fullmatch(r"[0-9a-f]{64}", change["anchor"])
+    ):
+        raise ValueError("edit")
+    if change.keys() == binding | {"omit"} and change["omit"] == "frontend":
+        return
+    text = change.get("text")
+    if (
+        change.keys() != binding | {"text"}
         or not isinstance(text, str)
         or not 0 < len(text.strip()) <= 4096
         or not text.isprintable()
@@ -228,6 +236,33 @@ def classify(node: "Node", title: "Node") -> tuple[str, list[str]]:
     return role, reasons
 
 
+def _paragraphs(node: "Node") -> set[int]:
+    """只沿普通正文容器查找段落，避免进入样本、表格或交互区域。"""
+    if node.tag == "p":
+        return {node.seq}
+    if node.tag not in CONTAINERS or any(
+        k.startswith("on") or k in {"role", "contenteditable", "tabindex", "data-panel"}
+        for k in node.attrs
+    ):
+        return set()
+    return {seq for child in node.children for seq in _paragraphs(child)}
+
+
+def _plain(node: "Node") -> bool:
+    """链接仅允许随整段排除，既有文字替换仍不得跨链接。"""
+    for child in node.walk():
+        if child is not node and child.tag not in INLINE | {"a"}:
+            return False
+        allowed = {"class", "title", "style"}
+        if child.tag == "a":
+            allowed.add("href")
+            if ":" in child.attrs.get("href", ""):
+                return False
+        if child.attrs.keys() - allowed or (child.tag == "i" and "style" in child.attrs):
+            return False
+    return True
+
+
 class Editor:
     """源页指纹、篇号和原始元素序号共同约束每次编辑。"""
 
@@ -241,7 +276,7 @@ class Editor:
             key = change["article"], change["seq"], change["anchor"]
             if key in self.pending:
                 raise ValueError("edit")
-            self.pending[key] = change["text"]
+            self.pending[key] = change.copy()
 
     def prepare(self, index: int, root: "Node", digest: str) -> None:
         """在内容过滤前建立清单，跳过已经隔离的样本、控件及私有材料。"""
@@ -249,6 +284,7 @@ class Editor:
         title = next(c for c in root.walk() if c.tag in {"h1", "h2"})
         nodes = visible(root)
         nearby = context(nodes)
+        paragraphs = _paragraphs(root)
         for node in nodes:
             tag = node.tag
             raw = node.plain()
@@ -262,6 +298,9 @@ class Editor:
             editable = tag not in {"svg", "pre"} and all(
                 c.tag in INLINE and "id" not in c.attrs for c in node.walk() if c is not node
             )
+            omittable = (
+                "mixed" in reasons and tag == "p" and node.seq in paragraphs and _plain(node)
+            )
             self.queue.append(
                 {
                     "article": article,
@@ -274,11 +313,17 @@ class Editor:
                     "topics": topics(raw),
                     "context": nearby.get(node.seq, []),
                     "editable": editable,
+                    "omittable": omittable,
                     "chars": len(raw),
                 }
             )
-            replacement = self.pending.pop((article, node.seq, anchor), None)
-            if replacement is not None:
-                if not editable:
-                    raise ValueError("edit")
-                node.children = [type(node)("", {}, node.seq, text=replacement)]
+            change = self.pending.pop((article, node.seq, anchor), None)
+            if change is None:
+                continue
+            if "omit" in change and omittable:
+                node.omitted = True
+                node.children.clear()  # 无锚点的空段由投影跳过，不再计入重复段落。
+            elif "text" in change and editable:
+                node.children = [type(node)("", {}, node.seq, text=change["text"])]
+            else:
+                raise ValueError("edit")

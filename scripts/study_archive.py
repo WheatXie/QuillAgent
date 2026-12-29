@@ -102,6 +102,7 @@ class Node:
     seq: int
     children: list["Node"] = field(default_factory=list)
     text: str = ""
+    omitted: bool = False
 
     def walk(self):
         """包括自身在内按文档顺序访问。"""
@@ -396,6 +397,8 @@ class Projection:
     def inventory(self, page: str, node: Node, slug: str) -> None:
         """为替代控件记录来源、字段和可安全投影的枚举。"""
         for child in node.walk():
+            if child.omitted:
+                self.exclude(page, child, "frontend")
             if child.tag == "p" and len(child.plain()) >= 16 and not policy.reason(child.plain()):
                 self.paragraphs.setdefault(child.plain(), []).append(
                     {"article": slug, "seq": child.seq}
@@ -410,8 +413,8 @@ class Projection:
 
     def article(self, page: str, node: Node, slug: str) -> str:
         """生成离线阅读器消费的局部片段。"""
-        self.inventory(page, node, slug)
         start = len(self.excluded)
+        self.inventory(page, node, slug)
         title = next(n.plain() for n in node.walk() if n.tag in {"h1", "h2"})
         if policy.reason(title) or policy.RESOURCE.search(title):
             title = slug
