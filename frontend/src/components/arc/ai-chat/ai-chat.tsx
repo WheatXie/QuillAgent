@@ -45,8 +45,7 @@ import {
   ChevronRight,
   Copy,
   Database,
-  FileText,
-  Paperclip,
+  Upload,
   Pencil,
   RefreshCw,
   Search,
@@ -132,7 +131,6 @@ import {
   resolveChatModel,
   resolveSlashKeyAction,
   selectedChatModel,
-  type SessionDraft,
   type SlashCommandItem,
   type SlashTrigger,
 } from "@/shell/chatHubLogic";
@@ -214,14 +212,6 @@ export interface ChatRef {
   disabled?: boolean;
 }
 
-/** A file the person attached to their message. */
-export interface ChatAttachment {
-  id: string;
-  name: string;
-  size: number;
-  type?: string;
-}
-
 export type ChatReplyStatus = "thinking" | "streaming" | "done" | "stopped" | "error";
 
 /** 当前会话的实时执行活跃态，供外层上下文栏与斜杠命令联动展示 */
@@ -245,7 +235,6 @@ export interface AiChatMessage {
   id?: string;
   role: "user" | "assistant";
   content: string;
-  attachments?: ChatAttachment[];
   /** Model id that wrote an assistant message. */
   model?: string;
   reasoning?: string;
@@ -359,6 +348,8 @@ export interface AiChatProps {
   pausedContent?: ReactNode;
   /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
   chatId?: string;
+  /** 选中的文件直接导入项目，不参与消息发送。 */
+  sourceImport?: { accept: string; disabled: boolean; onImport: (files: File[]) => void };
   /** 输入区底部范围切换插槽（一步切换当前论文 / 全项目） */
   composerScope?: ReactNode;
   /** 输入区顶部轻量状态条插槽（仅在非默认模式或协作核对开启时渲染） */
@@ -449,7 +440,6 @@ interface ThreadReply {
 interface TurnVersion {
   id: string;
   prompt: string;
-  attachments?: ChatAttachment[];
   /** 提问时的上下文，重试与编辑沿用 */
   meta?: unknown;
   reply: ThreadReply;
@@ -873,12 +863,6 @@ function Versions({
 
 /* --------------------------------------------------------------- composer */
 
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 /** 发送 / 追加主动作按钮：静止发问、运行中支持追加时继续作为发送键，按压可取消回弹 */
 function SendStopButton({
   busy,
@@ -1014,9 +998,7 @@ function Composer({
   onAuthorizeVisualOnce,
   waitingApproval,
   placeholder,
-  attachments,
-  onAttach,
-  onRemove,
+  sourceImport,
   inputRef,
   reduced,
   models,
@@ -1051,9 +1033,7 @@ function Composer({
   onAuthorizeVisualOnce?: () => void;
   waitingApproval: boolean;
   placeholder: string;
-  attachments: ChatAttachment[];
-  onAttach: (files: File[]) => void;
-  onRemove: (id: string) => void;
+  sourceImport?: AiChatProps["sourceImport"];
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   reduced: boolean;
   models: ChatModel[];
@@ -1204,7 +1184,7 @@ function Composer({
     return () => document.removeEventListener("pointerdown", handleOutside);
   }, [menuOpen, triggerToken]);
 
-  const hasContent = Boolean(value.trim()) || attachments.length > 0;
+  const hasContent = Boolean(value.trim());
   const firstWs = value.search(/\s/);
   const firstTokenEnd = firstWs === -1 ? value.length : firstWs;
   const hasLeadingSlashCommand = Boolean(
@@ -1426,44 +1406,6 @@ function Composer({
 
       {composerBanner ? <div className={styles.composerBanner}>{composerBanner}</div> : null}
 
-      <AnimatePresence initial={false}>
-        {attachments.length > 0 ? (
-          <motion.div
-            key="files"
-            className={styles.clip}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={
-              reduced
-                ? { duration: 0 }
-                : {
-                    height: RESIZE,
-                    opacity: { duration: 0.16, ease: [...ENTER] },
-                  }
-            }
-          >
-            <ul className={styles.attachRow} aria-label="附件">
-              {attachments.map((file) => (
-                <li key={file.id} className={styles.attachChip}>
-                  <FileText size={13} strokeWidth={1.75} aria-hidden="true" />
-                  <span className={styles.attachName}>{file.name}</span>
-                  <span className={styles.attachSize}>{formatSize(file.size)}</span>
-                  <button
-                    type="button"
-                    className={styles.attachRemove}
-                    aria-label={`移除 ${file.name}`}
-                    onClick={() => onRemove(file.id)}
-                  >
-                    <X size={13} strokeWidth={1.75} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
       {/* 文本输入独占整行宽度：在 300px 窄栏里把可打字宽度留满 */}
       <div className={styles.composerFieldWrap}>
         <div className={styles.field} style={{ height: fieldHeight }}>
@@ -1613,28 +1555,34 @@ function Composer({
           </Tooltip>
         ) : null}
 
-        <Tooltip content="添加附件">
-          <button
-            type="button"
-            className={styles.composerIconBtn}
-            aria-label="添加附件"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Paperclip size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </Tooltip>
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          hidden
-          tabIndex={-1}
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? []);
-            if (files.length) onAttach(files);
-            event.target.value = "";
-          }}
-        />
+        {sourceImport ? (
+          <>
+            <Tooltip content="导入文献到当前项目，不发送聊天消息">
+              <button
+                type="button"
+                className={styles.composerIconBtn}
+                aria-label="导入文献到当前项目"
+                disabled={sourceImport.disabled}
+                onClick={() => fileRef.current?.click()}
+              >
+                <Upload size={15} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={sourceImport.accept}
+              multiple
+              hidden
+              disabled={sourceImport.disabled}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length && !sourceImport.disabled) sourceImport.onImport(files);
+              }}
+            />
+          </>
+        ) : null}
 
         {composerScope ? <div className={styles.composerScopeSlot}>{composerScope}</div> : null}
 
@@ -1781,16 +1729,6 @@ function UserRow({
       ) : (
         <div className={styles.userStack}>
           <div className={styles.bubble}>
-            {version.attachments && version.attachments.length > 0 ? (
-              <ul className={styles.bubbleFiles} aria-label="附件">
-                {version.attachments.map((file) => (
-                  <li key={file.id}>
-                    <FileText size={14} strokeWidth={1.75} aria-hidden="true" />
-                    {file.name}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
             {version.prompt ? (
               <p className={styles.bubbleText}>
                 {version.prompt.split(/(`[^`\n]+`)/g).map((part, index) =>
@@ -2540,7 +2478,6 @@ function threadFromMessages(messages: AiChatMessage[], prefix: string, playModel
       const version: TurnVersion = {
         id: `${prefix}-v${index}`,
         prompt: message.content,
-        attachments: message.attachments,
         meta: message.meta,
         reply: newReply(`${prefix}-r${index}`, playModel ?? ""),
         next: null,
@@ -2676,6 +2613,7 @@ function revealNext(text: string, shown: number, words: number, streamDone: bool
 
 /** The chat itself: header, thread, composer and the status region screen readers follow. */
 export function AiChat({
+  sourceImport,
   models = [],
   respond,
   suggestions = [],
@@ -2801,26 +2739,22 @@ export function AiChat({
   useLayoutEffect(() => {
     activeRef.current = activeId;
   }, [activeId]);
-  // 按会话 ID 隔离未发送草稿与附件，切换会话不串写；切换项目时组件按 projectId 重挂自然清空
-  const [drafts, setDrafts] = useState<Record<string, SessionDraft<ChatAttachment>>>({});
+  // 按会话 ID 隔离未发送草稿，切换会话不串写；切换项目时组件按 projectId 重挂自然清空
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const draftsRef = useRef(drafts);
   useLayoutEffect(() => {
     draftsRef.current = drafts;
   }, [drafts]);
-  const currentDraft = drafts[activeId] ?? { text: "", attachments: [] };
-  const input = currentDraft.text;
-  const attachments = currentDraft.attachments;
+  const input = drafts[activeId] ?? "";
   const setInputFor = useCallback((targetId: string, nextText: string) => {
     setDrafts((prev) => {
-      const existing = prev[targetId] ?? { text: "", attachments: [] };
-      if (existing.text === nextText) return prev;
-      if (!nextText && existing.attachments.length === 0) {
-        if (!(targetId in prev)) return prev;
+      if ((prev[targetId] ?? "") === nextText) return prev;
+      if (!nextText) {
         const copy = { ...prev };
         delete copy[targetId];
         return copy;
       }
-      return { ...prev, [targetId]: { ...existing, text: nextText } };
+      return { ...prev, [targetId]: nextText };
     });
   }, []);
   const setInput = useCallback(
@@ -2830,23 +2764,6 @@ export function AiChat({
   const [steeringSending, setSteeringSending] = useState(false);
   const steeringInFlightRef = useRef(false);
   const [steeringNotice, setSteeringNotice] = useState<string | null>(null);
-  const setAttachments = useCallback(
-    (next: ChatAttachment[] | ((current: ChatAttachment[]) => ChatAttachment[])) => {
-      const targetId = activeRef.current;
-      setDrafts((prev) => {
-        const existing = prev[targetId] ?? { text: "", attachments: [] };
-        const resolved = typeof next === "function" ? next(existing.attachments) : next;
-        if (!existing.text && resolved.length === 0) {
-          if (!(targetId in prev)) return prev;
-          const copy = { ...prev };
-          delete copy[targetId];
-          return copy;
-        }
-        return { ...prev, [targetId]: { ...existing, attachments: resolved } };
-      });
-    },
-    [],
-  );
   const [missingModelRequested, setMissingModelRequested] = useState(false);
   const showMissingModel = missingModelRequested && !hasSendableModel;
   const onStudioAppliedRef = useRef(onStudioApplied);
@@ -2862,10 +2779,9 @@ export function AiChat({
     const targetId = activeRef.current;
     let nextCaret = draftRequest.text.length;
     setDrafts((prev) => {
-      const existing = prev[targetId] ?? { text: "", attachments: [] };
-      const applied = applyDraftPrefix(existing.text, draftRequest.text);
+      const applied = applyDraftPrefix(prev[targetId] ?? "", draftRequest.text);
       nextCaret = applied.caret;
-      return { ...prev, [targetId]: { ...existing, text: applied.text } };
+      return { ...prev, [targetId]: applied.text };
     });
     requestAnimationFrame(() => {
       const area = inputRef.current;
@@ -3209,7 +3125,7 @@ export function AiChat({
     if (status === "done") {
       preview?.afterReply((prompt) => {
         if (activeRef.current === active.chatId && !streamRef.current && !inputRef.current?.value) {
-          sendRef.current.send(prompt, [], true);
+          sendRef.current.send(prompt, true);
         }
       });
     }
@@ -3245,7 +3161,6 @@ export function AiChat({
           id: entry.version.id,
           role: "user",
           content: entry.version.prompt,
-          attachments: entry.version.attachments,
           meta: entry.version.meta,
         });
         if (entry.turn.id === turnId) break;
@@ -3847,10 +3762,9 @@ export function AiChat({
     const reply = version?.reply;
     if (!reply) return;
 
-    const draftForChat = draftsRef.current[currentChatId] ?? { text: "", attachments: [] };
     const rawContent = options.retryEntry
       ? options.retryEntry.content
-      : (options.text ?? draftForChat.text);
+      : (options.text ?? draftsRef.current[currentChatId] ?? "");
     const sid = reply.runSessionId ?? reply.trace?.session_id ?? null;
     const rid = reply.runId ?? reply.trace?.run_id ?? null;
     const turnMode = readTurnMeta(version?.meta)?.mode ?? null;
@@ -3865,7 +3779,7 @@ export function AiChat({
       streamDone: reply.streamDone,
       inFlight: steeringInFlightRef.current,
       content: rawContent,
-      hasAttachments: options.retryEntry ? false : draftForChat.attachments.length > 0,
+      hasAttachments: false,
       hasSlashTrigger: options.retryEntry ? false : options.hasSlashTrigger,
       hasVisualConsent: options.retryEntry ? false : hasVisualConsent,
       existingCount: reply.steering.entries.filter(
@@ -3932,7 +3846,7 @@ export function AiChat({
           shouldRestoreDraftOnFailure({
             activeSessionId: activeRef.current,
             originSessionId: originChatId,
-            currentDraft: draftsRef.current[originChatId]?.text ?? "",
+            currentDraft: draftsRef.current[originChatId] ?? "",
           })
         ) {
           setInputFor(originChatId, form.content);
@@ -4108,15 +4022,9 @@ export function AiChat({
     scrollTo.current();
   }
 
-  function send(
-    text: string,
-    files: ChatAttachment[] = attachments,
-    silent = false,
-    paused?: { meta: unknown; id: string },
-  ) {
+  function send(text: string, silent = false, paused?: { meta: unknown; id: string }) {
     const prompt = text.trim();
-    if (!prompt && !files.length) return;
-    if (!prepareTurn(silent, prompt)) return;
+    if (!prompt || !prepareTurn(silent, prompt)) return;
     if (missingModelRequested) setMissingModelRequested(false);
     setSteeringNotice(null);
 
@@ -4132,7 +4040,6 @@ export function AiChat({
           {
             id: versionId,
             prompt,
-            attachments: files.length ? files : undefined,
             meta: paused?.meta ?? captureMeta?.(),
             reply: newReply(nextId("reply"), effectiveModelId),
             next: null,
@@ -4144,9 +4051,7 @@ export function AiChat({
 
     setChatList((current) =>
       current.map((item) =>
-        item.id !== chatId || item.title
-          ? item
-          : { ...item, title: titleFor(prompt || files[0].name) },
+        item.id !== chatId || item.title ? item : { ...item, title: titleFor(prompt) },
       ),
     );
 
@@ -4179,7 +4084,6 @@ export function AiChat({
           {
             id: versionId,
             prompt: prompt ?? current.prompt,
-            attachments: current.attachments,
             // 重试或编辑旧回合绝不复用一次性局部读图授权
             meta: paused?.meta ?? stripVisualFromMeta(current.meta),
             reply: newReply(nextId("reply"), effectiveModelId),
@@ -4202,7 +4106,7 @@ export function AiChat({
     ) {
       retryVersion(last.turn.id, prompt, { meta, id });
     } else {
-      send(prompt, [], true, { meta, id });
+      send(prompt, true, { meta, id });
     }
   }
 
@@ -4311,7 +4215,7 @@ export function AiChat({
     },
     refillDraft: (text) => {
       const targetId = activeRef.current;
-      const existing = draftsRef.current[targetId]?.text ?? "";
+      const existing = draftsRef.current[targetId] ?? "";
       const next = appendToDraftWithoutOverwrite(existing, text);
       setInputFor(targetId, next);
       setSteeringNotice(null);
@@ -4756,7 +4660,7 @@ export function AiChat({
                               <button
                                 type="button"
                                 className={styles.suggestion}
-                                onClick={() => send(suggestion.prompt ?? suggestion.label, [])}
+                                onClick={() => send(suggestion.prompt ?? suggestion.label)}
                               >
                                 {Icon ? (
                                   <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -4822,7 +4726,12 @@ export function AiChat({
             onAuthorizeVisualOnce={onAuthorizeVisualOnce}
             waitingApproval={waitingApproval}
             placeholder={placeholder}
-            attachments={attachments}
+            sourceImport={
+              sourceImport && {
+                ...sourceImport,
+                disabled: sourceImport.disabled || timelineRunning,
+              }
+            }
             inputRef={inputRef}
             reduced={reduced}
             models={models}
@@ -4853,22 +4762,6 @@ export function AiChat({
             onSubmit={() => send(input)}
             onSteer={({ hasSlashTrigger }) => submitSteering({ text: input, hasSlashTrigger })}
             onStop={stopReply}
-            onAttach={(files) => {
-              preview?.stop();
-              setAttachments((current) =>
-                [
-                  ...current,
-                  ...files.map((file) => ({
-                    id: nextId("file"),
-                    name: file.name,
-                    size: file.size,
-                    type: file.type,
-                  })),
-                ].slice(0, 4),
-              );
-              announce(`${files.length === 1 ? files[0].name : `${files.length} files`} attached`);
-            }}
-            onRemove={(id) => setAttachments((current) => current.filter((file) => file.id !== id))}
           />
         </div>
 

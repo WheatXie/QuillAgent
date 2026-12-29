@@ -64,11 +64,14 @@ import type { Library, Skill } from "./skillFile";
 import { refChips, type RefTarget } from "./refs";
 import { RefList } from "./RefList";
 import { JumpToSource } from "./sourceContext";
+import { SOURCE_ACCEPT } from "./markdownSource";
 import { toChatModels } from "./modelMarks";
 import styles from "./SessionsPanel.module.css";
 
 export interface SessionsPanelProps {
   hasProject: boolean;
+  importBusy: boolean;
+  onImportSources: (files: File[]) => void;
   projectId: string | null;
   sessions: Session[];
   session: Session | null;
@@ -181,6 +184,8 @@ const EMPTY_SKILLS: readonly Skill[] = [];
 
 export function SessionsPanel({
   hasProject,
+  importBusy,
+  onImportSources,
   projectId,
   sessions,
   session,
@@ -788,6 +793,11 @@ export function SessionsPanel({
                     : "输入问题，/ 命令与技能"
               }
               suggestions={SUGGESTIONS}
+              sourceImport={{
+                accept: SOURCE_ACCEPT,
+                disabled: !projectId || importBusy,
+                onImport: onImportSources,
+              }}
               composerScope={composerScope}
               composerBanner={composerBanner}
               slashItems={slashItems}
