@@ -1546,4 +1546,35 @@ OBSERVATIONS = {
         ),
         day="2026-12-30",
     ),
+    "limits208-9674587": Experiment(
+        "compact-window-qualified-evidence",
+        "runtime",
+        "#208 / #214 / #221",
+        "synthetic_mechanism_observation",
+        "local_execution",
+        "paired_marker_and_budget_counts",
+        ("limits208-9674587/register.json", "limits208-9674587/baseline.json",
+         "limits208-9674587/binding.json", "limits208-9674587/result.json"),
+        study_observations.limits208,
+        _table(
+            "压缩窗口中的条件与数值可见性",
+            "同一组 1600 字符预算下的合成前后读数。仅测片段可见，不代表语义理解；未做真实回读或模型评测。超限项未生成窗口。",
+            (
+                {"zh": "中文条件", "en": "英文适用条件", "numeric": "数值对照"},
+                "字符 {before}→{after}，目标可见 {visible_before}→{visible_after}，指针 {pointer_before}→{pointer_after}",
+                "基线→候选；目标可见和指针均按同一标记计。",
+            ),
+            (
+                {"capacity": "容量超限"},
+                "输入 {input} 字符，CONTEXT_FULL {context_full} 次",
+                "超预算后未生成窗口。",
+            ),
+            (
+                {"successful": "其余成功项"},
+                "用户消息不变 {user_unchanged}/3，工具角色保留 {tool_role}/3，历史不变 {history_unchanged}/4",
+                "前两项仅计成功窗口。",
+            ),
+        ),
+        day="2026-12-30",
+    ),
 }

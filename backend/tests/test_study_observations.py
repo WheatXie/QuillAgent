@@ -899,6 +899,40 @@ def test_compact_rounds_require_registered_codes_and_unique_pairs() -> None:
             observations._compact_arm([rows[0] | patch, *rows[1:]], scene, "production", 10)
 
 
+def test_limits208_projection_separates_capacity_from_visibility() -> None:
+    """Check before/after markers and keep the over-budget error separate."""
+    prefix = "eval/runs/folio-20261229/limits208-9674587/"
+    files = ("register", "baseline", "binding", "result")
+    hashes = dict(zip((prefix + f"{f}.json" for f in files), ("a" * 64, "b" * 64, "c" * 64, "d" * 64), strict=True))
+    ids = ("C1", "C2", "C3", "C4")
+
+    def rows(new: bool) -> list[dict]:
+        return [
+            {"case": case, "marker_code": code, "chars_before": 3500, "chars_after": None if case == "C4" else 600,
+             "marker_kept": (new and case != "C3") or case == "C3", "pointer_count": int(case != "C4"),
+             "tool_role_preserved": case != "C4", "user_message_unchanged": case != "C4", "history_unchanged": True,
+             "error_type": "ApiError" if case == "C4" else "none", "error_code": 40947 if case == "C4" else "none"}
+            for case, code in zip(ids, ("ZH_COLD", "EN_UPRIGHT", "NUMERIC", "CAPACITY"), strict=True)
+        ]
+
+    register = {"registration_id": "probe208.v1", "status": "frozen-before-baseline", "checkout": "5f08aaf", "budget_chars": 1600,
+                "scenarios": [{"id": case, "marker_code": code} for case, code in zip(ids, ("ZH_COLD", "EN_UPRIGHT", "NUMERIC", "CAPACITY"), strict=True)]}
+    baseline = {"registration": "probe208.v1", "checkout": "5f08aaf", "rows": rows(False)}
+    result = {"registration": "probe208.v1", "candidate_checkout": "9674587be84cfcce9499e6c81ae324a2a041b686", "registration_sha256": "a" * 64,
+              "validator_sha256": "e" * 64, "baseline_sha256": "b" * 64, "budget_chars": 1600, "case_count": 4, "rows": rows(True)}
+    binding = {k: result[k] for k in ("registration", "candidate_checkout", "registration_sha256", "validator_sha256", "baseline_sha256", "budget_chars", "case_count")}
+    binding["baseline_checkout"] = "5f08aaf"
+    got = observations.limits208(register, baseline, binding, result, hashes=hashes)
+    assert got["zh"]["visible_before"] == 0 and got["zh"]["visible_after"] == 1
+    assert got["numeric"]["visible_before"] == got["numeric"]["visible_after"] == 1
+    assert got["zh"]["pointer_before"] == got["zh"]["pointer_after"] == 1
+    assert got["capacity"] == {"input": 3500, "context_full": 1}
+    assert got["successful"]["history_unchanged"] == 4
+    for changed in (dict(result, registration_sha256="f" * 64), dict(result, case_count=True)):
+        with pytest.raises(ValueError, match="binding"):
+            observations.limits208(register, baseline, binding, changed, hashes=hashes)
+
+
 def _memory212_fixture() -> tuple[dict, dict, dict[str, str]]:
     states = ("conflict", "stale", "removed", "first", "other_first", "other_last", "foreign")
     base = {"accepted": [], "enabled": 1, "history": [], "normalized_bound": 1, "recalled": 0,

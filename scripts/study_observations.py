@@ -654,3 +654,65 @@ def memory212(register: Record, result: Record, *, hashes: Record) -> Record:
         "other_project_views": len(other),
         "cross_project_refused": len(foreign),
     }
+
+
+def limits208(
+    register: Record, baseline: Record, binding: Record, result: Record, *, hashes: Record
+) -> Record:
+    """Summarize the four registered synthetic windows without treating errors as content."""
+    _need(len(hashes) == 4)
+    prefix = "eval/runs/folio-20261229/limits208-9674587/"
+    reg, base = prefix + "register.json", prefix + "baseline.json"
+    bind, run = prefix + "binding.json", prefix + "result.json"
+    _bound({reg: hashes[reg], run: hashes[run]}, "limits208-9674587/register.json", result["registration_sha256"])
+    _bound({base: hashes[base], bind: hashes[bind]}, "limits208-9674587/baseline.json", binding["baseline_sha256"])
+    budget = _count(register["budget_chars"])
+    _need(
+        register["registration_id"] == baseline["registration"] == binding["registration"] == result["registration"] == "probe208.v1"
+        and register["status"] == "frozen-before-baseline"
+        and register["checkout"] == baseline["checkout"] == binding["baseline_checkout"] == "5f08aaf"
+        and binding["candidate_checkout"] == result["candidate_checkout"] == "9674587be84cfcce9499e6c81ae324a2a041b686"
+        and binding["registration_sha256"] == result["registration_sha256"]
+        and binding["validator_sha256"] == result["validator_sha256"]
+        and _count(binding["case_count"]) == _count(result["case_count"]) == len(register["scenarios"]) == 4
+        and budget == _count(binding["budget_chars"]) == _count(result["budget_chars"]) == 1600
+    )
+    old = {row["case"]: row for row in baseline["rows"]}
+    new = {row["case"]: row for row in result["rows"]}
+    _need(len(old) == len(new) == 4 and old.keys() == new.keys() == {"C1", "C2", "C3", "C4"})
+    markers = {row["id"]: row["marker_code"] for row in register["scenarios"]}
+    _need(len(markers) == 4 and markers.keys() == old.keys())
+    out: Record = {"budget": budget}
+    for case, key in (("C1", "zh"), ("C2", "en"), ("C3", "numeric")):
+        a, b = old[case], new[case]
+        _need(
+            a["marker_code"] == b["marker_code"] == markers[case]
+            and a["error_type"] == b["error_type"] == "none"
+            and type(a["marker_kept"]) is type(b["marker_kept"]) is bool
+            and _count(a["pointer_count"]) == _count(b["pointer_count"]) == 1
+            and _count(a["chars_after"]) <= budget and _count(b["chars_after"]) <= budget
+            and a["history_unchanged"] is b["history_unchanged"] is True
+            and a["user_message_unchanged"] is b["user_message_unchanged"] is True
+            and a["tool_role_preserved"] is b["tool_role_preserved"] is True
+        )
+        out[key] = {
+            "before": _count(a["chars_after"]), "after": _count(b["chars_after"]),
+            "visible_before": int(a["marker_kept"]), "visible_after": int(b["marker_kept"]),
+            "pointer_before": _count(a["pointer_count"]), "pointer_after": _count(b["pointer_count"]),
+        }
+    a, b = old["C4"], new["C4"]
+    _need(
+        a["marker_code"] == b["marker_code"] == markers["C4"] == "CAPACITY"
+        and a["error_type"] == b["error_type"] == "ApiError"
+        and _count(a["error_code"]) == _count(b["error_code"]) == 40947
+        and a["history_unchanged"] is b["history_unchanged"] is True
+        and a["chars_after"] is b["chars_after"] is None
+        and _count(a["chars_before"]) == _count(b["chars_before"])
+    )
+    out["capacity"] = {"input": _count(b["chars_before"]), "context_full": 1}
+    out["successful"] = {
+        "user_unchanged": sum(new[c]["user_message_unchanged"] is True for c in ("C1", "C2", "C3")),
+        "tool_role": sum(new[c]["tool_role_preserved"] is True for c in ("C1", "C2", "C3")),
+        "history_unchanged": 4,
+    }
+    return out
