@@ -5,6 +5,7 @@ import {
   buildApprovalDecisionPayload,
   buildManualAcceptPayload,
   buildReadingContextPayload,
+  committedNoteSteps,
   evaluateVisualConsentGuard,
   formatStepNumbers,
   groupSteps,
@@ -707,4 +708,84 @@ test("#24 decideApproval 线协议：批准可传 accepted_steps，省略走整�
     url: "/api/sessions/sid/approvals/apr_1",
     body: { approved: false },
   });
+});
+
+test("#247 仅返回已采纳的第二条 notes 操作及同页 Agent 标注", () => {
+  const preview = parseStudioPreview({
+    proposal_id: PROPOSAL_ID,
+    file_id: "f1",
+    kind: "notes",
+    version: 4,
+    expires_at: "2026-12-29T12:00:00+00:00",
+    steps: [
+      { operation: "annotate", ids: ["m1"], page: 1, before: "", after: "未采纳" },
+      {
+        operation: "draw",
+        ids: ["agent-2", "cross-page", "user-2", "old-layer"],
+        page: 2,
+        before: "",
+        after: "box",
+        box: [0.1, 0.2, 0.5, 0.6],
+        shape: "box",
+        ink: "rose",
+      },
+      { operation: "reply", ids: ["m3"], page: 2, before: "", after: "非绘图动作" },
+    ],
+  });
+  assert.ok(preview);
+  const marks = [
+    { id: "agent-2", page: 2, author: "agent" },
+    { id: "cross-page", page: 1, author: "agent" },
+    { id: "user-2", page: 2, author: "user" },
+  ];
+  const steps = committedNoteSteps(preview, [1], marks);
+  assert.deepEqual(
+    steps.map((step) => [step.operation, step.page, step.ids]),
+    [["draw", 2, ["agent-2"]]],
+  );
+});
+
+test("#247 无效框、错页/用户来源与非 annotate/draw 不进入已落盘步骤", () => {
+  const preview = parseStudioPreview({
+    proposal_id: PROPOSAL_ID,
+    file_id: "f1",
+    kind: "notes",
+    version: 4,
+    expires_at: "2026-12-29T12:00:00+00:00",
+    steps: [
+      { operation: "annotate", ids: ["user-1", "cross-page"], page: 1, before: "", after: "" },
+      {
+        operation: "draw",
+        ids: ["agent-2"],
+        page: 2,
+        before: "",
+        after: "box",
+        box: [0.1, 0.2, 0.5, 0.6],
+        shape: "box",
+        ink: "rose",
+      },
+      { operation: "reply", ids: ["agent-3"], page: 2, before: "", after: "reply" },
+    ],
+  });
+  // 无效框不能由 parser 生成，但调用边界仍须防御不可信对象。
+  const untrusted = {
+    ...preview,
+    steps: preview.steps.map((step, index) =>
+      index === 1 ? { ...step, box: [0.8, 0.2, 0.1, 0.6] } : { ...step },
+    ),
+  };
+  assert.deepEqual(
+    committedNoteSteps(
+      untrusted,
+      [0, 1, 2],
+      [
+        { id: "user-1", page: 1, author: "user" },
+        { id: "cross-page", page: 2, author: "agent" },
+        { id: "agent-2", page: 2, author: "agent" },
+        { id: "agent-3", page: 2, author: "agent" },
+      ],
+    ),
+    [],
+  );
+  assert.deepEqual(committedNoteSteps({ ...preview, kind: "draft" }, [0, 1, 2], []), []);
 });
