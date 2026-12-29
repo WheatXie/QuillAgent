@@ -1,6 +1,9 @@
 """逐题台账的生成、校验、复测配对与离线命令契约。"""
 
 import importlib
+import json
+import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -145,3 +148,132 @@ def test_earliest_evidence(ledger: ModuleType) -> None:
         ledger.build_ledger(RUN, [row], 1)
     with pytest.raises(ValueError):
         ledger.build_ledger(RUN, [row | {"status": "passed", "failure": evidence}], 1)
+
+
+def test_pair_retested_tasks(ledger: ModuleType) -> None:
+    """配对按题次，不看输入顺序，工单能追到新试验，未执行不冒充修复。"""
+    passed = {"task_id": "Q1", "attempt": 1, "status": "passed"}
+    failed = passed | {
+        "status": "failed",
+        "ticket": "F-1",
+        "failure": {"earliest_stage": "crop", "evidence_sha256": "c" * 64},
+    }
+    before = ledger.build_ledger(
+        RUN,
+        [
+            failed,
+            passed | {"attempt": 2},
+            failed | {"attempt": 3},
+            failed | {"attempt": 4},
+            passed | {"attempt": 5},
+        ],
+        5,
+    )
+    after = ledger.build_ledger(
+        RUN | {"run_id": "r2", "version": "v2", "variant": "new"},
+        [
+            failed | {"attempt": 2, "ticket": "F-2"},
+            passed | {"status": "abstained_correct"},
+            failed | {"attempt": 3, "status": "abstained_wrong"},
+            passed | {"attempt": 4, "status": "not_run"},
+            passed | {"attempt": 5},
+        ],
+        5,
+    )
+    pairs = ledger.pair_ledgers(before, after)
+    assert {
+        k: [r["attempt"] for r in pairs[k]]
+        for k in ("improved", "regressed", "persistent_failure", "unscored", "stable_success")
+    } == {
+        "improved": [1],
+        "regressed": [2],
+        "persistent_failure": [3],
+        "unscored": [4],
+        "stable_success": [5],
+    }
+    assert pairs["improved"][0]["before_ticket"] == "F-1"
+    assert pairs["improved"][0]["after_trial_id"] == after["rows"][1]["trial_id"]
+    assert pairs["regressed"][0]["after_ticket"] == "F-2"
+
+
+def test_incomparable(ledger: ModuleType) -> None:
+    """来源、口径或实际样本不一致时，即使分母数字相同也禁止配对。"""
+    row = {"task_id": "Q1", "attempt": 1, "status": "passed", "negative_control": True}
+    before = ledger.build_ledger(RUN, [row], 1)
+    run = RUN | {"run_id": "r2"}
+    for change in [
+        RUN,
+        {"scope": "test"},
+        {"comparability_key": "v2"},
+        {"unit": "case"},
+        {"dataset_sha256": "c" * 64},
+        {"environment": "gpu"},
+        {"source": "local_execution"},
+    ]:
+        with pytest.raises(ValueError):
+            ledger.pair_ledgers(before, ledger.build_ledger(run | change, [row], 1))
+    for change in [{"task_id": "Q2"}, {"paper_group_id": "g1"}, {"negative_control": False}]:
+        with pytest.raises(ValueError):
+            ledger.pair_ledgers(before, ledger.build_ledger(run, [row | change], 1))
+    with pytest.raises(ValueError):
+        ledger.pair_ledgers(before, ledger.build_ledger(run, [row, row | {"attempt": 2}], 2))
+    with pytest.raises(ValueError):
+        ledger.pair_ledgers(before, ledger.build_ledger(run, [row], 1) | {"counts": {}})
+    with pytest.raises(ValueError):
+        ledger.build_ledger(run, [row, row | {"attempt": 2, "negative_control": False}], 2)
+
+
+def _cli(command: str, *paths: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, ROOT / "eval" / "case_ledger.py", command, *paths],
+        cwd=paths[0].parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_offline_roundtrip(tmp_path: Path) -> None:
+    """命令行生成和校验的 JSON 可以直接用于基线复测。"""
+    raw = tmp_path / "raw.json"
+    old, new = tmp_path / "before.json", tmp_path / "after.json"
+    for path in [old, new]:
+        raw.write_text(
+            json.dumps(
+                {
+                    "run": RUN | {"run_id": path.stem},
+                    "total_trials": 1,
+                    "rows": [{"task_id": "T1", "attempt": 1, "status": "skipped"}],
+                }
+            )
+        )
+        built = _cli("build", raw)
+        assert built.returncode == 0
+        path.write_text(built.stdout)
+        assert json.loads(_cli("validate", path).stdout) == {"valid": True}
+    result = _cli("pair", old, new)
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["unscored"][0]["task_id"] == "T1"
+
+
+def test_reject_without_echo(tmp_path: Path) -> None:
+    """非法输入不回显、不产出文件，拒绝重复键掩盖原数据。"""
+    path = tmp_path / "input.json"
+    row = {"task_id": "Q1", "attempt": 1, "status": "passed"}
+    raw = {"run": RUN, "rows": [row], "total_trials": 1}
+    for text in [
+        json.dumps(raw | {"sk-private-key": 1}),
+        json.dumps(raw | {"rows": [{"attempt": 1, "status": "passed"}]}),
+        json.dumps(raw | {"rows": [row | {"full_text": "private" * 200}]}),
+        json.dumps(raw | {"rows": [row | {"task_id": "sk-private-key"}]}),
+        json.dumps(raw).replace('"Q1"', '"sk-private-key","task_id":"Q1"'),
+    ]:
+        path.write_text(text)
+        result = _cli("build", path)
+        assert result.returncode != 0
+        assert (
+            not result.stdout
+            and "private" not in result.stderr
+            and "Traceback" not in result.stderr
+        )
+    assert list(tmp_path.iterdir()) == [path]

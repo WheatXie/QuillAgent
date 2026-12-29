@@ -1,10 +1,12 @@
 """本地逐题台账。每份报告限一个来源和候选，分母固定为全部计划题次。"""
 
+import argparse
 import hashlib
 import json
 import math
 import re
 from collections import Counter
+from pathlib import Path
 from typing import Any
 
 type Record = dict[str, Any]
@@ -173,9 +175,14 @@ def build_ledger(run: Record, rows: list[Record], total_trials: int) -> Record:
     ):
         raise ValueError("invalid total_trials")
     trials = [_trial(run, row) for row in rows]
+    metadata = {}
     attempts: Counter[str] = Counter()
     for trial in sorted(trials, key=lambda row: row["attempt"]):
-        attempts[trial["task_id"]] += 1
+        task = trial["task_id"]
+        identity = trial["paper_group_id"], trial["negative_control"]
+        if metadata.setdefault(task, identity) != identity:
+            raise ValueError("inconsistent task metadata")
+        attempts[task] += 1
         if attempts[trial["task_id"]] != trial["attempt"]:
             raise ValueError("duplicate or missing attempt")
     observed = Counter(row["status"] for row in trials)
@@ -207,3 +214,97 @@ def validate_ledger(report: Record) -> None:
     expected = build_ledger(report["run"], rows, report["total_trials"])
     if _canonical(expected) != _canonical(report):
         raise ValueError("ledger mismatch")
+
+
+def _transition(before: str, after: str) -> str:
+    if before in UNSCORED or after in UNSCORED:
+        return "unscored"
+    if before in SUCCESS:
+        return "stable_success" if after in SUCCESS else "regressed"
+    return "improved" if after in SUCCESS else "persistent_failure"
+
+
+def pair_ledgers(before: Record, after: Record) -> Record:
+    """逐题次核对复测，失败转好与新增回退分别列出。"""
+    validate_ledger(before)
+    validate_ledger(after)
+    baseline, candidate = before["run"], after["run"]
+    locked = RUN_FIELDS - {"version", "variant", "run_id"}
+    if baseline["run_id"] == candidate["run_id"] or any(
+        baseline[k] != candidate[k] for k in locked
+    ):
+        raise ValueError("incomparable runs")
+    left = {(r["task_id"], r["attempt"]): r for r in before["rows"]}
+    right = {(r["task_id"], r["attempt"]): r for r in after["rows"]}
+    if left.keys() != right.keys():
+        raise ValueError("different trial sets")
+    groups: Record = {
+        key: []
+        for key in ("improved", "regressed", "persistent_failure", "stable_success", "unscored")
+    }
+    for key in sorted(left):
+        old, new = left[key], right[key]
+        if any(old[k] != new[k] for k in ("paper_group_id", "negative_control")):
+            raise ValueError("different task metadata")
+        groups[_transition(old["status"], new["status"])].append(
+            {
+                "task_id": old["task_id"],
+                "attempt": old["attempt"],
+                "before_trial_id": old["trial_id"],
+                "after_trial_id": new["trial_id"],
+                "before_ticket": old["ticket"],
+                "after_ticket": new["ticket"],
+                "before_status": old["status"],
+                "after_status": new["status"],
+            }
+        )
+    return {"before_run": before["run"].copy(), "after_run": after["run"].copy(), **groups}
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> Record:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return result
+
+
+def _read(path: Path) -> Record:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError("cannot read unique JSON object") from exc
+    if not isinstance(data, dict):
+        raise ValueError("expected JSON object")
+    return data
+
+
+def main() -> None:
+    """离线读取 JSON，验证后才向标准输出写入结果。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("build", help="输入包含 run、rows、total_trials 的 JSON").add_argument(
+        "path", type=Path
+    )
+    commands.add_parser("validate", help="复算并校验台账").add_argument("path", type=Path)
+    pair = commands.add_parser("pair", help="配对基线与同口径复测台账")
+    pair.add_argument("path", type=Path)
+    pair.add_argument("candidate", type=Path)
+    args = parser.parse_args()
+    raw = _read(args.path)
+    if args.command == "build":
+        if raw.keys() != {"run", "rows", "total_trials"}:
+            raise ValueError("expected run, rows, total_trials")
+        result = build_ledger(**raw)
+    elif args.command == "pair":
+        result = pair_ledgers(raw, _read(args.candidate))
+    else:
+        validate_ledger(raw)
+        result = {"valid": True}
+    print(_canonical(result))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
