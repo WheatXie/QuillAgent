@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
 type Kind = Literal["notes", "draft"]
 type PresetInk = Literal["azure", "jade", "iris", "ochre", "rose", "sea", "midnight", "coral"]
@@ -40,6 +40,25 @@ class Record(BaseModel):
     """协议扩展时通过 format 升级，避免旧客户端静默吞字段。"""
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+MAX_STEPS = 8
+
+
+class StepSelection(Record):
+    """省略时沿用旧版整批批准，显式空值不能被当成同意全部。"""
+
+    accepted_steps: list[Annotated[int, Field(strict=True, ge=0)]] | None = Field(
+        default=None, min_length=1, max_length=MAX_STEPS
+    )
+
+    @field_validator("accepted_steps")
+    @classmethod
+    def distinct(cls, value: list[int] | None) -> list[int]:
+        """编号按预演顺序处理，拒绝重复项。"""
+        if value is None or len(value) != len(set(value)):
+            raise ValueError("请明确选择不重复的修订项")
+        return sorted(value)
 
 
 class Annotation(Record):

@@ -8,7 +8,7 @@ from pydantic import Field, field_validator
 from quill_agent import schemas
 from quill_agent.studio.operations import Review
 from quill_agent.studio.research_focus import Focus
-from quill_agent.studio.types import Box, Draft, Ink, Key, Kind, Mark, Notes, Record
+from quill_agent.studio.types import MAX_STEPS, Box, Draft, Ink, Key, Kind, Mark, Notes, Record
 
 _MAX_TEXT = 280
 _PATH = re.compile(
@@ -19,6 +19,7 @@ _PATH = re.compile(
 class Change(Record):
     """由真实操作结果计算的定位，不接受模型直接生成的预览。"""
 
+    group: int = Field(ge=0, lt=MAX_STEPS, strict=True)
     operation: Literal[
         "annotate",
         "draw",

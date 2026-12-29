@@ -7,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 
 from . import pen_path
 from .types import (
+    MAX_STEPS,
     PAIR_SIZE,
     Annotation,
     Content,
@@ -18,6 +19,7 @@ from .types import (
     Paragraph,
     Point,
     Record,
+    StepSelection,
     Version,
 )
 
@@ -196,12 +198,13 @@ class Plan(Record):
     """先生成完整提议；没有可靠操作时只返回说明。"""
 
     summary: str = Field(min_length=1, max_length=1200)
-    actions: list[Operation] = Field(max_length=8)
+    actions: list[Operation] = Field(max_length=MAX_STEPS)
 
 
 class Step(Record):
     """预览时按 ID 找原文，指针只跟随真实落点移动。"""
 
+    group: int = 0
     operation: str
     ids: list[str] = Field(default_factory=list)
     page: int | None = None
@@ -225,7 +228,7 @@ class Request(Job):
     illustration: bool = False
 
 
-class Confirm(Job):
+class Confirm(Job, StepSelection):
     """只能提交服务端已经验证的那份提案。"""
 
     proposal_id: Key
@@ -274,7 +277,7 @@ def edit(draft: Draft, action: Edit, visible: set[str]) -> Step:
         raise RevisionError("段落不在本次已读范围，请先查找后再改")
     pos = next(i for i, b in enumerate(draft.blocks) if b.id == action.id)
     row = draft.blocks[pos]
-    step = Step(operation=action.op, ids=[row.id])
+    step = Step(operation=action.op, ids=[row.id], page=row.origin.page if row.origin else None)
     if isinstance(action, Insert):
         new = Paragraph(id=uuid4().hex, kind=action.kind, text=action.text, level=action.level)
         draft.blocks.insert(pos + 1, new)

@@ -240,3 +240,78 @@ def test_hidden_lines_and_blocks_are_not_editable() -> None:
     page = passages.Page(1, 500, 800, (line,), ())
     with pytest.raises(passages.AmbiguousError):
         passages.locate(page, "甲乙", shown={1: "甲"})
+
+
+def test_select_related_revisions(studio: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一段的替换与插入必须联选，拒绝的版式不会写入或进入历史。"""
+
+    async def check() -> None:
+        async with _client(studio) as api:
+            base = (await api.post("draft/open")).json()["content"]
+            anchor = base["blocks"][0]
+            _mock(
+                monkeypatch,
+                _tool(
+                    {"op": "replace", "id": anchor["id"], "old": "FlashAttention", "text": "算法"},
+                    {"op": "layout", "fields": {"header": "未采纳"}},
+                    {"op": "insert_after", "id": anchor["id"], "text": "核对步骤"},
+                ),
+            )
+            job = (await api.post(_DRAFT + "start", json=_V)).json()
+            body = {**job, "page": 1, "instruction": "修订稿件"}
+            review = (await api.post(_DRAFT + "plan", json=body)).raise_for_status().json()
+            assert [s["group"] for s in review["steps"]] == [0, 1, 0]
+            confirm = {**job, "proposal_id": review["proposal_id"]}
+            for value in [[], None, ["1"], [True], [1.0], [1, 1], [-1], [3], [0], [2]]:
+                failed = await api.post(
+                    _DRAFT + "accept", json={**confirm, "accepted_steps": value}
+                )
+                assert failed.status_code in (400, 409, 422)
+            assert (await api.get("draft/archive")).json()["content"] == base
+            saved = (
+                (await api.post(_DRAFT + "accept", json={**confirm, "accepted_steps": [2, 0]}))
+                .raise_for_status()
+                .json()
+            )
+            assert saved["version"] == 2 and saved["content"]["layout"] == base["layout"]
+            assert saved["content"]["blocks"] == review["content"]["blocks"]
+            assert saved["content"]["blocks"][0]["origin"] == anchor["origin"]
+            undo = (await api.post("draft/restore/1", json={"version": 2})).json()
+            assert undo["version"] == 3 and undo["content"] == base
+            redo = (await api.post("draft/restore/2", json={"version": 3})).json()
+            assert redo["content"] == saved["content"]
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("failure", ["same_version", "expired"])
+def test_stale_manual_selection(
+    studio: _StreamEnv, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """同版异稿、超期都撤销候选。保留原有内容，允许重新发起。"""
+    _mock(monkeypatch, _tool({"op": "layout", "fields": {"header": "候选页眉"}}))
+
+    async def check() -> None:
+        async with _client(studio) as api:
+            opened = (await api.post("draft/open")).json()
+            job = (await api.post(_DRAFT + "start", json=_V)).json()
+            body = {**job, "page": 1, "instruction": "调整页眉"}
+            review = (await api.post(_DRAFT + "plan", json=body)).raise_for_status().json()
+            original = opened["content"]
+            async with studio.session_factory.begin() as db:
+                row = await db.get(PaperLayer, (studio.file_a_id, "draft"))
+                assert row
+                if failure == "expired":
+                    row.lease_until = utcnow()
+                else:
+                    original["blocks"][0]["text"] = "新稿内容"
+                    row.payload = original
+            confirm = {**job, "proposal_id": review["proposal_id"], "accepted_steps": [0]}
+            assert (await api.post(_DRAFT + "accept", json=confirm)).status_code == 409
+            saved = (await api.get("draft/archive")).json()
+            assert saved["content"] == original and saved["version"] == 1 and not saved["busy"]
+            async with studio.session_factory() as db:
+                row = await db.get(PaperLayer, (studio.file_a_id, "draft"))
+                assert row and row.proposal is None and row.lease is None
+
+    asyncio.run(check())
