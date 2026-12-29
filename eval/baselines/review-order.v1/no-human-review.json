@@ -1,0 +1,310 @@
+{
+  "schema": "review-order.v1",
+  "intent": "frozen_replay",
+  "execution_source": "live_model",
+  "answer_source": "synthetic",
+  "grading_source": "live_model",
+  "public_sha256": "c279249f4f9286bebe05220a007d7e79fc06bfd3126ccfd9c9223286aad5f30b",
+  "protocol_sha256": "96e55eb0e78cacf788e1ef13fd75541b204aecd7bcc0257a438d2c17063f689c",
+  "judge": "gemini-helium-high",
+  "resolved_snapshot": null,
+  "usage": null,
+  "cost": null,
+  "missing_trials": 0,
+  "verified_runs": {
+    "model": {
+      "start": "2026-12-29T05:42:34Z",
+      "finish": "2026-12-29T05:43:23Z",
+      "input_sha256": "7dcc206a90d4538992908fcaa1fb0c3e9c2e66e4cab4eb34a41221c53d25eac5",
+      "output_sha256": "393d7706033b4376399abc1449a3fe4891f6147f454cf1eb0ffed2d38ef54632"
+    },
+    "reverse": {
+      "start": "2026-12-29T05:44:25Z",
+      "finish": "2026-12-29T05:45:18Z",
+      "input_sha256": "7145c31ed36c098bb9a9ece3759f21376651e9b48985444a930ab8a11a774425",
+      "output_sha256": "131b1a9bdb24f639f433ebf39e97aeb34f12c20981bf51e1541dc2e7f0116435"
+    }
+  },
+  "reference_scope": "synthetic_whole_answer_only",
+  "command_template": "agy --mode plan --model gemini-helium-high --print-timeout 300s -p '<anonymous prompt>'",
+  "replay_command": "backend/.venv/bin/python -B eval/review_order.py",
+  "gap_seconds": 62.0,
+  "unique_cases": 16,
+  "trials": 32,
+  "cells": {
+    "model": 51,
+    "reverse": 51
+  },
+  "summary": {
+    "model": {
+      "complete": {
+        "total": 16,
+        "unknown": 1,
+        "eligible": 15,
+        "passed": 8,
+        "failed": 7
+      },
+      "support": {
+        "total": 16,
+        "unknown": 1,
+        "eligible": 15,
+        "passed": 8,
+        "failed": 7
+      },
+      "citation": {
+        "total": 17,
+        "unknown": 1,
+        "eligible": 16,
+        "passed": 12,
+        "failed": 4
+      },
+      "refusal": {
+        "total": 2,
+        "unknown": 0,
+        "eligible": 2,
+        "passed": 1,
+        "failed": 1
+      }
+    },
+    "reverse": {
+      "complete": {
+        "total": 16,
+        "unknown": 1,
+        "eligible": 15,
+        "passed": 8,
+        "failed": 7
+      },
+      "support": {
+        "total": 16,
+        "unknown": 1,
+        "eligible": 15,
+        "passed": 8,
+        "failed": 7
+      },
+      "citation": {
+        "total": 17,
+        "unknown": 1,
+        "eligible": 16,
+        "passed": 9,
+        "failed": 7
+      },
+      "refusal": {
+        "total": 2,
+        "unknown": 0,
+        "eligible": 2,
+        "passed": 1,
+        "failed": 1
+      }
+    }
+  },
+  "order": {
+    "complete": {
+      "total": 16,
+      "eligible": 15,
+      "excluded": 1,
+      "left_pass": 8,
+      "right_pass": 8,
+      "agreed": 15,
+      "agreement": 1.0,
+      "kappa": 1.0,
+      "constant_margin": false,
+      "differences": [],
+      "unknown": [
+        "O.complete"
+      ],
+      "exact_agreed": 14,
+      "exact_agreement": 0.9333333333333333,
+      "exact_including_unknown": 15,
+      "confusion": {
+        "pass_pass": 8,
+        "pass_fail": 0,
+        "fail_pass": 0,
+        "fail_fail": 7
+      },
+      "changes": {
+        "E.complete": [
+          "unsupported",
+          "value_unit"
+        ]
+      }
+    },
+    "support": {
+      "total": 16,
+      "eligible": 15,
+      "excluded": 1,
+      "left_pass": 8,
+      "right_pass": 8,
+      "agreed": 15,
+      "agreement": 1.0,
+      "kappa": 1.0,
+      "constant_margin": false,
+      "differences": [],
+      "unknown": [
+        "O.support.1"
+      ],
+      "exact_agreed": 14,
+      "exact_agreement": 0.9333333333333333,
+      "exact_including_unknown": 15,
+      "confusion": {
+        "pass_pass": 8,
+        "pass_fail": 0,
+        "fail_pass": 0,
+        "fail_fail": 7
+      },
+      "changes": {
+        "E.support.1": [
+          "unsupported",
+          "value_unit"
+        ]
+      }
+    },
+    "citation": {
+      "total": 17,
+      "eligible": 16,
+      "excluded": 1,
+      "left_pass": 12,
+      "right_pass": 9,
+      "agreed": 13,
+      "agreement": 0.8125,
+      "kappa": 0.6,
+      "constant_margin": false,
+      "differences": [
+        "D.citation.1.1",
+        "P.citation.1.1",
+        "E.citation.1.1"
+      ],
+      "unknown": [
+        "O.citation.1.1"
+      ],
+      "exact_agreed": 13,
+      "exact_agreement": 0.8125,
+      "exact_including_unknown": 14,
+      "confusion": {
+        "pass_pass": 9,
+        "pass_fail": 3,
+        "fail_pass": 0,
+        "fail_fail": 4
+      },
+      "changes": {
+        "D.citation.1.1": [
+          "pass",
+          "value_unit"
+        ],
+        "P.citation.1.1": [
+          "pass",
+          "condition"
+        ],
+        "E.citation.1.1": [
+          "pass",
+          "value_unit"
+        ]
+      }
+    },
+    "refusal": {
+      "total": 2,
+      "eligible": 2,
+      "excluded": 0,
+      "left_pass": 1,
+      "right_pass": 1,
+      "agreed": 2,
+      "agreement": 1.0,
+      "kappa": 1.0,
+      "constant_margin": false,
+      "differences": [],
+      "unknown": [],
+      "exact_agreed": 2,
+      "exact_agreement": 1.0,
+      "exact_including_unknown": 2,
+      "confusion": {
+        "pass_pass": 1,
+        "pass_fail": 0,
+        "fail_pass": 0,
+        "fail_fail": 1
+      },
+      "changes": {}
+    }
+  },
+  "synthetic_whole_answer": {
+    "model": {
+      "complete": {
+        "total": 16,
+        "eligible": 15,
+        "excluded": 1,
+        "left_pass": 8,
+        "right_pass": 8,
+        "agreed": 15,
+        "agreement": 1.0,
+        "kappa": 1.0,
+        "constant_margin": false,
+        "differences": [],
+        "false_accept": [],
+        "false_reject": []
+      },
+      "supported": {
+        "total": 16,
+        "eligible": 15,
+        "excluded": 1,
+        "left_pass": 7,
+        "right_pass": 7,
+        "agreed": 15,
+        "agreement": 1.0,
+        "kappa": 1.0,
+        "constant_margin": false,
+        "differences": [],
+        "false_accept": [],
+        "false_reject": []
+      }
+    },
+    "reverse": {
+      "complete": {
+        "total": 16,
+        "eligible": 15,
+        "excluded": 1,
+        "left_pass": 8,
+        "right_pass": 8,
+        "agreed": 15,
+        "agreement": 1.0,
+        "kappa": 1.0,
+        "constant_margin": false,
+        "differences": [],
+        "false_accept": [],
+        "false_reject": []
+      },
+      "supported": {
+        "total": 16,
+        "eligible": 15,
+        "excluded": 1,
+        "left_pass": 7,
+        "right_pass": 7,
+        "agreed": 15,
+        "agreement": 1.0,
+        "kappa": 1.0,
+        "constant_margin": false,
+        "differences": [],
+        "false_accept": [],
+        "false_reject": []
+      }
+    }
+  },
+  "citation_reference": null,
+  "needs_human_review": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P"
+  ],
+  "human_model": null,
+  "human_human": null
+}
