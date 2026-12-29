@@ -888,12 +888,11 @@ def _history_source_evidence(
         abstract_hash = _hex(industry_row.get("abstract_sha256"))
         token = _source_token(source_id, "industry-v1-source-id")
         issues: list[str] = []
-        doi_fields_present = (
-            isinstance(doi, str)
-            and bool(doi.strip())
-            and isinstance(history_doi, str)
-            and bool(history_doi.strip())
-        )
+        if not isinstance(doi, str):
+            doi = ""
+        if not isinstance(history_doi, str):
+            history_doi = ""
+        doi_fields_present = bool(doi.strip() and history_doi.strip())
         binding_ok = bool(
             doi_fields_present
             and re.fullmatch(r"10\.[0-9]{4,9}/\S+", normalize_doi(doi))
