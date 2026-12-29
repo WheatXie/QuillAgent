@@ -1331,6 +1331,8 @@ function Shell() {
               </div>
               <div id="shelf-sessions" className="shelfPane" hidden={shelf !== "sessions"}>
                 <SessionsPanel
+                  importBusy={busy}
+                  onImportSources={(files) => void upload(files, null)}
                   onPapers={openPapers}
                   active={shelf === "sessions"}
                   hasProject={project !== null}
