@@ -59,6 +59,11 @@ class ErrorCode(IntEnum):
     MEMORY_CONFLICT = 40948
     MEMORY_DISABLED = 40949
     PARSE_JOB_CLOSED = 40950
+    ARXIV_CONSENT = 40955
+    ARXIV_UNAVAILABLE = 40956
+    ARXIV_LIMIT = 40957
+    ARXIV_TIMEOUT = 40958
+    ARXIV_EXPIRED = 40959
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -107,6 +112,11 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.MEMORY_CONFLICT: "约定或来源已变化，请重新载入后审阅",
     ErrorCode.PARSE_JOB_CLOSED: "解析任务状态已改变，请刷新后重试",
     ErrorCode.MEMORY_DISABLED: "记忆已关闭，无法新增或确认项目约定",
+    ErrorCode.ARXIV_CONSENT: "请先确认本次检索或单条导入",
+    ErrorCode.ARXIV_UNAVAILABLE: "arXiv 暂不可用，可继续使用本地资料",
+    ErrorCode.ARXIV_LIMIT: "arXiv 请求过于频繁，请稍后再试",
+    ErrorCode.ARXIV_TIMEOUT: "arXiv 检索超时，可继续使用本地资料",
+    ErrorCode.ARXIV_EXPIRED: "候选已失效，请重新检索并确认",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
