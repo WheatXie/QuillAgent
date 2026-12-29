@@ -53,9 +53,10 @@ from eval.long_evidence09_report import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-REGISTRATION_PATH = ROOT / "eval/datasets/long-evidence09.v2.registration.json"
-REGISTRATION_ID = "folio-20261229-long-evidence09-v2"
-REVIEW_SHA256 = "a0c3a02f4a371faccf19ce52885867a90bea5e0b1d8d917e99d85e410628f1c1"
+V2_REGISTRATION_PATH = ROOT / "eval/datasets/long-evidence09.v2.registration.json"
+V2_REGISTRATION_SHA256 = "68e01375bc666a738fc3351bce7578ed08fbde5a05bea7c3d8dde7f13bd4e7ea"
+REGISTRATION_PATH = ROOT / "eval/datasets/long-evidence09.v3.registration.json"
+REGISTRATION_ID = "folio-20261229-long-evidence09-v3"
 REGISTERED_EXTERNAL_ROOT = ".local/share/folio/evals/long-evidence09-v2"
 
 
@@ -115,6 +116,7 @@ class RunParameters:
     registration_sha256: str
     started_wall: float
     started_cpu: float
+    safe_completed_cases: list[dict[str, Any]]
 
 
 def review_dispute_case_ids(review_path: Path, split: str) -> set[str]:
@@ -809,132 +811,57 @@ def _write_result(path: Path, data: Mapping[str, Any]) -> None:
             temporary_path.unlink()
 
 
-def _registration_v2(data_dir: Path, library_dir: Path, output_path: Path) -> dict[str, Any]:
-    """Build the corrected v2 lock from file digests plus the public review-freeze seam."""
-    corpus_api = import_module("eval.evidence_corpus")
-    validate_dataset = corpus_api.validate_dataset
-    validate_review_freeze = corpus_api.validate_review_freeze
-
-    v1_path = ROOT / "eval/datasets/long-evidence09.v1.registration.json"
-    v1 = json.loads(v1_path.read_text(encoding="utf-8"))
-    freeze = validate_review_freeze(
-        data_dir,
-        library_dir,
-        data_dir / "review34.json",
-        expected_review_sha256=REVIEW_SHA256,
-    )
-    if freeze.get("status") != "valid" or freeze.get("reviewer_kind") != "model":
-        raise ValueError("independent review freeze is not valid for registration")
-    computed = {
-        "dev.jsonl": _sha256(data_dir / "dev.jsonl"),
-        "holdout.jsonl": _sha256(data_dir / "holdout.jsonl"),
-    }
-    if computed != freeze["final_annotation_sha256"]:
-        raise ValueError("annotation file hashes do not match the independent review freeze")
-    corpus = validate_dataset(
-        data_dir,
-        library_dir,
-        legacy_manifest_path=ROOT / "eval/datasets/industry.v1.json",
-        require_target_size=True,
-    )
-    if not (
-        corpus.get("dataset_id") == "evidence-v4"
-        and corpus.get("paper_count") == 24
-        and corpus.get("case_count") == 48
-        and corpus.get("missing_count") == 0
-        and corpus.get("history_check") == "recomputed"
-    ):
-        raise ValueError("source and locator lock did not pass expected full-cohort booleans")
-    corrected = json.loads(json.dumps(v1))
-    corrected["schema_version"] = 2
+def _registration_v3(output_path: Path) -> dict[str, Any]:
+    """Carry v2 unchanged except the timeout-safe runner lock and fresh artifact names."""
+    prior = json.loads(V2_REGISTRATION_PATH.read_text(encoding="utf-8"))
+    prior_digest = _sha256(V2_REGISTRATION_PATH)
+    if prior_digest != V2_REGISTRATION_SHA256:
+        raise ValueError("the archived v2 registration fingerprint changed")
+    corrected = json.loads(json.dumps(prior))
+    corrected["schema_version"] = 3
     corrected["registration_id"] = REGISTRATION_ID
     corrected["status"] = "locked_before_development_run"
     corrected["supersedes"] = {
-        "registration_id": v1["registration_id"],
-        "registration_sha256": _sha256(v1_path),
-        "reason": "The prior dev annotation digest contained a transcription error; v2 obtains both split digests from file bytes and the independent review-freeze API.",
+        "registration_id": prior["registration_id"],
+        "registration_sha256": prior_digest,
+        "reason": "v2 discarded completed safe projections after a mid-run timeout; v3 retains only completed allowlisted projections and reports exact missing trials. Selection, denominators, inputs, budgets, metrics, and assets are unchanged.",
     }
-    corrected["locks"] = {
-        "review34_sha256": REVIEW_SHA256,
-        "dev_jsonl_sha256": computed["dev.jsonl"],
-        "holdout_jsonl_sha256": computed["holdout.jsonl"],
-        "papers_json_sha256": _sha256(data_dir / "papers.json"),
-        "history_manifest_sha256": _sha256(ROOT / "eval/datasets/industry.v1.json"),
-        "identity67_audit_sha256": _sha256(
-            ROOT / "eval/datasets/evidence-v4/identity67-audit.v1.json"
-        ),
-        "source_key_fingerprint": v1["locks"]["source_key_fingerprint"],
-        "identity67_required_status": v1["locks"]["identity67_required_status"],
-        "required_checks": v1["locks"]["required_checks"],
-    }
-    manifest = json.loads((data_dir / "papers.json").read_text(encoding="utf-8"))
-    paper_rows = manifest["papers"]
-    source_pdf_hashes = {
-        paper["source_pdf"]["local_filename"]: paper["source_pdf"]["sha256"] for paper in paper_rows
-    }
-    if len(source_pdf_hashes) != 24:
-        raise ValueError("registration requires 24 unique public source PDFs")
-    corrected["assets"]["source_pdf_sha256_by_filename"] = source_pdf_hashes
-    corrected["assets"]["retrieval_assets_sha256"] = {
-        "bm25": _sha256(ROOT / "backend/src/quill_agent/retrieval/bm25.py"),
-        "hybrid_rank": _sha256(ROOT / "backend/src/quill_agent/retrieval/hybrid.py"),
-        "retrieval_rank": _sha256(ROOT / "eval/rag_rank.py"),
-        "encoder": _sha256(ROOT / "eval/rag_encode.py"),
-        "encoder_config": _sha256(ROOT / "eval/datasets/rag-protocol.v1.json"),
-        "legacy_protocol": _sha256(ROOT / "eval/datasets/rag-transfer.v1.json"),
-        "rebuild": _sha256(ROOT / "eval/rag_transfer_rebuild.py"),
-    }
-    corrected["assets"]["runner_versions"] = {
-        "evidence_runner_sha256": _sha256(Path(__file__).resolve()),
-        "protocol_helpers_sha256": _sha256(ROOT / "eval/long_evidence09_protocol.py"),
-        "report_helpers_sha256": _sha256(ROOT / "eval/long_evidence09_report.py"),
-        "evidence_corpus_sha256": _sha256(ROOT / "eval/evidence_corpus.py"),
-        "identity67_sha256": _sha256(ROOT / "eval/identity67.py"),
-    }
-    corrected["assets"]["model_directory_relative_to_home"] = (
-        ".local/share/folio/evals/rag-assets/e5"
+    corrected["assets"]["runner_versions"]["evidence_runner_sha256"] = _sha256(
+        Path(__file__).resolve()
     )
-    corrected["metrics"]["failure_order"] = [
-        "locator_unresolved",
-        "single_window_unreachable",
-        "candidate_not_top40",
-        "fusion_below_top40",
-        "ranked_below_top5",
-        "budget_truncated",
-    ]
-    corrected["metrics"]["encoder_truncation_diagnostic"] = (
-        "report whether E5's 512-token input contains each full target span; this is a visibility diagnostic, not a causal failure stage, and BM25 uses the full window text"
+    corrected["paths"]["development_output_relative"] = "09-dev-result.v3.json"
+    corrected["paths"]["development_consumed_marker_relative"] = "09-dev-consumed.v3.json"
+    corrected["paths"]["development_selection_lock_relative"] = "09-dev-selection.v3.lock.json"
+    corrected["paths"]["confirmation_output_relative"] = "09-confirmation-result.v3.json"
+    corrected["paths"]["confirmation_consumed_marker_relative"] = "09-confirmation-consumed.v3.json"
+    inherited_assets = json.loads(json.dumps(corrected["assets"]))
+    inherited_assets["runner_versions"]["evidence_runner_sha256"] = prior["assets"][
+        "runner_versions"
+    ]["evidence_runner_sha256"]
+    inherited = (
+        all(
+            corrected[key] == prior[key]
+            for key in (
+                "scope",
+                "locks",
+                "strategies",
+                "evidence_budget",
+                "metrics",
+                "resource_budget",
+                "selection",
+                "run_limits",
+            )
+        )
+        and inherited_assets == prior["assets"]
+        and all(
+            corrected["paths"][key] == prior["paths"][key]
+            for key in ("external_root_relative_to_home", "confirmation_input_relative")
+        )
     )
-    corrected["privacy"]["persist"] = [
-        "aggregate counts and rates",
-        "short case codes, case type, and answerability",
-        "source paper short codes, PDF pages, and normalized-character offsets",
-        "top-five and actually delivered paper:page:start window coordinates only",
-        "failure-stage codes, encoder visibility counts, budget estimates, hashes, and resource measurements",
-    ]
-    corrected["privacy"]["never_persist"] = [
-        "question text, answer text, locator quote text, and candidate passage text",
-        "embeddings, rank scores, complete candidate lists, or top-forty lists",
-        "review item IDs or per-case review conclusions",
-    ]
-    corrected["paths"] = {
-        "external_root_relative_to_home": REGISTERED_EXTERNAL_ROOT,
-        "development_output_relative": "09-dev-result.v2.json",
-        "development_consumed_marker_relative": "09-dev-consumed.v2.json",
-        "development_selection_lock_relative": "09-dev-selection.v2.lock.json",
-        "confirmation_input_relative": "09-confirmation-input/evidence-v4",
-        "confirmation_output_relative": "09-confirmation-result.v2.json",
-        "confirmation_consumed_marker_relative": "09-confirmation-consumed.v2.json",
-    }
-    corrected["run_limits"] = {
-        "development_unique_cases": 24,
-        "confirmation_unique_cases": 24,
-        "max_wall_seconds": 900,
-        "max_process_cpu_seconds": 3600,
-        "evidence_budget_estimated_tokens": 5000,
-    }
+    if not inherited:
+        raise ValueError("v3 changed a preregistered v2 protocol or input lock")
     if output_path.exists() or output_path.is_symlink():
-        raise FileExistsError("v2 preregistration already exists")
+        raise FileExistsError("v3 preregistration already exists")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("x", encoding="utf-8") as stream:
         json.dump(corrected, stream, ensure_ascii=False, indent=2, sort_keys=True)
@@ -942,9 +869,9 @@ def _registration_v2(data_dir: Path, library_dir: Path, output_path: Path) -> di
     return {
         "registration_id": REGISTRATION_ID,
         "registration_sha256": _sha256(output_path),
-        "review_freeze_valid": freeze.get("status") == "valid",
-        "annotation_hashes_match_freeze": True,
-        "source_locator_cohort_valid": True,
+        "supersedes_registration_sha256": prior_digest,
+        "execution_defect_recorded": True,
+        "scope_and_metrics_inherited": inherited,
     }
 
 
@@ -1092,6 +1019,7 @@ def _run_scored_split(run: RunParameters) -> dict[str, Any]:
         )
         if set(safe) != RESULT_FIELDS:
             raise ValueError("safe result projection schema drift")
+        run.safe_completed_cases.append(dict(safe))
         safe["_disputed_internal"] = case_id in dispute_ids
         safe["_case_id_internal"] = case_id
         completed_results[idx] = safe
@@ -1193,7 +1121,7 @@ def _run_scored_split(run: RunParameters) -> dict[str, Any]:
     cpu_usage = resource.getrusage(resource.RUSAGE_SELF)
     peak_rss_bytes = cpu_usage.ru_maxrss if sys.platform == "darwin" else cpu_usage.ru_maxrss * 1024
     result = {
-        "schema_version": 2,
+        "schema_version": 3,
         "registration_id": registration["registration_id"],
         "registration_sha256": registration_sha256,
         "execution_source": "local_execution",
@@ -1261,8 +1189,20 @@ def _write_incomplete_result(run: RunParameters, reason: str) -> dict[str, Any]:
         "development_unique_cases" if split == "dev" else "confirmation_unique_cases"
     )
     expected_cases = int(registration["run_limits"][expected_cases_key])
+    completed_cases = list(run.safe_completed_cases)
+    completed_count = len(completed_cases)
+    if completed_count > expected_cases or any(
+        set(case) != RESULT_FIELDS for case in completed_cases
+    ):
+        raise ValueError("partial run safe projections are malformed")
+    prefix = "D" if split == "dev" else "H"
+    if any(
+        case.get("case_code") != f"{prefix}{idx:03d}" or case.get("run_status") != "complete"
+        for idx, case in enumerate(completed_cases, start=1)
+    ):
+        raise ValueError("partial run safe projections are out of order or incomplete")
     result = {
-        "schema_version": 2,
+        "schema_version": 3,
         "registration_id": registration["registration_id"],
         "registration_sha256": registration_sha256,
         "execution_source": "local_execution",
@@ -1272,9 +1212,12 @@ def _write_incomplete_result(run: RunParameters, reason: str) -> dict[str, Any]:
         "locks": dict(lock_results),
         "input": {
             "unique_cases": expected_cases,
-            "completed_trials": None,
-            "missing_unknown": expected_cases,
-            "executed_before_timeout": "unknown",
+            "completed_trials": completed_count,
+            "missing_unknown": expected_cases - completed_count,
+            "unknown_judgment": sum(
+                case["answerability"] == "answerable" and case["unknown_judgment"]
+                for case in completed_cases
+            ),
         },
         "selection": {
             "status": "not_selected",
@@ -1286,7 +1229,7 @@ def _write_incomplete_result(run: RunParameters, reason: str) -> dict[str, Any]:
             "max_wall_seconds": 900,
             "max_process_cpu_seconds": 3600,
         },
-        "cases": [],
+        "cases": completed_cases,
     }
     _write_result(output_path, result)
     return result
@@ -1354,6 +1297,7 @@ def run_registered(
         registration_sha256=registration_sha256,
         started_wall=started_wall,
         started_cpu=started_cpu,
+        safe_completed_cases=[],
     )
     try:
         reserve_once(marker_path, registration["registration_id"], split)
@@ -1381,6 +1325,7 @@ def run_registered(
                 registration_sha256=registration_sha256,
                 started_wall=started_wall,
                 started_cpu=started_cpu,
+                safe_completed_cases=run_parameters.safe_completed_cases,
             )
             return _run_scored_split(run_parameters)
     except _RunBudgetTimeoutError:
@@ -1518,10 +1463,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     subparsers.add_parser("protocol-summary", help="read only the preregistration file")
     subparsers.add_parser("synthetic-check", help="run deterministic in-memory negative controls")
     register = subparsers.add_parser(
-        "register-v2", help="create the corrected lock from pinned digests"
+        "register-v3", help="pin only the timeout-safe runner revision over v2"
     )
-    register.add_argument("--data-dir", type=Path, required=True)
-    register.add_argument("--library-dir", type=Path, required=True)
     register.add_argument("--output", type=Path, default=REGISTRATION_PATH)
     preflight = subparsers.add_parser("preflight", help="report aggregate lock booleans")
     preflight.add_argument("--split", choices=("dev", "holdout"), required=True)
@@ -1537,8 +1480,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             report = _protocol_summary()
         elif args.command == "synthetic-check":
             report = _synthetic_protocol_check()
-        elif args.command == "register-v2":
-            report = _registration_v2(args.data_dir, args.library_dir, args.output)
+        elif args.command == "register-v3":
+            report = _registration_v3(args.output)
         elif args.command == "preflight":
             report = _check_preflight(args.split, args.run_root, args.data_dir)
         else:

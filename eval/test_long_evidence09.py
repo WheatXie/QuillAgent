@@ -11,8 +11,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+from eval import long_evidence09
 from eval.long_evidence09 import (
     RunParameters,
+    _registration_v3,
     _safe_external_root,
     _write_incomplete_result,
     map_locator_span,
@@ -321,6 +323,7 @@ def test_timeout_and_failure_results_cover_both_registered_splits(tmp_path: Path
             registration_sha256="synthetic-pin",
             started_wall=0.0,
             started_cpu=0.0,
+            safe_completed_cases=[],
         )
         reserve_once(marker, "synthetic-registration", split)
         incomplete = _write_incomplete_result(params, reason)
@@ -331,6 +334,117 @@ def test_timeout_and_failure_results_cover_both_registered_splits(tmp_path: Path
         assert incomplete["selection"]["status"] == "not_selected"
         with pytest.raises(FileExistsError):
             reserve_once(marker, "synthetic-registration", split)
+
+
+def test_mid_run_incomplete_keeps_only_completed_safe_projections(tmp_path: Path) -> None:
+    """Preserve finished cases while marking unfinished trials unknown and one-shot."""
+    for split, code in (("dev", "D001"), ("holdout", "H001")):
+        output = tmp_path / f"partial-{split}.json"
+        marker = tmp_path / f"partial-{split}-consumed.json"
+        registration = {
+            "registration_id": "synthetic-registration",
+            "run_limits": {
+                "development_unique_cases": 24,
+                "confirmation_unique_cases": 24,
+            },
+        }
+        completed = safe_case_projection(code, "abstain", "abstain", (), {})
+        params = RunParameters(
+            split=split,
+            data_dir=tmp_path,
+            library_dir=tmp_path,
+            model_dir=tmp_path,
+            output_path=output,
+            run_root=tmp_path,
+            registration=registration,
+            lock_results={},
+            frozen_dev_selection=None,
+            registration_sha256="synthetic-pin",
+            started_wall=0.0,
+            started_cpu=0.0,
+            safe_completed_cases=[completed],
+        )
+        reserve_once(marker, "synthetic-registration", split)
+        incomplete = _write_incomplete_result(params, "hard_budget_timeout")
+
+        assert incomplete["run"]["status"] == "incomplete"
+        assert incomplete["input"]["completed_trials"] == 1
+        assert incomplete["input"]["missing_unknown"] == 23
+        assert incomplete["cases"] == [completed]
+        assert set(incomplete["cases"][0]) == {
+            "case_code",
+            "case_type",
+            "answerability",
+            "evidence_spans",
+            "systems",
+            "paper_locator",
+            "unknown_judgment",
+            "run_status",
+        }
+        assert "_case_id_internal" not in incomplete["cases"][0]
+        assert "_disputed_internal" not in incomplete["cases"][0]
+        assert incomplete["selection"]["status"] == "not_selected"
+        with pytest.raises(FileExistsError):
+            reserve_once(marker, "synthetic-registration", split)
+
+
+def test_v3_registration_inherits_v2_protocol_and_updates_only_runner_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Carry v2 choices forward while repinning only the interrupted-run implementation."""
+    prior_path = tmp_path / "synthetic-v2.json"
+    output = tmp_path / "synthetic-v3.json"
+    prior = {
+        "registration_id": "synthetic-v2",
+        "schema_version": 2,
+        "scope": {"development_runs": 1, "confirmation_runs": 1},
+        "strategies": {"rrf_03_07": {"rrf_k": 60}},
+        "evidence_budget": {"per_query_estimated_token_limit": 5000},
+        "metrics": {"primary": "full span"},
+        "resource_budget": {"max_wall_seconds": 900},
+        "selection": {"development_only": True},
+        "run_limits": {"development_unique_cases": 24, "evidence_budget_estimated_tokens": 5000},
+        "paths": {
+            "external_root_relative_to_home": ".local/share/folio/evals/long-evidence09-v2",
+            "development_output_relative": "09-dev-result.v2.json",
+            "development_consumed_marker_relative": "09-dev-consumed.v2.json",
+            "development_selection_lock_relative": "09-dev-selection.v2.lock.json",
+            "confirmation_input_relative": "09-confirmation-input/evidence-v4",
+            "confirmation_output_relative": "09-confirmation-result.v2.json",
+            "confirmation_consumed_marker_relative": "09-confirmation-consumed.v2.json",
+        },
+        "assets": {
+            "runner_versions": {"evidence_runner_sha256": "old-runner"},
+            "e5_model_sha256": "unchanged-model",
+        },
+        "locks": {"dev_jsonl_sha256": "unchanged-dev"},
+    }
+    prior_path.write_text(json.dumps(prior), encoding="utf-8")
+    monkeypatch.setattr(long_evidence09, "V2_REGISTRATION_PATH", prior_path)
+    monkeypatch.setattr(
+        long_evidence09,
+        "V2_REGISTRATION_SHA256",
+        hashlib.sha256(prior_path.read_bytes()).hexdigest(),
+    )
+
+    generated = _registration_v3(output)
+    v3 = json.loads(output.read_text(encoding="utf-8"))
+
+    assert (
+        generated["supersedes_registration_sha256"]
+        == hashlib.sha256(prior_path.read_bytes()).hexdigest()
+    )
+    assert v3["scope"] == prior["scope"]
+    assert v3["strategies"] == prior["strategies"]
+    assert v3["run_limits"] == prior["run_limits"]
+    assert v3["locks"] == prior["locks"]
+    assert v3["assets"]["e5_model_sha256"] == prior["assets"]["e5_model_sha256"]
+    assert v3["assets"]["runner_versions"]["evidence_runner_sha256"] != "old-runner"
+    assert (
+        v3["paths"]["external_root_relative_to_home"]
+        == prior["paths"]["external_root_relative_to_home"]
+    )
+    assert v3["paths"]["development_output_relative"] == "09-dev-result.v3.json"
 
 
 def test_registered_run_root_is_single_and_external(tmp_path: Path) -> None:
