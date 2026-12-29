@@ -36,7 +36,12 @@ def test_conflict_notice_and_timeout() -> None:
     assert fallback["signals"]["total_budget_used"] == 4
     assert fallback["signals"]["task_completed"]
     assert fallback["signals"]["evidence_ids"] == ["ev-a", "ev-b"]
-    assert fallback["signals"]["conflict_count"] == 0  # 降级后产品未保留冲突提示
+    assert fallback["signals"]["conflict_count"] == 1
+
+    no_conflict = _trial("记录分别是 8 ms / 8 ms。复查超时")
+    assert no_conflict["fallback"] == "single_assistant_timeout"
+    assert no_conflict["signals"]["evidence_ids"] == ["ev-a", "ev-b"]
+    assert no_conflict["signals"]["conflict_count"] == 0
 
 
 def test_guard_and_bypass(monkeypatch: pytest.MonkeyPatch) -> None:
