@@ -1711,8 +1711,12 @@ async def _emit_agent_final(
     reply = str(final_event.get("answer", ""))
     refs = cast(list[schemas.MessageRef], list(final_event.get("refs") or []))
     receipt = ctx.receipt.copy()
-    receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
-    receipt["steps"] = int(final_event.get("steps", 0))
+    if ctx.local_reply:
+        receipt["response_origin"] = "local"
+    receipt.update(
+        compressed_count=int(final_event.get("compressed_count", 0)),
+        steps=int(final_event.get("steps", 0)),
+    )
     trace = cast(list[dict[str, Any]], final_event.get("tool_trace") or [])
     if ctx.scope.snapshot and any(t.get("name") == "read_annotations" for t in trace):
         receipt["reading_stamp"] = ctx.scope.snapshot.stamp

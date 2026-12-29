@@ -117,8 +117,7 @@ def test_visual_only_in_first_model_view(
             visible = [e for e in events if e["type"] != "trace"]
             assert visible[:-2] == ([{"type": "crop_response"}] if activity else [])
             assert [e["type"] for e in visible[-2:]] == ["text", "done"]
-            assert "合成样例" in events[-1]["assistant"]["content"]
-            assert "局部" in events[-1]["assistant"]["content"]
+            assert all(t in events[-1]["assistant"]["content"] for t in ("合成样例", "局部"))
             (request,) = requests_seen
             assert "OUTSIDE_SECRET" not in str(request) and "DO_NOT_COPY" not in str(request)
             assert "未提供图像" not in str(request)
@@ -132,6 +131,9 @@ def test_visual_only_in_first_model_view(
             runs = (await api.get(base + "/runs")).json()
             trace = await api.get(base + "/runs/" + runs[0]["run_id"] + "/export")
             history = await api.get(base + "/messages")
+            assert history.json()[-1] == events[-1]["assistant"]
+            assert events[-1]["assistant"]["model_id"] == SETTINGS.model
+            assert "response_origin" not in events[-1]["assistant"]["research_context"]
             for secret in ("DO_NOT_COPY", "OUTSIDE_SECRET", "allow_once", encoded[:60]):
                 assert secret not in response.text + trace.text + history.text + caplog.text
         await desk.engine.dispose()
@@ -165,6 +167,7 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
                 (baseline | {"content": "蓝色那个"}, "哪一处"),
                 (baseline | {"content": "热图中框线是虚线吗？不要发图"}, "未发送"),
             ]
+            replies = []
             for body, expected in cases:
                 path = f"sessions/{desk.session_id}/turns/stream"
                 response = await api.post(path + "?activity=true", json=body)
@@ -172,7 +175,11 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
                 done = _parse_sse_text(response.raise_for_status().text)[-1]
                 assert expected in done["assistant"]["content"]
                 assert "model_id" not in done["assistant"]
+                assert done["assistant"]["research_context"]["response_origin"] == "local"
+                replies.append(done["assistant"])
                 assert not requests_seen
+            history = await api.get(f"sessions/{desk.session_id}/messages")
+            assert [m for m in history.json() if m["role"] == "assistant"] == replies
         await desk.engine.dispose()
 
     asyncio.run(run())

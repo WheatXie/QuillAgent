@@ -315,6 +315,7 @@ class ResearchContext(TypedDict):
 
     enabled: bool
     used_brief: bool
+    response_origin: NotRequired[Literal["local"]]
     file_revision: NotRequired[int]
     recent_ids: list[str]
     recalled_ids: list[str]
