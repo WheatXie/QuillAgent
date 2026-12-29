@@ -1393,7 +1393,8 @@ def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> Agent
     report = state.get("team_report")
     extra: AgentState = {}
     if report and report.get("fallback"):
-        report = {**report, "conflicts": team.parent_conflicts(registry, trace)}
+        report = report.copy()
+        report["conflicts"] = team.parent_conflicts(registry, trace)
         extra["team_report"] = report
     return {
         **extra,
@@ -1553,14 +1554,16 @@ def build_research_graph(
                 )
             return result
 
-    builder = StateGraph(AgentState, context_schema=CheckpointHooks)
-    builder.add_node("prepare_context", _prepare_context_node)
-    builder.add_node("collaborate", collaborate)
-    builder.add_node("think", think)
-    builder.add_node("policy_gate", _policy_gate_node)
-    builder.add_node("run_tools", run_tools)
-    builder.add_node("observe", observe)
-    builder.add_node("finalize", finalize)
+    builder = (
+        StateGraph(AgentState, context_schema=CheckpointHooks)
+        .add_node("prepare_context", _prepare_context_node)
+        .add_node("collaborate", collaborate)
+        .add_node("think", think)
+        .add_node("policy_gate", _policy_gate_node)
+        .add_node("run_tools", run_tools)
+        .add_node("observe", observe)
+        .add_node("finalize", finalize)
+    )
 
     builder.add_edge(START, "prepare_context")
     builder.add_conditional_edges("prepare_context", _route_after_prepare)
