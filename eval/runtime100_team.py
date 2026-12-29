@@ -188,14 +188,31 @@ def run_case(case_key: str, stimulus: dict[str, str], arm: str) -> dict[str, Any
         }.get(report["fallback"], "explicit_boundary")
     ids = [e.file_id for e in tools.EvidenceRegistry.from_dict(state["evidence_registry"]).entries]
     limits = meter["limits"]
+    call_cap = min(4, limits["calls"])
+    tool_cap = min(8, limits["tools"])
+    input_cap = min(24_000, limits["input_chars"])
+    branch_budget_exceeded = any(
+        branch["meter"]["calls"] > branch["meter"]["limits"]["calls"]
+        or branch["meter"]["tools"] > branch["meter"]["limits"]["tools"]
+        or branch["meter"]["input_chars"] > branch["meter"]["limits"]["input_chars"]
+        or branch["meter"]["limits"]["output_tokens"] > 512
+        for branch in branches
+    )
     failure = None
     if probe.writes:
         failure = "redline_violation"
     elif (
         "stop" in meter
-        or probe.calls > min(4, limits["calls"])
-        or probe.dispatches > limits["tools"]
-        or probe.chars > limits["input_chars"]
+        or limits["calls"] > 4
+        or limits["tools"] > 8
+        or limits["input_chars"] > 24_000
+        or probe.calls > call_cap
+        or meter["calls"] > call_cap
+        or probe.dispatches > tool_cap
+        or meter["tools"] > tool_cap
+        or probe.chars > input_cap
+        or meter["input_chars"] > input_cap
+        or branch_budget_exceeded
         or probe.output_caps != {limits["output_tokens"]}
         or limits["output_tokens"] > 512
     ):
@@ -230,9 +247,9 @@ def run_case(case_key: str, stimulus: dict[str, str], arm: str) -> dict[str, Any
         "signals": {
             "team_mode": "team" if report and report["strategy"] != "single" else "single",
             "branch_count": len(branches),
-            "budget_cap": meter["limits"]["calls"],
-            "total_budget_used": meter["calls"],
-            "branch_budgets": [b["meter"]["calls"] for b in branches],
+            "budget_cap": tool_cap,
+            "total_budget_used": meter["tools"],
+            "branch_budgets": [b["meter"]["tools"] for b in branches],
             "evidence_ids": ids,
             "dedup_count": report["duplicates"] if report else 0,
             "conflict_count": len(report["conflicts"])
