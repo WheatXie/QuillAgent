@@ -39,8 +39,8 @@
 }
 .mark {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   flex: none;
 }
 .fadeIn {
@@ -158,10 +158,6 @@
   flex: none;
   padding: 0 7px 0 8px;
   color: var(--foreground);
-}
-.modelChip .mark {
-  width: 14px;
-  height: 14px;
 }
 .modelName {
   white-space: nowrap;
@@ -854,7 +850,7 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: 12px 8px 0;
+  padding: 12px 4px 0;
 }
 .empty:has(.suggestions:only-child) {
   justify-content: flex-end;
@@ -882,7 +878,7 @@
   min-height: 32px;
   align-items: center;
   gap: 6px;
-  padding: 4px clamp(5px, 3cqi, 10px);
+  padding: 4px 6px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -936,7 +932,7 @@
   position: relative;
   z-index: 5;
   flex: none;
-  padding: 6px 8px 10px;
+  padding: 6px 10px 10px;
 }
 .composerDock,
 .thread {
@@ -1181,9 +1177,6 @@
   }
 }
 @container (max-width: 480px) {
-  .bubble {
-    max-width: 88%;
-  }
   .thread {
     gap: 24px;
     padding-top: 18px;
@@ -1196,7 +1189,7 @@
 @container (max-width: 440px) {
   .thread {
     gap: 14px;
-    padding: 14px clamp(9px, 4.5cqi, 16px) 8px;
+    padding: 14px 10px 8px;
   }
   .turnBody {
     gap: 4px;
@@ -1262,10 +1255,6 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-}
-.modelChip[data-compact] .mark {
-  width: 14px;
-  height: 14px;
 }
 @media (hover: hover) and (pointer: fine) {
   .modelChip[data-compact]:not(:disabled):hover {
@@ -1679,40 +1668,44 @@
   }
 }
 
-/* 单行只留型号标记；再窄则把模型和发送放到第二行，保持键盘顺序。 */
-@container (236px <= width < 275px) {
-  .modelChip[data-compact] {
+/* 紧凑栏保留模型图标，完整名称与回答详略由原有提示和菜单提供。 */
+@container (width < 280px) {
+  .modelChip[data-compact],
+  .modelSetupBtn {
     flex: none;
-    gap: 2px;
-    padding-inline: 4px;
+    justify-content: center;
+    width: 30px;
+    padding: 0;
   }
 
-  .modelChip[data-compact] .modelName,
+  .modelChip[data-compact] :is(.modelName, .chipChevron),
   .modelSetupText {
     display: none;
   }
 }
 
-@container (max-width: 274px) {
+@container (width < 230px) {
   .composerFooter {
-    gap: 3px;
+    margin-inline: -5px;
+    gap: 1px;
+    flex-wrap: wrap;
+  }
+
+  .composerIconBtn {
+    width: 26px;
   }
 }
 
-@container (width < 236px) {
+@container (width < 162px) {
   .composerFooter {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0;
   }
 
+  .composerIconBtn,
+  .slashBtn,
   .modelChip[data-compact],
   .modelSetupBtn {
-    grid-area: 2 / 1 / 3 / 3;
-    justify-self: start;
-  }
-
-  .composerRightActions {
-    grid-area: 2 / 3;
+    width: 24px;
   }
 }
 
@@ -1731,7 +1724,7 @@
   flex: none;
   margin-left: auto;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .composerRightActions .send {
