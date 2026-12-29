@@ -38,6 +38,8 @@ from quill_agent.model_providers.client import (
     ToolCompletion,
     ToolDefinition,
 )
+from quill_agent.studio import store
+from quill_agent.studio.types import Content, CreatedBy, Snapshot
 
 desk = paper_desk
 offline = block_network
@@ -195,6 +197,75 @@ def test_review_before_commit(
         await desk.engine.dispose()
 
     asyncio.run(run())
+
+
+def _gate_commit(
+    monkeypatch: pytest.MonkeyPatch, *, committed: bool
+) -> tuple[asyncio.Event, asyncio.Event]:
+    reached, release = asyncio.Event(), asyncio.Event()
+    original = store.commit
+
+    async def gated(
+        db: AsyncSession, row: PaperLayer, content: Content, actor: CreatedBy
+    ) -> Snapshot:
+        if actor != "agent":
+            return await original(db, row, content, actor)
+        snapshot = await original(db, row, content, actor) if committed else None
+        reached.set()
+        await asyncio.wait_for(release.wait(), 3)
+        return snapshot if snapshot is not None else await original(db, row, content, actor)
+
+    monkeypatch.setattr(store, "commit", gated)
+    return reached, release
+
+
+async def _run_cancel_at_commit_boundary(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, *, committed: bool
+) -> None:
+    reached, release = _gate_commit(monkeypatch, committed=committed)
+    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    try:
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            task, event = await _preview(
+                api, queue, _body(desk, "请给第1页的 Original 添加一条批注")
+            )
+            assert not reached.is_set()
+            run_id = (await api.get("runs")).json()[0]["run_id"]
+            url = f"approvals/{event['approval_id']}"
+            (await api.post(url, json={"approved": True})).raise_for_status()
+            await asyncio.wait_for(reached.wait(), 3)
+            cancel = await api.post(f"runs/{run_id}/cancel")
+            release.set()
+            result = await asyncio.wait_for(task, 3)
+            events = _parse_sse_text(result.text)
+            if committed:
+                assert cancel.status_code == 409 and cancel.json()["code"] == 40945
+                assert next(e for e in events if e["type"] == "tool_result")["ok"] is True
+                assert sum(e["type"] == "done" for e in events) == 1
+            else:
+                assert cancel.status_code == 200
+                assert not any(e["type"] == "done" for e in events)
+                assert not any(e["type"] == "tool_result" and e.get("ok") for e in events)
+            saved = (await paper.get("notes/archive")).json()
+            assert not saved["busy"] and saved["version"] == 1 + committed
+            assert len(saved["content"]["items"]) == int(committed)
+    finally:
+        release.set()
+        await desk.engine.dispose()
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_studio_cancel_at_commit_boundary(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, committed: bool
+) -> None:
+    """验证提交前取消可撤销落盘，提交后取消返回结算中并完整收尾。"""
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate", page=1)])
+    )
+    _mock(
+        monkeypatch, _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "术语说明"})
+    )
+    asyncio.run(_run_cancel_at_commit_boundary(desk, monkeypatch, committed=committed))
 
 
 @pytest.mark.parametrize(
@@ -487,7 +558,7 @@ def test_research_pair_reaches_shape_retry(
             await api.post("approvals/" + event["approval_id"], json={"approved": False})
             assert "未采纳" in (await asyncio.wait_for(task, 4)).text
             assert len(sent) == 2 and "shape=ellipse" in str(sent[1][-1])
-            doc = json.loads(sent[0][1]["content"] or "")["document"]
+            doc = json.loads(sent[0][1].get("content") or "")["document"]
             assert [m["id"] for m in doc["marks"]] == (
                 ["left", "right"] if selected else ["right", "left"]
             )
@@ -1089,7 +1160,7 @@ def _hold_first_decision(
             return initial or (
                 _call("list_files") if allowed else ToolCompletion("完成", "", (), USAGE)
             )
-        assert messages[-1]["content"] == update
+        assert messages[-1].get("content") == update
         offered = {item["function"]["name"]: item["function"] for item in tools or ()}
         assert ("propose_studio" in offered) is allowed
         if allowed:
