@@ -428,3 +428,164 @@ def test_empty_history_after_rejected_approval(
         await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_client_order_across_resumes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """连续两轮都按 2、1、2 到达，重试不重复采用，断点按轮次再按序号恢复。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    session = f"/api/sessions/{env.session_id}"
+    stream = session + "/turns/stream?trace=true"
+
+    async def scenario() -> None:
+        form = FORM.copy()
+        expected = []
+        async with _client() as client, asyncio.timeout(8):
+            for prefix in ("甲", "乙"):
+                model = _Provider(monkeypatch, block_second=True)
+                task = asyncio.create_task(client.post(stream, json=form))
+                await model.first.wait()
+                run = session + "/runs/" + (await client.get(session + "/runs")).json()[0]["run_id"]
+                path = run + "/steer"
+                for i in (2, 1, 2):
+                    body = {
+                        "client_id": str(3 - i),
+                        "client_sequence": i,
+                        "content": f"{prefix}{i}",
+                    }
+                    assert (await client.post(path, json=body)).json()["sequence"] == i
+                model.release.set()
+                await model.second.wait()
+                expected.extend([prefix + "1", prefix + "2"])
+                assert [m["content"] for m in model.seen[1][-len(expected) :]] == expected
+                assert (await client.post(run + "/cancel")).is_success
+                events = _parse_sse_text((await task).text)
+                assert [
+                    (e["sequence"], e["status"]) for e in events if e["type"] == "steering"
+                ] == [(2, "received"), (1, "received"), (1, "applied"), (2, "applied")]
+                rows = (await client.get(path)).json()
+                assert [r["content"] for r in rows] == expected[-2:]
+                assert rows[1]["received_at"] < rows[0]["received_at"]
+                form = {
+                    **FORM,
+                    "resume_id": (await client.get(session + "/paused")).json()[0]["id"],
+                }
+            assert (await client.post(stream, json=form)).is_success
+            assert [m["content"] for m in model.seen[-1][-len(expected) :]] == expected
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_sequence_validation_and_gap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """缺 2 时不发布旧答案，也不采用 1 或 3，数据库重连后仍可核对。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    session = f"/api/sessions/{env.session_id}"
+    model = _Provider(monkeypatch, answer=DONE)
+
+    async def scenario() -> None:
+        async with _client() as client, asyncio.timeout(5):
+            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            await model.first.wait()
+            path = (
+                session
+                + "/runs/"
+                + (await client.get(session + "/runs")).json()[0]["run_id"]
+                + "/steer"
+            )
+            for value in (0, -1, 17, True, "1", 1.0, None):
+                assert (
+                    await client.post(path, json={**FIRST, "client_sequence": value})
+                ).status_code == 422
+            first = {**FIRST, "client_sequence": 1}
+            assert (await client.post(path, json=first)).is_success
+            for bad in (
+                FIRST,
+                SECOND,
+                {**first, "content": "冲突"},
+                {**first, "client_sequence": 2},
+                {**SECOND, "client_sequence": 1},
+            ):
+                assert (await client.post(path, json=bad)).json()["code"] == 40942
+            assert (await client.post(path, json={**SECOND, "client_sequence": 3})).is_success
+            model.release.set()
+            response = await task
+            events = _parse_sse_text(response.text)
+            assert events[-1]["type"] == "error" and "缺少前序" in events[-1]["message"]
+            assert [e["missing_sequence"] for e in events if e.get("status") == "unapplied"] == [
+                2,
+                2,
+            ]
+            assert FIRST["content"] not in response.text
+            await env.engine.dispose()
+            rows = (await client.get(path)).json()
+            assert [(r["sequence"], r["missing_sequence"], r["status"]) for r in rows] == [
+                (1, 2, "unapplied"),
+                (3, 2, "unapplied"),
+            ]
+            assert (
+                await client.post(path, json={**FIRST, "client_sequence": 2})
+            ).status_code == 409
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+    assert len(model.seen) == 1
+
+
+def test_gap_revokes_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """只有后序到达也立即撤销审批，下一次决策前退出。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    session = f"/api/sessions/{env.session_id}"
+    model = _write_note_model()
+    _patch_agent_model(monkeypatch, model)
+
+    async def scenario() -> None:
+        async with _client() as client, asyncio.timeout(5):
+            task = asyncio.create_task(
+                client.post(session + "/turns/stream?trace=true", json=NOTE_FORM)
+            )
+            await _wait_for_pending_approval(env.session_id)
+            path = (
+                session
+                + "/runs/"
+                + (await client.get(session + "/runs")).json()[0]["run_id"]
+                + "/steer"
+            )
+            assert (await client.post(path, json={**SECOND, "client_sequence": 16})).json()[
+                "status"
+            ] == "received"
+            events = _parse_sse_text((await task).text)
+            assert events[-1]["type"] == "error" and "缺少前序" in events[-1]["message"]
+            assert [e["approved"] for e in events if e["type"] == "approval_resolved"] == [False]
+            assert (await client.get(path)).json()[0]["missing_sequence"] == 1
+            assert model.call_count == 1 and not list(env.projects_dir.rglob("*.md"))
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("gap", [True, False])
+def test_cancel_precedes_sequence_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gap: bool
+) -> None:
+    """取消先于下一次决策。旧式投递同样拒绝中途切换排序方式。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    session = f"/api/sessions/{env.session_id}"
+    model = _Provider(monkeypatch)
+
+    async def scenario() -> None:
+        async with _client() as client, asyncio.timeout(5):
+            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            await model.first.wait()
+            run = session + "/runs/" + (await client.get(session + "/runs")).json()[0]["run_id"]
+            ordered = {**SECOND, "client_sequence": 2}
+            path = run + "/steer"
+            assert (await client.post(path, json=ordered if gap else FIRST)).is_success
+            assert (await client.post(path, json=FIRST if gap else ordered)).json()["code"] == 40942
+            assert (await client.post(run + "/cancel")).is_success
+            assert "缺少前序" not in (await task).text
+            (row,) = (await client.get(path)).json()
+            assert row["status"] == "unapplied"
+            assert row.get("missing_sequence") == (1 if gap else None)
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
