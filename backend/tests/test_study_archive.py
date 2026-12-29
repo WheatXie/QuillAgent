@@ -101,10 +101,23 @@ def test_non_chapter_terms_and_shell_have_explicit_destinations() -> None:
     assert ledger["shell"]["studio"]["svg"] == 1
 
 
-def test_build_refuses_clobber_and_verifies_both_source_and_delivery(tmp_path: Path) -> None:
+@pytest.fixture
+def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """将两种允许的私有目录都限制在临时目录中。"""
+    home = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(home))
+    old = home / "old"
+    old.mkdir(mode=0o700)
+    monkeypatch.setattr(archive, "WORKSPACE", old)
+    folder = home / ".local/share/folio/study-build/20261229"
+    folder.mkdir(mode=0o700, parents=True)
+    return folder
+
+
+def test_build_refuses_clobber_and_verifies_both_source_and_delivery(work: Path) -> None:
     """单向隔离写入，重建对照捕获旧件或新件漂移，拒绝链接替身。"""
-    root = tmp_path.resolve() / "backup"
-    out = tmp_path.resolve() / "private"
+    root = Path.home() / "backup"
+    out = work / "private"
     records = {}
     for key, relative in archive.PAGES.items():
         path = root / "study" / relative
@@ -133,6 +146,38 @@ def test_build_refuses_clobber_and_verifies_both_source_and_delivery(tmp_path: P
     link.symlink_to(root)
     with pytest.raises(ValueError, match="path"):
         archive.rebuild(link, out.with_name("linked"))
+
+
+def test_private_workspace_rejects_untrusted_paths(work: Path) -> None:
+    """输入读取前拒绝未准备的目录、跨目录修订、链接及宽松权限。"""
+    root = Path.home() / "backup"
+    out = work / "preview"
+    work.rmdir()
+    with pytest.raises(ValueError, match="path"):
+        archive.rebuild(root, out)
+    assert not work.exists()
+    work.symlink_to(archive.WORKSPACE)
+    with pytest.raises(ValueError, match="path"):
+        archive.rebuild(root, out, check=True)
+    work.unlink()
+    work.mkdir(mode=0o700)
+    edits = archive.WORKSPACE / "changes.json"
+    edits.write_text("[]")
+    edits.chmod(0o600)
+    alias = work / "alias"
+    alias.symlink_to(edits)
+    linked = work / "linked"
+    linked.hardlink_to(edits)
+    for item in (edits, alias, linked):
+        with pytest.raises(ValueError, match="edit"):
+            archive.rebuild(root, out, edits=item)
+    for bad in (Path.home() / "preview", out / "nested", work / "..", alias, work / "backup"):
+        with pytest.raises(ValueError, match="path"):
+            archive.rebuild(work / "backup", bad)
+    work.chmod(0o755)
+    with pytest.raises(ValueError, match="path"):
+        archive.rebuild(root, out)
+    assert not out.exists()
 
 
 def test_chapter_coverage_bar_values_and_review_flags_survive() -> None:

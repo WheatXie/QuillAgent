@@ -6,6 +6,7 @@ import json
 import os
 import posixpath
 import re
+import stat
 import sys
 from dataclasses import dataclass, field
 from html import escape
@@ -21,6 +22,7 @@ else:
     import study_edits
     import study_policy as policy
 
+WORKSPACE = Path("/private/tmp/folio-20261229")
 PAGES = {
     "guide": "guide/index.html",
     "decision": "quillagent-decisions/index.html",
@@ -513,8 +515,6 @@ def verify_baseline(html: str, ledger: Record) -> None:
 
 def _files(root: Path, baseline: bool, edits: Path | None) -> dict[str, bytes]:
     pages = _sources(root)
-    if edits is not None and (edits.stat().st_mode & 0o777 != 0o600 or edits.is_relative_to(root)):
-        raise ValueError("edit")
     changes = [] if edits is None else json.loads(_read(edits))
     if not isinstance(changes, list):
         raise ValueError("edit")
@@ -546,6 +546,32 @@ def _check(folder: Path, files: dict[str, bytes]) -> None:
             raise ValueError("mismatch")
 
 
+def _validate_workspace(root: Path, folder: Path, edits: Path | None) -> None:
+    """两种产物只落到固定私有目录的直接子目录，修订清单与产物平级。"""
+    parent = folder.parent
+    if (
+        parent not in (WORKSPACE, Path.home() / ".local/share/folio/study-build/20261229")
+        or parent.resolve() != parent
+        or not parent.is_dir()
+        or stat.S_IMODE(parent.stat().st_mode) != 0o700
+        or folder.name == ".."
+        or folder.is_symlink()
+        or folder.is_relative_to(root)
+        or folder.is_relative_to(Path(__file__).resolve().parents[1])
+    ):
+        raise ValueError("path")
+    if edits is not None:
+        if edits.parent != parent or edits.is_relative_to(root):
+            raise ValueError("edit")
+        info = edits.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1
+        ):
+            raise ValueError("edit")
+
+
 def rebuild(
     root: Path,
     folder: Path,
@@ -555,12 +581,7 @@ def rebuild(
     edits: Path | None = None,
 ) -> None:
     """从清单中的七页复建。核验时只读，比对每个字节和本地权限。"""
-    if (
-        folder.resolve() != folder
-        or folder.is_relative_to(root)
-        or folder.is_relative_to(Path(__file__).resolve().parents[1])
-    ):
-        raise ValueError("path")
+    _validate_workspace(root, folder, edits)
     files = _files(root, baseline, edits)
     if not check:
         folder.mkdir(mode=0o700)
@@ -580,11 +601,7 @@ def main() -> None:
     parser.add_argument("--edits", type=Path)
     args = parser.parse_args()
     folder = args.build or args.check
-    if folder.parent != Path("/private/tmp/folio-20261229") or folder.parent.stat().st_mode & 0o077:
-        sys.exit("private_workspace_required")
     root = Path.home() / ".local/share/folio/backups/20261229-study-6e4ca82"
-    if args.edits and args.edits.parent != folder.parent:
-        sys.exit("private_workspace_required")
     rebuild(root, folder, check=args.check is not None, baseline=True, edits=args.edits)
 
 

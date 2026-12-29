@@ -13,12 +13,11 @@ from scripts import study_archive as archive
 from scripts import study_history as history
 from scripts import study_recompute as recompute
 
-WORKSPACE = Path("/private/tmp/folio-20261229")
 READER = Path(__file__).parent / "study_reader"
 CSP = (
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
     "script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
-    'base-uri \'none\'; form-action \'none\'">'
+    "base-uri 'none'; form-action 'none'\">"
 )
 
 
@@ -83,17 +82,7 @@ def _files(root: Path, edits: Path | None) -> dict[str, bytes]:
 
 def rebuild(root: Path, folder: Path, *, check: bool = False, edits: Path | None = None) -> None:
     """仅允许私有工作目录下的新目录。复查时从输入重建并逐字节核对。"""
-    if (
-        folder.parent != WORKSPACE
-        or WORKSPACE.resolve() != WORKSPACE
-        or WORKSPACE.stat().st_mode & 0o777 != 0o700
-        or folder.name == ".."
-        or folder.is_symlink()
-        or folder.is_relative_to(root)
-        or folder.is_relative_to(history.ROOT)
-        or (edits is not None and edits.parent != WORKSPACE)
-    ):
-        raise ValueError("path")
+    archive._validate_workspace(root, folder, edits)
     files = _files(root, edits)
     if not check:
         folder.mkdir(mode=0o700)

@@ -27,7 +27,8 @@ class StudyBookTest(unittest.TestCase):
         (self.work / "reader.html").write_text(TEMPLATE)
         (self.work / "reader.css").write_text("body{}")
         (self.work / "reader.js").write_text('void "__STUDY_JSON__"')
-        self.enterContext(patch.multiple(book, WORKSPACE=self.work, READER=self.work))
+        self.enterContext(patch.object(book.archive, "WORKSPACE", self.work))
+        self.enterContext(patch.object(book, "READER", self.work))
         self.enterContext(
             patch.object(book.history, "build_registered", return_value='{"nodes":[{"id":"n"}]}')
         )
@@ -71,6 +72,28 @@ class StudyBookTest(unittest.TestCase):
         page.write_text("changed")
         with self.assertRaisesRegex(ValueError, "mismatch"):
             book.rebuild(self.root, self.out, check=True)
+
+    def test_persistent_workspace(self) -> None:
+        """同目录清单可复建，核验不修复额外文件，也不重写已交付内容。"""
+        self.enterContext(patch.object(Path, "home", return_value=self.work))
+        work = self.work / ".local/share/folio/study-build/20261229"
+        work.mkdir(parents=True, mode=0o700)
+        out = work / "preview"
+        edits = work / "changes.json"
+        edits.write_text("[]")
+        edits.chmod(0o600)
+        book.rebuild(self.root, out, edits=edits)
+        before = {p: p.stat().st_mtime_ns for p in [edits, *out.iterdir()]}
+        book.rebuild(self.root, out, edits=edits, check=True)
+        extra = out / "extra"
+        extra.write_text("keep")
+        with self.assertRaisesRegex(ValueError, "directory"):
+            book.rebuild(self.root, out, edits=edits, check=True)
+        self.assertEqual(extra.read_text(), "keep")
+        self.assertEqual(before, {p: p.stat().st_mtime_ns for p in before})
+        with self.assertRaisesRegex(ValueError, "edit"):
+            book.rebuild(self.root, self.out, edits=edits)
+        self.assertFalse(self.out.exists())
 
     def test_reject_drift(self) -> None:
         """备份与投影任一侧的指纹漂移都不得落盘。"""
