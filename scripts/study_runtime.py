@@ -1,7 +1,7 @@
 """Extract bounded runtime counters from batches already bound to verified SHA refs."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 Record = dict[str, Any]
@@ -94,21 +94,21 @@ def _count_review(counters: Record, review: Record | None) -> None:
     )
 
 
-def _add_characters(group: str, projection: Record, counters: Record) -> None:
+def _character_values(group: str, projection: Record) -> Record:
     if group == "18.tools":
         usage = projection.get("usage")
         value = _integer(usage.get("input_chars")) if isinstance(usage, dict) else None
-        if value is not None:
-            counters["input_chars"] = counters.get("input_chars", 0) + value
-    elif group == "19.compression":
+        return {"input_chars": value} if value is not None else {}
+    if group == "19.compression":
         signals = projection.get("signals")
         if isinstance(signals, dict):
             raw_chars = _integer(signals.get("raw_chars"))
             context_chars = _integer(signals.get("context_chars"))
-            if raw_chars is not None:
-                counters["input_chars"] = counters.get("input_chars", 0) + raw_chars
-            if context_chars is not None:
-                counters["context_chars"] = counters.get("context_chars", 0) + context_chars
+            return {
+                **({"input_chars": raw_chars} if raw_chars is not None else {}),
+                **({"context_chars": context_chars} if context_chars is not None else {}),
+            }
+    return {}
 
 
 def _arm_counts(
@@ -126,6 +126,8 @@ def _arm_counts(
         "mechanism_mismatches": 0,
         "negative_control_errors": 0,
     }
+    char_totals: dict[str, int] = {}
+    char_counts: dict[str, int] = {}
     for case_key in sorted(cases):
         observation = observations[(case_key, arm)]
         review = reviews.get((case_key, arm))
@@ -135,7 +137,12 @@ def _arm_counts(
         )
         projection = observation.get("projection")
         if isinstance(projection, dict):
-            _add_characters(group, projection, counters)
+            for name, value in _character_values(group, projection).items():
+                char_totals[name] = char_totals.get(name, 0) + value
+                char_counts[name] = char_counts.get(name, 0) + 1
+    for name, count in char_counts.items():
+        if count == counters["total"]:
+            counters[name] = char_totals[name]
     _require(sum(counters[key] for key in ("passed", "failed", "missing")) == counters["total"])
     return counters
 
@@ -158,13 +165,19 @@ def _batch(batch: Record) -> Record:
     }
 
 
-def project(*sources: Record, hashes: Mapping[str, str]) -> Record:
+def project(
+    *sources: Record,
+    hashes: Mapping[str, str],
+    expected: Sequence[tuple[str, tuple[str, ...]]] | None = None,
+) -> Record:
     """Return per-batch, per-arm nonnegative counters without merging revisions.
 
     Callers pass parsed batch.json records only after validating each source against
     its registered SHA-256 ref. Hash names are intentionally not returned.
     """
     _require(sources and isinstance(hashes, Mapping) and len(sources) == len(hashes))
+    if expected is not None:
+        _require(len(expected) == len(sources))
     _require(
         all(
             isinstance(name, str)
@@ -173,4 +186,16 @@ def project(*sources: Record, hashes: Mapping[str, str]) -> Record:
             for name, value in hashes.items()
         )
     )
-    return {f"batch_{index}": _batch(source) for index, source in enumerate(sources)}
+    result = {}
+    for index, source in enumerate(sources):
+        _require(isinstance(source, dict))
+        if expected is not None:
+            group, arms = expected[index]
+            observations = source.get("observations")
+            _require(isinstance(observations, list) and all(isinstance(row, dict) for row in observations))
+            _require(
+                source.get("group_key") == group
+                and tuple(dict.fromkeys(row.get("arm") for row in observations)) == arms
+            )
+        result[f"batch_{index}"] = _batch(source)
+    return result

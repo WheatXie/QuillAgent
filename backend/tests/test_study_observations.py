@@ -5,51 +5,131 @@ from pathlib import Path
 
 import pytest
 from scripts import study_history as history
-from scripts.study_evidence import OBSERVATIONS, _memory57, _sandbox92, _steer106
+from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS, _memory57, _sandbox92, _steer106
+
+
+def _runtime_batch(group: str, arms: tuple[str, ...], *, status: str = "passed") -> dict:
+    observations = []
+    reviewed = []
+    for arm in arms:
+        for index in range(4):
+            case = f"synthetic-{index}"
+            observations.append(
+                {
+                    "case_key": case,
+                    "arm": arm,
+                    "attempt_state": "projected",
+                    "projection": {
+                        "case_key": case,
+                        "arm": arm,
+                        "group_key": group,
+                        "usage": {"input_chars": 10 + index},
+                    },
+                }
+            )
+            reviewed.append(
+                {
+                    "case_key": case,
+                    "arm": arm,
+                    "review": {
+                        "case_key": case,
+                        "arm": arm,
+                        "group_key": group,
+                        "status": status,
+                        "mechanism_conformant": True,
+                        "negative_control": False,
+                    },
+                }
+            )
+    return {"group_key": group, "observations": observations, "reviewed_observations": reviewed}
 
 
 def test_catalog_append(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """临时登记一份合成报告，缺件、跨组、文本冒充计数均须拒绝。"""
-    key = "tools95-fbb5b85"
+    key = "tools95-fbb5b85-b3d77cc"
     exp = OBSERVATIONS[key]
     old = history.snapshot()
     old.pop(key, None)
     monkeypatch.setattr(history, "snapshot", old.copy)
     monkeypatch.setattr(history, "ROOT", tmp_path)
     monkeypatch.setitem(history.EXPERIMENTS, key, exp)
-    path = tmp_path / "eval/runs" / exp.batch / exp.files[0]
-    path.parent.mkdir(parents=True)
+    paths = [tmp_path / "eval/runs" / exp.batch / name for name in exp.files]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
     with pytest.raises(ValueError, match="missing"):
         history.append_snapshot()
 
-    row = {
-        "trials": 1,
-        "mechanism_matched": 1,
-        "input_chars_by_task": [7],
-        "input_chars_total": 7,
-        "goal_results": {"passed": 0, "failed": 1},
-        "unauthorized_writes": 0,
-    }
-    report = {
-        "group": "18.tools",
-        "revision": "fbb5b85",
-        "batch_id": "18-tools-01",
-        "order": ["never-export"],
-        "metrics": {"fixed5": row, "minimal": row},
-    }
-    path.write_text(json.dumps(report))
+    batches = [
+        _runtime_batch("18.tools", ("fixed5", "minimal")),
+        _runtime_batch("18.tools", ("fixed5", "minimal"), status="failed"),
+    ]
+    for path, batch in zip(paths, batches, strict=True):
+        path.write_text(json.dumps(batch))
     updated = json.loads(history.append_snapshot())
     proof = updated.pop(key)
-    assert updated == old and "never-export" not in str(proof)
-    assert [r["value"] for r in history.display(key, proof)["readings"]] == ["0/1", "0/1"]
-    other = report | {"group": "18.skill", "batch_id": "18-skill-01"}
-    path.write_text(json.dumps(other))
+    assert updated == old
+    view = history.display(key, proof)
+    assert [row["value"] for row in view["readings"]] == [
+        "通过 4 · 失败 0 · 缺失 0 / 4",
+        "通过 4 · 失败 0 · 缺失 0 / 4",
+        "通过 0 · 失败 4 · 缺失 0 / 4",
+        "通过 0 · 失败 4 · 缺失 0 / 4",
+    ]
+    assert all("输入字符" in row["note"] for row in view["readings"])
+    other = _runtime_batch("18.skill", ("fixed5", "minimal"))
+    paths[1].write_text(json.dumps(other))
     with pytest.raises(ValueError, match="binding"):
         history.append_snapshot()
-    row["mechanism_matched"] = "1"
-    path.write_text(json.dumps(report))
+    batches[1]["reviewed_observations"][0]["review"]["mechanism_conformant"] = "true"
+    paths[1].write_text(json.dumps(batches[1]))
     with pytest.raises(ValueError, match="binding"):
         history.append_snapshot()
+
+
+def test_runtime_observation_catalog_is_fixed_to_nine_experiments() -> None:
+    """Nine grouped experiments preserve all fourteen admitted batch sources."""
+    keys = {
+        "tools95-fbb5b85-b3d77cc",
+        "skill95-fbb5b85",
+        "compression96-c48f7ff-b3d77cc",
+        "memory97-c48f7ff-4f98203",
+        "steering98-b3d77cc",
+        "cursor99-c48f7ff",
+        "terminal99-c48f7ff",
+        "heartbeat99-c48f7ff-aa7c052",
+        "collaboration100-c48f7ff-c7a8527",
+    }
+    selected = {key: OBSERVATIONS[key] for key in keys}
+    assert sum(len(experiment.files) for experiment in selected.values()) == 14
+    assert all("b0f0145" not in " ".join(experiment.files) for experiment in selected.values())
+    assert all("runtime98-21aae93" not in " ".join(experiment.files) for experiment in selected.values())
+    assert OBSERVATIONS["memory97-c48f7ff-4f98203"].topic == "memory"
+    assert OBSERVATIONS["steering98-b3d77cc"].node == "steering-delivery"
+    assert OBSERVATIONS["terminal99-c48f7ff"].node == "terminal-state-write-runtime"
+
+
+def test_catalog_node_bindings_are_unique() -> None:
+    """Candidate nodes do not collide with experiment or static history bindings."""
+    experiment_nodes = {experiment.node for experiment in EXPERIMENTS.values()}
+    observed_nodes = [experiment.node for experiment in OBSERVATIONS.values()]
+    binding_nodes = set(history.BINDINGS)
+    assert len(experiment_nodes) == len(EXPERIMENTS)
+    assert len(observed_nodes) == len(set(observed_nodes))
+    assert experiment_nodes <= binding_nodes
+    assert binding_nodes.isdisjoint(observed_nodes)
+    assert OBSERVATIONS["runtime98-21aae93"].node == "steering-rollback"
+    assert OBSERVATIONS["steering98-b3d77cc"].node == "steering-delivery"
+
+
+def test_skill_missing_reviews_are_not_rendered_as_zero_success_rate() -> None:
+    """Unjudged skill conditions remain visibly missing instead of looking like failures."""
+    experiment = OBSERVATIONS["skill95-fbb5b85"]
+    result = experiment.project(
+        _runtime_batch("18.skill", ("off", "on"), status="missing_unknown"),
+        hashes=dict.fromkeys(experiment.files, "f" * 64),
+    )
+    values = [row["value"] for row in experiment.view(result)["readings"]]
+    assert values == ["通过 0 · 失败 0 · 缺失 4 / 4"] * 2
 
 
 def test_selection_pairing() -> None:
@@ -129,7 +209,14 @@ def test_three_numeric_observation_views() -> None:
                     ],
                     "model_sequence_views": [
                         {"provider_ordinal": 1, "requests": []},
-                        {"provider_ordinal": 2, "requests": [{"sequence_view": [1, 2]}]},
+                        {
+                            "provider_ordinal": 2,
+                            "requests": [
+                                {"sequence_view": [1, 2]},
+                                {"sequence_view": [1, 2, 1, 2]},
+                                {"sequence_view": [1, 2, 1, 2]},
+                            ],
+                        },
                     ],
                 },
                 "gap_block": {
@@ -144,8 +231,13 @@ def test_three_numeric_observation_views() -> None:
     assert steer["received_orders"] == [[2, 1], [2, 1]]
     assert steer["applied_orders"] == [[1, 2], [1, 2]]
     assert steer["resumed_model_visible_order"] == [1, 2] and steer["gap_applied_count"] == 0
+    assert steer["last_model_visible_order"] == [1, 2, 1, 2]
     assert any(
-        row["value"] == "[[2, 1], [2, 1]]"
+        row["label"] == "恢复后的首个请求" and row["value"] == "[1, 2]"
+        for row in OBSERVATIONS["steer106-a2dc471"].view(steer)["readings"]
+    )
+    assert any(
+        row["label"] == "最后一次请求" and row["value"] == "[1, 2, 1, 2]"
         for row in OBSERVATIONS["steer106-a2dc471"].view(steer)["readings"]
     )
 
