@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
@@ -9,7 +10,7 @@ from contextlib import aclosing, asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import cast
+from typing import cast, get_args
 
 from quill_agent.agent import trace_store
 from quill_agent.agent.numeric_evidence import MAX_CHECKED, MAX_SOURCE_IDS, QuantityCounts
@@ -190,6 +191,7 @@ class _Trace:
         self.mode: Mode = mode
         self.emit = emit
         self.truncated = False
+        self.event_count = 0
         self.dropped_count = 0
         self.write_failures = 0
         self.citation_count: int | None = None
@@ -225,6 +227,7 @@ class _Trace:
             "mode": self.mode,
             "assistant_id": self.assistant_id,
             "truncated": self.truncated,
+            "event_count": self.event_count,
             "dropped_count": self.dropped_count,
             "write_failures": self.write_failures,
             "started_at": root["started_at"],
@@ -241,6 +244,8 @@ class _Trace:
         ]
 
     def _publish(self, node: Node) -> None:
+        # 只计已收录的节点变更，供接收方检测缺帧，不是可续播的游标。
+        self.event_count += 1
         self.nodes[node["node_id"]] = node
         self.dirty.set()
         if self.emit:
@@ -282,8 +287,10 @@ class _Trace:
             return
         updated: Node = {
             **node,
-            "status": step.status,
-            "reason": step.reason if step.reason in _REASONS else None,
+            "status": step.status if step.status in get_args(Status.__value__) else "interrupted",
+            "reason": step.reason
+            if isinstance(step.reason, str) and step.reason in _REASONS
+            else None,
             "tokens": _count(step.tokens),
             "prompt_tokens": _count(step.prompt_tokens),
             "completion_tokens": _count(step.completion_tokens),
@@ -338,7 +345,7 @@ class _Trace:
             return  # 上游在回执后的清理异常不能再发第二个终态。
         if event["type"] == "done":
             assistant = cast(Mapping[str, object], event["assistant"])
-            self.assistant_id = cast(str, assistant["id"])
+            self.assistant_id = _identifier(assistant.get("id"))
             self.citation_count = _citation_count(assistant.get("refs"))
             self.finish(Step())
         else:
@@ -520,3 +527,76 @@ async def delete_run(factory: Factory, session_id: str, run_id: str) -> None:
     if trace and trace.session_id == session_id:
         raise ApiError(ErrorCode.SESSION_BUSY)
     await trace_store.remove(factory, session_id, run_id)
+
+
+def _identifier(value: object) -> str | None:
+    return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{12}", value) else None
+
+
+def _timestamp(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value).isoformat(timespec="milliseconds")
+    except ValueError:
+        return None
+
+
+def _timing(row: Timing) -> dict[str, object]:
+    status = row.get("status")
+    reason = row.get("reason")
+    ended = _timestamp(row.get("ended_at"))
+    valid = status in get_args(Status.__value__)
+    confirmed = (
+        valid
+        and status != "running"
+        and reason not in ("restart", "missing_end")
+        and ended is not None
+    )
+    return {
+        "status": status if valid else "unknown",
+        "reason": reason if reason in (*_REASONS, "restart") else None,
+        "terminal_confirmed": confirmed,
+        "started_at": _timestamp(row.get("started_at")),
+        "ended_at": ended if confirmed else None,
+        "duration_ms": _count(row.get("duration_ms")) if confirmed else None,
+    }
+
+
+def _export_span(node: Node) -> dict[str, object]:
+    kind = node["kind"] if node["kind"] in get_args(Kind.__value__) else "unknown"
+    name = node.get("name")
+    return {
+        **_timing(node),
+        "span_id": _identifier(node.get("node_id")),
+        "parent_span_id": _identifier(node.get("parent_id")),
+        "kind": kind,
+        "name": name if name == kind or name in tuple(_NAMES.get(kind, ())) else "unknown",
+        "attempt": _count(node.get("attempt")) or None,
+        "tokens": _count(node.get("tokens")),
+        "prompt_tokens": _count(node.get("prompt_tokens")),
+        "completion_tokens": _count(node.get("completion_tokens")),
+    }
+
+
+def diagnostic(detail: Detail) -> dict[str, object]:
+    """只投影可核查字段，旧快照不补写新版本或计数。"""
+    spans = [_export_span(node) for node in detail["nodes"]]
+    return {
+        **_timing(detail),
+        "purpose": "diagnostic",
+        "replayable": False,
+        "schema_version": _SCHEMA if detail.get("schema_version") == _SCHEMA else None,
+        "policy_version": _POLICY if detail.get("policy_version") == _POLICY else None,
+        "run_id": _identifier(detail.get("run_id")),
+        "mode": detail["mode"] if detail["mode"] in get_args(Mode.__value__) else "unknown",
+        "truncated": detail.get("truncated") is True,
+        "event_count": _count(detail.get("event_count")),
+        "dropped_count": _count(detail.get("dropped_count")),
+        "write_failures": _count(detail.get("write_failures")),
+        "citation_count": _count(detail.get("citation_count")),
+        "missing_end_count": sum(
+            span["status"] != "running" and not span["terminal_confirmed"] for span in spans
+        ),
+        "spans": spans,
+    }

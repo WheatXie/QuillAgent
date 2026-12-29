@@ -88,6 +88,7 @@ class Run(Timing):
     assistant_id: str | None
     mode: Mode
     truncated: bool
+    event_count: NotRequired[int]
     dropped_count: NotRequired[int]
     write_failures: NotRequired[int]
     schema_version: NotRequired[str]

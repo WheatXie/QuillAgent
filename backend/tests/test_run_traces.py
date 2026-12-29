@@ -147,6 +147,8 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
         "save",
     }
     updates = [event for event in events if event["type"] == "trace"]
+    assert [e["run"]["event_count"] for e in updates] == list(range(1, len(updates) + 1))
+    assert detail["event_count"] == len(updates)
     assert [*{event["node"]["node_id"]: event["node"] for event in updates}.values()] == nodes
     raw = json.dumps([detail, updates], ensure_ascii=False)
     for value in (
@@ -177,8 +179,10 @@ def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.Monkey
                 assert "nodes" not in run and run == events[-2]["run"]
                 url = path + "/runs/" + run["run_id"]
                 _assert_tree(events, (await client.get(url)).json())
+                await _assert_export(client, url, run["run_id"])
                 other = url.replace(env.session_id, "other")
                 assert (await client.get(other)).status_code == 404
+                assert (await client.get(other + "/export")).status_code == 404
                 assert (await client.delete(other)).status_code == 404
                 assert (await client.delete(url)).json() == {"ok": True}
                 assert (await client.get(url)).status_code == 404
@@ -240,6 +244,9 @@ def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decis
                 waiting = pending["nodes"][-1]
                 assert waiting["kind"] == "approval" and waiting["status"] == "running"
                 assert waiting["name"] == "write_note" and not waiting["ended_at"]
+                snapshot = (await client.get(url + "/export")).json()
+                assert not snapshot["terminal_confirmed"] and snapshot["missing_end_count"] == 0
+                assert snapshot["duration_ms"] is snapshot["spans"][-1]["duration_ms"] is None
                 assert (await client.delete(url)).status_code == 409
                 await _resolve(client, req, path + "/approvals/" + approval_id, url, decision)
                 detail = (await client.get(url)).json()
@@ -378,10 +385,36 @@ def test_bounds_recovery_and_concurrent_children(
 
 
 async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> None:
-    run = events[2]["run"]
-    nodes = [item["node"] for item in events[:3]]
+    run = events[2]["run"].copy()
+    for key in (
+        "schema_version",
+        "policy_version",
+        "citation_count",
+        "write_failures",
+        "event_count",
+        "dropped_count",
+    ):
+        run.pop(key, None)
+    nodes = [item["node"].copy() for item in events[:3]]
+    for node in nodes:
+        for key in ("attempt", "prompt_tokens", "completion_tokens"):
+            node.pop(key, None)
+        node["arguments"] = SECRET
+        node["name"] = SECRET
     await trace_store.save(env.session_factory, run, nodes, prune=False, active=())
     restored = await tracing.get_run(env.session_factory, env.session_id, run["run_id"])
+    async with _client() as client:
+        url = f"/api/sessions/{env.session_id}/runs/{run['run_id']}"
+        assert (await client.get(url)).status_code == 200
+        response = await client.get(url + "/export")
+        assert SECRET not in response.text
+        export = response.json()
+        assert not export["terminal_confirmed"] and export["missing_end_count"] == 3
+        assert export["duration_ms"] is export["ended_at"] is export["dropped_count"] is None
+        assert (
+            export["schema_version"] is export["policy_version"] is export["citation_count"] is None
+        )
+        assert all(n["attempt"] is n["duration_ms"] is None for n in export["spans"])
     assert restored["status"] == "interrupted" and restored["reason"] == "restart"
     assert all(step["status"] == "interrupted" and step["ended_at"] for step in restored["nodes"])
 
@@ -523,6 +556,86 @@ def test_stuck_diagnostic_cleanup_does_not_block_response(
             assert run["run_id"] not in tracing._active
         finally:
             release.set()
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+async def _assert_export(client: httpx.AsyncClient, url: str, run_id: str) -> None:
+    response = await client.get(url + "/export")
+    assert response.status_code == 200
+    result = response.json()
+    assert result == (await client.get(url + "/export")).json()
+    assert result["schema_version"] == "trace.v2" and result["policy_version"] == "research.v1"
+    assert result["run_id"] == run_id
+    assert result["purpose"] == "diagnostic" and result["replayable"] is False
+    assert result["terminal_confirmed"] and result["citation_count"] == 1
+    assert not result["truncated"] and result["dropped_count"] == 0
+    assert result["event_count"] == len(result["spans"]) * 2
+    root, *children = result["spans"]
+    assert root["span_id"] == run_id and root["parent_span_id"] is None
+    models = [n for n in children if n["kind"] == "model"]
+    assert [n["attempt"] for n in models] == [1, 2, 3]
+    assert [n["parent_span_id"] for n in children if n["kind"] == "tool"] == [
+        models[0]["span_id"],
+        models[1]["span_id"],
+    ]
+    assert models[0]["tokens"] == 30 and models[0]["duration_ms"] >= 0
+    for word in (SECRET, "FlashAttention", "session_id", "assistant_id", "reasoning", "arguments"):
+        assert word not in response.text
+
+
+async def _unsafe_metadata() -> AsyncGenerator[tracing.Event]:
+    injected: Any = SECRET
+    async with tracing.span("model", SECRET) as model:
+        usage: Any = {"total_tokens": False, "prompt_tokens": SECRET, "completion_tokens": -4}
+        model.usage(usage)
+        model.status = injected
+    for _ in range(2):
+        async with tracing.span("tool", SECRET) as tool:
+            tool.reason = injected
+            tool.tokens = injected
+    refs = [
+        {"kind": "evidence", "locatable": True, "evidence_ids": ["E1"], "snippet": SECRET},
+        {"kind": "evidence", "locatable": True, "evidence_ids": ["E1", "E2"]},
+        {"kind": "evidence", "locatable": False, "evidence_ids": ["E3"]},
+        {"kind": "file", "file_id": SECRET},
+    ]
+    yield {"type": "done", "assistant": {"id": SECRET, "content": SECRET, "refs": refs}}
+
+
+def test_untrusted_metadata_is_never_diagnostic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """模型和工具的自由文本不能借短码、标签、用量或关联号进入诊断。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    sid = env.session_id
+
+    async def scenario() -> None:
+        try:
+            events = [
+                e
+                async for e in tracing.observe(
+                    env.session_factory, sid, "agent", _unsafe_metadata(), True
+                )
+            ]
+            assert events[-1]["type"] == "done"
+            assert SECRET not in json.dumps(events[:-1], ensure_ascii=False)
+            async with _client() as client:
+                (run,) = (await client.get(f"/api/sessions/{sid}/runs")).json()
+                url = f"/api/sessions/{sid}/runs/{run['run_id']}"
+                assert SECRET not in (await client.get(url)).text
+                response = await client.get(url + "/export")
+                assert SECRET not in response.text
+                result = response.json()
+                assert result["citation_count"] == 2
+                _, model, first, second = result["spans"]
+                assert (
+                    model["tokens"] is model["prompt_tokens"] is model["completion_tokens"] is None
+                )
+                assert model["status"] == "interrupted"
+                assert (first["attempt"], second["attempt"]) == (1, 2)
+        finally:
             await env.engine.dispose()
 
     asyncio.run(scenario())
