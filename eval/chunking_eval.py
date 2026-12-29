@@ -1369,8 +1369,10 @@ def run_stage_chunks(
     dataset: EvalDataset,
     runs_dir: Path,
     strategy: Strategy,
+    *,
+    parent_target_chars: int | None = None,
 ) -> ChunksArtifact:
-    """执行阶段 1：加载全部论文快照并按指定策略切块。"""
+    """执行阶段 1；仅策略 D 可选覆盖父块字符目标，默认行为保持不变。"""
     documents: dict[str, DocumentRecord] = {}
     all_chunks: list[ChunkRecord] = []
     parents_by_doc: dict[str, dict[str, ParentRecord]] = {}
@@ -1384,7 +1386,15 @@ def run_stage_chunks(
             doc_title=doc_title,
             markdown=reading_doc.markdown,
         )
-        chunk_set = chunk_reading_doc(reading_doc, strategy=strategy, doc_title=doc_title)
+        if strategy == "D" and parent_target_chars is not None:
+            chunk_set = chunk_reading_doc(
+                reading_doc,
+                strategy=strategy,
+                doc_title=doc_title,
+                parent_target_chars=parent_target_chars,
+            )
+        else:
+            chunk_set = chunk_reading_doc(reading_doc, strategy=strategy, doc_title=doc_title)
         all_chunks.extend(_to_chunk_record(c, corpus_doc.id) for c in chunk_set.chunks)
         parents_by_doc[corpus_doc.id] = {
             pid: _to_parent_record(parent, corpus_doc.id)

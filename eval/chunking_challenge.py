@@ -30,6 +30,7 @@ from quill_agent import chunking as chunking_module  # noqa: E402
 HISTORICAL_PARENT_TARGET_CHARS = 1800
 HISTORICAL_PARAMETER_CHANGE_COMMIT = "d12da9b"
 HISTORICAL_DATASET_SHA256 = "d0b121a2c4f4acd8734c4e329252c98bd11569eb09ea3316345921a77bdf6cb7"
+TRACE_QUESTION_ID = "q07-resnet-table2-top1"
 ANSWER_METRICS = (
     "evidence_set_recall",
     "evidence_recall",
@@ -51,7 +52,84 @@ def _sha256(raw: bytes) -> str:
 
 def _file_fingerprint(path: Path, label: str) -> dict[str, object]:
     raw = path.read_bytes()
+    return _bytes_fingerprint(raw, label)
+
+
+def _bytes_fingerprint(raw: bytes, label: str) -> dict[str, object]:
     return {"label": label, "bytes": len(raw), "sha256": _sha256(raw)}
+
+
+def _decode_json_object(raw: bytes) -> dict[str, object] | None:
+    """Decode only object-root JSON; malformed bytes and other roots are rejected quietly."""
+    try:
+        value = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return cast(dict[str, object], value) if isinstance(value, dict) else None
+
+
+def _dataset_shape_is_valid(raw: Mapping[str, object]) -> bool:
+    fields = ("corpus", "projects", "evidence", "questions")
+    return all(
+        isinstance(raw.get(field), list)
+        and all(isinstance(row, dict) for row in cast(list[object], raw[field]))
+        for field in fields
+    )
+
+
+def _has_ordered_rows(
+    raw: Mapping[str, object], field: str, id_field: str, expected_ids: Sequence[str]
+) -> bool:
+    rows = raw.get(field)
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        return False
+    return [cast(dict[str, object], row).get(id_field) for row in rows] == list(expected_ids)
+
+
+def _snapshot_root_is_valid(raw: Mapping[str, object]) -> bool:
+    blocks = raw.get("blocks")
+    return isinstance(blocks, list) and all(isinstance(block, dict) for block in blocks)
+
+
+def _archive_shapes_are_valid(
+    roots: Mapping[str, Mapping[str, object]], dataset: ce.EvalDataset
+) -> bool:
+    document_ids = [doc.id for doc in dataset.corpus]
+    question_ids = [question.id for question in dataset.questions]
+    answer_ids = [q.id for q in dataset.questions if q.expected.outcome == "answer"]
+    abstain_ids = [q.id for q in dataset.questions if q.expected.outcome == "abstain"]
+    chunks = roots["chunks"]
+    documents = chunks.get("documents")
+    parents = chunks.get("parents_by_doc")
+    chunk_rows = chunks.get("chunks")
+    if (
+        chunks.get("strategy") != "D"
+        or not isinstance(documents, dict)
+        or set(documents) != set(document_ids)
+        or any(not isinstance(row, dict) for row in documents.values())
+        or not isinstance(parents, dict)
+        or set(parents) != set(document_ids)
+        or any(not isinstance(row, dict) for row in parents.values())
+        or not isinstance(chunk_rows, list)
+        or any(not isinstance(row, dict) for row in chunk_rows)
+    ):
+        return False
+    stats = chunks.get("stats")
+    if (
+        not isinstance(stats, dict)
+        or stats.get("chunk_count") != len(chunk_rows)
+        or stats.get("parent_count") != sum(len(value) for value in parents.values())
+    ):
+        return False
+    if not all(roots[name].get("strategy") == "D" for name in ("retrieved", "truncated", "scored")):
+        return False
+    return (
+        _has_ordered_rows(roots["retrieved"], "questions", "question_id", question_ids)
+        and _has_ordered_rows(roots["truncated"], "questions", "question_id", question_ids)
+        and _has_ordered_rows(roots["scored"], "answer_questions", "question_id", answer_ids)
+        and _has_ordered_rows(roots["scored"], "abstain_questions", "question_id", abstain_ids)
+        and isinstance(roots["summary"].get("strategies"), dict)
+    )
 
 
 def _value_fingerprint(value: object) -> str:
@@ -144,6 +222,43 @@ def _retrieved_evidence_ranks(
     return ranks
 
 
+def _chunk_case_signature(
+    question: ce.QuestionItem, dataset: ce.EvalDataset, chunks: ce.ChunksArtifact
+) -> list[dict[str, object]]:
+    """Fingerprint only chunk/parent units that contain one of this case's evidence items."""
+    signature: list[dict[str, object]] = []
+    evidence_ids = sorted({ev_id for ev_set in question.expected.evidence_sets for ev_id in ev_set})
+    for evidence_id in evidence_ids:
+        evidence = dataset.evidence[evidence_id]
+        doc_id = evidence.document_id
+        for parent_id, parent in sorted(chunks.parents_by_doc.get(doc_id, {}).items()):
+            if ce.match_evidence_in_text(evidence, parent.content):
+                signature.append(
+                    {
+                        "evidence_id": evidence_id,
+                        "kind": "parent",
+                        "unit_id": parent_id,
+                        "start": parent.start,
+                        "end": parent.end,
+                        "content_sha256": _sha256(parent.content.encode("utf-8")),
+                    }
+                )
+        for chunk in chunks.chunks:
+            if chunk.document_id == doc_id and ce.match_evidence_in_text(evidence, chunk.content):
+                signature.append(
+                    {
+                        "evidence_id": evidence_id,
+                        "kind": "chunk",
+                        "unit_id": chunk.chunk_id,
+                        "parent_id": chunk.parent_id,
+                        "start": chunk.start,
+                        "end": chunk.end,
+                        "content_sha256": _sha256(chunk.content.encode("utf-8")),
+                    }
+                )
+    return signature
+
+
 def _case_projection(
     question: ce.QuestionItem,
     dataset: ce.EvalDataset,
@@ -153,9 +268,15 @@ def _case_projection(
     retrieval, truncated, score = stages
     retrieved_ids = _retrieved_case_evidence_ids(question, dataset, chunks, retrieval)
     retrieved_set_satisfied = ce._has_complete_set(question.expected.evidence_sets, retrieved_ids)
+    retrieved_complete_sets = [
+        list(evidence_set)
+        for evidence_set in question.expected.evidence_sets
+        if evidence_set and all(evidence_id in retrieved_ids for evidence_id in evidence_set)
+    ]
     retrieved_ranks = _retrieved_evidence_ranks(question, dataset, chunks, retrieval)
     return {
         "question_id": question.id,
+        "chunk_signature": _chunk_case_signature(question, dataset, chunks),
         "retrieval_signature": [
             {
                 "rank": hit.rank,
@@ -190,8 +311,11 @@ def _case_projection(
         "retrieved_set_satisfied": retrieved_set_satisfied,
         "retrieved_evidence_ids": sorted(retrieved_ids),
         "retrieved_evidence_ranks": retrieved_ranks,
+        "retrieved_complete_evidence_sets": retrieved_complete_sets,
         "context_set_satisfied": score.satisfied,
         "used_tokens": score.used_tokens,
+        "token_budget": truncated.context.token_budget,
+        "first_budget_stop": _first_budget_stop(chunks, retrieval, truncated),
         "first_hit_rank": score.first_hit_rank,
         "hit_evidence_ids": list(score.hit_evidence_ids),
         "satisfied": score.satisfied,
@@ -203,8 +327,10 @@ def compare_case_projection(
     historical: Mapping[str, object], current: Mapping[str, object]
 ) -> dict[str, object]:
     """报告最早观察到的阶段差异，并将证据损失与候选秩变化分开。"""
-    if historical.get("retrieval_signature") != current.get("retrieval_signature"):
-        first_changed_stage: str | None = "retrieved"
+    if historical.get("chunk_signature") != current.get("chunk_signature"):
+        first_changed_stage: str | None = "chunks"
+    elif historical.get("retrieval_signature") != current.get("retrieval_signature"):
+        first_changed_stage = "retrieved"
     elif historical.get("context_signature") != current.get("context_signature"):
         first_changed_stage = "truncated"
     elif historical.get("score_signature") != current.get("score_signature"):
@@ -217,20 +343,98 @@ def compare_case_projection(
     old_satisfied = historical.get("satisfied", old_score.get("satisfied"))
     new_satisfied = current.get("satisfied", new_score.get("satisfied"))
     lost_answer = old_satisfied is True and new_satisfied is False
+    retrieval_changed = historical.get("retrieval_signature") != current.get("retrieval_signature")
+    context_changed = historical.get("context_signature") != current.get("context_signature")
+    score_changed = historical.get("score_signature") != current.get("score_signature")
+    if retrieval_changed:
+        first_query_change_stage: str | None = "retrieved"
+    elif context_changed:
+        first_query_change_stage = "truncated"
+    elif score_changed:
+        first_query_change_stage = "scored"
+    else:
+        first_query_change_stage = None
+
+    if lost_answer and current.get("retrieved_set_satisfied") is True:
+        stop = current.get("first_budget_stop")
+        ranks = current.get("retrieved_evidence_ranks")
+        context_ids = current.get("hit_evidence_ids")
+        complete_sets = current.get("retrieved_complete_evidence_sets")
+        budget_explains_loss = False
+        if (
+            isinstance(stop, Mapping)
+            and isinstance(stop.get("rank"), int)
+            and isinstance(stop.get("tokens"), int)
+            and isinstance(stop.get("remaining_tokens"), int)
+            and isinstance(ranks, Mapping)
+            and isinstance(context_ids, list)
+            and isinstance(complete_sets, list)
+            and isinstance(current.get("token_budget"), int)
+            and isinstance(current.get("used_tokens"), int)
+            and cast(int, stop["tokens"]) > cast(int, stop["remaining_tokens"])
+            and 0 <= cast(int, current["used_tokens"]) <= cast(int, current["token_budget"])
+        ):
+            stop_rank = cast(int, stop["rank"])
+            context_evidence = set(cast(list[object], context_ids))
+            for evidence_set in complete_sets:
+                if not isinstance(evidence_set, list):
+                    continue
+                missing_evidence = [
+                    evidence_id
+                    for evidence_id in evidence_set
+                    if evidence_id not in context_evidence
+                ]
+                if missing_evidence and all(
+                    isinstance(ranks.get(evidence_id), int)
+                    and cast(int, ranks[evidence_id]) >= stop_rank
+                    for evidence_id in missing_evidence
+                ):
+                    budget_explains_loss = True
+                    break
+    else:
+        budget_explains_loss = False
+
     if not lost_answer:
         first_loss_stage: str | None = None
+        if first_changed_stage is None:
+            loss_reason_code = "no_observed_change"
+        elif first_query_change_stage == "retrieved":
+            loss_reason_code = "rank_changed_without_answer_loss"
+        elif first_query_change_stage == "truncated":
+            loss_reason_code = "context_changed_without_answer_loss"
+        elif first_query_change_stage == "scored":
+            loss_reason_code = "score_changed_without_answer_loss"
+        else:
+            loss_reason_code = "chunks_changed_without_answer_loss"
     elif current.get("retrieved_set_satisfied") is True:
         first_loss_stage = "truncated"
+        loss_reason_code = (
+            "retrieval_evidence_excluded_by_context_budget"
+            if budget_explains_loss
+            else "context_evidence_missing_without_budget_witness"
+        )
     elif current.get("retrieved_set_satisfied") is False:
         first_loss_stage = "retrieved"
+        loss_reason_code = "retrieval_missing_complete_evidence_set"
     else:
         first_loss_stage = "unknown"
+        loss_reason_code = "loss_stage_unavailable"
 
     return {
-        "first_query_change_stage": first_changed_stage,
+        "first_changed_stage": first_changed_stage,
+        "first_query_change_stage": first_query_change_stage,
         "first_loss_stage": first_loss_stage,
         "lost_answer": lost_answer,
+        "loss_reason_code": loss_reason_code,
     }
+
+
+def interpret_case_change(
+    historical: Mapping[str, object],
+    current: Mapping[str, object],
+) -> dict[str, object]:
+    """Derive the earliest changed stage and loss cause from this case's projections."""
+    return compare_case_projection(historical, current)
 
 
 def _stage_inputs(artifact_dir: Path) -> tuple[Path, Path, Path, Path]:
@@ -243,27 +447,9 @@ def _stage_inputs(artifact_dir: Path) -> tuple[Path, Path, Path, Path]:
 def _rebuild_stages(
     dataset: ce.EvalDataset, runs_dir: Path, parent_target_chars: int, token_budget: int, top_n: int
 ) -> tuple[ce.ChunksArtifact, ce.RetrievedArtifact, ce.TruncatedArtifact, ce.ScoredArtifact]:
-    original_chunker = ce.chunk_reading_doc
-    real_chunker = chunking_module.chunk_reading_doc
-
-    def controlled_chunker(
-        doc: ce.ReadingDoc, *, strategy: ce.Strategy, doc_title: str
-    ) -> chunking_module.ChunkSet:
-        if strategy == "D":
-            return real_chunker(
-                doc,
-                strategy=strategy,
-                doc_title=doc_title,
-                parent_target_chars=parent_target_chars,
-            )
-        return real_chunker(doc, strategy=strategy, doc_title=doc_title)
-
-    ce.chunk_reading_doc = controlled_chunker
-    try:
-        chunks = ce.run_stage_chunks(dataset, runs_dir, "D")
-    finally:
-        ce.chunk_reading_doc = original_chunker
-
+    chunks = ce.run_stage_chunks(
+        dataset, runs_dir, "D", parent_target_chars=parent_target_chars
+    )
     retrieved = ce.run_stage_retrieved(dataset, chunks, top_n=top_n)
     truncated = ce.run_stage_truncated(chunks, retrieved, token_budget=token_budget)
     scored = ce.score_strategy(dataset, chunks, retrieved, truncated)
@@ -402,6 +588,19 @@ def _git_head() -> str | None:
     return result.stdout.strip() or None
 
 
+def _execution_fingerprints() -> list[dict[str, object]]:
+    source_root = REPO_ROOT / "backend" / "src" / "quill_agent"
+    files = (
+        ("chunking_eval", EVAL_DIR / "chunking_eval.py"),
+        ("chunking_challenge", EVAL_DIR / "chunking_challenge.py"),
+        ("chunking", source_root / "chunking.py"),
+        ("reading_doc", source_root / "reading_doc.py"),
+        ("blocks", source_root / "blocks.py"),
+        ("paper_registry", EVAL_DIR / "papers.py"),
+    )
+    return [_file_fingerprint(path, label) for label, path in files]
+
+
 def _python_hash_seed() -> int | str:
     raw = os.environ.get("PYTHONHASHSEED")
     if raw is None or re.fullmatch(r"\d{1,10}", raw) is None:
@@ -410,12 +609,18 @@ def _python_hash_seed() -> int | str:
     return value if value <= 4_294_967_295 else "unknown"
 
 
-def _missing_material_report(missing: Sequence[str]) -> dict[str, object]:
+def _missing_material_report(
+    missing: Sequence[str], dataset_fingerprint: Mapping[str, object] | None = None
+) -> dict[str, object]:
     return {
         "schema_version": 1,
         "status": "missing_material",
         "missing": list(missing),
-        "inputs": {"dataset": None, "snapshot_count": 0, "archive_stage_count": 0},
+        "inputs": {
+            "dataset": dict(dataset_fingerprint) if dataset_fingerprint is not None else None,
+            "snapshot_count": 0,
+            "archive_stage_count": 0,
+        },
         "scores": None,
     }
 
@@ -430,30 +635,13 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
     """复算旧阶段、当前默认与单参数历史控制；缺证据时 fail closed。"""
     expected_archive = _stage_inputs(archive_dir)
     archive_summary_path = archive_dir.parent / "summary.json"
-    missing: list[str] = []
     if not dataset_path.is_file():
-        missing.append("dataset")
-    for label, path in zip(
-        ("archive_chunks", "archive_retrieved", "archive_truncated", "archive_scored"),
-        expected_archive,
-        strict=True,
-    ):
-        if not path.is_file():
-            missing.append(label)
-    if not archive_summary_path.is_file():
-        missing.append("archive_summary")
-    dataset: ce.EvalDataset | None = None
-    if dataset_path.is_file():
-        dataset = ce.load_dataset(dataset_path)
-        for index, corpus_doc in enumerate(dataset.corpus, start=1):
-            try:
-                ce.resolve_snapshot_path(corpus_doc, runs_dir)
-            except FileNotFoundError:
-                missing.append(f"snapshot_{index:02d}")
-
-    if missing or dataset is None:
-        return _missing_material_report(missing)
-    dataset_fingerprint = _file_fingerprint(dataset_path, "dataset")
+        return _missing_material_report(("dataset",))
+    try:
+        dataset_bytes = dataset_path.read_bytes()
+    except OSError:
+        return _missing_material_report(("dataset",))
+    dataset_fingerprint = _bytes_fingerprint(dataset_bytes, "dataset")
     if dataset_fingerprint["sha256"] != HISTORICAL_DATASET_SHA256:
         return {
             "schema_version": 1,
@@ -463,6 +651,57 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
             "actual_sha256": dataset_fingerprint["sha256"],
             "scores": None,
         }
+    dataset_root = _decode_json_object(dataset_bytes)
+    if dataset_root is None or not _dataset_shape_is_valid(dataset_root):
+        return {
+            "schema_version": 1,
+            "status": "invalid_dataset",
+            "reason_code": "invalid_root_or_missing_rows",
+            "scores": None,
+        }
+    try:
+        dataset = ce.parse_dataset(dataset_root)
+    except (KeyError, TypeError, ValueError, IndexError, OverflowError):
+        return {
+            "schema_version": 1,
+            "status": "invalid_dataset",
+            "reason_code": "invalid_dataset_rows",
+            "scores": None,
+        }
+
+    missing: list[str] = []
+    for label, path in zip(
+        ("archive_chunks", "archive_retrieved", "archive_truncated", "archive_scored"),
+        expected_archive,
+        strict=True,
+    ):
+        if not path.is_file():
+            missing.append(label)
+    if not archive_summary_path.is_file():
+        missing.append("archive_summary")
+    snapshot_paths: list[Path] = []
+    for index, corpus_doc in enumerate(dataset.corpus, start=1):
+        try:
+            snapshot_path = ce.resolve_snapshot_path(corpus_doc, runs_dir)
+        except FileNotFoundError:
+            missing.append(f"snapshot_{index:02d}")
+            continue
+        try:
+            snapshot_root = _decode_json_object(snapshot_path.read_bytes())
+        except OSError:
+            missing.append(f"snapshot_{index:02d}")
+            continue
+        if snapshot_root is None or not _snapshot_root_is_valid(snapshot_root):
+            return {
+                "schema_version": 1,
+                "status": "invalid_snapshot",
+                "reason_code": "invalid_root_or_missing_blocks",
+                "document": f"document_{index:02d}",
+                "scores": None,
+            }
+        snapshot_paths.append(snapshot_path)
+    if missing:
+        return _missing_material_report(missing, dataset_fingerprint)
     if control_parent_target_chars <= 0:
         return {
             "schema_version": 1,
@@ -475,13 +714,43 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
     archive_chunks_path, archive_retrieved_path, archive_truncated_path, archive_scored_path = (
         expected_archive
     )
+    archive_roots: dict[str, dict[str, object]] = {}
+    archive_json_paths = {
+        "chunks": archive_chunks_path,
+        "retrieved": archive_retrieved_path,
+        "truncated": archive_truncated_path,
+        "scored": archive_scored_path,
+        "summary": archive_summary_path,
+    }
+    try:
+        for label, path in archive_json_paths.items():
+            root = _decode_json_object(path.read_bytes())
+            if root is None:
+                return {
+                    "schema_version": 1,
+                    "status": "invalid_archive",
+                    "reason_code": "non_object_or_malformed_json_root",
+                    "archive_part": f"archive_{label}",
+                    "scores": None,
+                }
+            archive_roots[label] = root
+    except OSError:
+        return _missing_material_report(("archive_stage",), dataset_fingerprint)
+    if not _archive_shapes_are_valid(archive_roots, dataset):
+        return {
+            "schema_version": 1,
+            "status": "invalid_archive",
+            "reason_code": "missing_required_stage_rows",
+            "scores": None,
+        }
+
     try:
         archived_chunks = ce.load_chunks_artifact(archive_chunks_path)
         archived_retrieved = ce.load_retrieved_artifact(archive_retrieved_path, archived_chunks)
         archived_truncated = ce.load_truncated_artifact(archive_truncated_path)
-        archived_score_payload = json.loads(archive_scored_path.read_text(encoding="utf-8"))
-        archived_summary = json.loads(archive_summary_path.read_text(encoding="utf-8"))
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        archived_score_payload = archive_roots["scored"]
+        archived_summary = archive_roots["summary"]
+    except (OSError, UnicodeDecodeError, KeyError, TypeError, ValueError, IndexError):
         return {
             "schema_version": 1,
             "status": "invalid_archive",
@@ -530,7 +799,16 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
 
     source_comparison: list[dict[str, object]] = []
     for index, corpus_doc in enumerate(dataset.corpus, start=1):
-        current_reading, _ = ce.load_reading_doc_from_snapshot(corpus_doc, runs_dir)
+        try:
+            current_reading, _ = ce.load_reading_doc_from_snapshot(corpus_doc, runs_dir)
+        except (OSError, KeyError, TypeError, ValueError, UnicodeDecodeError, IndexError):
+            return {
+                "schema_version": 1,
+                "status": "invalid_snapshot",
+                "reason_code": "snapshot_rows_not_decodable",
+                "document": f"document_{index:02d}",
+                "scores": None,
+            }
         archived_doc = archived_chunks.documents.get(corpus_doc.id)
         if archived_doc is None:
             archived_markdown_sha = None
@@ -637,10 +915,10 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
             "cases": case_rows,
         }
 
-    snapshots = []
-    for index, corpus_doc in enumerate(dataset.corpus, start=1):
-        path = ce.resolve_snapshot_path(corpus_doc, runs_dir)
-        snapshots.append(_file_fingerprint(path, f"snapshot_{index:02d}"))
+    snapshots = [
+        _file_fingerprint(path, f"snapshot_{index:02d}")
+        for index, path in enumerate(snapshot_paths, start=1)
+    ]
     archive_stage_fingerprints = {
         key: _file_fingerprint(path, f"archive_{key}")
         for key, path in zip(
@@ -698,7 +976,7 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
     q07 = next(
         question
         for question in dataset.questions
-        if question.id == "q07-resnet-table2-top1" and question.expected.outcome == "answer"
+        if question.id == TRACE_QUESTION_ID and question.expected.outcome == "answer"
     )
     archive_retrieval_by_id = {item.question_id: item for item in archived_retrieved.questions}
     archive_truncated_by_id = {item.question_id: item for item in archived_truncated.questions}
@@ -724,12 +1002,10 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
             default_retrieval_by_id[q07.id],
             default_truncated_by_id[q07.id],
         ),
-        "interpretation": {
-            "first_changed_stage": "chunks",
-            "first_query_change_stage": "retrieved",
-            "first_loss_stage": "truncated",
-            "reason": "父块字符目标改变了候选块/父块映射与 BM25 秩；证据仍在 top-N，但当前预算窗先被前序项占满。",
-        },
+        "interpretation": interpret_case_change(
+            archive_cases[q07.id],
+            default_cases[q07.id],
+        ),
     }
 
     return {
@@ -740,6 +1016,7 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
             "snapshots": snapshots,
             "source_documents": source_comparison,
             "archive": archive_file_fingerprints,
+            "execution_files": _execution_fingerprints(),
             "git_head": _git_head(),
             "python": platform.python_version(),
             "python_hash_seed": _python_hash_seed(),
@@ -785,12 +1062,30 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """运行挑战并仅向 stdout 输出脱敏结构化结果。"""
     args = build_arg_parser().parse_args(list(argv) if argv is not None else None)
-    report = run_challenge(
-        dataset_path=args.dataset,
-        runs_dir=args.runs_dir,
-        archive_dir=args.archive_dir,
-        control_parent_target_chars=args.control_parent_target_chars,
-    )
+    try:
+        report = run_challenge(
+            dataset_path=args.dataset,
+            runs_dir=args.runs_dir,
+            archive_dir=args.archive_dir,
+            control_parent_target_chars=args.control_parent_target_chars,
+        )
+    except (
+        OSError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        IndexError,
+        AttributeError,
+        RecursionError,
+    ):
+        report = {
+            "schema_version": 1,
+            "status": "invalid_input",
+            "reason_code": "input_validation_failed",
+            "scores": None,
+        }
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
     return 2 if report["status"] != "completed" else 0
 
