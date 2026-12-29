@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from qa_lib.attachments import verify_attachments
 from qa_lib.baselines import (
     compare_run_to_baselines,
     find_latest_summary,
@@ -27,7 +28,7 @@ from qa_lib.catalog import (
 )
 from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan, preview_plan
 
-SUBCOMMANDS = ("gate", "list", "plan", "run", "history", "compare")
+SUBCOMMANDS = ("attachments", "gate", "list", "plan", "run", "history", "compare")
 
 
 def _print_json(data: Any) -> None:
@@ -168,6 +169,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_run = sub.add_parser("run", help="按模块/离线评测/全量执行隔离回归")
     _add_selection_args(p_run)
     p_run.add_argument("--strict", action="store_true", help="要求 research-goal 候选门禁通过")
+
+    p_attach = sub.add_parser("attachments", help="只读核验所选子集的附件一致性")
+    p_attach.add_argument("summary_path", type=Path)
+    p_attach.add_argument("--json", action="store_true", help="以 JSON 输出")
 
     p_gate = sub.add_parser("gate", help="只读重算 research-goal 候选准入")
     p_gate.add_argument("summary_path", type=Path)
@@ -325,6 +330,15 @@ def _strict_compare(target: Path, baseline: Path) -> dict[str, Any]:
     return result
 
 
+def _handle_attachments(args: argparse.Namespace) -> int:
+    result = verify_attachments(args.summary_path)
+    if args.json:
+        _print_json(result)
+    else:
+        print("所选子集附件一致性", *result["issues"] or ["consistent"])
+    return int(not result["consistent"])
+
+
 def _handle_gate(args: argparse.Namespace) -> int:
     summary = json.loads(args.summary_path.read_bytes(), object_pairs_hook=_unique_fields)
     result = candidate_gate(summary)
@@ -392,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
         "plan": lambda: _handle_plan_or_run(args, is_plan=True),
         "run": lambda: _handle_plan_or_run(args, is_plan=False),
         "history": lambda: _handle_history(args),
+        "attachments": lambda: _handle_attachments(args),
         "gate": lambda: _handle_gate(args),
         "compare": lambda: _handle_compare(args),
     }

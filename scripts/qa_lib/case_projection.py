@@ -94,7 +94,7 @@ def _counts(rows: list[Row], *, control: bool) -> Row:
     return {"total": len(statuses), "eligible": passed + failed, "passed": passed, "failed": failed}
 
 
-def project_group(group: Group) -> Row:
+def project_group(group: Group, *, run_id: str | None = None) -> Row:
     """先核对计划与来源，再交给台账核验尝试序号、判分与失败证据。"""
     require(
         group.scope
@@ -127,7 +127,7 @@ def project_group(group: Group) -> Row:
         "environment": "offline",
         "unit": "trial",
         "comparability_key": group.comparability_key or group.dataset,
-        "run_id": uuid4().hex,
+        "run_id": uuid4().hex if run_id is None else run_id,
     }
     rows, observations = zip(*(_trial(group, r) for r in group.rows), strict=True)
     ledger = build_ledger(run, list(rows), total_trials=sum(group.tasks.values()))
