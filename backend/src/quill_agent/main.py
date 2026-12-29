@@ -59,6 +59,7 @@ _MINERU_SLOTS = asyncio.Semaphore(2)
 
 # 单文献建索引串行锁，避免快通道与 MinerU 补结构并发覆盖同一份分块
 _INDEX_LOCKS: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+_WORKER = parse_queue.Worker()
 _PARSING = ("pending", "parsing", "enriching")
 
 # 默认跨文献混合检索器实例，供解析后自动建索引与显式重建接口共用
@@ -112,7 +113,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         path.mkdir(parents=True, exist_ok=True)
     await sweep_trash()
     await recover_interrupted()
-    yield
+    async with _WORKER.start(process_next):
+        yield
     await experiment_runner.stop_all()
     while _BACKGROUND:
         await asyncio.gather(*_BACKGROUND, return_exceptions=True)
@@ -246,7 +248,10 @@ async def recover_interrupted() -> None:
             )
         )
         for row in rows.all():
-            await _recover_file(row)
+            if not await parse_queue.resume(session, row):
+                await _recover_file(row)
+            elif row.index_status == "indexing":
+                row.index_status = "failed"
         await experiment_store.recover(session)
         await session.commit()
 
@@ -311,7 +316,28 @@ async def run_index(file_id: str, expected_revision: int | None = None) -> None:
             return
 
 
-async def _parse_source(file_id: str, *, enrich: bool) -> tuple[Path, int] | None:
+def _dispatch(file_id: str, *, enrich: bool = False) -> None:
+    """服务内唤醒单消费者，离线脚本仍可直接启动一次解析。"""
+    if _WORKER.wake is not None:
+        _WORKER.wake.set()
+    else:
+        spawn(run_enrich(file_id) if enrich else run_parse(file_id))
+
+
+async def process_next() -> bool:
+    """处理一件到期任务，解析时不持有上传锁。"""
+    async with _UPLOAD_LOCK, SessionFactory() as session:
+        job = await parse_queue.next_job(session)
+    if job is None:
+        return False
+    if job.stage == "enrich":
+        await run_enrich(job.file_id)
+    else:
+        await run_parse(job.file_id)
+    return True
+
+
+async def _parse_source(file_id: str, *, enrich: bool) -> tuple[Path, parse_queue.Attempt] | None:
     """只在任务开始时获取源路径。耗时解析期间不持有数据库连接。"""
     async with SessionFactory() as session:
         row = await session.get(FileRow, file_id)
@@ -321,23 +347,8 @@ async def _parse_source(file_id: str, *, enrich: bool) -> tuple[Path, int] | Non
         if project is None:
             return None
         source = dir_folder(project, await dir_of(session, row.dir_id)) / row.name
-        expected = ("ready", "enriching") if enrich else ("pending",)
-        started = await session.scalar(
-            update(FileRow)
-            .where(
-                FileRow.id == file_id, FileRow.status.in_(expected), FileRow.deleted_at.is_(None)
-            )
-            .values(
-                status="enriching" if enrich else "parsing",
-                progress=100 if enrich else 10,
-                updated_at=utcnow(),
-            )
-            .returning(FileRow.parse_revision)
-        )
-        if started is None:
-            return None
-        await session.commit()
-        return source, started
+        attempt = await parse_queue.claim(session, row, enrich=enrich)
+        return (source, attempt) if attempt else None
 
 
 def _install_snapshot(staged: Path, target: Path) -> None:
@@ -350,17 +361,13 @@ def _install_snapshot(staged: Path, target: Path) -> None:
     (staged / "blocks.json").replace(target / "blocks.json")
 
 
-async def _finish_parse(
-    file_id: str,
-    revision: int,
-    *,
-    enrich: bool,
-    detail: str | MarkdownSummary,
-    staged: Path | None = None,
-) -> None:
-    """抢到该版本的发布权后才改磁盘。软删、真删、重试后的旧任务直接丢弃结果。"""
+def _parse_values(
+    revision: int, enrich: bool, detail: str | MarkdownSummary | ApiError, staged: Path | None
+) -> dict[str, Any]:
     values: dict[str, Any] = {"error": detail, "updated_at": utcnow()}
-    if isinstance(detail, MarkdownSummary):
+    if isinstance(detail, ApiError):
+        values.update(error=detail.message, status="failed", progress=0, index_status="failed")
+    elif isinstance(detail, MarkdownSummary):
         values.update(
             error=f"{detail.count} 段",
             status="ready",
@@ -382,7 +389,59 @@ async def _finish_parse(
         values["status"] = "ready"
     else:
         values.update(status="failed", progress=0, index_status="failed")
+    return values
+
+
+def _validate_staged(staged: Path, file_id: str, revision: int) -> None:
+    """解析器无异常返回仍需验证完整 JSON、所属原件和目标版本。"""
+    doc = load_blocks(staged)
+    if (
+        doc["file_id"] != file_id
+        or doc["parse_revision"] != revision
+        or doc["page_count"] < 1
+        or not doc["blocks"]
+    ):
+        raise ValueError("解析产物不完整或版本不匹配")
+
+
+async def _publication_attempt(
+    file_id: str, token: int | parse_queue.Attempt, enrich: bool, staged: Path | None
+) -> parse_queue.Attempt | None:
+    """旧离线调用只可跳过尚未开始的增强，不能直接发布快照。"""
+    if isinstance(token, parse_queue.Attempt):
+        if token.file_id != file_id or enrich != (token.stage == "enrich"):
+            return None
+        return token
+    if staged is not None or not enrich:
+        return None
     async with SessionFactory() as session:
+        row = await session.get(FileRow, file_id)
+        if row is None or row.parse_revision != token:
+            return None
+        return await parse_queue.claim(session, row, enrich=True)
+
+
+async def _finish_parse(
+    file_id: str,
+    token: int | parse_queue.Attempt,
+    *,
+    enrich: bool,
+    detail: str | MarkdownSummary | ApiError,
+    staged: Path | None = None,
+) -> None:
+    """抢到该版本的发布权后才改磁盘。软删、真删、重试后的旧任务直接丢弃结果。"""
+    attempt = await _publication_attempt(file_id, token, enrich, staged)
+    if attempt is None:
+        return
+    revision = attempt.revision
+    if staged is not None:
+        await asyncio.to_thread(_validate_staged, staged, file_id, revision + int(enrich))
+    values = _parse_values(revision, enrich, detail, staged)
+    async with SessionFactory() as session:
+        if not await parse_queue.settle(
+            session, attempt, values, permanent=isinstance(detail, ApiError)
+        ):
+            return
         accepted = await session.scalar(
             update(FileRow)
             .where(
@@ -402,7 +461,7 @@ async def _finish_parse(
     if staged is not None:
         spawn(run_index(file_id, revision + int(enrich)))
         if not enrich and not isinstance(detail, MarkdownSummary):
-            spawn(run_enrich(file_id))
+            _dispatch(file_id, enrich=True)
 
 
 async def run_parse(file_id: str) -> None:
@@ -410,15 +469,16 @@ async def run_parse(file_id: str) -> None:
     job = await _parse_source(file_id, enrich=False)
     if job is None:
         return
-    source, revision = job
+    source, attempt = job
+    revision = attempt.revision
     try:
         if is_markdown(source.name):
             with TemporaryDirectory(prefix=".quill-parse-", dir=DERIVED_DIR) as temp:
                 md = await asyncio.to_thread(parse_markdown, source, Path(temp), file_id, revision)
-                await _finish_parse(file_id, revision, enrich=False, detail=md, staged=Path(temp))
+                await _finish_parse(file_id, attempt, enrich=False, detail=md, staged=Path(temp))
             return
         if await asyncio.to_thread(is_scanned, source):
-            await _finish_parse(file_id, revision, enrich=False, detail="无文字层")
+            await _finish_parse(file_id, attempt, enrich=False, detail="无文字层")
             return
         with TemporaryDirectory(prefix=".quill-parse-", dir=DERIVED_DIR) as temp:
             summary = await asyncio.to_thread(
@@ -427,9 +487,11 @@ async def run_parse(file_id: str) -> None:
             detail = (
                 f"{summary['page_count']} 页 {summary['block_count']} 块 {summary['elapsed_ms']}ms"
             )
-            await _finish_parse(file_id, revision, enrich=False, detail=detail, staged=Path(temp))
+            await _finish_parse(file_id, attempt, enrich=False, detail=detail, staged=Path(temp))
+    except ApiError as exc:
+        await _finish_parse(file_id, attempt, enrich=False, detail=exc)
     except Exception as exc:  # noqa: BLE001  解析器和文件系统异常都要让用户重新尝试
-        await _finish_parse(file_id, revision, enrich=False, detail=str(exc)[:400])
+        await _finish_parse(file_id, attempt, enrich=False, detail=str(exc)[:400])
 
 
 def enrich_once(source: Path, out: Path, primary: BlocksDoc, revision: int) -> BlocksDoc:
@@ -465,33 +527,20 @@ async def run_enrich(file_id: str) -> None:
     job = await _parse_source(file_id, enrich=True)
     if job is None:
         return
-    source, revision = job
+    source, attempt = job
+    revision = attempt.revision
     primary = await asyncio.to_thread(_read_snapshot, file_id, revision)
     if primary is None:
-        async with SessionFactory() as session:
-            await session.execute(
-                update(FileRow)
-                .where(
-                    FileRow.id == file_id,
-                    FileRow.status == "enriching",
-                    FileRow.deleted_at.is_(None),
-                    FileRow.parse_revision == revision,
-                )
-                .values(
-                    status="failed",
-                    progress=0,
-                    error="阅读产物缺失，请重新解析",
-                    index_status="failed",
-                )
-            )
-            await session.commit()
+        await _finish_parse(
+            file_id, attempt, enrich=True, detail=ApiError(ErrorCode.PARSE_INCOMPLETE)
+        )
         return
     pages = primary["page_count"]
     try:
         await asyncio.to_thread(mineru.health, 2.0)
-    except (OSError, mineru.MinerUError):
+    except Exception:  # noqa: BLE001  健康检查异常不应使已发布的快版失效
         await _finish_parse(
-            file_id, revision, enrich=True, detail=f"{pages} 页 {len(primary['blocks'])} 块"
+            file_id, attempt, enrich=True, detail=f"{pages} 页 {len(primary['blocks'])} 块"
         )
         return
     try:
@@ -501,13 +550,9 @@ async def run_enrich(file_id: str) -> None:
                     enrich_once, source, Path(temp), primary, revision + 1
                 )
                 detail = f"{pages} 页 {len(fused['blocks'])} 块"
-                await _finish_parse(
-                    file_id, revision, enrich=True, detail=detail, staged=Path(temp)
-                )
+                await _finish_parse(file_id, attempt, enrich=True, detail=detail, staged=Path(temp))
     except Exception as exc:  # noqa: BLE001  二次解析失败时仍保留快通道的阅读结果
-        await _finish_parse(
-            file_id, revision, enrich=True, detail=f"结构补充失败：{str(exc)[:160]}"
-        )
+        await _finish_parse(file_id, attempt, enrich=True, detail=f"结构补充失败：{str(exc)[:160]}")
 
 
 def schedule_purge(deleted: FileRow) -> None:
@@ -808,7 +853,7 @@ async def register_upload(
     except Exception:
         target.unlink(missing_ok=True)
         raise
-    spawn(run_parse(row.id))
+    _dispatch(row.id)
     return schemas.file_out(row)
 
 
@@ -863,6 +908,7 @@ async def delete_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     stash.mkdir(parents=True, exist_ok=True)
     if source.exists():
         source.rename(stash / row.name)
+    await parse_queue.abandon(session, file_id)
     row.deleted_at = utcnow()
     row.updated_at = utcnow()
     await experiment_store.cancel_for_file(session, file_id)
@@ -960,7 +1006,7 @@ async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
         raise ApiError(ErrorCode.PARSE_BUSY)
     await parse_queue.enqueue(session, row)
     await session.commit()
-    spawn(run_enrich(file_id) if doc else run_parse(file_id))
+    _dispatch(file_id, enrich=bool(doc))
     return schemas.file_out(row)
 
 
