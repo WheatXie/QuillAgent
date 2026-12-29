@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from scripts import study_history as history
-from scripts.study_evidence import OBSERVATIONS
+from scripts.study_evidence import OBSERVATIONS, _memory57, _sandbox92, _steer106
 
 
 def test_catalog_append(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,3 +78,86 @@ def test_selection_pairing() -> None:
     pairs[0]["after_exact"] = True
     with pytest.raises(ValueError, match="binding"):
         exp.project(obs, obs, pairs, hashes=refs)
+
+
+def test_three_numeric_observation_views() -> None:
+    """三项新投影分列限制口径，并保留序号次序。"""
+    arms = {
+        name: {
+            "episodes": 8,
+            "expected_steps": 4,
+            "steps_covered": covered,
+            "expected_preferences": 4,
+            "preferences_covered": preferences,
+            "repeated_correction_opportunities": 1,
+            "repeated_correction_static_misses": misses,
+        }
+        for name, covered, preferences, misses in (
+            ("A", 0, 0, 1), ("B", 0, 4, 1), ("C", 4, 4, 0)
+        )
+    }
+    memory = _memory57(
+        {
+            "static_only": True,
+            "formal_collection": False,
+            "independent_review_eligible": False,
+            "static_prompt_assessment": {
+                "arms": arms,
+                "paired_C_vs_B": {"pairs": 8, "wins": 4, "ties": 4, "losses": 0},
+            },
+        },
+        {
+            "formal_collection": False,
+            "independent_review_eligible": False,
+            "eligible_for_product_launch": False,
+        },
+        {"frozen": True, "eligible_for_independent_review": False, "cases": 8},
+        hashes={"a": "x", "b": "y", "c": "z"},
+    )
+    assert memory["cases"] == 8 and memory["repeat_opportunities"] == 1
+    assert memory["steps_covered"] == {"A": 0, "B": 0, "C": 4}
+    assert any(row["value"] == "0/4" for row in OBSERVATIONS["memory57-f6c8907"].view(memory)["readings"])
+
+    steer = _steer106(
+        {
+            "status": "observed",
+            "cases": {
+                "resume_order": {
+                    "rounds": [
+                        {"accepted_input_sequences": [2, 1, 2], "received_sequences": [2, 1], "applied_sequences": [1, 2]},
+                        {"accepted_input_sequences": [2, 1, 2], "received_sequences": [2, 1], "applied_sequences": [1, 2]},
+                    ],
+                    "model_sequence_views": [
+                        {"provider_ordinal": 1, "requests": []},
+                        {"provider_ordinal": 2, "requests": [{"sequence_view": [1, 2]}]},
+                    ],
+                },
+                "gap_block": {
+                    "predecessor_gap_blocked": True,
+                    "applied_sequences": [],
+                    "received_sequences": [1, 3],
+                },
+            },
+        },
+        hashes={"a": "x"},
+    )
+    assert steer["received_orders"] == [[2, 1], [2, 1]]
+    assert steer["applied_orders"] == [[1, 2], [1, 2]]
+    assert steer["resumed_model_visible_order"] == [1, 2] and steer["gap_applied_count"] == 0
+    assert any(
+        row["value"] == "[[2, 1], [2, 1]]"
+        for row in OBSERVATIONS["steer106-a2dc471"].view(steer)["readings"]
+    )
+
+    sandbox = _sandbox92(
+        [{"matches_expected": match} for match in (True, True, True, False, True, True)],
+        {"matches_expected": True},
+        [{"truncated": True}, {"truncated": False}],
+        hashes={"a": "x", "b": "y", "c": "z"},
+    )
+    assert sandbox["observed_matches"] == 5 and sandbox["observed_mismatches"] == 1
+    assert sandbox["error_case_retests"] == sandbox["error_case_retest_matches"] == 1
+    assert sandbox["traceback_truncated"] == sandbox["traceback_not_truncated"] == 1
+    assert [row["value"] for row in OBSERVATIONS["sandbox92-5f1ddd7"].view(sandbox)["readings"][:2]] == [
+        "5/6", "1/1"
+    ]
