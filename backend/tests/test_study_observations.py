@@ -1,11 +1,60 @@
 """待挂载实验的来源绑定和计数白名单。"""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from scripts import study_history as history
-from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS, _memory57, _sandbox92, _steer106
+from scripts.study_evidence import (
+    EXPERIMENTS,
+    OBSERVATIONS,
+    _feedback133,
+    _feedback133_counts,
+    _memory57,
+    _sandbox92,
+    _steer106,
+)
+
+
+def _feedback_report() -> dict:
+    names = (
+        "before_opt_in",
+        "source_session_a",
+        "source_session_b",
+        "pending",
+        "approved_match",
+        "approved_different_intent",
+        "revoked",
+        "forgotten",
+    )
+    return {
+        "revision": "99c1abf",
+        "protocol": "procedure_lifecycle.1",
+        "source": "local_http_sse_synthetic_model_sqlite",
+        "inputs": "two_sessions_same_synthetic_pdf",
+        "grade": "observed_mechanism_only",
+        "sessions": 2,
+        "comparisons": "sequential_not_randomized",
+        "assay": {
+            name: {
+                "requests": 4,
+                "advice_hits": 4 if name == "approved_match" else 0,
+                "memory_excluded": name == "approved_match",
+                "feedback_receipt": name not in {"before_opt_in", "approved_match"},
+            }
+            for name in names
+        },
+        "read_only_tools": ["list_files", "search_project", "read_file"],
+        "ledger": {"feedback_remaining": 0, "decisions_remaining": 0},
+        "submission_before_optin": 409,
+        "hashes": {
+            "provider.log": "d43362a2c5493d965b59c92ee2e684bb26f8d4c1a4f7f58af0c65f01809af9f3",
+            "observed.json": "c64e62faea7d45be70cd6b210daf5f6a10d92c1f4129c5b19b82d1d1365e7a59",
+            "../provider-132.py": "3d68793157b3246f8896e32217068d86957f47c5533704a3886cefb026da4293",
+            "../work-132b.py": "f3fb13b6b678c35dbbe809072a0d58125469aa978c2250695f828c0e935cc9ef",
+        },
+    }
 
 
 def _runtime_batch(group: str, arms: tuple[str, ...], *, status: str = "passed") -> dict:
@@ -119,6 +168,65 @@ def test_catalog_node_bindings_are_unique() -> None:
     assert binding_nodes.isdisjoint(observed_nodes)
     assert OBSERVATIONS["runtime98-21aae93"].node == "steering-rollback"
     assert OBSERVATIONS["steering98-b3d77cc"].node == "steering-delivery"
+
+
+def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
+    """Render all eight checkpoints without implying independent efficacy evidence."""
+    experiment = OBSERVATIONS["feedback133-99c1abf"]
+    report = _feedback_report()
+    result = experiment.project(
+        report,
+        hashes={
+            "feedback133-99c1abf/experiment.json":
+            "9936ccde742a62b846ddeffe4609e73b558e0719713c1edad06a4a215cab8437"
+        },
+    )
+    view = experiment.view(result)
+    assert result["requests"] == 32 and result["advice_hits"] == 4
+    assert [row["value"] for row in view["readings"]] == ["0/4"] * 4 + ["4/4"] + ["0/4"] * 3
+    assert view["series"] == [
+        {"label": "检查点", "value": 8, "unit": "个"},
+        {"label": "请求", "value": 32, "unit": "次"},
+        {"label": "建议命中", "value": 4, "unit": "次"},
+        {"label": "记忆排除请求", "value": 4, "unit": "次"},
+        {"label": "待审反馈", "value": 0, "unit": "条"},
+        {"label": "待决策", "value": 0, "unit": "条"},
+        {"label": "提交前拒绝", "value": 409, "unit": "HTTP 状态"},
+    ]
+    assert "非随机" in view["scope"]
+    assert "与 A 非独立" in view["readings"][2]["note"]
+    assert "意图不同则不命中" in view["readings"][5]["note"]
+    assert "撤销后不命中" in view["readings"][6]["note"]
+    assert "遗忘后不命中" in view["readings"][7]["note"]
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda report: report["assay"]["approved_match"].__setitem__("requests", True),
+        lambda report: report["assay"]["approved_match"].pop("feedback_receipt"),
+        lambda report: report["assay"]["approved_match"].__setitem__("advice_hits", 5),
+        lambda report: report.__setitem__("source", "invented_execution"),
+        lambda report: report["assay"]["source_session_a"].__setitem__("advice_hits", 1),
+    ],
+)
+def test_feedback_lifecycle_rejects_malformed_or_unsupported_counts(
+    mutate: Callable[[dict], None],
+) -> None:
+    """Reject bool-as-int, missing fields, out-of-range hits, and unsupported source claims."""
+    report = _feedback_report()
+    mutate(report)
+    with pytest.raises(ValueError, match="binding"):
+        _feedback133_counts(report)
+
+
+def test_feedback_lifecycle_rejects_forged_source_digest() -> None:
+    """Require the registered source digest before accepting the observation."""
+    with pytest.raises(ValueError, match="binding"):
+        _feedback133(
+            _feedback_report(),
+            hashes={"feedback133-99c1abf/experiment.json": "0" * 64},
+        )
 
 
 def test_skill_missing_reviews_are_not_rendered_as_zero_success_rate() -> None:
