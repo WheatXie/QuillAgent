@@ -41,6 +41,19 @@
   background: var(--warning);
 }
 
+.card[data-frozen] .statusRail {
+  background: var(--border-strong);
+}
+
+.card[data-frozen] .toolWell {
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+:global(:root[data-theme="dark"]) .card[data-frozen] .toolWell {
+  background: var(--surface-inset);
+}
+
 .card[data-status="approved"] .statusRail {
   background: var(--success);
 }
@@ -430,11 +443,17 @@
   gap: 6px;
 }
 
-.expiredNote {
+.expiredNote,
+.frozenNote {
   margin: 0;
   color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
   font-size: 11px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.frozenNote {
+  color: var(--text-secondary);
 }
 
 .selectionHint {

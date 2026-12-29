@@ -57,6 +57,9 @@ export interface AgentApprovalItem {
   reason: string;
   preview?: StudioPreview;
   previewUnsafe?: boolean;
+  /** 断线或正在停止时立即冻结未决审批，只有服务端重新核验后方可解冻 */
+  frozen?: boolean;
+  frozenMessage?: string;
   /** 本轮实际提交或由服务端 approval_resolved 确认的 0 基采纳序号 */
   acceptedSteps?: number[];
   /** 同 call_id 对应的 tool_result，作为实际写入/采纳状态的唯一依据 */
@@ -739,6 +742,7 @@ export function AgentApprovalCard({
   const expiresMs = preview ? Date.parse(preview.expires_at) : Number.NaN;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const isPending = approval.status === "pending";
+  const isFrozen = isPending && Boolean(approval.frozen);
 
   useEffect(() => {
     if (!isStudio || !isPending || !Number.isFinite(expiresMs)) return;
@@ -763,7 +767,9 @@ export function AgentApprovalCard({
     enabled: canSelectSteps,
     selectedCount: selectedSteps.length,
   });
-  const tag = statusTagMeta(approval.status, studioOutcome);
+  const tag = isFrozen
+    ? { tone: "neutral" as const, label: "已冻结" }
+    : statusTagMeta(approval.status, studioOutcome);
   const submittingAction =
     isPending && submission.phase === "submitting" ? submission.action : null;
   const showPayload = isPending || settledExpanded;
@@ -778,30 +784,35 @@ export function AgentApprovalCard({
 
   const noStepsSelected = canSelectSteps && selectedSteps.length === 0;
   const approveBlocked =
-    isStudio &&
-    (expired || staleSubmission || Boolean(approval.previewUnsafe) || !preview || noStepsSelected);
+    isFrozen ||
+    (isStudio &&
+      (expired ||
+        staleSubmission ||
+        Boolean(approval.previewUnsafe) ||
+        !preview ||
+        noStepsSelected));
 
   function handleToggleStep(index: number) {
-    if (!isPending || submittingAction !== null || !canSelectSteps) return;
+    if (!isPending || isFrozen || submittingAction !== null || !canSelectSteps) return;
     const next = toggleStepSelection(previewSteps, selectedSteps, index);
     setSelectionState({ key: proposalKey, steps: next });
     if (submission.phase === "error") setSubmission({ phase: "idle" });
   }
 
   function handleSelectAllSteps() {
-    if (!isPending || submittingAction !== null || !canSelectSteps) return;
+    if (!isPending || isFrozen || submittingAction !== null || !canSelectSteps) return;
     setSelectionState({ key: proposalKey, steps: initialStepSelection(previewSteps) });
     if (submission.phase === "error") setSubmission({ phase: "idle" });
   }
 
   function handleClearAllSteps() {
-    if (!isPending || submittingAction !== null || !canSelectSteps) return;
+    if (!isPending || isFrozen || submittingAction !== null || !canSelectSteps) return;
     setSelectionState({ key: proposalKey, steps: [] });
     if (submission.phase === "error") setSubmission({ phase: "idle" });
   }
 
   async function submit(action: DecisionAction) {
-    if (!isPending || inFlightRef.current) return;
+    if (!isPending || isFrozen || inFlightRef.current) return;
     if (action === "approve" && approveBlocked) return;
     let acceptedToSend: number[] | undefined;
     if (action === "approve" && canSelectSteps) {
@@ -843,7 +854,7 @@ export function AgentApprovalCard({
   }
 
   function handleCardKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!isPending || submittingAction !== null || approveBlocked) return;
+    if (!isPending || isFrozen || submittingAction !== null || approveBlocked) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();
@@ -882,6 +893,7 @@ export function AgentApprovalCard({
     <section
       className={styles.card}
       data-status={approval.status}
+      data-frozen={isFrozen || undefined}
       data-settled={!isPending || undefined}
       aria-labelledby={titleId}
       onKeyDown={handleCardKeyDown}
@@ -954,7 +966,9 @@ export function AgentApprovalCard({
                   selectedSteps={selectedSteps}
                   acceptedSteps={approval.acceptedSteps}
                   receiptText={receiptText}
-                  selectionDisabled={submittingAction !== null || expired || staleSubmission}
+                  selectionDisabled={
+                    isFrozen || submittingAction !== null || expired || staleSubmission
+                  }
                   onToggleStep={handleToggleStep}
                   onSelectAllSteps={handleSelectAllSteps}
                   onClearAllSteps={handleClearAllSteps}
@@ -1097,7 +1111,12 @@ export function AgentApprovalCard({
                   transition: reduced ? INSTANT : EXIT_TWEEN,
                 }}
               >
-                {isStudio && (expired || staleSubmission) && studioOutcome ? (
+                {isFrozen ? (
+                  <p className={styles.frozenNote} role="status">
+                    {approval.frozenMessage ??
+                      "连接中断，审批已冻结；重新连上并由服务端核验后方可继续操作。"}
+                  </p>
+                ) : isStudio && (expired || staleSubmission) && studioOutcome ? (
                   <p className={styles.expiredNote} role="status">
                     {studioOutcome.message}
                   </p>
@@ -1110,7 +1129,7 @@ export function AgentApprovalCard({
                   <DecisionButton
                     tone="secondary"
                     loading={submittingAction === "deny"}
-                    disabled={submittingAction !== null}
+                    disabled={isFrozen || submittingAction !== null}
                     reduced={reduced}
                     onClick={() => void submit("deny")}
                   >
@@ -1119,7 +1138,7 @@ export function AgentApprovalCard({
                   <DecisionButton
                     tone="primary"
                     loading={submittingAction === "approve"}
-                    disabled={submittingAction !== null || approveBlocked}
+                    disabled={isFrozen || submittingAction !== null || approveBlocked}
                     reduced={reduced}
                     shortcut={approveBlocked ? undefined : "⌘↵"}
                     onClick={() => void submit("approve")}

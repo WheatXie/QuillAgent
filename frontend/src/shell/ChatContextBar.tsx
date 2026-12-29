@@ -9,6 +9,9 @@ export interface ChatActivityState {
   busy: boolean;
   waitingApproval: boolean;
   activeTools: number;
+  reconnecting?: boolean;
+  cancelling?: boolean;
+  needsVerify?: boolean;
 }
 
 export interface ChatContextBarProps {
@@ -65,11 +68,17 @@ export function ChatContextBar({
 
   type StatusCue = {
     text: string;
-    tone: "warning" | "accent" | "muted";
+    tone: "warning" | "danger" | "accent" | "muted";
   };
 
   const statusCues: StatusCue[] = [];
-  if (waitingApproval) {
+  if (activity.cancelling) {
+    statusCues.push({ text: "停止中", tone: "warning" });
+  } else if (activity.reconnecting) {
+    statusCues.push({ text: "重连中", tone: "warning" });
+  } else if (activity.needsVerify) {
+    statusCues.push({ text: "待核对", tone: "danger" });
+  } else if (waitingApproval) {
     statusCues.push({ text: "待确认", tone: "warning" });
   } else if (agentRunning) {
     statusCues.push({
@@ -84,7 +93,7 @@ export function ChatContextBar({
     statusCues.push({ text: "下轮生效", tone: "accent" });
   }
 
-  if (!activity.busy) {
+  if (!activity.busy && !activity.needsVerify) {
     if (mode === "rag") {
       statusCues.push({ text: "快速问答", tone: "muted" });
     }
@@ -93,7 +102,14 @@ export function ChatContextBar({
     }
   }
 
-  const isCriticalStatus = waitingApproval || agentRunning || nextTurnPending;
+  const isCriticalStatus = Boolean(
+    activity.cancelling ||
+    activity.reconnecting ||
+    activity.needsVerify ||
+    waitingApproval ||
+    agentRunning ||
+    nextTurnPending,
+  );
   const displayScope = scopeLabel(executingScope, fileCount);
   const displayFile = executingFileName ?? (executingScope === "file" ? "未打开文献" : null);
 

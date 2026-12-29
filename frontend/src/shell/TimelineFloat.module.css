@@ -220,6 +220,14 @@
   line-height: 1.45;
 }
 
+.steeringNote {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
 .teamStrip {
   display: flex;
   flex-wrap: wrap;

@@ -447,10 +447,46 @@ export interface ToolLocation {
   line_end?: number;
 }
 
-/** 流式回合的所有事件：追踪、正文、工具调用与结果、人工审批、出错或完成落库 */
+/** 运行中纠偏回执状态：已接收待生效 / 已采用 / 本轮结束未采用 */
+export type SteeringStatus = "received" | "applied" | "unapplied";
+
+/** POST /runs/{run_id}/steer 返回结构 */
+export interface SteeringReceipt {
+  run_id: string;
+  sequence: number;
+  status: SteeringStatus;
+  step: number | null;
+}
+
+/** GET /runs/{run_id}/steer 单条记录 */
+export interface SteeringHistoryItem extends SteeringReceipt {
+  client_id: string;
+  content: string;
+  received_at?: string;
+  applied_at?: string | null;
+}
+
+/** SSE type: 'steering' 实时状态事件（不含用户原文） */
+export interface SteeringEvent extends SteeringReceipt {
+  type: "steering";
+}
+
+/** SSE event: stream_invalid 续接边界失效事件（不带 id，不建议自动重试） */
+export interface StreamInvalidEvent {
+  type: "stream_invalid";
+  run_id: string;
+  reason: string;
+  status: string;
+  node: string | null;
+  message: string;
+}
+
+/** 流式回合的所有事件：追踪、正文、工具调用与结果、人工审批、运行中纠偏、失效边界、出错或完成落库 */
 export type StreamEvent =
   | TraceEvent
   | StreamDelta
+  | SteeringEvent
+  | StreamInvalidEvent
   | {
       type: "tool_call";
       call_id: string;
@@ -617,6 +653,7 @@ export interface StudioPreview {
 export interface StreamTurnInput {
   resume_id?: string;
   trace?: boolean;
+  resumable?: boolean;
   team?: boolean;
   content: string;
   effort?: "fast" | "balanced" | "deep";
@@ -659,8 +696,12 @@ async function* streamTurnRequest(
     }
   }
 
-  const path = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
-  const response = await fetch(input.trace ? path + "?trace=true" : path, {
+  const basePath = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
+  const params = new URLSearchParams();
+  if (input.resumable) params.set("resumable", "true");
+  if (input.trace) params.set("trace", "true");
+  const qs = params.toString();
+  const response = await fetch(qs ? `${basePath}?${qs}` : basePath, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payloadBody),
@@ -668,23 +709,56 @@ async function* streamTurnRequest(
   });
   if (!response.ok) throw await failureOf(response);
   if (!response.body) throw new ApiFailure("这一轮没有返回内容", null, response.status);
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    let cut = buffer.indexOf("\n\n");
-    while (cut >= 0) {
-      const chunk = buffer.slice(0, cut);
-      buffer = buffer.slice(cut + 2);
-      for (const line of chunk.split("\n")) {
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (payload) yield JSON.parse(payload) as StreamEvent;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let pendingText = "";
+  let pendingCR = false;
+  let frameData: string[] = [];
+
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      let chunk = decoder.decode(value, { stream: true });
+      if (pendingCR) {
+        pendingCR = false;
+        if (chunk.startsWith("\n")) chunk = chunk.slice(1);
       }
-      cut = buffer.indexOf("\n\n");
+      pendingText += chunk;
+      let start = 0;
+      for (let i = 0; i < pendingText.length; i += 1) {
+        const ch = pendingText[i];
+        if (ch !== "\n" && ch !== "\r") continue;
+        const line = pendingText.slice(start, i);
+        if (ch === "\r") {
+          if (i + 1 < pendingText.length) {
+            if (pendingText[i + 1] === "\n") i += 1;
+          } else {
+            pendingCR = true;
+          }
+        }
+        start = i + 1;
+
+        if (line === "") {
+          if (frameData.length > 0) {
+            const payload = frameData.join("\n").trim();
+            frameData = [];
+            if (payload) yield JSON.parse(payload) as StreamEvent;
+          }
+        } else if (line.startsWith("data:")) {
+          const val = line.slice(5);
+          frameData.push(val.startsWith(" ") ? val.slice(1) : val);
+        }
+      }
+      pendingText = pendingText.slice(start);
     }
+  } finally {
+    try {
+      decoder.decode();
+    } catch {
+      // 丢弃截断的多字节 UTF-8 与未闭合半帧
+    }
+    reader.releaseLock();
   }
 }
 
@@ -823,8 +897,36 @@ export const api = {
   clearRun: (sid: string, id: string) =>
     send<{ ok: boolean }>("DELETE", `/api/sessions/${sid}/runs/${id}`),
 
-  cancelRun: (sid: string, id: string, signal: AbortSignal) =>
-    send<{ ok: boolean }>("POST", `/api/sessions/${sid}/runs/${id}/cancel`, undefined, signal),
+  cancelRun: (sid: string, id: string, signal?: AbortSignal) =>
+    send<{ ok: boolean }>(
+      "POST",
+      `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(id)}/cancel`,
+      undefined,
+      signal,
+    ),
+
+  /** 向活跃研究轮投递幂等运行中追加指令 */
+  steerRun: (
+    sid: string,
+    runId: string,
+    form: { client_id: string; content: string },
+    signal?: AbortSignal,
+  ) =>
+    send<SteeringReceipt>(
+      "POST",
+      `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(runId)}/steer`,
+      form,
+      signal,
+    ),
+
+  /** 读取本轮持久化的纠偏记录（含 client_id、content 与真实状态） */
+  listSteering: (sid: string, runId: string, signal?: AbortSignal) =>
+    send<SteeringHistoryItem[]>(
+      "GET",
+      `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(runId)}/steer`,
+      undefined,
+      signal,
+    ),
 
   /** 发一轮对话，等模型完整回复后一次拿回两条消息 */
   sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>

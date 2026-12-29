@@ -39,6 +39,7 @@ import {
 } from "./runTrace";
 import { runUsage, tokenLabel, usageLabel } from "./runUsage";
 import { RunArchive } from "./useRunArchive";
+import { formatTimelineSteeringLabel, type TimelineSteeringSummary } from "./runControl";
 import {
   buildTimelineSteps,
   canDeleteTimelineRun,
@@ -66,6 +67,9 @@ export interface TimelineTurnData {
   live: boolean;
   stopped: boolean;
   stopping: boolean;
+  reconnecting?: boolean;
+  needsVerify?: boolean;
+  steeringSummary?: TimelineSteeringSummary;
   refCount: number;
 }
 
@@ -321,9 +325,14 @@ export function TimelineFloat({
     live,
     stopped,
     stopping,
+    reconnecting: Boolean(turnData?.reconnecting),
+    needsVerify: Boolean(turnData?.needsVerify),
     durationMs: duration,
     refCount: turnData?.refCount ?? 0,
   });
+  const steeringSummaryLabel = turnData?.steeringSummary
+    ? formatTimelineSteeringLabel(turnData.steeringSummary)
+    : undefined;
 
   const readOnly = isHistoricalReadOnly({ live, status: current?.status });
   const usage = detail ? runUsage(detail) : undefined;
@@ -404,6 +413,7 @@ export function TimelineFloat({
       durationMs: duration,
       steps,
       usageText,
+      steeringSummaryLabel,
       team,
     });
     const ok = await copyPlainText(text);
@@ -536,6 +546,11 @@ export function TimelineFloat({
                     <span>{steps.length > 0 ? `共 ${steps.length} 步` : "暂无细分步骤"}</span>
                     {usageText ? <span className={s.usageText}>{usageText}</span> : null}
                   </div>
+                  {steeringSummaryLabel ? (
+                    <p className={s.steeringNote} role="status">
+                      {steeringSummaryLabel}
+                    </p>
+                  ) : null}
                   {inlineSummary.tone === "waiting" ? (
                     <p className={s.policyNote}>
                       审批预演与批准/拒绝操作在对话内进行，时间线仅同步状态。

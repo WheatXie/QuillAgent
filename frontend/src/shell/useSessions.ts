@@ -193,6 +193,20 @@ export function useSessions(
     });
   }, []);
 
+  /** 主动向服务端重拉本会话的真实持久消息（用于续接失效或刷新后核对） */
+  const refreshMessages = useCallback(async (sessionId: string) => {
+    const sid = sessionId;
+    if (!sid) return;
+    try {
+      const rows = await api.listMessages(sid);
+      if (selectedRef.current === sid) {
+        setLoaded({ sessionId: sid, rows });
+      }
+    } catch (error) {
+      if (selectedRef.current === sid) errorRef.current(error, "核对会话消息失败");
+    }
+  }, []);
+
   const selected = sessions.find((row) => row.id === selectedId) ?? null;
   const attempt = selectedId ? (attempts[selectedId] ?? null) : null;
   const messages = loaded && loaded.sessionId === selectedId ? loaded.rows : [];
@@ -214,6 +228,7 @@ export function useSessions(
     retry,
     reset,
     finishTurn,
+    refreshMessages,
     saveMemory,
   };
 }

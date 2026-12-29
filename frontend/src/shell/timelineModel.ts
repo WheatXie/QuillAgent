@@ -991,6 +991,8 @@ export function deriveInlineSummary(input: {
   live: boolean;
   stopped: boolean;
   stopping?: boolean;
+  reconnecting?: boolean;
+  needsVerify?: boolean;
   durationMs: number | null;
   refCount?: number;
 }): InlineRunSummary {
@@ -1002,6 +1004,8 @@ export function deriveInlineSummary(input: {
     live,
     stopped,
     stopping = false,
+    reconnecting = false,
+    needsVerify = false,
     durationMs,
     refCount = 0,
   } = input;
@@ -1046,6 +1050,32 @@ export function deriveInlineSummary(input: {
       durationMs,
       stepCount: steps.length,
       readOnly: !live,
+    };
+  }
+
+  if (needsVerify) {
+    return {
+      tone: "danger",
+      statusLabel: "待核对",
+      headline: "续接边界已失效，请核对历史与进度",
+      toolTrail,
+      evidenceBadges,
+      durationMs,
+      stepCount: steps.length,
+      readOnly: true,
+    };
+  }
+
+  if (reconnecting && activeRun) {
+    return {
+      tone: "warning",
+      statusLabel: "重连中",
+      headline: "连接断开，正在重连补齐输出…",
+      toolTrail,
+      evidenceBadges,
+      durationMs,
+      stepCount: steps.length,
+      readOnly: false,
     };
   }
 
@@ -1202,10 +1232,27 @@ export function deriveInlineSummary(input: {
   }
 
   if (rawStatus === "paused") {
+    if (reason === "cancelled") {
+      return {
+        tone: "neutral",
+        statusLabel: "已停止",
+        headline: "已停止，进度已保存",
+        toolTrail,
+        evidenceBadges,
+        durationMs,
+        stepCount: steps.length,
+        readOnly: true,
+      };
+    }
     return {
       tone: "warning",
       statusLabel: "已暂停",
-      headline: reason === "disconnected" ? "连接中断后已保存断点" : "已保存研究断点",
+      headline:
+        reason === "timeout"
+          ? "运行超时，已保存研究断点"
+          : reason === "disconnected"
+            ? "连接中断后已保存断点"
+            : "已保存研究断点",
       toolTrail,
       evidenceBadges,
       durationMs,
@@ -1401,6 +1448,7 @@ export function formatSanitizedCopySummary(input: {
   durationMs: number | null;
   steps: readonly TimelineStep[];
   usageText?: string;
+  steeringSummaryLabel?: string;
   team?: ResearchContext["team"];
 }): string {
   const lines: string[] = [];
@@ -1413,6 +1461,10 @@ export function formatSanitizedCopySummary(input: {
     .join(" · ");
   lines.push(head);
   if (input.usageText) lines.push(input.usageText);
+  if (input.steeringSummaryLabel) {
+    const safeSteering = sanitizePublicText(input.steeringSummaryLabel, 100);
+    if (safeSteering) lines.push(safeSteering);
+  }
   if (input.team) {
     lines.push(`协作助手登记 ${input.team.registered} 条依据`);
   }

@@ -38,6 +38,8 @@ interface Props {
   live?: boolean;
   stopped?: boolean;
   stopping?: boolean;
+  reconnecting?: boolean;
+  needsVerify?: boolean;
   team?: Team;
   resumed?: boolean;
   refCount?: number;
@@ -109,6 +111,8 @@ export function ResearchTimeline({
   live = false,
   stopped = false,
   stopping = false,
+  reconnecting = false,
+  needsVerify = false,
   team,
   refCount = 0,
 }: Props) {
@@ -167,6 +171,8 @@ export function ResearchTimeline({
     live,
     stopped,
     stopping,
+    reconnecting,
+    needsVerify,
     durationMs: duration,
     refCount,
   });
@@ -199,7 +205,12 @@ export function ResearchTimeline({
   }
 
   const hasToolTrail = summary.toolTrail.visible.length > 0;
-  const showHeaderHeadline = !hasToolTrail || summary.tone === "stopping";
+  const showHeaderHeadline =
+    !hasToolTrail ||
+    summary.tone === "stopping" ||
+    reconnecting ||
+    needsVerify ||
+    (run?.status === "paused" && run.reason === "cancelled");
 
   return (
     <section
@@ -303,15 +314,18 @@ function UnansweredEntry({ run }: { run: ResearchRun }) {
     hour: "2-digit",
     minute: "2-digit",
   });
+  const isSavedStop = run.status === "paused" && run.reason === "cancelled";
   const tone: InlineTone =
     run.status === "running"
       ? "running"
-      : run.status === "paused" || run.status === "rejected"
-        ? "warning"
-        : run.status === "failed" || run.status === "interrupted" || run.status === "disconnected"
-          ? "danger"
-          : "neutral";
-  const label = explainStatus(run.status, run.reason);
+      : isSavedStop
+        ? "neutral"
+        : run.status === "paused" || run.status === "rejected"
+          ? "warning"
+          : run.status === "failed" || run.status === "interrupted" || run.status === "disconnected"
+            ? "danger"
+            : "neutral";
+  const label = isSavedStop ? "已停止，进度已保存" : explainStatus(run.status, run.reason);
 
   return (
     <div className={s.archiveRow} data-tone={tone} data-active={isOpen || undefined}>
