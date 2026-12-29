@@ -94,6 +94,8 @@ def build(file_id: str, version: int, review: Review) -> Preview:
             if not marks:
                 raise ValueError("无对应标注")
             change.shape, change.ink = marks[0].kind, marks[0].ink
+            if item.operation == "annotate" and any(m.kind == "ellipse" for m in marks):
+                change.shape = "ellipse"
             points = [p for m in marks for p in m.points]
             xs, ys = zip(*points, strict=True)
             change.box = (min(xs), min(ys), max(xs), max(ys))
@@ -124,8 +126,10 @@ def matches(preview: Preview, focus: Focus) -> bool:
     }[focus.action]
     if any(step.operation not in allowed for step in preview.steps):
         return False
-    if focus.action == "draw" and "框" in focus.question:
+    if not focus.intent and focus.action == "draw" and "框" in focus.question:
         return any(step.shape == "box" for step in preview.steps)
+    if focus.intent and any(step.shape != focus.intent for step in preview.steps):
+        return False
     if focus.action == "annotate" and re.search(r"回复|补充", focus.question) and focus.ids:
         return all(
             step.operation == "reply" and step.ids == list(focus.ids) for step in preview.steps

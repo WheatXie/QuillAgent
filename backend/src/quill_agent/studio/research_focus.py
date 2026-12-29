@@ -23,10 +23,13 @@ class Focus:
     quote: str = ""
     box: Box | None = None
     ids: tuple[str, ...] = ()
+    intent: str | None = None
 
     def notes(self, data: dict[str, Any]) -> None:
         """位置绘图不送正文。仅按目标句、框或本页少量文字提供批注材料。"""
         lines = data["lines"] if self.action == "annotate" else []
+        if self.intent and len(self.ids) > 1:
+            lines = [s for s in lines if any(_overlap(s["box"], m["area"]) for m in data["marks"])]
         if self.box:
             x, y, r, b = self.box
             lines = [

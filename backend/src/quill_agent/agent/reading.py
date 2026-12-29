@@ -149,9 +149,31 @@ def _require_target(view: schemas.ReadingContext, *, box: bool) -> None:
         raise ApiError(ErrorCode.LAYER_INVALID, "请先划选一个区域或选中一处标记")
 
 
-def _mark_actions(instruction: str) -> list[str]:
+def _mark_instruction(instruction: str) -> str:
     # 去掉描述既有标记的动词，保留同一句中明确要求的新操作。
-    instruction = re.sub(rf"{_ACTION}|(?:做|写|加)的(?=批注)", "…", instruction)
+    return re.sub(rf"{_ACTION}|(?:做|写|加)的(?=批注)", "…", instruction)
+
+
+def requested_shape(question: str) -> str | None:
+    """只约束用户明确要求新画的形状，不从已有标记或引文猜测。"""
+    text = _mark_instruction(_without_quotes(question))
+    found = re.search(
+        rf"(?:画|加|标出|绘制|用(?={_SHAPE}(?:标出|圈出|框出)))(?:一?个)?(?P<shape>{_SHAPE})|"
+        r"(?P<verb>[圈框])(?:出|起来)|"
+        r"\bdraw (?:a |an )?(?:(?:red|blue|green) )?(?P<english>circle|box|rectangle)\b",
+        text,
+        re.I,
+    )
+    if not found:
+        return None
+    if found["english"]:
+        return "ellipse" if found["english"].lower() == "circle" else "box"
+    shape = found["shape"] or found["verb"]
+    return {"圈": "ellipse", "框": "box"}.get(shape[-1])
+
+
+def _mark_actions(instruction: str) -> list[str]:
+    instruction = _mark_instruction(instruction)
     if _DRAW.search(instruction):
         return ["draw", "annotate"]
     if _ART.search(instruction):
