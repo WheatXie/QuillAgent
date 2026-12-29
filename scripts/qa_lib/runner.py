@@ -8,13 +8,15 @@ import subprocess
 import tempfile
 import time
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from qa_lib.attribution import missing_goal, project_goal
+from qa_lib.attribution import digest, missing_goal, project_goal
 from qa_lib.budget import BudgetGateResult, evaluate_budget, preview_paid_item
+from qa_lib.candidate_gate import PROTOCOL, candidate_gate, format_gate
 from qa_lib.catalog import (
     DEFAULT_QA_OUT_ROOT,
     EVAL_BY_ID,
@@ -58,6 +60,7 @@ class SelectionRequest:
     allow_paid: bool = False
     max_tokens: int | None = None
     out_root: Path = DEFAULT_QA_OUT_ROOT
+    strict: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,11 +103,13 @@ class ExecutionPlan:
     budget: BudgetGateResult
     pg_check: PgCheckResult
     isolation: dict[str, Any] = field(default_factory=dict)
+    strict: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """序列化为机器可读 JSON。"""
         return {
             "mode": "full" if self.full else "targeted",
+            "strict": self.strict,
             "modules": list(self.modules),
             "steps": [step.to_dict() for step in self.steps],
             "paid_previews": [preview_paid_item(item) for item in self.paid_previews],
@@ -346,6 +351,7 @@ def build_plan(req: SelectionRequest, repo_root: Path = REPO_ROOT) -> ExecutionP
         budget=budget,
         pg_check=pg_check,
         isolation=isolation,
+        strict=req.strict,
     )
 
 
@@ -497,6 +503,8 @@ def _run_step(
     }
     if not missing:
         _execute_step(step, env=env, scratch=scratch / str(index), result=result)
+    if spec == RESEARCH_GOAL:
+        result["registry"] = deepcopy(PROTOCOL) | {"config_sha256": digest(step.command[1:])}
     if spec == RESEARCH_GOAL and "attribution" not in result:
         result["attribution"] = missing_goal(result["diagnostics"]["category"])
     log = {k: result[k] for k in ("name", "status", "counts", "exit_code", "diagnostics")}
@@ -517,6 +525,12 @@ def _run_step(
             encoding="utf-8",
         )
     return result
+
+
+def _gate_section(summary: dict[str, Any]) -> list[str]:
+    if "candidate_gate" in summary:
+        return ["", "## 候选准入", format_gate(summary["candidate_gate"])]
+    return []
 
 
 def _render_summary_md(summary: dict[str, Any]) -> str:
@@ -545,6 +559,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
             f"| {step['duration_ms'] if step['duration_ms'] is not None else '—'} | `{step['log_path']}` |"
         )
     lines.extend(evidence_lines(summary))
+    lines.extend(_gate_section(summary))
     metric_steps = [s for s in summary["steps"] if s.get("metrics")]
     if metric_steps:
         lines.extend(["", "## 质量指标"])
@@ -640,6 +655,8 @@ def execute_plan(
         "steps": results,
         "coverage": inventory(results),
     }
+    if plan.strict or any("attribution" in s for s in results):
+        summary["candidate_gate"] = candidate_gate(summary)
     (run_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -650,4 +667,5 @@ def execute_plan(
             summary[key] = str(out_root / summary[key])
         for step in results:
             step["log_path"] = str(out_root / step["log_path"])
-    return (1 if status == "failed" else 0), summary
+    rejected = plan.strict and not summary["candidate_gate"]["candidate_passed"]
+    return int(status == "failed" or rejected), summary

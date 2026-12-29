@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from qa_lib.catalog import EVAL_BY_ID, PAID_BY_ID  # noqa: E402 脚本目录已定位
 from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 type Row = dict[str, Any]
@@ -118,9 +120,186 @@ def test_inventory_covers_unavailable_suites(candidate: Path) -> None:
     assert coverage["industry"]["execution_source"] == "frozen_replay"
     assert coverage["memory-paired"]["execution_source"] == "local_execution"
     assert coverage["live:agent-dev"]["reason"] == "preview_only"
-    assert len(coverage) == 30
+    assert coverage.keys() == EVAL_BY_ID.keys() | PAID_BY_ID.keys()
     assert all(
         r["reason"] and not r["per_case_available"] and r["status"] == "not_run"
         for name, r in coverage.items()
         if name != "research-goal"
     )
+
+
+def test_candidate_gate_rechecks_each_control(candidate: Path, tmp_path: Path) -> None:
+    """放行只限候选演练，篡改底层检查不能沿用旧通过位。"""
+    code, gate = _cli("gate", str(candidate))
+    assert code == 0 and gate["candidate_passed"] and not gate["product_eligible"]
+    assert gate["intent"] == "candidate_admission"
+    assert {k: r["defect_type"] for k, r in gate["controls"].items()} == {
+        "forged": "forged_citation",
+        "insufficient": "unsupported_claim",
+        "changed": "stale_source",
+    }
+    report = json.loads(candidate.read_text())
+    cases = report["steps"][0]["attribution"]["cases"]
+    next(c for c in cases if c["id"] == "forged")["checks"]["invalid_citation"] = False
+    altered = tmp_path / "summary.json"
+    altered.write_text(json.dumps(report))
+    code, rejected = _cli("gate", str(altered))
+    assert code == 1 and not rejected["candidate_passed"]
+    assert rejected["controls"]["forged"]["status"] == "missed"
+    assert rejected["controls"]["changed"]["status"] == "caught"
+    assert not rejected["run_failures"]
+    assert rejected["quality_failures"]
+
+
+def test_strict_cannot_promote_frozen_only(tmp_path: Path) -> None:
+    """冻结复算可成功且归档通过，候选准入必须独立拒绝。"""
+    code, result = _cli(
+        "run", "--eval", "agent-reliability", "--strict", "--out-dir", str(tmp_path)
+    )
+    assert code == 1 and result["status"] == "passed"
+    assert not result["candidate_gate"]["candidate_passed"]
+    assert not result["candidate_gate"]["run_failures"]
+    assert result["coverage"]["agent-reliability"]["reason"] == "snapshot_only"
+    assert not result["coverage"]["agent-reliability"]["per_case_available"]
+    summary = tmp_path / result["summary_json"]
+    assert _cli("compare", str(summary), "--strict")[1]["gate"]["archive_passed"]
+    assert "gate" not in _cli("compare", str(summary))[1]
+
+
+@pytest.mark.parametrize(
+    ("key", "replacement"),
+    [
+        ("registry.protocol_sha256", "a" * 64),
+        ("registry.config_sha256", "a" * 64),
+        ("registry.expected_metrics.trials_passed.denominator", 4),
+        ("registry.expected_metrics", {}),
+        ("attribution.ledger.run.dataset_sha256", "0" * 64),
+        ("attribution.ledger.rows.0.attempt", 2),
+        ("attribution.ledger.rows.0.task_id", "restart"),
+        ("attribution.ledger.rows.0.trace_id", "arbitrary-label"),
+        ("attribution.cases.3.defect_type", "sk-mock-not-allowed"),
+        ("attribution.cases.4.negative_control", False),
+        ("attribution.cases.5.checks", {}),
+        ("attribution.cases.5.observation_sha256", "e" * 64),
+        ("attribution.summary.eligible", 7),
+        ("attribution.execution_source", "live_model"),
+        ("attribution.reason", "missing"),
+        ("metrics", [{"key": "unknown"}]),
+        ("exit_code", 1),
+    ],
+)
+def test_gate_rejects_evidence_drift(
+    candidate: Path, tmp_path: Path, key: str, replacement: object
+) -> None:
+    """即使原报告自称通过，偏离登记约定仍逐项拒绝。"""
+    report = json.loads(candidate.read_text())
+    assert report["candidate_gate"]["candidate_passed"]
+    entry = report["steps"][0]
+    *keys, last = key.split(".")
+    for part in keys:
+        entry = entry[int(part) if part.isdigit() else part]
+    entry[last] = replacement
+    target = tmp_path / "report.json"
+    target.write_text(json.dumps(report))
+    code, gate = _cli("gate", str(target))
+    assert code == 1 and not gate["candidate_passed"]
+    assert "sk-mock-not-allowed" not in json.dumps(gate)
+    if key == "exit_code":
+        assert gate["run_failures"] and not gate["quality_failures"]
+    else:
+        assert gate["quality_failures"]
+
+
+def test_unregistered_case_label_never_reaches_disk(candidate: Path, tmp_path: Path) -> None:
+    """通用台账可接受的短标签也不能穿透主任务白名单。"""
+    data = json.loads(candidate.read_text())["steps"][0]["attribution"]
+    for case in data["cases"]:
+        case["trace"] = []
+    data["ledger"]["rows"][0]["ticket"] = "privateLabel"
+    report = _inject(tmp_path, f"print({json.dumps(data)!r})")
+    assert report["steps"][0]["attribution"]["ledger"]["counts"]["missing_unknown"] == 8
+    assert not report["candidate_gate"]["candidate_passed"]
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert "privateLabel" not in path.read_text()
+
+
+def test_gate_rejects_duplicate_step_and_json_keys(candidate: Path, tmp_path: Path) -> None:
+    """重复步骤不能重复计分，重复字段不能覆盖前值。"""
+    report = json.loads(candidate.read_text())
+    report["steps"] *= 2
+    report["totals"]["passed"] = 2
+    target = tmp_path / "summary.json"
+    target.write_text(json.dumps(report))
+    assert _cli("gate", str(target))[0] == 1
+    target.write_text('{"steps":null,"steps":[]}')
+    assert _cli("gate", str(target))[0] == 2
+
+
+def test_reverse_reads_publish_valid_note(tmp_path: Path) -> None:
+    """把 restart 已用的反向读取和相应编号同时用于 approve，真实服务重跑。"""
+    plan = build_plan(SelectionRequest(evals=("research-goal",), strict=True))
+    work = tmp_path / "eval"
+    (work / "datasets").mkdir(parents=True)
+    for rel in ("research_goal.py", "datasets/research-goal.v1.json"):
+        (work / rel).write_bytes((ROOT / "eval" / rel).read_bytes())
+    flow = (ROOT / "eval/research_goal_flow.py").read_text()
+    script = flow.replace('if name == "restart":', 'if name in {"restart", "approve"}:', 2)
+    (work / "research_goal_flow.py").write_text(script)
+    step = replace(plan.steps[0], cwd=str(tmp_path))
+    code, report = execute_plan(replace(plan, steps=(step,)), out_root=tmp_path / "out")
+    assert report["status"] == "passed"
+    assert code == 0, report["candidate_gate"]
+    case = next(c for c in report["steps"][0]["attribution"]["cases"] if c["id"] == "approve")
+    assert case["observation"]["citations"] == {"alpha": "E2", "beta": "E1"}
+
+
+@pytest.mark.parametrize(
+    ("task", "field", "value"),
+    [
+        ("approve", "citations", {"alpha": "E2", "beta": "E1"}),
+        (
+            "approve",
+            "signals",
+            ["read", "hit", "read", "hit", "preview", "write", "approve", "published", "done"],
+        ),
+        (
+            "restart",
+            "signals",
+            [
+                "read",
+                "hit",
+                "read",
+                "hit",
+                "preview",
+                "approve",
+                "write",
+                "published",
+                "restart",
+                "write",
+                "published",
+                "done",
+            ],
+        ),
+        ("changed", "last_event", "done"),
+        ("forged", "note_sha256", "f" * 64),
+        ("insufficient", "signals", ["read", "hit", "read", "empty", "done"]),
+        ("approve", "note_sha256", None),
+    ],
+)
+def test_rehashed_contradictions_block_admission(
+    candidate: Path, tmp_path: Path, task: str, field: str, value: object
+) -> None:
+    """即使重算本轮摘要，未授权、重复写、终态矛盾和编号错配仍会被拒绝。"""
+    report = json.loads(candidate.read_text())
+    cases = report["steps"][0]["attribution"]["cases"]
+    case = next(c for c in cases if c["id"] == task)
+    case["observation"][field] = value
+    case["observation_sha256"] = sha256(
+        json.dumps(case["observation"], sort_keys=True).encode()
+    ).hexdigest()
+    target = tmp_path / "summary.json"
+    target.write_text(json.dumps(report))
+    code, gate = _cli("gate", str(target))
+    assert code == 1
+    assert f"{task}.invalid" in gate["quality_failures"]

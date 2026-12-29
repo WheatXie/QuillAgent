@@ -2,9 +2,17 @@
 
 import json
 import re
+import sys
 from hashlib import sha256
 from typing import Any
 from uuid import uuid4
+
+from qa_lib.catalog import REPO_ROOT
+from qa_lib.goal_observations import observe
+
+# QA 从仓库外启动或由 pytest 脚本导入时，只有 scripts/ 在搜索路径。
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from eval.case_ledger import SUCCESS, build_ledger, validate_ledger
 
@@ -105,7 +113,12 @@ def _case(case: Row, row: Row) -> Row:
     require(result["negative_control"] is row["negative_control"])
     require(result["passed"] is (row["status"] in SUCCESS))
     require(result["terminal_confirmed"] is checks.get("terminal", False))
-    return result | {"checks": checks, "trace_sha256": digest(case["trace"])}
+    observation = observe(case)
+    return result | {
+        "checks": checks,
+        "observation": observation,
+        "observation_sha256": digest(observation),
+    }
 
 
 def summarize(rows: list[Row]) -> Row:

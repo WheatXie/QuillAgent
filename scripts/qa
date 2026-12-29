@@ -18,5 +18,5 @@ if [ ! -x "$PY" ]; then
   exit 1
 fi
 
-export PYTHONPATH="$ROOT/scripts:$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/scripts${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -B -m qa_lib.cli "$@"
