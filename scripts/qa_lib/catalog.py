@@ -134,6 +134,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         description="会话研究记忆召回、事务级暂停与跨连接恢复、续跑动作边界",
         backend_tests=(
             "backend/tests/test_agent_memory.py",
+            "backend/tests/test_context_window.py",
             "backend/tests/test_research_pauses.py",
             "backend/tests/test_continuation_actions.py",
         ),
