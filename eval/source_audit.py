@@ -463,6 +463,7 @@ def audit_source_catalog(
     paper_errors: list[dict[str, str]] = []
     source_records = []
     seen_ids: set[str] = set()
+    pdf_digest_to_ids: dict[str, list[str]] = defaultdict(list)
 
     for paper in papers:
         paper_id = str(paper.get("paper_group_id") or "")
@@ -485,6 +486,8 @@ def audit_source_catalog(
         digest = str(source_pdf.get("sha256") or "") if isinstance(source_pdf, Mapping) else ""
         if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
             paper_errors.append({"kind": "invalid_source_pdf_sha256", "paper_group_id": paper_id})
+        else:
+            pdf_digest_to_ids[digest.casefold()].append(paper_id)
         paper_keys[paper_id] = keys
         source_license = paper.get("source_license")
         annotation_license = paper.get("annotation_license")
@@ -513,8 +516,26 @@ def audit_source_catalog(
     graph = _case_and_citation_graph(paper_splits, case_sources, citation_records, paper_keys)
     overlaps = _identity_overlaps(papers, legacy_sources)
     historical_alias_overlaps = _historical_alias_overlaps(legacy_sources)
+    pdf_digest_collisions = [
+        {"sha256": digest, "paper_group_ids": sorted(paper_ids)}
+        for digest, paper_ids in sorted(pdf_digest_to_ids.items())
+        if len(paper_ids) > 1
+    ]
     coverage = dict(metadata_coverage or {})
     hard_stop_reasons = list(paper_errors)
+    boolean_coverage_fields = ("alias_review_complete", "historical_metadata_complete")
+    integer_coverage_fields = (
+        "expected_selected_source_count",
+        "selected_metadata_checked_count",
+        "expected_historical_source_count",
+        "historical_metadata_checked_count",
+    )
+    if any(
+        field in coverage and type(coverage[field]) is not bool for field in boolean_coverage_fields
+    ) or any(
+        field in coverage and type(coverage[field]) is not int for field in integer_coverage_fields
+    ):
+        hard_stop_reasons.append({"kind": "invalid_metadata_coverage_type"})
     historical_identity_gaps = []
     historical_ids: set[str] = set()
     for source in legacy_sources:
@@ -551,11 +572,9 @@ def audit_source_catalog(
 
     expected_selected_count = coverage.get("expected_selected_source_count")
     expected_historical_count = coverage.get("expected_historical_source_count")
-    if isinstance(expected_selected_count, int) and expected_selected_count != len(papers):
+    if type(expected_selected_count) is int and expected_selected_count != len(papers):
         hard_stop_reasons.append({"kind": "selected_source_count_mismatch"})
-    if isinstance(expected_historical_count, int) and expected_historical_count != len(
-        legacy_sources
-    ):
+    if type(expected_historical_count) is int and expected_historical_count != len(legacy_sources):
         hard_stop_reasons.append({"kind": "historical_source_count_mismatch"})
     if (
         coverage.get("alias_review_complete") is True
@@ -564,12 +583,12 @@ def audit_source_catalog(
         selected_checked = coverage.get("selected_metadata_checked_count")
         historical_checked = coverage.get("historical_metadata_checked_count")
         counts_are_explicit = (
-            isinstance(expected_selected_count, int)
+            type(expected_selected_count) is int
             and expected_selected_count > 0
-            and isinstance(expected_historical_count, int)
+            and type(expected_historical_count) is int
             and expected_historical_count > 0
-            and isinstance(selected_checked, int)
-            and isinstance(historical_checked, int)
+            and type(selected_checked) is int
+            and type(historical_checked) is int
         )
         records_are_complete = (
             counts_are_explicit
@@ -601,11 +620,14 @@ def audit_source_catalog(
             identity_collisions.append({"kind": kind, "paper_group_ids": sorted(ids)})
     if identity_collisions:
         hard_stop_reasons.append({"kind": "duplicate_selected_source_identity"})
+    if pdf_digest_collisions:
+        hard_stop_reasons.append({"kind": "duplicate_source_pdf_sha256"})
 
     if hard_stop_reasons:
         confirmation_status = "rejected"
-    elif not coverage.get("alias_review_complete", False) or not coverage.get(
-        "historical_metadata_complete", False
+    elif not (
+        coverage.get("alias_review_complete") is True
+        and coverage.get("historical_metadata_complete") is True
     ):
         confirmation_status = "exploratory"
     else:
@@ -646,6 +668,7 @@ def audit_source_catalog(
             "historical_metadata_checked_count": coverage.get("historical_metadata_checked_count"),
         },
         "identity_collisions": identity_collisions,
+        "pdf_digest_collisions": pdf_digest_collisions,
         "graph": graph,
         "metadata_coverage": coverage,
         "citation_evidence": dict(citation_evidence or {}),

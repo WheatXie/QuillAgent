@@ -2888,6 +2888,7 @@
       "split": "holdout"
     }
   ],
+  "pdf_digest_collisions": [],
   "recompute_command": "PYTHON_DOTENV_DISABLED=1 PYTHONPATH=backend/src:scripts backend/.venv/bin/python -B eval/source_audit.py --data-dir eval/datasets/evidence-v4 --legacy-manifest eval/datasets/industry.v1.json --legacy-metadata-evidence eval/datasets/evidence-v4/history-identity-review.v1.json --output eval/datasets/evidence-v4/source-audit.v1.json",
   "schema_version": 1
 }

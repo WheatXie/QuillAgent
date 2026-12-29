@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,7 +16,7 @@ def _paper(paper_id: str, doi: str, title: str, split: str) -> dict[str, object]
         "doi": doi,
         "title": title,
         "split": split,
-        "source_pdf": {"sha256": "a" * 64},
+        "source_pdf": {"sha256": hashlib.sha256(paper_id.encode()).hexdigest()},
         "source_license": {
             "spdx_id": "CC-BY-4.0",
             "url": "https://creativecommons.org/licenses/by/4.0/",
@@ -144,6 +145,52 @@ def test_complete_metadata_claim_cannot_shrink_registered_cohort() -> None:
         "historical_source_count_mismatch",
         "unsubstantiated_complete_metadata_claim",
     }
+
+
+def test_invalid_coverage_boolean_and_integer_types_are_rejected() -> None:
+    """String booleans and booleans-as-counts cannot bypass coverage gates."""
+    paper = _paper("EV4-P1", "10.1000/current", "Current Paper", "dev")
+    report = audit_source_catalog(
+        [paper],
+        [],
+        [],
+        [],
+        metadata_coverage={
+            "alias_review_complete": "false",
+            "historical_metadata_complete": 1,
+            "expected_selected_source_count": "24",
+            "selected_metadata_checked_count": True,
+            "expected_historical_source_count": 96,
+            "historical_metadata_checked_count": 96,
+        },
+    )
+
+    assert report["confirmation_status"] == "rejected"
+    assert {reason["kind"] for reason in report["hard_stop_reasons"]} >= {
+        "invalid_metadata_coverage_type"
+    }
+
+
+def test_duplicate_pdf_bytes_with_different_identity_is_rejected() -> None:
+    """Different source IDs cannot reuse the same locked PDF bytes."""
+    first = _paper("EV4-P1", "10.1000/first", "Paper First", "dev")
+    second = _paper("EV4-P2", "10.1000/second", "Paper Second", "dev")
+    first_source_pdf = first.get("source_pdf")
+    second_source_pdf = second.get("source_pdf")
+    assert isinstance(first_source_pdf, dict)
+    assert isinstance(second_source_pdf, dict)
+    first_digest = first_source_pdf.get("sha256")
+    assert isinstance(first_digest, str)
+    second_source_pdf["sha256"] = first_digest
+    report = audit_source_catalog([first, second], [], [], [])
+
+    assert report["confirmation_status"] == "rejected"
+    assert report["pdf_digest_collisions"] == [
+        {
+            "sha256": first_digest,
+            "paper_group_ids": ["EV4-P1", "EV4-P2"],
+        }
+    ]
 
 
 def test_historical_internal_alias_overlap_is_reported_separately() -> None:
