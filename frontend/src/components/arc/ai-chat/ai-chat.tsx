@@ -65,7 +65,6 @@ import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
   api,
-  type NormalizedBox,
   type ResearchContext,
   type RunDetail,
   type SteeringHistoryItem,
@@ -119,6 +118,7 @@ import {
   parseAcceptedStepsReceipt,
   parseStudioPreview,
   type VisualIntentPrompt,
+  type StudioPreviewTarget,
 } from "@/shell/readingContext";
 import {
   appendChatTurn,
@@ -371,12 +371,7 @@ export interface AiChatProps {
   /** propose_studio 经 tool_result.ok 证实写入后通知阅读区立即重载图层 */
   onStudioApplied?: (preview: StudioPreview, acceptedSteps?: number[]) => void;
   /** 点击预演步骤里的页码/区域定位回论文位置 */
-  onLocatePreview?: (target: {
-    fileId: string;
-    kind: "notes" | "draft";
-    page: number | null;
-    box?: NormalizedBox | null;
-  }) => void;
+  onLocatePreview?: (target: StudioPreviewTarget) => void;
   /** 冲突后点击重新载入对应图层 */
   onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
   /** 按 fileId 解析展示文件名（供预演卡头部显示） */

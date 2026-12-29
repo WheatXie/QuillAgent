@@ -563,6 +563,37 @@ const WORD_LABELS: Record<string, string> = {
   label: "行内文字",
 };
 
+export interface StudioPreviewTarget {
+  fileId: string;
+  kind: StudioPreview["kind"];
+  page: number;
+  box?: NormalizedBox | null;
+  outline?: { shape: "ellipse" | "box"; ink?: string | null };
+}
+
+export function studioPreviewTarget(
+  preview: StudioPreview,
+  step: StudioPreviewStep,
+): StudioPreviewTarget {
+  const { page, box, shape, ink } = step;
+  const target: StudioPreviewTarget = {
+    fileId: preview.file_id,
+    kind: preview.kind,
+    page: page ?? 1,
+    box,
+  };
+  if (
+    preview.kind === "notes" &&
+    step.operation === "draw" &&
+    page !== null &&
+    isValidBox(box) &&
+    (shape === "ellipse" || shape === "box")
+  ) {
+    target.outline = { shape, ink };
+  }
+  return target;
+}
+
 export function studioOperationLabel(op: StudioPreviewOperation): string {
   return OPERATION_LABELS[op] ?? "预演改动";
 }

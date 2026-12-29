@@ -61,6 +61,29 @@
   outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
+.source[data-preview] {
+  box-sizing: border-box;
+  outline: none;
+  border: 2px dashed currentColor;
+  border-radius: 0;
+  color: var(--accent);
+  background: transparent;
+}
+.source[data-preview="ellipse"] {
+  border-radius: 50%;
+}
+.source[data-preview]::after {
+  content: "仅预览";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
 @media (prefers-reduced-motion: no-preference) {
   .source {
     animation: source-fade 2.4s var(--ease-standard) both;

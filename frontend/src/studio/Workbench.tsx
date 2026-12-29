@@ -19,6 +19,7 @@ import {
   validateVisualBox,
   type AttachedMark,
   type AttachedSelection,
+  type StudioPreviewTarget,
 } from "@/shell/readingContext";
 import { bounds, pagePoint } from "./coordinates";
 import { useDocument } from "./document";
@@ -26,6 +27,7 @@ import { Action, Modes } from "./Tools";
 import type { Mode, Notes, Draft, Origin, Mark, Point } from "./protocol";
 import { PassageHint } from "./PassageHint";
 import { useQuotes } from "./useQuotes";
+import { paperColor, type Ink } from "./ink";
 import { InkSurface } from "./InkSurface";
 import { NotebookBar, NoteDetail } from "./Notebook";
 import { useNotebook } from "./useNotebook";
@@ -39,11 +41,7 @@ export interface StudioController {
     kind: "notes" | "draft",
     reveal?: { page?: number | null; box?: NormalizedBox | null },
   ) => Promise<void>;
-  locateBox: (target: {
-    page: number;
-    box?: NormalizedBox | null;
-    kind?: "notes" | "draft";
-  }) => void;
+  locateBox: (target: Omit<StudioPreviewTarget, "fileId">) => void;
   flushNotes: () => Promise<{ sourceHash: string; version: number } | null>;
 }
 
@@ -251,7 +249,12 @@ export function Workbench({
   const [quotesRefresh, setQuotesRefresh] = useState(0);
   const [entry, setEntry] = useState<Entry>({ reading: { page: 1 } });
   const [source, setSource] = useState<Origin | null>(null);
-  const [locatedBox, setLocatedBox] = useState<{ page: number; box: NormalizedBox } | null>(null);
+  const [locatedBox, setLocatedBox] = useState<{
+    page: number;
+    box: NormalizedBox;
+    outline?: StudioPreviewTarget["outline"];
+    pulse?: number;
+  } | null>(null);
   const bookmark = useRef<ReturnPlace | null>(null);
   const location = useRef<DraftLocation | null>(null);
   const notes = useDocument<Notes>(file.id, "notes", mode === "notes");
@@ -393,9 +396,11 @@ export function Workbench({
           bookmark.current = null;
           scrollViewerToNormalized(viewer, target.page, top);
         });
-        if (target.box) {
-          setLocatedBox({ page: target.page, box: target.box });
-        }
+        const { page, box, outline } = target;
+        // 连续定位时重启同一页的淡出，避免后一次沿用上一次的透明度。
+        setLocatedBox((last) =>
+          box ? { page, box, outline, pulse: (last?.pulse ?? 0) + 1 } : null,
+        );
       },
       flushNotes: async () => {
         const synced = await notes.doc.flush(true);
@@ -580,7 +585,12 @@ export function Workbench({
                   <span
                     aria-hidden="true"
                     className={s.source}
+                    key={locatedBox.pulse}
+                    data-preview={locatedBox.outline?.shape}
                     style={{
+                      color: locatedBox.outline?.ink
+                        ? paperColor(locatedBox.outline.ink as Ink)
+                        : undefined,
                       left: `${locatedBox.box[0] * 100}%`,
                       top: `${locatedBox.box[1] * 100}%`,
                       width: `${(locatedBox.box[2] - locatedBox.box[0]) * 100}%`,

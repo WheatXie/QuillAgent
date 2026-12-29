@@ -33,6 +33,7 @@ import {
   type AttachedMark,
   type AttachedSelection,
   type ReaderBinding,
+  type StudioPreviewTarget,
 } from "./readingContext";
 import {
   AiChat,
@@ -123,12 +124,7 @@ export interface SessionsPanelProps {
   onRemoveMark?: (markId: string) => void;
   onClearReadingContext?: () => void;
   onLocateSelection?: (target: { page: number; box?: NormalizedBox | null }) => void;
-  onLocatePreview?: (target: {
-    fileId: string;
-    kind: "notes" | "draft";
-    page: number | null;
-    box?: NormalizedBox | null;
-  }) => void;
+  onLocatePreview?: (target: StudioPreviewTarget) => void;
   onStudioApplied?: (preview: StudioPreview, acceptedSteps?: number[]) => void;
   onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
   draftRequest?: { seq: number; text: string } | null;
