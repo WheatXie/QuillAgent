@@ -2774,6 +2774,7 @@ export function AiChat({
   const rootRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [historySlot, setHistorySlot] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pinned = useRef(true);
   const scrollTo = useRef<() => void>(() => {});
@@ -4389,6 +4390,7 @@ export function AiChat({
         <div className={styles.body}>
           <div ref={scrollerRef} className={styles.scroller}>
             <div ref={contentRef} className={styles.content}>
+              <div ref={setHistorySlot} />
               <AnimatePresence mode="wait" initial={false}>
                 <ChatPane
                   key={chat.id}
@@ -4498,7 +4500,9 @@ export function AiChat({
 
         <div className={styles.composerDock}>
           {!stream && pausedContent && (
-            <ResumeChat.Provider value={resumeFrom}>{pausedContent}</ResumeChat.Provider>
+            <ResumeChat.Provider value={{ resume: resumeFrom, historySlot }}>
+              {pausedContent}
+            </ResumeChat.Provider>
           )}
           <Composer
             sessionKey={chat.id}

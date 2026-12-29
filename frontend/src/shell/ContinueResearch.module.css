@@ -73,3 +73,21 @@
   font-size: 12px;
   color: var(--text-secondary);
 }
+
+.history {
+  padding: 8px var(--pad) 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.history summary {
+  padding: 5px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.history summary:hover {
+  background: var(--surface-muted-hover);
+}
+.history p {
+  white-space: normal;
+}

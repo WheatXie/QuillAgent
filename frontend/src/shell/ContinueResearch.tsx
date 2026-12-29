@@ -1,9 +1,10 @@
-import { ResumeChat } from "@/components/arc/ai-chat/continuation";
+import { ResumeChat, type ResumeTurn } from "@/components/arc/ai-chat/continuation";
 import { useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { CornerDownRight, Play, Trash2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { api, type FileNode, type PausedResearch } from "@/api";
-import { pausedStatus } from "./pausedStatus";
+import { groupPauses, pauseKind, pausedStatus } from "./pausedStatus";
 import styles from "./ContinueResearch.module.css";
 
 interface Props {
@@ -13,13 +14,10 @@ interface Props {
 
 /** 只在空闲且显示研究模式时挂载。切会话通过 key 销毁，防止把上篇任务带过来。 */
 export function ContinueResearch({ sessionId, files }: Props) {
-  const resume = useContext(ResumeChat);
+  const context = useContext(ResumeChat);
   const [items, setItems] = useState<PausedResearch[]>([]);
-  const [current, setCurrent] = useState("");
-  const [confirm, setConfirm] = useState(false);
   const [failed, setFailed] = useState(false);
   const [request, setRequest] = useState(0);
-  const reduced = useReducedMotion();
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -43,51 +41,98 @@ export function ContinueResearch({ sessionId, files }: Props) {
     };
   }, [sessionId, request]);
 
-  const task = items.find((i) => i.id === current) ?? items[0];
   if (failed)
     return (
       <button className={styles.retry} onClick={() => setRequest((n) => n + 1)}>
         读取研究进度失败，点此重试
       </button>
     );
-  if (!task || !resume) return null;
+  if (!context || !items.length) return null;
+  const { active, history } = groupPauses(items);
+  async function discard(id: string) {
+    await api.discardPause(sessionId, id);
+    setItems((old) => old.filter((item) => item.id !== id));
+  }
+  return (
+    <>
+      {active.length > 0 && (
+        <PauseCard items={active} files={files} resume={context.resume} discard={discard} />
+      )}
+      {history.length > 0 &&
+        context.historySlot &&
+        createPortal(
+          <details className={styles.history}>
+            <summary>已失效的研究进度 · {history.length}</summary>
+            <PauseCard items={history} files={files} discard={discard} />
+          </details>,
+          context.historySlot,
+        )}
+    </>
+  );
+}
+
+function PauseCard({
+  items,
+  files,
+  resume,
+  discard,
+}: {
+  items: PausedResearch[];
+  files: FileNode[];
+  resume?: ResumeTurn;
+  discard: (id: string) => Promise<void>;
+}) {
+  const [current, setCurrent] = useState("");
+  const [confirm, setConfirm] = useState<"ask" | "pending" | "failed" | null>(null);
+  const reduced = useReducedMotion();
+  const task = items.find((i) => i.id === current) ?? items[0];
+  const discarding = confirm === "pending";
+  const canResume = pauseKind(task) === "resume";
+  const title = task.action_unconfirmed
+    ? "操作结果待核对"
+    : !task.resumable
+      ? "进度已失效"
+      : task.team
+        ? "协作核对已暂停"
+        : "研究已暂停";
   const file = task.file_id
     ? (files.find((file) => file.id === task.file_id)?.name ?? "单篇")
     : "全项目";
-  async function discard() {
+  async function confirmDiscard() {
+    setConfirm("pending");
     try {
-      await api.discardPause(sessionId, task.id);
-      setItems((old) => old.filter((item) => item.id !== task.id));
-      setCurrent("");
-      setConfirm(false);
+      await discard(task.id);
+      setConfirm(null);
     } catch {
-      setFailed(true);
+      setConfirm("failed");
     }
   }
   return (
     <motion.section
       className={styles.resume}
-      aria-label="暂停的研究"
+      aria-label={title}
       initial={reduced ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
     >
       <header>
         <CornerDownRight size={14} aria-hidden />
         <span title={file}>
-          {task.team ? "协作核对已暂停" : "研究已暂停"} · {file}
+          {title} · {file}
         </span>
         {items.length > 1 && (
           <select
-            aria-label="选择暂停的研究"
+            aria-label={resume ? "选择暂停的研究" : "选择失效进度"}
+            disabled={discarding}
             value={task.id}
             onChange={(e) => {
               setCurrent(e.target.value);
-              setConfirm(false);
+              setConfirm(null);
             }}
           >
             {items.map((item, n) => (
               <option key={item.id} value={item.id}>
-                {n + 1}/{items.length} · {item.question.slice(0, 22)}
+                {n + 1}/{items.length} · {item.action_unconfirmed && "待核对 · "}
+                {item.question.slice(0, 22)}
               </option>
             ))}
           </select>
@@ -97,14 +142,14 @@ export function ContinueResearch({ sessionId, files }: Props) {
             type="button"
             title="丢弃进度"
             aria-label="丢弃进度"
-            onClick={() => setConfirm(true)}
+            onClick={() => setConfirm("ask")}
           >
             <Trash2 size={14} />
           </button>
         )}
       </header>
       <p title={task.question}>{task.question}</p>
-      {task.resumable && task.limited && (
+      {canResume && task.limited && (
         <p role="status">最近一步内容太长，继续时会从上次保存处重查。</p>
       )}
       {confirm ? (
@@ -112,8 +157,14 @@ export function ContinueResearch({ sessionId, files }: Props) {
           <span>
             {task.action_unconfirmed ? "丢弃进度？已执行的操作会保留。" : "只丢弃这次进度？"}
           </span>
-          <button onClick={() => setConfirm(false)}>取消</button>
-          <button className={styles.discard} onClick={() => void discard()}>
+          <button disabled={discarding} onClick={() => setConfirm(null)}>
+            取消
+          </button>
+          <button
+            disabled={discarding}
+            className={styles.discard}
+            onClick={() => void confirmDiscard()}
+          >
             丢弃
           </button>
         </footer>
@@ -121,11 +172,11 @@ export function ContinueResearch({ sessionId, files }: Props) {
         <footer>
           <span>{pausedStatus(task)}</span>
           {task.action_unconfirmed && (
-            <button className={styles.discard} onClick={() => setConfirm(true)}>
+            <button className={styles.discard} onClick={() => setConfirm("ask")}>
               丢弃进度
             </button>
           )}
-          {task.resumable && (
+          {canResume && resume && (
             <button
               className={styles.primary}
               onClick={() =>
@@ -147,6 +198,7 @@ export function ContinueResearch({ sessionId, files }: Props) {
           )}
         </footer>
       )}
+      {confirm === "failed" && <small role="alert">丢弃失败，请重试。</small>}
     </motion.section>
   );
 }
