@@ -1,5 +1,6 @@
 """Small count-only projections for registered observations."""
 
+import json
 from collections import Counter
 from itertools import product
 from math import isfinite
@@ -481,3 +482,82 @@ def compact203(sources: Record, *records: Record, hashes: Record) -> Record:
                 totals = {k: sum(row[k] for row in pair) for k in pair[0]}
                 result.setdefault(f"p{probe}_{turn}", {})[arm] = totals
     return result
+
+
+def memory212(register: Record, result: Record, *, hashes: Record) -> Record:
+    """Project exact synthetic lifecycle checkpoints into bounded counts."""
+    _bound(hashes, "memory212-bc1f4c8/register.json", result["registration_sha256"])
+    _need(
+        register["schema"] == "source_bound_term.212.v1"
+        and register["status"] == "frozen-before-run"
+        and _count(register["design"]["run_count"]) == 1
+        and _count(register["design"]["model_calls"]) == 0
+        and result["status"] == "observed"
+        and result["observer_sha256"] == register["observer_sha256"]
+    )
+    expected, observed = register["expected"], result["observed"]
+    if type(expected) is not dict or type(observed) is not dict:
+        raise ValueError("binding")
+    _need(
+        result["missing"] == []
+        and result["mismatches"] == []
+        and json.dumps(observed, sort_keys=True, allow_nan=False)
+        == json.dumps(expected, sort_keys=True, allow_nan=False)
+    )
+    branches = {key.split(".", 1)[0] for key in observed}
+    _need(branches == {"revision", "deletion"})
+
+    def rows(state: str) -> list[Record]:
+        found = [value for key, value in observed.items() if key.endswith("." + state)]
+        if any(type(value) is not dict for value in found):
+            raise ValueError("binding")
+        _need(len(found) == len(branches))
+        return found
+
+    conflicts, stale, forgotten, aliases = (
+        rows(name) for name in ("conflict", "stale", "removed", "first")
+    )
+    other = rows("other_first") + rows("other_last")
+    foreign = [value for key, value in observed.items() if key.endswith(".foreign")]
+    _need(len(foreign) == len(branches) and all(type(value) is int and value == 404 for value in foreign))
+
+    def blocked(value: Record) -> bool:
+        return not value["accepted"] and not value["history"] and not value["visible"] and not _count(value["receipt_count"]) and not _count(value["recent"])
+
+    _need(
+        all(blocked(value) for value in conflicts + stale + forgotten)
+        and all(_count(value["normalized_bound"]) > 1 for value in conflicts)
+        and all(_count(value["rows"]) == 1 for value in stale)
+        and all(_count(value["rows"]) == 0 and value["states"] == {} for value in forgotten)
+        and all(_count(value["normalized_bound"]) == _count(value["rows"]) == 1 for value in aliases)
+        and all(
+            _count(value["rows"]) == 1
+            and len(value["visible"]) == len(value["accepted"]) == 1
+            and value["history"] == []
+            and _count(value["recent"]) == 0
+            for value in other
+        )
+    )
+    unrelated = observed["revision.unrelated"]
+    if type(unrelated) is not dict:
+        raise ValueError("binding")
+    unaffected = (
+        _count(unrelated["rows"]) == _count(unrelated["recent"]) == 1
+        and _count(unrelated["receipt_count"]) == 1
+        and len(unrelated["accepted"]) == len(unrelated["history"]) == 1
+    )
+    _need(unaffected)
+    return {
+        "checkpoints": len(observed),
+        "revision_checkpoints": sum(key.startswith("revision.") for key in observed),
+        "deletion_checkpoints": sum(key.startswith("deletion.") for key in observed),
+        "conflict_no_injection": len(conflicts),
+        "current_source_stale_no_injection": len(stale),
+        "explicit_forget_cleared": len(forgotten),
+        "unrelated_revision_unaffected": int(unaffected),
+        "same_key_alias_normalized": sum(
+            _count(value["normalized_bound"]) == 1 for value in aliases
+        ),
+        "other_project_views": len(other),
+        "cross_project_refused": len(foreign),
+    }

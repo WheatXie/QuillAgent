@@ -590,6 +590,41 @@ OBSERVATIONS = {
         _feedback133,
         _feedback133_view,
     ),
+    "memory212-bc1f4c8": Experiment(
+        "memory-source-lifecycle",
+        "memory",
+        "#212",
+        "synthetic_mechanism_observation",
+        "local_execution",
+        "checkpoint_counts_and_mechanism_boundaries",
+        ("memory212-bc1f4c8/register.json", "memory212-bc1f4c8/results.json"),
+        study_observations.memory212,
+        _table(
+            "记忆来源版次与遗忘边界",
+            "合成数据经业务入口检查，非 HTTP、非模型。别名只按同键规范化；未测同义语义或物理擦除。检查点属于两个分支，不代表独立问题数。",
+            (
+                {"": "预登记检查点"},
+                "{checkpoints} 项",
+                "版次 {revision_checkpoints}，软删除 {deletion_checkpoints}，全部逐项匹配",
+            ),
+            (
+                {"": "冲突与失效"},
+                "冲突不注入 {conflict_no_injection}，stale 后不注入 {current_source_stale_no_injection}",
+                "换版或软删除后无可见记忆与历史",
+            ),
+            (
+                {"": "遗忘与无关换版"},
+                "清空 {explicit_forget_cleared}，无关源仍生效 {unrelated_revision_unaffected}",
+                "计数来自两个分支各自观察",
+            ),
+            (
+                {"": "项目隔离与别名"},
+                "其他项目 {other_project_views}，跨项目拒绝 {cross_project_refused}，同键归一 {same_key_alias_normalized}",
+                "拒绝值是业务状态，不是 HTTP 测试",
+            ),
+        ),
+        day="2026-12-30",
+    ),
     "parse91-2c498cd": Experiment(
         "parse-quality",
         "backend",
