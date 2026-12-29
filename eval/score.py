@@ -15,7 +15,6 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
@@ -23,10 +22,10 @@ from pathlib import Path
 from typing import Any
 
 EVAL_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(EVAL_DIR))
+sys.path.insert(0, str(EVAL_DIR.parent))
 
-from papers import PAPERS  # noqa: E402
-from schema import Block, RunPayload, read_json, read_run  # noqa: E402
+from eval.papers import PAPERS  # noqa: E402
+from eval.schema import Block, RunPayload, read_json, read_run  # noqa: E402
 
 GOLD_DIR = EVAL_DIR / "gold"
 RUNS_DIR = EVAL_DIR / "runs"
@@ -446,57 +445,103 @@ def tex_similarity(gold: str, pred: str) -> float:
     return 2 * common / (len(a) + len(b))
 
 
-def _katex(formulas: list[str]) -> list[dict[str, Any]]:
+_VERDICTS = ("ok", "errored", "unsupported")
+
+
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate_field")
+    return fields
+
+
+def _decode_batch(raw: str, size: int) -> tuple[str, list[str]]:
+    """逐行校验匿名序号、封闭字段和枚举值。一条不全，整批缺测。"""
+    if not raw.strip():
+        return "empty_response", []
+    payload = json.loads(raw, object_pairs_hook=_unique_fields)
+    rows = (
+        payload["results"] if isinstance(payload, dict) and payload.keys() == {"results"} else None
+    )
+    if not isinstance(rows, list):
+        return "invalid_response", []
+    if len(rows) != size:
+        return "incomplete", []
+    statuses = []
+    for i, row in enumerate(rows, 1):
+        if (
+            not isinstance(row, dict)
+            or row.keys() != {"id", "status"}
+            or row["id"] != f"F{i}"
+            or row["status"] not in _VERDICTS
+        ):
+            return "invalid_response", []
+        statuses.append(row["status"])
+    return "scored", statuses
+
+
+def _katex(formulas: list[str]) -> tuple[str, list[str]]:
     if not formulas:
-        return []
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as handle:
-        json.dump({"formulas": formulas}, handle, ensure_ascii=False)
-        path = handle.name
+        return "no_output", []
     try:
+        if not KATEX_SCRIPT.is_file():
+            raise FileNotFoundError
         result = subprocess.run(
-            ["node", str(KATEX_SCRIPT), path],
-            capture_output=True,
-            text=True,
+            ["node", KATEX_SCRIPT.name],
+            cwd=KATEX_SCRIPT.parent,
+            input=json.dumps({"formulas": formulas}),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            encoding="utf-8",
             timeout=180,
             check=False,
         )
-    finally:
-        Path(path).unlink(missing_ok=True)
-    if result.returncode != 0:
-        return [{"ok": False, "error": result.stderr[:200], "kind": "runner"} for _ in formulas]
-    return json.loads(result.stdout)["results"]
+        if result.returncode:
+            return ("unavailable" if result.returncode == 3 else "runner_error"), []
+        return _decode_batch(result.stdout, len(formulas))
+    except subprocess.TimeoutExpired:
+        status = "timeout"
+    except OSError:
+        status = "unavailable"
+    except (ValueError, RecursionError):
+        status = "invalid_response"
+    except Exception:  # noqa: BLE001 子进程异常可能携带输入、参数和本机路径
+        status = "runner_error"
+    return status, []
 
 
 def formula_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[str, Any]:
-    """LC 公式可编译率与 FS 公式结构相似度。
-
-    LC 只看预测自己产出的 LaTeX 能否编译，不需要标准答案；
-    FS 需要人工写好的 gold 才比。
-    """
-    produced = [b["text"] for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
-    out: dict[str, Any] = {}
-    if produced:
-        results = _katex(produced)
-        ok = sum(1 for r in results if r.get("ok"))
-        unsupported = sum(1 for r in results if r.get("kind") == "unsupported")
-        out["LC"] = ok / len(produced)
-        sample_err = next((r["error"] for r in results if not r.get("ok") and r.get("error")), "")
-        out["LC_note"] = f"{len(produced)} 条公式，编译通过 {ok}，KaTeX 不支持 {unsupported}" + (
-            f"；首个错误：{sample_err}" if sample_err else ""
-        )
-    else:
-        out["LC"] = None
-        out["LC_note"] = "这一路没有产出公式块"
-
-    ready = [item for item in gold_items if str(item.get("gold", "")).strip()]
+    """LC 按完整编译批次计分，FS 独立按人工标注计分。准入只表示证据完整。"""
+    blocks = [b for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
+    status, verdicts = _katex([b["text"] for b in blocks])
+    counts = {kind: verdicts.count(kind) for kind in _VERDICTS} if verdicts else None
+    ready = [i for i in gold_items if isinstance(i.get("gold"), str) and i["gold"].strip()]
+    out: dict[str, Any] = {
+        "LC": counts["ok"] / len(blocks) if counts else None,
+        "LC_status": status,
+        "LC_note": (
+            f"{len(blocks)} 条公式，编译通过 {counts['ok']}，语法错误 {counts['errored']}，"
+            f"KaTeX 不支持 {counts['unsupported']}"
+            if counts
+            else status
+        ),
+        "formula_results": [
+            {"id": f"F{i}", "status": verdict}
+            for i, verdict in enumerate(verdicts or ["missing"] * len(blocks), 1)
+        ],
+        "formula_counts": counts,
+        "formula_admissible": bool(counts and ready and len(ready) == len(gold_items)),
+        "FS_status": "scored" if len(ready) == len(gold_items) else "partial_gold",
+        "FS_pending": len(gold_items) - len(ready),
+    }
     if not ready:
         out["FS"] = None
+        out["FS_status"] = "no_gold"
         out["FS_note"] = f"{len(gold_items)} 条公式待人工写 gold"
         return out
 
     # 按位置配对，不按字符串相似度挑最像的那条。
     # 32 条产出对 10 条 gold，随便挑最像的总能碰上高分，那是自欺。
-    blocks = [b for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
     scores: list[float] = []
     missed = 0
     for item in ready:
@@ -510,6 +555,7 @@ def formula_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[
         else:
             partner = blocks[0] if blocks else None
             if partner is None:
+                missed += 1
                 scores.append(0.0)
                 continue
         scores.append(tex_similarity(item["gold"], partner["text"]))
