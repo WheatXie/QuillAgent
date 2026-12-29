@@ -1497,10 +1497,14 @@ def run_stage_truncated(
     )
 
 
+def _artifact_bytes(payload: object) -> bytes:
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
 def _write_json(path: Path, payload: object) -> None:
     """以 UTF-8 格式化写入 JSON 产物。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_bytes(_artifact_bytes(payload))
 
 
 def chunks_artifact_to_dict(artifact: ChunksArtifact) -> dict[str, object]:
@@ -1556,8 +1560,7 @@ def chunks_artifact_to_dict(artifact: ChunksArtifact) -> dict[str, object]:
 
 def chunks_artifact_to_bytes(artifact: ChunksArtifact) -> bytes:
     """返回与旧 chunks.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
-    payload = chunks_artifact_to_dict(artifact)
-    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    return _artifact_bytes(chunks_artifact_to_dict(artifact))
 
 
 def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
@@ -1737,8 +1740,7 @@ def truncated_artifact_to_dict(artifact: TruncatedArtifact) -> dict[str, object]
 
 def truncated_artifact_to_bytes(artifact: TruncatedArtifact) -> bytes:
     """返回与旧 truncated_context.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
-    payload = truncated_artifact_to_dict(artifact)
-    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    return _artifact_bytes(truncated_artifact_to_dict(artifact))
 
 
 def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
