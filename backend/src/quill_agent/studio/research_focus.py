@@ -6,7 +6,7 @@ from typing import Any
 
 from quill_agent.errors import ApiError, ErrorCode
 
-from .types import Box, Draft
+from .types import Box, Draft, Paragraph
 
 _MAX_LINES = 4
 _MAX_CHARS = 600
@@ -52,14 +52,39 @@ class Focus:
             selected["text"] = selected["text"][:240]
             selected["quote"] = selected["quote"][:180]
 
-    def paragraph(self, draft: Draft) -> str:
-        """编辑只给当前页一个段落，显式引句必须唯一。"""
-        rows = [b for b in draft.blocks if b.text and (not b.origin or b.origin.page == self.page)]
-        if self.quote:
-            rows = [b for b in rows if self.quote in b.text]
-            if len(rows) != 1:
-                raise ApiError(ErrorCode.LAYER_CONFLICT)
+    def paragraphs(self, draft: Draft) -> list[tuple[Paragraph, str]]:
+        """只投影当前页上用户指定的原句或段落。"""
+        rows = [b for b in draft.blocks if b.text and b.origin and b.origin.page == self.page]
         if not rows:
             raise ApiError(ErrorCode.LAYER_INVALID)
-        terms = re.findall(r"[a-z0-9-]{4,}", self.question.casefold())
-        return max(rows, key=lambda b: sum(t in b.text.casefold() for t in terms)).id
+        quotes = [self.quote] if self.quote else _originals(self.question)
+        if quotes:
+            targets = [(_unique([b for b in rows if q in b.text]), q) for q in quotes]
+        elif re.search(r"标题\s*[与和、及]\s*摘要", self.question):
+            title = _unique([b for b in rows if b.kind == "title"])
+            abstract = _unique(
+                [b for b in rows if b.text.strip().casefold() in {"abstract", "摘要"}]
+            )
+            targets = [(title, title.text), (abstract, abstract.text)]
+        else:
+            terms = re.findall(r"[a-z0-9-]{4,}", self.question.casefold())
+            row = max(rows, key=lambda b: sum(t in b.text.casefold() for t in terms))
+            return [(row, row.text[:_MAX_CHARS])]
+        if len(targets) > _MAX_LINES or sum(len(text) for _, text in targets) > _MAX_CHARS:
+            raise ApiError(ErrorCode.LAYER_INVALID)
+        return targets
+
+
+def _unique(matches: list[Paragraph]) -> Paragraph:
+    if len(matches) != 1:
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    return matches[0]
+
+
+def _originals(question: str) -> list[str]:
+    """替换后的新文字不能作为查找原句的依据。"""
+    return [
+        match[1]
+        for match in re.finditer(r'[“"「]([^”"」]+)[”"」]', question)
+        if not re.search(r"(?:改|改写|替换|换|润色)[为成]\s*$", question[: match.start()])
+    ]

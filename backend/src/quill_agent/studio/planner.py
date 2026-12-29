@@ -33,7 +33,11 @@ _NOTES = (
     + _ART
     + """{"op":"draw","shape":"arrow","points":[[0.65,0.55],[0.4,0.3]],"bend":0.1,"ink":"iris"} 用于原页标记或连线。坐标为原页左上起算的宽高比例，x 向右、y 向下，0 到 1。arrow、line 接起止点，box、ellipse 接两个对角点，pen 接 2 到 60 个有节奏的关键点。用弧线连接关系，bend 是弧高比例（-0.4 到 0.4），留出箭头的空间，不跨过文字。note 气泡、label 小字接一个点并有 text，label 指的是中心点。颜色可用六位 #RRGGBB 或 azure、jade、iris、rose、ochre、sea、midnight、coral。"""
 )
-_DRAFT = """只操作可编辑副本，先看 selected 对应段落。要找其它段落，可用 draft_lookup 查当前版本原词或关键词，最多两轮。只能改已读段落，一个原句只能替换一次，省略未修改字段。保留事实、数字、单位、引文和逻辑关系。
+_RESEARCH = """只能编辑 blocks 中提供的片段，禁止查找其他段落。多处改写须在一批 actions 中分别按对应段落 ID 提交 replace，不要合并或遗漏。"""
+_MANUAL = (
+    """先看 selected 对应段落。要找其它段落，可用 draft_lookup 查当前版本原词或关键词，最多两轮。"""
+)
+_DRAFT = """只操作可编辑副本，只能改已读段落，一个原句只能替换一次，省略未修改字段。保留事实、数字、单位、引文和逻辑关系。
 {"op":"replace","id":"段落 ID","old":"精确且唯一的原句","text":"替换后的句子"}
 {"op":"insert_after","id":"前段 ID","text":"新段落","kind":"text"}
 {"op":"format","id":"段落 ID","kind":"heading","level":2}
@@ -201,6 +205,8 @@ async def _run(
 ) -> Review:
     draft = isinstance(space.base, Draft)
     guidance = _ART if space.illustration else (_DRAFT if draft else _NOTES)
+    if draft:
+        guidance = (_RESEARCH if space.focus else _MANUAL) + guidance
     prompt = _COMMON + guidance + "\n" + selection.prompt
     user: client.ToolChatMessage = {
         "role": "user",

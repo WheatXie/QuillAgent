@@ -117,9 +117,12 @@ class Workspace:
             return data
         blocks = self.base.blocks
         if self.focus:
-            self.selected = self.focus.paragraph(self.base)
-            block = next(b for b in blocks if b.id == self.selected)
-            return {"selected": self.selected, "blocks": [self._read(block, block.text[:600])]}
+            targets = self.focus.paragraphs(self.base)
+            self.selected = targets[0][0].id
+            return {
+                "selected": self.selected,
+                "blocks": [self._read(b, text) for b, text in targets],
+            }
         pos = next((i for i, b in enumerate(blocks) if b.id == self.selected), None)
         if self.selected and pos is None:
             raise ApiError(ErrorCode.LAYER_INVALID, "请重新选择段落")
