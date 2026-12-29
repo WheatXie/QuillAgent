@@ -10,6 +10,7 @@ from .types import Box, Draft, Paragraph
 
 _MAX_LINES = 4
 _MAX_CHARS = 600
+_QUOTED = re.compile(r'[“"「]([^”"」]+)[”"」]')
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +70,7 @@ class Focus:
 
     def paragraphs(self, draft: Draft) -> list[tuple[Paragraph, str]]:
         """只投影当前页上用户指定的原句或段落。"""
-        _check_page(self.question, self.page)
+        edit_page(self.question, self.page)
         rows = [b for b in draft.blocks if b.text and b.origin and b.origin.page == self.page]
         if not rows:
             raise ApiError(ErrorCode.LAYER_INVALID)
@@ -93,37 +94,59 @@ class Focus:
     def _named(self, rows: list[Paragraph]) -> list[Paragraph]:
         if self.box:
             return rows
-        if re.search(r"标题\s*(?:与|和|、|及|以及)\s*摘要", self.question):
-            title = _unique([b for b in rows if b.kind == "title"])
-            abstract = _unique(
-                [b for b in rows if b.text.strip().casefold() in {"abstract", "摘要"}]
-            )
-            if "摘要正文" in self.question:
-                body = []
-                for b in rows[rows.index(abstract) + 1 :]:
-                    if b.kind in ("title", "heading"):
-                        break
-                    if b.kind == "text":
-                        body.append(b)
-                abstract = _unique(body)
-            return [title, abstract]
-        if re.search(r"(?:逐段|分段|逐条|每段|各段|所有段落)", self.question):
-            return rows
+        named = []
+        if re.search(r"(?<!小)标题|题名", self.question):
+            named.append(_unique([b for b in rows if b.kind == "title"]))
+        if re.search(r"摘要|abstract", self.question, re.I):
+            named.append(_abstract(rows, body="摘要正文" in self.question))
+        if named:
+            return named
+        if match := re.search(r"前\s*([一二两三四]|\d{1,4})\s*段", self.question):
+            n = match[1].replace("两", "二")
+            count = int(n) if n.isdecimal() else "一二三四".index(n) + 1
+            if not 1 <= count <= len(rows):
+                raise ApiError(ErrorCode.LAYER_INVALID)
+            return rows[:count]
         if re.search(r"(?:多|几|[两二三四五六七八九十\d])[处段]", self.question):
             raise ApiError(ErrorCode.LAYER_INVALID)
+        if re.search(r"逐段|分段|逐条|每段|各段|所有段落", self.question):
+            return rows
         terms = re.findall(r"[a-z0-9-]{4,}", self.question.casefold())
         return [max(rows, key=lambda b: sum(t in b.text.casefold() for t in terms))]
 
 
-def _check_page(question: str, page: int) -> None:
+def _abstract(rows: list[Paragraph], *, body: bool) -> Paragraph:
+    heading = _unique([b for b in rows if b.text.strip().casefold() in {"abstract", "摘要"}])
+    if not body:
+        return heading
+    candidates = []
+    for b in rows[rows.index(heading) + 1 :]:
+        if b.kind in ("title", "heading"):
+            break
+        if b.kind == "text":
+            candidates.append(b)
+    return _unique(candidates)
+
+
+def edit_page(question: str, page: int | None, proposed: int | None = None) -> int:
+    """只接受单个页码，没有视口时用用户指定页或首页，模型不能自行选页。"""
+    question = _QUOTED.sub("", question)
     number = r"[\d一二三四五六七八九十两]+"
     if re.search(
         rf"全文|全篇|整篇|全稿|跨页|所有页|每页|{number}\s*[-、到至和与~]\s*第?{number}页", question
     ):
         raise ApiError(ErrorCode.LAYER_INVALID)
     for value in re.findall(rf"({number})\s*页", question):
-        if value not in {str(page), "一二三四五六七八九十"[page - 1 : page]}:
+        numerals = "一二三四五六七八九十"
+        if not value.isdecimal() and (len(value) != 1 or value not in numerals):
             raise ApiError(ErrorCode.LAYER_INVALID)
+        requested = int(value) if value.isdecimal() else numerals.index(value) + 1
+        if not requested or (page and requested != page):
+            raise ApiError(ErrorCode.LAYER_INVALID)
+        page = requested
+    if proposed and proposed != (page or 1):
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    return page or 1
 
 
 def _overlap(a: Box, b: Box) -> bool:
@@ -147,6 +170,6 @@ def _originals(question: str) -> list[str]:
     """替换后的新文字不能作为查找原句的依据。"""
     return [
         match[1]
-        for match in re.finditer(r'[“"「]([^”"」]+)[”"」]', question)
+        for match in _QUOTED.finditer(question)
         if not re.search(r'(?:改|改写|替换|换|润色|[”"」]\s*)[为成]\s*$', question[: match.start()])
     ]

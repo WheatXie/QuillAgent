@@ -887,3 +887,23 @@ def test_approve_only_second_paragraph(
         await desk.engine.dispose()
 
     asyncio.run(run())
+
+
+def test_edit_cannot_redirect_current_page(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """模型选择的页不能取代用户的当前页。"""
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action="edit", page=1)])
+    )
+    sent = _mock(monkeypatch, _tool())
+
+    async def run() -> None:
+        async with _client(desk) as api:
+            body = _body(desk, "逐段润色当前页") | {"reading_context": {"page": 2}}
+            result = await asyncio.wait_for(api.post("turns/stream", json=body), 4)
+            assert not sent and "approval_required" not in result.text
+            assert "缩小范围" in result.text
+        await desk.engine.dispose()
+
+    asyncio.run(run())

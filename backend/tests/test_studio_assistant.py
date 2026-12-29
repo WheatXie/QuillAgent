@@ -392,3 +392,18 @@ def test_research_edit_requires_complete_visible_text_only() -> None:
     single.context()
     with pytest.raises(op.RevisionError):
         single.propose(op.Plan(summary="改稿", actions=[a, layout]))
+
+
+def test_research_edit_named_targets_do_not_expand_to_page() -> None:
+    """单独命名摘要、题名与摘要正文、指定两段均不得把无关内容带上。"""
+    for question, expected in [
+        ("逐条修改第1页的摘要", ["Abstract"]),
+        ("修改标题和摘要正文", ["Title", "Body"]),
+        ("修改标题和 Abstract", ["Title", "Abstract"]),
+        ("逐段润色第1页前两段", ["Title", "Authors"]),
+    ]:
+        space = _research_edit(question, "Title", "Authors", "Abstract", "Body")
+        assert isinstance(space.base, Draft)
+        space.base.blocks[0].kind = "title"
+        space.base.blocks[2].kind = "heading"
+        assert [b["text"] for b in space.context()["blocks"]] == expected
