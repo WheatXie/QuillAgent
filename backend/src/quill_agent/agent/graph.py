@@ -330,15 +330,24 @@ _COMPUTE_FAILURES = {
 def _summarize_tool_result(name: str, out: ToolOutput) -> str:
     """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
     if not out.ok:
-        if name == "write_note" and out.error and out.error in NOTE_WRITE_FAILURES:
-            return NOTE_WRITE_FAILURES[out.error].partition("。")[0]
+        detail = ""
+        if out.error == "semantic_unavailable":
+            detail = "语义检索不可用，可改用 keyword 检索"
+        elif name == "write_note" and out.error and out.error in NOTE_WRITE_FAILURES:
+            detail = NOTE_WRITE_FAILURES[out.error].partition("。")[0]
+        if detail:
+            return detail
         return (
             _COMPUTE_FAILURES.get(out.error or "", "执行失败")
             if name == "run_python"
             else "执行失败"
         )
     summary_map: dict[str, str] = {
-        "search_project": f"命中 {len(out.evidence_ids)} 条证据",
+        "search_project": (
+            f"{out.search_route} · {len(out.evidence_ids)} 条候选"
+            if out.search_route
+            else f"返回 {len(out.evidence_ids)} 条候选"
+        ),
         "read_file": "已精读片段" if out.evidence_ids else "未找到匹配段落",
         "run_python": "执行成功",
         "write_note": "已写入笔记",

@@ -470,6 +470,117 @@ def test_multihop_cross_paper_retrieval(
     asyncio.run(scenario())
 
 
+def _semantic_fallback_replay_model() -> _ScriptedModel:
+    """机制回放脚本：读取工具回执确认 semantic 无证据后改用 keyword，再引用唯一 E1。"""
+
+    def retry_with_keyword(
+        messages: Sequence[ToolChatMessage],
+        _tools: Sequence[ToolDefinition] | None,
+    ) -> ToolCompletion:
+        tool_msg = next((m.get("content") or "") for m in reversed(messages) if m["role"] == "tool")
+        assert "[E1]" not in tool_msg and "keyword" in tool_msg and "语义不可用" in tool_msg
+        return ToolCompletion(
+            text="",
+            reasoning="语义路无可用候选，按回执改用 keyword 检索原文",
+            tool_calls=(
+                ToolCallRequest(
+                    id="c2",
+                    name="search_project",
+                    arguments=json.dumps(
+                        {"query": "FlashAttention SRAM speedup", "mode": "keyword", "top_k": 1}
+                    ),
+                ),
+            ),
+            usage=_usage(140, 25),
+        )
+
+    def finish_with_e1(
+        messages: Sequence[ToolChatMessage],
+        _tools: Sequence[ToolDefinition] | None,
+    ) -> ToolCompletion:
+        tool_msg = next((m.get("content") or "") for m in reversed(messages) if m["role"] == "tool")
+        assert tool_msg.startswith("[E1]")
+        return ToolCompletion(
+            text=json.dumps(
+                {
+                    "answer": "FlashAttention 在 SRAM 中分块实现 3.2x 加速 [E1]。",
+                    "citations": ["E1"],
+                    "evidence_insufficient": False,
+                },
+                ensure_ascii=False,
+            ),
+            reasoning="已命中唯一证据 E1，结束回答",
+            tool_calls=(),
+            usage=_usage(180, 35),
+        )
+
+    return _ScriptedModel(
+        [
+            ToolCompletion(
+                text="",
+                reasoning="先以 semantic 模式检索 FlashAttention SRAM 加速",
+                tool_calls=(
+                    ToolCallRequest(
+                        id="c1",
+                        name="search_project",
+                        arguments=json.dumps(
+                            {"query": "FlashAttention SRAM speedup", "mode": "semantic", "top_k": 1}
+                        ),
+                    ),
+                ),
+                usage=_usage(100, 20),
+            ),
+            retry_with_keyword,
+            finish_with_e1,
+        ]
+    )
+
+
+def test_semantic_unavailable_replay_fallback_to_keyword(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """机制回放：无索引图环境中 semantic 无证据后按工具回执改用 keyword 并绑定唯一 E1。"""
+    env = _setup_env(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            model = _semantic_fallback_replay_model()
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s-replay", scope="project")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-semantic-replay",
+                initial_input=dict(cfg.build_initial_state("FlashAttention 如何在 SRAM 中加速")),
+            )
+
+            assert len(model.calls) == 3
+            assert [e["name"] for e in events if e["type"] == "tool_call"] == [
+                "search_project",
+                "search_project",
+            ]
+            tool_results = [e for e in events if e["type"] == "tool_result"]
+            assert len(tool_results) == 2
+            assert tool_results[0]["evidence_ids"] == [] and "语义" in tool_results[0]["summary"]
+            assert tool_results[1]["evidence_ids"] == ["E1"]
+
+            final = events[-1]
+            assert final["type"] == "final" and final["steps"] == 2
+            assert final["forged_citations"] == [] and len(final["refs"]) == 1
+            cite = final["refs"][0]
+            assert cite["file_hash"] == "hash_fa" and cite["locatable"] is True
+            assert cite["page"] == 1 and isinstance(cite["line_start"], int)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
 def _run_python_model() -> _ScriptedModel:
     """构造需审批工具 run_python 的离线假模型脚本。"""
     return _ScriptedModel(
