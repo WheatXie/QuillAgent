@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from memory_metrics import summary as _summary
 from quill_agent.agent.memory import (
     HISTORY_ROUNDS,
     RECALL_CHARS,
@@ -51,31 +52,6 @@ def _compare(case: dict[str, Any]) -> dict[str, Any]:
         "last_five": [int(turn.message_id) for turn in recent[len(RECENT) : 5]],
         "lexical": [int(t.message_id) for t in raw],
         "memory": chosen,
-    }
-
-
-def _summary(rows: Sequence[dict[str, Any]], policy: str) -> dict[str, Any]:
-    hits = expected_count = picked = complete = exact = empty = false_alarmed = 0
-    for row in rows:
-        actual, expected = set(row[policy]), set(row["expected"])
-        hits += len(actual & expected)
-        picked += len(actual)
-        expected_count += len(expected)
-        complete += int(bool(expected) and expected <= actual)
-        exact += int(expected == actual)
-        empty += int(not expected)
-        false_alarmed += int(not expected and bool(actual))
-    return {
-        "matched": hits,
-        "selected": picked,
-        "expected": expected_count,
-        "precision": hits / picked if picked else None,
-        "recall": hits / expected_count if expected_count else None,
-        "exact_sets": exact,
-        "complete_positive": complete,
-        "positive": len(rows) - empty,
-        "false_alarms": false_alarmed,
-        "negative": empty,
     }
 
 
