@@ -240,6 +240,8 @@ export type SlashItemIcon =
   | "project"
   | "team"
   | "memory"
+  | "mcp"
+  | "papers"
   | "timeline"
   | "skill"
   | "annotate"
@@ -251,7 +253,7 @@ export type SlashItemAction =
   | { kind: "mode"; mode: ChatMode }
   | { kind: "scope"; scope: ChatScope }
   | { kind: "toggle-team" }
-  | { kind: "open-memory" }
+  | { kind: "open-memory" | "open-mcp" | "open-papers" }
   | { kind: "open-timeline" }
   | { kind: "insert-skill"; name: string }
   | { kind: "open-skill-settings" }
@@ -408,6 +410,28 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
       active: Boolean(ctx.timelineRunning),
       badge: ctx.timelineRunning ? "进行中" : ctx.hasTimeline ? "浮窗" : "暂无记录",
       action: { kind: "open-timeline" },
+    },
+    {
+      id: "capability-mcp",
+      command: "/mcp",
+      label: "本机只读工具",
+      description: "授权发现工具，核对参数后单次运行",
+      keywords: ["mcp", "工具", "外部", "只读"],
+      group: "capability",
+      icon: "mcp",
+      available: true,
+      action: { kind: "open-mcp" },
+    },
+    {
+      id: "capability-papers",
+      command: "/papers",
+      label: "检索 arXiv",
+      description: "手动输入关键词，检索并导入论文书目",
+      keywords: ["papers", "arxiv", "找论文", "检索文献"],
+      group: "capability",
+      icon: "papers",
+      available: true,
+      action: { kind: "open-papers" },
     },
   ];
 

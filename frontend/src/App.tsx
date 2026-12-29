@@ -1344,6 +1344,7 @@ function Shell() {
               </div>
               <div className="shelfPane" hidden={shelf !== "sessions"}>
                 <SessionsPanel
+                  onPapers={openPapers}
                   active={shelf === "sessions"}
                   hasProject={project !== null}
                   projectId={project?.id ?? null}

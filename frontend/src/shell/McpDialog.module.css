@@ -1,0 +1,32 @@
+.body,
+.body fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+.body fieldset,
+.body pre {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.body select,
+.body pre {
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  color: inherit;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+}
+.body select {
+  margin-top: var(--space-1);
+  font: inherit;
+}
