@@ -58,6 +58,7 @@ class ErrorCode(IntEnum):
     CONTEXT_FULL = 40947
     MEMORY_CONFLICT = 40948
     MEMORY_DISABLED = 40949
+    PARSE_JOB_CLOSED = 40950
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -104,6 +105,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CONTEXT_FULL: "保留研究要求、数值和来源后仍超出上下文预算。请缩小文献范围或拆分问题。",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
     ErrorCode.MEMORY_CONFLICT: "约定或来源已变化，请重新载入后审阅",
+    ErrorCode.PARSE_JOB_CLOSED: "解析任务状态已改变，请刷新后重试",
     ErrorCode.MEMORY_DISABLED: "记忆已关闭，无法新增或确认项目约定",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",

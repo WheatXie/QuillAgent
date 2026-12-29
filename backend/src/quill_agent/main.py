@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import mineru, schemas
+from . import mineru, parse_queue, schemas
 from .agent.routes import router as agent_router
 from .blocks import BlocksDoc
 from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
@@ -729,6 +729,45 @@ async def upload_file(
     dir_id: Annotated[str, Form()] = "",
 ) -> schemas.FileOut:
     """上传一份 PDF 或 Markdown，落盘后用原名登记，随后自动排队解析。"""
+    async with _UPLOAD_LOCK:
+        return await register_upload(project_id, session, file, dir_id)
+
+
+_UPLOAD_LOCK = asyncio.Lock()
+
+
+@app.post("/api/projects/{project_id}/files/batch")
+async def upload_batch(
+    project_id: str,
+    session: SessionDep,
+    files: Annotated[list[UploadFile], File()],
+    dir_id: Annotated[str, Form()] = "",
+    priority: Annotated[int, Form(ge=0, le=100)] = 0,
+) -> list[schemas.FileOut | dict[str, str | int]]:
+    """逐件提交，返回与输入一一对应的文件或拒收原因。"""
+    await get_project(session, project_id)
+    results: list[schemas.FileOut | dict[str, str | int]] = []
+    async with _UPLOAD_LOCK:
+        for file in files:
+            try:
+                results.append(await register_upload(project_id, session, file, dir_id, priority))
+            except ApiError as exc:
+                await session.rollback()
+                results.append({"code": int(exc.code), "message": exc.message})
+            except OSError:
+                await session.rollback()
+                results.append({"code": 500, "message": "原件保存失败"})
+    return results
+
+
+async def register_upload(
+    project_id: str,
+    session: AsyncSession,
+    file: UploadFile,
+    dir_id: str,
+    priority: int = 0,
+) -> schemas.FileOut:
+    """在上传锁内按项目、目录、格式和内容去重，原件与任务一起登记。"""
     project = await get_project(session, project_id)
     name = clean_name(file.filename or "未命名.pdf")
     if not name.lower().endswith(".pdf") and not is_markdown(name):
@@ -750,9 +789,25 @@ async def upload_file(
         content_hash=digest,
         status="pending",
     )
-    session.add(row)
-    await session.commit()
-    # 上传即入库即排队，用户不需要再点一次解析
+    try:
+        existing = await session.scalars(
+            select(FileRow).where(
+                FileRow.project_id == project_id,
+                FileRow.dir_id == row.dir_id,
+                FileRow.content_hash == digest,
+                FileRow.deleted_at.is_(None),
+            )
+        )
+        for candidate in existing:
+            if is_markdown(candidate.name) == is_markdown(name):
+                target.unlink()
+                return schemas.file_out(candidate)
+        session.add(row)
+        await parse_queue.enqueue(session, row, priority)
+        await session.commit()
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
     spawn(run_parse(row.id))
     return schemas.file_out(row)
 
@@ -903,6 +958,7 @@ async def reparse_file(file_id: str, session: SessionDep) -> schemas.FileOut:
     )
     if row is None:
         raise ApiError(ErrorCode.PARSE_BUSY)
+    await parse_queue.enqueue(session, row)
     await session.commit()
     spawn(run_enrich(file_id) if doc else run_parse(file_id))
     return schemas.file_out(row)
@@ -974,6 +1030,7 @@ async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
 
 
 # S2.2 的会话、消息、回合与模型设置接口，路由与实现都在 agent/ 下
+app.include_router(parse_queue.router)
 app.include_router(agent_router)
 app.include_router(studio_router)
 app.include_router(skills_router)
