@@ -314,18 +314,27 @@ class _Replay:
         if self.issues:
             return None
 
+        # 只有实际越过切点的调用对，才把 call/result 拆成独立观察标签。
+        # 其他调用仍由下面的完整配对列表核验，不重复发散两个编号。
+        crossing_calls = _unique([key for _, key in self.crossings])
+
         def direct(view: list[ToolChatMessage]) -> list[str]:
             # observe 已逐轮核对调用参数和配对。回执另按本条正文核对。
             visible = h.visible_calls(view)
             codes = list(visible.values()) + _scope(view)[1:]
-            for key in _matched_calls(view):
+            for key in crossing_calls:
+                if key not in _matched_calls(view):
+                    continue
                 codes.append(key)
                 if key in visible:
                     codes.append(_result(key))
             return _unique(codes)
 
         after = direct(self.view)
-        restored = _unique(self.resolved + [_result(key) for key in self.resolved_calls])
+        restored = _unique(
+            self.resolved
+            + [_result(key) for key in self.resolved_calls if key in crossing_calls]
+        )
         return {
             "compression_mode": self.arm,
             "rounds": len(h.bindings),
@@ -336,7 +345,9 @@ class _Replay:
             "discard_stage_ids": [],
             "protected_ids": _unique(_scope(self.view) + after + restored),
             "paired_calls": _pairs(self.view),
-            "pointer_ids": _unique(self.pointers + [_result(key) for key in self.pointer_calls]),
+            "pointer_ids": _unique(
+                self.pointers + [_result(key) for key in self.pointer_calls if key in crossing_calls]
+            ),
             "pointer_resolved_ids": restored,
             "pending_steering_ids": list(self.pending),
             "raw_chars": self.raw,
@@ -491,7 +502,14 @@ def run_case(case_key: str, stimulus: dict[str, str], arm: str) -> dict[str, Any
     finally:
         if completed or trial.rounds:
             raw = trial.raw if completed else sum(r["raw_chars"] for r in trial.rounds)
-            capture(case_key, arm, trial.rounds, raw, completed and bool(trial.notice))
+            capture(
+                case_key,
+                arm,
+                trial.rounds,
+                raw,
+                completed and bool(trial.notice),
+                crossings=trial.crossings,
+            )
     return {
         "case_key": case_key,
         "arm": arm,

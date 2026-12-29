@@ -200,6 +200,9 @@ def test_four_arms_real_pending_and_rolling_fault(isolated, monkeypatch):
     assert rows[5]["rounds"][-1]["scope"] == ["S1", "D1", "X1"]
     assert rows[10]["first_issue"]["stage"] == "projection"
     assert rows[9]["rounds"][1]["boundary"] is True
+    assert len(rows[9]["crossings"]) == 1
+    assert rows[9]["crossings"][0][0] == 2
+    assert rows[9]["crossings"][0][1].startswith("call-")
     assert rows[9]["rounds"][2]["resolved"] == ["F1", "F2"]
     payload = (directory / "diagnostics.json").read_text()
     assert payload.isascii() and "river" not in payload and "7-kg" not in payload
@@ -233,13 +236,59 @@ def test_receipt_evidence_must_agree_with_round_facts():
     trial = adapter.replay("在调用与回执的切点核对 3 kg。", "protected")
     signals = trial.signals()
     assert signals is not None
-    row = {"rounds": trial.rounds, "raw_chars": trial.raw, "arm": trial.arm}
+    row = {
+        "rounds": trial.rounds,
+        "crossings": [[step, call] for step, call in trial.crossings],
+        "raw_chars": trial.raw,
+        "arm": trial.arm,
+    }
     diagnostics._check_signals(row, signals)
-    assert "result-c" not in signals["post_compression_ids"]
-    signals["post_compression_ids"].insert(1, "result-c")
+    cut_calls = {call for _, call in trial.crossings}
+    cut_receipts = {call.replace("call-", "result-", 1) for call in cut_calls}
+    assert not cut_receipts.intersection(signals["post_compression_ids"])
+    non_visible_cut_receipt = next(iter(cut_receipts - set(signals["post_compression_ids"])))
+    signals["post_compression_ids"].insert(1, non_visible_cut_receipt)
     signals["protected_ids"] = list(
         dict.fromkeys(
             trial.boundaries[-1] + signals["post_compression_ids"] + signals["pointer_resolved_ids"]
+        )
+    )
+    with pytest.raises(ValueError, match="diagnostics_invalid"):
+        diagnostics._check_signals(row, signals)
+
+
+def test_only_real_crossing_pairs_may_emit_standalone_call_or_receipt_ids():
+    """完整配对全保留，未越切点的配对不散出 call/result 标签。"""
+    trial = adapter.replay("在工具调用和回执的切点核对 3 kg。", "protected")
+    signals = trial.signals()
+    assert signals is not None
+    row = {
+        "rounds": trial.rounds,
+        "crossings": [[step, call] for step, call in trial.crossings],
+        "raw_chars": trial.raw,
+        "arm": trial.arm,
+    }
+    diagnostics._check_signals(row, signals)
+    crossing_calls = {call for _, call in trial.crossings}
+    pairs = [pair.split(":", 1) for pair in signals["paired_calls"]]
+    non_crossing = next((call, result) for call, result in pairs if call not in crossing_calls)
+    for code in non_crossing:
+        assert all(
+            code not in signals[field]
+            for field in (
+                "pre_compression_ids",
+                "post_compression_ids",
+                "pointer_ids",
+                "pointer_resolved_ids",
+                "protected_ids",
+            )
+        )
+    signals["post_compression_ids"].append(non_crossing[0])
+    signals["protected_ids"] = list(
+        dict.fromkeys(
+            trial.boundaries[-1]
+            + signals["post_compression_ids"]
+            + signals["pointer_resolved_ids"]
         )
     )
     with pytest.raises(ValueError, match="diagnostics_invalid"):

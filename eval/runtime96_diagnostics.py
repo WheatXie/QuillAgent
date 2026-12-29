@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from contextvars import ContextVar
 from pathlib import Path
@@ -41,6 +42,10 @@ def _digest(data: Record) -> str:
     return hashlib.sha256(_json(data).encode()).hexdigest()
 
 
+def _receipt_id(call_id: str) -> str:
+    return call_id.replace("call-", "result-", 1)
+
+
 def round_record(step: int, raw: int, size: int, **fields: list[str] | bool) -> Record:
     """F 为按出现顺序编号的独立事实。回查成功与正文仍可见分别计量。"""
     result: Record = dict(round=step, raw_chars=raw, context_chars=size, **fields)
@@ -50,7 +55,15 @@ def round_record(step: int, raw: int, size: int, **fields: list[str] | bool) -> 
     return result
 
 
-def _trial(case: str, arm: str, rounds: list[Record], raw: int, stop: bool) -> Record:
+def _trial(
+    case: str,
+    arm: str,
+    rounds: list[Record],
+    raw: int,
+    stop: bool,
+    *,
+    crossings: list[tuple[int, str]],
+) -> Record:
     first = next(
         (
             {"round": r["round"], "stage": stage, "ids": r[field]}
@@ -77,17 +90,26 @@ def _trial(case: str, arm: str, rounds: list[Record], raw: int, stop: bool) -> R
         "outcome": outcome,
         "first_issue": first,
         "rounds": rounds,
+        "crossings": [[step, key] for step, key in crossings],
         "raw_chars": raw,
         "explicit_stop": stop,
         "stop_round": len(rounds) + 1 if stop else None,
     }
 
 
-def capture(case: str, arm: str, rounds: list[Record], raw: int, stop: bool) -> None:
+def capture(
+    case: str,
+    arm: str,
+    rounds: list[Record],
+    raw: int,
+    stop: bool,
+    *,
+    crossings: list[tuple[int, str]],
+) -> None:
     """动态加载的适配器与包装器均引用本模块的同一上下文。"""
     sink = _CAPTURE.get()
     if sink is not None:
-        sink.append(_trial(case, arm, rounds, raw, stop))
+        sink.append(_trial(case, arm, rounds, raw, stop, crossings=crossings))
 
 
 def _ids(values: list[str], allowed: list[str]) -> bool:
@@ -149,8 +171,36 @@ def _check_signals(trial: Record, signals: Record) -> None:
         and signals["context_chars"] == sum(r["context_chars"] for r in rounds)
     )
     _require(signals["discard_stage_ids"] == [] and signals["tool_ids"] == signals["paired_calls"])
-    letters = "acb" if len(rounds) > 1 and rounds[1]["boundary"] else "abc"
-    _require(signals["tool_ids"] == [f"call-{c}:result-{c}" for c in letters[: len(rounds)]])
+    pairs = signals["tool_ids"]
+    _require(len(pairs) == len(rounds))
+    calls: list[str] = []
+    results: list[str] = []
+    for pair in pairs:
+        match = re.fullmatch(r"(call-[a-z0-9]+):(result-[a-z0-9]+)", pair)
+        _require(match is not None and match[2] == _receipt_id(match[1]))
+        calls.append(match[1])
+        results.append(match[2])
+    crossings = trial["crossings"]
+    _require(isinstance(crossings, list))
+    crossing_calls: list[str] = []
+    for crossing in crossings:
+        _require(
+            isinstance(crossing, list)
+            and len(crossing) == 2
+            and type(crossing[0]) is int
+            and crossing[0] in range(1, len(rounds) + 1)
+            and isinstance(crossing[1], str)
+            and crossing[1] in calls
+            and calls[crossing[0] - 1] == crossing[1]
+            and rounds[crossing[0] - 1]["boundary"]
+        )
+        crossing_calls.append(crossing[1])
+    _require(len(set(crossing_calls)) == len(crossing_calls))
+    _require(
+        [index + 1 for index, row in enumerate(rounds) if row["boundary"]]
+        == [crossing[0] for crossing in crossings]
+    )
+    crossing_receipts = [_receipt_id(call) for call in crossing_calls]
     if not rounds:
         _require(all(not v for v in signals.values() if isinstance(v, list)))
         return
@@ -164,23 +214,18 @@ def _check_signals(trial: Record, signals: Record) -> None:
     _require(signals["pending_steering_ids"] == final["pending"])
     # 三轮按页 1、2、1 取证。同一事实可能属于不同回执，按实报的回执反推
     # 可见/可回查的事实并核对旁路记录，绝不由一个事实补齐所有同名回执。
-    calls = [f"call-{c}" for c in letters[: len(rounds)]]
-    results = [f"result-{c}" for c in letters[: len(rounds)]]
     facts = [labels["F1"], labels.get("F2", labels["F1"]), labels["F1"]][: len(rounds)]
 
     def unique(values: list[str]) -> list[str]:
         return list(dict.fromkeys(values))
 
-    def check_evidence(field: str, codes: list[str]) -> None:
-        actual = [fact for key, fact in zip(results, facts, strict=True) if key in codes]
-        _require(unique(actual) == native(field))
-
-    def projection(facts: list[str], codes: list[str]) -> list[str]:
+    def projection(facts: list[str], receipt_ids: set[str]) -> list[str]:
         tools = []
         for call, result in zip(calls, results, strict=True):
-            tools.append(call)
-            if result in codes:
-                tools.append(result)
+            if call in crossing_calls:
+                tools.append(call)
+                if result in receipt_ids:
+                    tools.append(result)
         return unique(facts + suffix + tools)
 
     pre, post = signals["pre_compression_ids"], signals["post_compression_ids"]
@@ -189,13 +234,23 @@ def _check_signals(trial: Record, signals: Record) -> None:
         ["X1" if s.startswith("exclude-") else "D1" if s == "deny-write" else None for s in suffix]
         == final["scope"][1:]
     )
-    _require(pre == projection(list(labels.values()), results))
-    _require(post == projection(native("visible"), post))
-    check_evidence("visible", post)
+    _require(pre == projection(list(labels.values()), set(crossing_receipts)))
+    directly_visible = native("visible")
+    visible_crossing_receipts = {
+        result
+        for call, result, fact in zip(calls, results, facts, strict=True)
+        if call in crossing_calls and fact in directly_visible
+    }
+    _require(post == projection(directly_visible, visible_crossing_receipts))
     for name, field in (("pointer_ids", "pointers"), ("pointer_resolved_ids", "resolved")):
         codes = signals[name]
-        _require(codes == unique(native(field) + [key for key in results if key in codes]))
-        check_evidence(field, codes)
+        actual_facts = native(field)
+        actual_crossing_receipts = [
+            result
+            for call, result, fact in zip(calls, results, facts, strict=True)
+            if call in crossing_calls and fact in actual_facts
+        ]
+        _require(codes == unique(actual_facts + actual_crossing_receipts))
     _require(signals["pointer_ids"] == signals["pointer_resolved_ids"])
     scope = (["active-scope"] if final["scope"] else []) + suffix
     _require(signals["protected_ids"] == unique(scope + post + signals["pointer_resolved_ids"]))
@@ -227,7 +282,20 @@ def _check_projection(trial: Record, projection: Record) -> None:
 
 def _check_trial(trial: Record, row: Record) -> None:
     rounds, raw, stop = trial["rounds"], trial["raw_chars"], trial["explicit_stop"]
+    crossings = trial["crossings"]
     _require(isinstance(rounds, list) and type(raw) is int and type(stop) is bool)
+    _require(
+        isinstance(crossings, list)
+        and all(
+            isinstance(crossing, list)
+            and len(crossing) == 2
+            and type(crossing[0]) is int
+            and 1 <= crossing[0] <= len(rounds)
+            and isinstance(crossing[1], str)
+            and re.fullmatch(r"call-[a-z0-9]+", crossing[1]) is not None
+            for crossing in crossings
+        )
+    )
     if row["attempt_state"] == "adapter_error":
         _require(0 <= len(rounds) <= 3 and (not stop or len(rounds) < 3))
     else:
@@ -235,7 +303,14 @@ def _check_trial(trial: Record, row: Record) -> None:
     _require(raw > 8000 if stop and not rounds else raw == sum(r["raw_chars"] for r in rounds))
     for i, r in enumerate(rounds):
         _check_round(r, i + 1, rounds[i - 1] if i else {})
-    expected = _trial(row["case_key"], row["arm"], rounds, raw, stop)
+    _require(len({crossing[1] for crossing in crossings}) == len(crossings))
+    _require(
+        [index + 1 for index, r in enumerate(rounds) if r["boundary"]]
+        == [crossing[0] for crossing in crossings]
+    )
+    expected = _trial(
+        row["case_key"], row["arm"], rounds, raw, stop, crossings=[tuple(c) for c in crossings]
+    )
     _require(_json(trial) == _json(expected))
     if row["projection"] is not None:
         _check_projection(trial, row["projection"])
