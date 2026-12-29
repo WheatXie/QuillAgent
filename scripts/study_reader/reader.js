@@ -2135,6 +2135,7 @@
   }
 
   function openAncestorDetails(targetEl, stopEl) {
+    targetEl.dispatchEvent(new CustomEvent("study-reveal", { bubbles: true }));
     var cur = targetEl;
     while (cur && cur !== stopEl) {
       if (cur.tagName && cur.tagName.toLowerCase() === "details") {
