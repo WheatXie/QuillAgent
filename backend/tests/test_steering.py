@@ -385,3 +385,36 @@ def test_cancel_racing_approval_and_input(tmp_path: Path, monkeypatch: pytest.Mo
         await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_empty_history_after_rejected_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """无指令的同会话研究轮可查空列表，错会话、未知或已删运行仍不可查。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    session = f"/api/sessions/{env.session_id}"
+    _patch_agent_model(monkeypatch, _write_note_model())
+
+    async def scenario() -> None:
+        async with _client() as client, asyncio.timeout(5):
+            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            approval = await _wait_for_pending_approval(env.session_id)
+            run_id = (await client.get(session + "/runs")).json()[0]["run_id"]
+            run = session + f"/runs/{run_id}"
+            path = run + "/steer"
+            assert (await client.get(path)).json() == []
+            assert (
+                await client.post(session + f"/approvals/{approval}", json={"approved": False})
+            ).is_success
+            assert _parse_sse_text((await task).text)[-1]["type"] == "done"
+            await env.engine.dispose()
+            result = await client.get(path)
+            assert result.status_code == 200 and result.json() == []
+            assert (await client.post(path, json=FIRST)).status_code == 409
+            assert (await client.get(path.replace(env.session_id, "other"))).status_code == 404
+            assert (await client.get(path.replace(run_id, "unknown"))).status_code == 404
+            assert (await client.delete(run)).is_success
+            assert (await client.get(path)).status_code == 404
+        await env.engine.dispose()
+
+    asyncio.run(scenario())

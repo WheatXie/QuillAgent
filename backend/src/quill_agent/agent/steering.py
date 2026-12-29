@@ -12,7 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from quill_agent.agent.trace_store import Factory
-from quill_agent.db.models import RunSteering, utcnow
+from quill_agent.db.models import RunSteering, TraceRow, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import ToolCompletion
 
@@ -61,8 +61,14 @@ async def history(
                 .order_by(RunSteering.sequence)
             )
         )
-    if not rows and inbox is None:
-        raise ApiError(ErrorCode.RUN_MISSING)
+        if not rows and inbox is None:
+            summary = await db.scalar(
+                select(TraceRow.summary).where(
+                    TraceRow.session_id == session_id, TraceRow.id == run_id
+                )
+            )
+            if not summary or summary.get("mode") != "agent":
+                raise ApiError(ErrorCode.RUN_MISSING)
     return [
         {
             **_status(row, active),
