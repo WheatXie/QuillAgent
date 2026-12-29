@@ -1,0 +1,113 @@
+{
+  "registration_id": "parse-quality91.v1",
+  "status": "frozen-before-generation",
+  "purpose": "独立的合成 PDF 解析与 OCR 短测；不含真实文献、历史样本或用户数据",
+  "truth_source": "本注册中的排版前逐段文字、页序与版面矩形；严禁从生成 PDF 或任何解析器产物反推标准答案",
+  "pairing": {
+    "variants": ["vector_text", "raster_scan"],
+    "equivalence_rule": "同一文档的 raster_scan 逐页由 vector_text 页面按 150 DPI 栅格化后嵌入；页面数、页面尺寸与内容序列完全相同，扫描版不得包含可选中文字",
+    "render_dpi": 150,
+    "page_size_pt": [595, 842],
+    "font_contract": "只用 PyMuPDF 内建 china-s 字体；不下载、不嵌入外部字体",
+    "page_order": "1-based 页码；每页先按左栏由上到下，再按右栏由上到下；宽栏页按从上到下"
+  },
+  "truth_contract": {
+    "text_match": "逐段 NFC Unicode 后仅折叠连续空白并去首尾空白；保留大小写、数字、标点、单位和符号。每个段落在同页预测文本中完整出现才算命中。",
+    "segment_identity": "段落 id 在注册中固定；匹配不按抽取器输出块数或分块边界改变。",
+    "page_presence": "一个预期页至少出现一个非空 text/title 块才算有内容；page_count 声明正确但页面无块仍记空页。",
+    "order": "注册段落序列的相邻段对为分母；两段均能在预测文档流中唯一定位时纳入可判定分母，后段先于前段记逆序。未定位段对另列缺失，不冒充顺序错误。",
+    "location": "以段落注册矩形作为真值；精确文本命中后，用含有该文字的预测块矩形并集与真值矩形比较。矩形正面积相交记位置命中，未相交或无框记定位失败；同时报告 line/block 来源层级。",
+    "duplicates": "每段在同页预测流中出现次数超过 1 的额外出现数记重复；同一段重复不能增加命中分子。",
+    "empty_result": "一次运行没有任何非空 text/title 块，归为空结果；与解析异常、未运行分别计数。"
+  },
+  "metrics": {
+    "document": {
+      "denominators": ["注册文档数", "可判定的相邻段对数"],
+      "report": ["completed_documents", "failed_documents", "not_run_documents", "all_empty_documents", "reading_order_pairs", "reading_order_inversions", "reading_order_accuracy"]
+    },
+    "page": {
+      "denominators": ["注册页数", "各页标准化真值字符数"],
+      "report": ["expected_pages", "pages_with_content", "empty_pages", "missing_pages", "TR_length_weighted", "page_order_inversions"]
+    },
+    "segment": {
+      "denominators": ["注册段落数", "精确文本命中段落数"],
+      "report": ["expected_segments", "exact_text_hits", "missing_segments", "duplicate_extra_occurrences", "location_hits", "location_failures"]
+    },
+    "source": "复用 eval/convert.py、eval/score.py 的文本归一、全文一致率、阅读顺序及性能口径；复用 eval/schema.py 的 RunPayload / Block 结构。HL 的手工真值规则独立按本注册矩形计算，不导入 PyMuPDF 自动 gold。"
+  },
+  "failure_classes": ["visible_error", "not_run", "empty_result", "missing_page", "missing_segment", "duplicate_text", "out_of_order", "location_failure"],
+  "stop_rules": [
+    "任何运行前发现注册哈希、页面配对、沙箱目录或端口边界不符，停止且不启动解析器。",
+    "一个引擎首次启动失败、单文件超时或解析失败即停止该引擎剩余文件；失败项记 visible_error，其余项记 not_run；禁止重试或自动回退。",
+    "发现输出含真实题目、用户数据、原文路径或运行环境路径时立即停止并删除本轮临时目录；持久报告只准含白名单聚合字段与匿名短码。",
+    "MinerU 仅可通过 scripts/mineru.sh 在独立 loopback 端口启动；不可探测或连接 8010。模型只读本地副本，设 MINERU_DEVICE_MODE=cpu 与 HF_HUB_OFFLINE=1；服务超时后立即终止，不再次启动。"
+  ],
+  "budget": {
+    "files_per_engine": 4,
+    "pages_per_engine": 8,
+    "fast_parse": {"per_file_wall_seconds": 120, "batch_wall_seconds": 480},
+    "mineru_basic": {"startup_wall_seconds": 120, "per_file_wall_seconds": 300, "batch_wall_seconds": 1320},
+    "max_total_parser_calls": 8,
+    "retries": 0,
+    "network": "loopback only; HF_HUB_OFFLINE=1; no model download, package install, or external service",
+    "resource_note": "本地短测费用上限按最多调用数与墙钟上限计；不向任何在线服务计费。"
+  },
+  "documents": [
+    {
+      "id": "D1",
+      "pages": [
+        {
+          "page": 1,
+          "layout": "two_column",
+          "segments": [
+            {"id": "D1-S01", "order": 1, "column": 1, "box": [42, 105, 272, 151], "text": "中文段落校准：样本采用微型矩形记录\n阅读路径，并保留标点和页内顺序。"},
+            {"id": "D1-S02", "order": 2, "column": 1, "box": [42, 205, 272, 251], "text": "The left column has a stable anchor,\nthen stops before the right column starts."},
+            {"id": "D1-S03", "order": 3, "column": 2, "box": [310, 105, 540, 151], "text": "右栏核对量纲：反应体积为 3.5 mL，\n误差带为 ±0.2 mL，单位需原样保留。"},
+            {"id": "D1-S04", "order": 4, "column": 2, "box": [310, 205, 540, 251], "text": "A second paragraph tests the column order;\nits anchor follows both left-column passages."}
+          ]
+        },
+        {
+          "page": 2,
+          "layout": "wide_ordered",
+          "segments": [
+            {"id": "D1-S05", "order": 5, "column": 0, "box": [42, 115, 553, 161], "text": "温度为 21.0 °C；压力上限 ≤ 2.4 kPa，\n变化区间为 1.8 ± 0.1 kPa。"},
+            {"id": "D1-S06", "order": 6, "column": 0, "box": [42, 215, 553, 261], "text": "For this sample, 12 μm × 8 μm cells\ncarry a 0.75% marker and a -0.5 offset."},
+            {"id": "D1-S07", "order": 7, "column": 0, "box": [42, 315, 553, 361], "text": "独立符号检查保留希腊字母 α、β，\n并记录 10^-3 与 2.0e-4 两种写法。"},
+            {"id": "D1-S08", "order": 8, "column": 0, "box": [42, 415, 553, 461], "text": "The arrow A → B is directional; a reversed\narrow must count as a changed token."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "pages": [
+        {
+          "page": 1,
+          "layout": "two_column",
+          "segments": [
+            {"id": "D2-S01", "order": 1, "column": 1, "box": [42, 105, 272, 151], "text": "This paragraph sits above the page break;\nits anchor remains first in sequence."},
+            {"id": "D2-S02", "order": 2, "column": 1, "box": [42, 205, 272, 251], "text": "跨页前的中文记录保留编号 P-17，\n并以“续页标记”结束本页。"},
+            {"id": "D2-S03", "order": 3, "column": 2, "box": [310, 105, 540, 151], "text": "Reference code R91-04 binds 45 °C to\nan interval of 6.0 min and 250 μL."},
+            {"id": "D2-S04", "order": 4, "column": 2, "box": [310, 205, 540, 251], "text": "本页第二栏记录：总量 1,250 mg，\n差值 -0.4 mg，舍入单位为 0.1 mg。"}
+          ]
+        },
+        {
+          "page": 2,
+          "layout": "wide_ordered",
+          "segments": [
+            {"id": "D2-S05", "order": 5, "column": 0, "box": [42, 105, 553, 151], "text": "跨页接续段紧跟 P-17：后续状态为\n完成，顺序不可提前到前页。"},
+            {"id": "D2-S06", "order": 6, "column": 0, "box": [42, 205, 553, 251], "text": "After the page turn, the next paragraph\ncaptures 18.2 kPa and 600 μL exactly."},
+            {"id": "D2-S07", "order": 7, "column": 0, "box": [42, 305, 553, 351], "text": "这里测试长短线：0–5 min、0.5–1.0 g，\n并保留 2 × 10^6 个计数。"},
+            {"id": "D2-S08", "order": 8, "column": 0, "box": [42, 405, 553, 451], "text": "Final check keeps (x₁ + x₂) / 2 = 3.0\nand preserves the ≤ symbol in context."}
+          ]
+        }
+      ]
+    }
+  ],
+  "acceptance": {
+    "fixture": "exactly 2 registered docs × 2 pages × 2 paired variants; no real data inputs accepted",
+    "synthetic_counterexamples": ["swap adjacent segments must increase order inversions", "remove every segment from a page must record that page empty/missing", "repeat a segment must increase duplicate_extra_occurrences without increasing exact_text_hits", "remove all blocks must classify empty_result"],
+    "report_boundary": "JSON summary only; engine, paired variant and D1/D2 short codes are allowed; no raw text, block text, local paths, source filenames or stack traces",
+    "product_gate": "none; results describe only these registered synthetic layouts and do not change product eligibility or historical totals"
+  }
+}
