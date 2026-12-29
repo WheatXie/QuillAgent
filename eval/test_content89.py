@@ -311,9 +311,7 @@ def test_source_metadata_chain_builds_deduplicated_24_by_96_ledger(tmp_path: Pat
     for index, abstract in enumerate(history_abstracts):
         source_id = f"H{index:03}"
         doi = f"10.2000/history.{index:03}"
-        industry_papers.append(
-            {"id": source_id, "doi": doi, "abstract_sha256": _digest(abstract)}
-        )
+        industry_papers.append({"id": source_id, "doi": doi, "abstract_sha256": _digest(abstract)})
         history_manifest.append({"id": source_id, "doi": doi, "abstract": abstract})
         if index < 85:
             relative = f"pdfs/{source_id}.pdf"
@@ -374,7 +372,9 @@ def test_source_metadata_chain_builds_deduplicated_24_by_96_ledger(tmp_path: Pat
         },
     }
     manifest_bytes = _write_json(papers_path, new_manifest)
-    _write_json(industry_path, {"questions": ["synthetic-private-question"], "papers": industry_papers})
+    _write_json(
+        industry_path, {"questions": ["synthetic-private-question"], "papers": industry_papers}
+    )
     public_metadata = {
         "collection": "source-only.89.v1",
         "status": "complete",

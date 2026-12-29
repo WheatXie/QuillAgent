@@ -162,9 +162,7 @@ def expected_fingerprint_schema(dimension: str) -> tuple[str, str]:
         raise FingerprintComparisonError("unknown_fingerprint_dimension") from None
 
 
-def _dimension(
-    left: Fingerprint | None, right: Fingerprint | None, name: str
-) -> dict[str, Any]:
+def _dimension(left: Fingerprint | None, right: Fingerprint | None, name: str) -> dict[str, Any]:
     expected_domain, expected_algorithm = expected_fingerprint_schema(name)
     result: dict[str, Any] = {
         "status": "pending",
@@ -227,9 +225,7 @@ def _source_rows(sources: list[SourceEvidence]) -> list[dict[str, Any]]:
     ]
 
 
-def audit_pairs(
-    new_sources: list[SourceEvidence], history: list[SourceEvidence]
-) -> dict[str, Any]:
+def audit_pairs(new_sources: list[SourceEvidence], history: list[SourceEvidence]) -> dict[str, Any]:
     """Build an ordered 24x96 pair ledger and deduplicate overlap by pair."""
     _validate_cohort(new_sources, history)
     pairs: list[dict[str, Any]] = []
@@ -277,10 +273,14 @@ def audit_pairs(
     historical_counts = Counter(item.qualification for item in history)
     source_issue_counts = {
         "new": dict(sorted(Counter(issue for row in new_sources for issue in row.issues).items())),
-        "historical": dict(sorted(Counter(issue for row in history for issue in row.issues).items())),
+        "historical": dict(
+            sorted(Counter(issue for row in history for issue in row.issues).items())
+        ),
     }
     any_pending = any(
-        count for dimension in dimension_counts.values() for status, count in dimension.items()
+        count
+        for dimension in dimension_counts.values()
+        for status, count in dimension.items()
         if status in {"pending", "incomparable"}
     )
     any_issue = any(source_issue_counts[side] for side in source_issue_counts)
@@ -288,7 +288,10 @@ def audit_pairs(
         "schema": "source-content-supplement.89.v1",
         "scope": "registered_source_content_hash_pairs_only",
         "fingerprint_schemas": {
-            name: {"domain": expected_fingerprint_schema(name)[0], "algorithm": expected_fingerprint_schema(name)[1]}
+            name: {
+                "domain": expected_fingerprint_schema(name)[0],
+                "algorithm": expected_fingerprint_schema(name)[1],
+            }
             for name in ("abstract", "full_text", "pdf_bytes")
         },
         "comprehensive_independence": False,
@@ -468,7 +471,9 @@ def _source_list(value: object) -> list[dict[str, Any]]:
 
 
 def _hex(value: object) -> str | None:
-    return value.lower() if isinstance(value, str) and _HEX_DIGEST.fullmatch(value.lower()) else None
+    return (
+        value.lower() if isinstance(value, str) and _HEX_DIGEST.fullmatch(value.lower()) else None
+    )
 
 
 def _row_key(row: dict[str, Any], field_name: str) -> str:
@@ -489,7 +494,9 @@ def _index_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def _pdf_text_algorithm() -> str:
-    return f"{PDF_TEXT_ALGORITHM}/pymupdf-{pymupdf.__version__}/unicode-{unicodedata.unidata_version}"
+    return (
+        f"{PDF_TEXT_ALGORITHM}/pymupdf-{pymupdf.__version__}/unicode-{unicodedata.unidata_version}"
+    )
 
 
 def _silent_normalized_pdf_text(path: Path) -> str:
@@ -546,7 +553,9 @@ def _download_state(row: dict[str, Any] | None) -> str:
             if any(marker in normalized for marker in failure_markers):
                 outcome = "failed"
             elif normalized in {"success", "ok", "downloaded", "available", "complete", "http_200"}:
-                outcome = "success" if isinstance(byte_count, int) and byte_count > 0 else "ambiguous"
+                outcome = (
+                    "success" if isinstance(byte_count, int) and byte_count > 0 else "ambiguous"
+                )
         if isinstance(byte_count, int) and byte_count <= 0:
             outcome = "failed"
     return outcome
@@ -649,7 +658,11 @@ def _verify_registered_file(
     label: str = "registered_source",
 ) -> bool:
     expected_pair = _registered_sha_pair(expected)
-    safe_label = label if label in {"historical_manifest", "historical_index", "historical_download_registry"} else "registered_source"
+    safe_label = (
+        label
+        if label in {"historical_manifest", "historical_index", "historical_download_registry"}
+        else "registered_source"
+    )
     try:
         data = path.read_bytes()
     except OSError:
@@ -757,7 +770,9 @@ def _new_source_evidence(
             registered_pdf_sha = _hex(source_pdf.get("sha256"))
             registered_text_sha = _hex(source_pdf.get("normalized_text_sha256"))
             if registered_pdf_sha is not None:
-                pdf_bytes_fp = Fingerprint(PDF_BYTES_DOMAIN, PDF_BYTES_ALGORITHM, registered_pdf_sha)
+                pdf_bytes_fp = Fingerprint(
+                    PDF_BYTES_DOMAIN, PDF_BYTES_ALGORITHM, registered_pdf_sha
+                )
             else:
                 issues.append("new_pdf_digest_missing")
             if (
@@ -765,8 +780,12 @@ def _new_source_evidence(
                 and registered_text_sha is not None
                 and not _looks_like_empty_pdf_text(registered_text_sha)
             ):
-                full_text_fp = Fingerprint(PDF_TEXT_DOMAIN, _pdf_text_algorithm(), registered_text_sha)
-            elif registered_text_sha is not None and _looks_like_empty_pdf_text(registered_text_sha):
+                full_text_fp = Fingerprint(
+                    PDF_TEXT_DOMAIN, _pdf_text_algorithm(), registered_text_sha
+                )
+            elif registered_text_sha is not None and _looks_like_empty_pdf_text(
+                registered_text_sha
+            ):
                 issues.append("new_full_text_empty")
             else:
                 issues.append("new_full_text_digest_unavailable")
@@ -812,9 +831,7 @@ def _history_source_evidence(
     manifest_path = backup_study / "data/manifest.json"
     index_path = backup_study / "library/index.json"
     downloads_path = backup_study / "library/download_sources.json"
-    sha_rows, sha_registry_file_sha = _backup_sha_rows(
-        backup_root, registry_pin=registry_pin
-    )
+    sha_rows, sha_registry_file_sha = _backup_sha_rows(backup_root, registry_pin=registry_pin)
     _verify_registered_file(
         manifest_path,
         sha_rows["benchmarks/industry-v1/data/manifest.json"],
@@ -919,7 +936,9 @@ def _history_source_evidence(
             if download_state != "failed":
                 issues.append("historical_download_status_unresolved")
         else:
-            qualification = "title_matched" if index_row.get("titleMatch") is True else "title_suspect"
+            qualification = (
+                "title_matched" if index_row.get("titleMatch") is True else "title_suspect"
+            )
             download_state = _download_state(downloads_by_id.get(source_id))
             download_status_counts[f"indexed_{download_state}"] += 1
             if download_state == "failed":
