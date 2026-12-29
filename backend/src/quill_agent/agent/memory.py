@@ -238,12 +238,17 @@ def _selected_revision(answer: Message) -> int | None:
 
 
 def _in_scope(
-    user: Message, answer: Message, file_id: str | None, revisions: Mapping[str, int]
+    user: Message,
+    answer: Message,
+    file_id: str | None,
+    revisions: Mapping[str, int],
+    reading_stamp: str | None,
 ) -> bool:
     previous = next((ref.get("file_id") for ref in user.refs if ref.get("kind") == "file"), None)
     context = answer.research_context
     if (
         previous != file_id
+        or (context and context.get("reading_stamp") not in (None, reading_stamp))
         or (context and not context["enabled"])
         or (
             file_id
@@ -264,7 +269,12 @@ def _in_scope(
 
 
 async def read_memory(
-    db: AsyncSession, session: Session, file_id: str | None, question: str
+    db: AsyncSession,
+    session: Session,
+    file_id: str | None,
+    question: str,
+    *,
+    reading_stamp: str | None = None,
 ) -> tuple[MemoryPlan, bool]:
     """只从该会话已提交的历史读取，软删、换版、其他文献的旧结论不带入。"""
     settings = schemas.memory_out(session)
@@ -291,6 +301,6 @@ async def read_memory(
         for answer, user in pairwise(rows)
         if answer.role == "assistant"
         and user.role == "user"
-        and _in_scope(user, answer, file_id, revisions)
+        and _in_scope(user, answer, file_id, revisions, reading_stamp)
     ]
     return plan_memory(question, turns, settings), False

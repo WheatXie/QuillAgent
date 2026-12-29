@@ -106,11 +106,18 @@ async def create_stream_turn(
     form.scope == "project" 时跨当前项目全部活跃文献检索；form.file_id 有值且非全项目
     模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；断开时关掉上游流。
     """
-    await service.prepare_stream(session_id, form.file_id, scope=form.scope, mode=form.mode)
+    snapshot = await service.prepare_stream(
+        session_id,
+        form.file_id,
+        scope=form.scope,
+        mode=form.mode,
+        reader=form if form.active_file_id else None,
+    )
+    turn_mode: schemas.ChatMode | None = "agent" if snapshot else form.mode
 
     async def events() -> AsyncIterator[bytes]:
         mode: trace_store.Mode = (
-            form.mode or "rag" if form.scope == "project" or form.file_id else "chat"
+            turn_mode or "rag" if form.scope == "project" or form.file_id else "chat"
         )
         source = service.stream_turn(
             session_id,
@@ -121,7 +128,8 @@ async def create_stream_turn(
             team=form.team,
             file_id=form.file_id,
             scope=form.scope,
-            mode=form.mode,
+            mode=turn_mode,
+            snapshot=snapshot,
         )
         async with aclosing(
             tracing.observe(service.SessionFactory, session_id, mode, public_events(source), trace)

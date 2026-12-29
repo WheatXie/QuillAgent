@@ -6,9 +6,9 @@
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated, Literal, NotRequired, TypedDict, cast
+from typing import Annotated, Literal, NotRequired, Self, TypedDict, cast
 
-from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, field_validator
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, field_validator, model_validator
 
 from .db.models import Dir, File, Message, Project, Session
 from .model_providers.settings import (
@@ -19,6 +19,7 @@ from .model_providers.settings import (
     RetrievalSettings,
 )
 from .retrieval.protocol import IndexSummary
+from .studio.types import Box, Key, Record
 
 
 class CreateProject(BaseModel):
@@ -283,6 +284,10 @@ class ResearchContext(TypedDict):
     selection: NotRequired[Literal["model", "fallback"]]
     selection_ms: NotRequired[int]
     selection_tokens: NotRequired[int]
+    reading_marks: NotRequired[int]
+    reading_chars: NotRequired[int]
+    reading_truncated: NotRequired[bool]
+    reading_stamp: NotRequired[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]]
     resumed_steps: NotRequired[int]
     skills: NotRequired[list[str]]
     skipped_skills: NotRequired[list[str]]
@@ -378,6 +383,44 @@ class PausedResearch(TypedDict):
     team: NotRequired[bool]
 
 
+class ReaderSelection(Record):
+    """单页临时选区。框使用 Studio 未旋转原页归一化坐标。"""
+
+    page: int = Field(ge=1, strict=True)
+    quote: str = Field(default="", max_length=600)
+    box: Box | None = None
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> Self:
+        """文字或区域至少有一个有效。"""
+        if not self.quote.strip() and self.box is None:
+            raise ValueError("选区为空，请重新划选")
+        if self.box and (self.box[0] >= self.box[2] or self.box[1] >= self.box[3]):
+            raise ValueError("选区需要有效面积")
+        return self
+
+
+class ReadingContext(Record):
+    """客户端仅提交当前视口、瞬时选区与已选标识，批注内容由服务端解析。"""
+
+    source_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    notes_version: int | None = Field(default=None, ge=1, strict=True)
+    page: int | None = Field(default=None, ge=1, strict=True)
+    selection: ReaderSelection | None = None
+    selected_ids: tuple[Key, ...] = Field(default=(), max_length=8)
+
+    @model_validator(mode="after")
+    def validate_version(self) -> Self:
+        """避免换稿后把同名标识当作旧批注。"""
+        if (self.selection or self.selected_ids) and not self.source_hash:
+            raise ValueError("请绑定选区对应的原件版本")
+        if self.selected_ids and not self.notes_version:
+            raise ValueError("请选择同一版本的批注")
+        if len(set(self.selected_ids)) != len(self.selected_ids):
+            raise ValueError("选择的批注重复")
+        return self
+
+
 class StreamTurn(CreateTurn):
     """流式回合的请求体：内容照旧，可以临时换一个模型。
 
@@ -390,6 +433,18 @@ class StreamTurn(CreateTurn):
     resume_id: str | None = Field(default=None, min_length=1, max_length=32)
     show_reasoning: bool = Field(default=False, deprecated=True)  # 兼容旧请求，不授予私有流权限
     team: bool = Field(default=False, strict=True)
+
+    active_file_id: str | None = Field(
+        default=None, min_length=1, max_length=32, pattern=r"^[a-zA-Z0-9_.:-]+$"
+    )
+    reading_context: ReadingContext | None = None
+
+    @model_validator(mode="after")
+    def validate_reader(self) -> Self:
+        """有选区时不能用检索范围猜测来源。"""
+        if self.reading_context and not self.active_file_id:
+            raise ValueError("请指定活动文件")
+        return self
 
 
 class ApprovalDecision(BaseModel):
