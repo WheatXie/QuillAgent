@@ -1,0 +1,232 @@
+{
+  "assets": {
+    "e5_dimensions": 384,
+    "e5_model_sha256": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+    "e5_tokenizer_sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    "encoder_script_sha256": "c302a342a1c282db2a07db5da4b98373685ba1cd645fd8e85ec6a81516e03e7f",
+    "legacy_protocol": {
+      "path": "eval/datasets/rag-transfer.v1.json",
+      "rebuild_script_sha256": "0b731a23ccfd70ed905b02371899fcc7e302920804be3008a3db6032affc0a5b",
+      "sha256": "a7298e5d2998026defafdd7263f9f102a2b0c549ddcad603f734c7d7542f7f3d"
+    },
+    "model_directory_relative_to_home": ".local/share/folio/evals/rag-assets/e5",
+    "retrieval_assets_sha256": {
+      "bm25": "d7ad1aae67b7c0899a979bfa7f63ca3aaf4650f9f825b33a1ddb9bd60154e144",
+      "encoder": "c302a342a1c282db2a07db5da4b98373685ba1cd645fd8e85ec6a81516e03e7f",
+      "encoder_config": "891490f5b56441e7e3d6b3c6fd7f4d5176c385843ef03fffbc5a28609560d3ca",
+      "hybrid_rank": "ff7bf21e0a812df55146a7f68899d70c88bde18f31bfc4663a7cbebdf3a99eda",
+      "legacy_protocol": "a7298e5d2998026defafdd7263f9f102a2b0c549ddcad603f734c7d7542f7f3d",
+      "rebuild": "0b731a23ccfd70ed905b02371899fcc7e302920804be3008a3db6032affc0a5b",
+      "retrieval_rank": "b6a4d9c114e1dd68582443ed490f2d0ee9d377f9a162bc94bb97192f19872918"
+    },
+    "retrieval_rank_sha256": "b6a4d9c114e1dd68582443ed490f2d0ee9d377f9a162bc94bb97192f19872918",
+    "runner_versions": {
+      "evidence_corpus_sha256": "6d42868eabcc2feda7c9dc69f1e317635ec0b70192cc750f1d52848a0f10682b",
+      "evidence_runner_sha256": "b353ba90bf99f80a460a181a27b600709b97ddf3840dabb8c30fa29b90ccc188",
+      "identity67_sha256": "40e018b996a8356ccc56c73ac23e2f17c670da6f6c2a23a9774b6b71ea49e931",
+      "protocol_helpers_sha256": "543ad0f78410a10f43a2870faa2ade90ab78dc9649bfbf39ee0ffe0ef2e3a850",
+      "report_helpers_sha256": "083ad04b6b5128c3b5e1d97e807909e7c9e39d9021add7bf65661e8a358a3e34"
+    },
+    "source_pdf_sha256_by_filename": {
+      "10.1371_journal.pone.0241371.pdf": "bf732862ce8dff06eeec41e881470df4ff9086069b5cb90eced350182c3f6e60",
+      "10.1371_journal.pone.0245180.pdf": "f0d466f7bed5380b940b8b8d8848f3c096c5c98e58543ac58f60ed3a6324748f",
+      "10.1371_journal.pone.0260819.pdf": "cf79ca18a059fe5adc1f6e4ef6ce7235bf382fc26db0ef027777ff2e92308dcb",
+      "10.1371_journal.pone.0266347.pdf": "8ce314c81c765a6d8b5fce2ab68c73765fcebda7cb2f33a430b59957c96edd8f",
+      "10.1371_journal.pone.0273274.pdf": "a53072cd7a4025b94db96ab31894b3984d422a7c94417433f82c84b90d50bf21",
+      "10.1371_journal.pone.0277529.pdf": "4106371036db99fcc97efd02907e77a6a412322e6e8c0a4b847549905f53e32c",
+      "10.1371_journal.pone.0279619.pdf": "6a3cd0e0312298d7ffb197bf393ebbe245046ca675a2ec00578fe291ebc99053",
+      "10.1371_journal.pone.0290608.pdf": "410f3c5937a998c31029b451201eeb73b4286b89085a5d5ac36c6cd7ee32001a",
+      "10.1371_journal.pone.0296692.pdf": "fd4a145769a6fef45937ee761121c3da67a95dc0c544e28a5d72f8835c2a4705",
+      "10.1371_journal.pone.0298546.pdf": "b9c3f60143504ec3955230b4ea005cabc8488544f64e5a95b5973ebbef4784ba",
+      "10.1371_journal.pone.0299060.pdf": "c7ca0f5e8944da0d98757968b7917beb6e56627b025a418b1a083127d748e989",
+      "10.1371_journal.pone.0300401.pdf": "9b2ea59f13e61e31d0a288a1cc1a072649e6cc860fae23ef1e1f0d4ba0e049b1",
+      "10.1371_journal.pone.0302023.pdf": "c61f1228f21faf8660b1d385a8f3d7552fa8ea3dce2b13718eb8dd4a1033f8b2",
+      "10.1371_journal.pone.0303779.pdf": "0d1cb222cdb9eed2ba441c74b06e03b3b11d04c437b7d43ed7efe2c2f3aa737a",
+      "10.1371_journal.pone.0304715.pdf": "e6568861088cf1669e21758cd9828f4d19238acdc7511de4d3dfe84e59032093",
+      "10.1371_journal.pone.0306815.pdf": "f3b7bf367270d35ec6cbb4c961308398f1280a62f60c7639264087c812f44085",
+      "10.1371_journal.pone.0306897.pdf": "228822b692a07b62eb73029e92b279f2edac3f7b1db2d400d12ea815921bdbdf",
+      "10.1371_journal.pone.0311344.pdf": "36d7bdcdd680f5200df6e70395711585834c6f21d498969324eab434b88c59c6",
+      "10.1371_journal.pone.0312263.pdf": "a053812e79fc45c556403d0d6540551ebd566359137a2f6bd4c2afcee79bcb59",
+      "10.1371_journal.pone.0312593.pdf": "da50e1d658717e42c8bc307520aae61eeaf92ed65eabbca0aeb089de42e9944e",
+      "10.1371_journal.pone.0316190.pdf": "046f9fa7b22e7bbd9ae1bd807e2d512a18b50ba526b9bc0bd3f735bd714032c1",
+      "10.1371_journal.pone.0316250.pdf": "c4e6b3eb14aa2b6847e42ef283c77e1dfb0be5ebf77ba3ed04d20faac4d1d3ea",
+      "10.1371_journal.pone.0316450.pdf": "17a74fec9c0403121838193176a38c986647210e2db33b36e5a39637736069b2",
+      "10.1371_journal.pone.0327594.pdf": "818dfa4a71115abbc5dddf6aa7c8da5fa2fd69a3ded2a1677703d01798825755"
+    }
+  },
+  "corpus": {
+    "candidate_pruning_before_scoring": false,
+    "candidate_set_fingerprint": "SHA-256 over ascending candidate IDs only",
+    "candidate_text_persisted": false,
+    "candidate_unit": "page-local contiguous text window plus paper code, PDF page, and normalized-character [start,end) locator",
+    "candidate_vectors_persisted": false,
+    "full_candidate_set": true,
+    "normalization": "Unicode NFKC, remove U+00AD, collapse whitespace within each page",
+    "page_crossing_windows": false,
+    "page_extraction": "PyMuPDF page.get_text('text', sort=True)",
+    "scope": "each split's 12 source PDFs form that split's entire retrieval corpus",
+    "window_characters": 900,
+    "window_stride_characters": 680
+  },
+  "evidence_budget": {
+    "admission": "append only complete windows in rank order; when the next whole window exceeds 5000, stop before it and do not send that window or later windows",
+    "counted_text": "query plus locator header and full content of each ordered top-5 window",
+    "encoder_limit_separate": "512 E5 tokenizer tokens per page window; this is not the evidence payload budget",
+    "estimator": "quill_agent.retrieval.bm25.estimate_tokens",
+    "per_query_estimated_token_limit": 5000,
+    "primary_measurement": "score evidence only against actually admitted complete windows; report original top-5 potential and token-truncated candidates separately",
+    "reason_for_limit": "five 900-character windows of dense CJK text need at most about 4500 estimated content tokens plus query and locator headers"
+  },
+  "locks": {
+    "dev_jsonl_sha256": "4767f656484921799b9cbf584c7da69a4f5db7f441fabeb597a7e92ba48b9cf5",
+    "history_manifest_sha256": "b22f8ec6391660fbe809efce48705a514981a8d21236b3335ba6a07d2d277d61",
+    "holdout_jsonl_sha256": "7013175d90272b94cdafa87777fc7779758817db1482d141d556502f07f51eb2",
+    "identity67_audit_sha256": "08414fd77c2b0a7df91bcb23780bcb3e1c6bb276ff3e9756bad68059eaa5d00c",
+    "identity67_required_status": "confirmed_within_checked_public_registration_keys",
+    "papers_json_sha256": "3e8f9479515f6d1c6b95b2f6a8bbcf619d1cfee19ac27806778f4d786d2a0869",
+    "required_checks": [
+      "validate-review-freeze with the pinned review34 digest",
+      "validate_dataset for source PDFs, permissions, case locators, split, and reference graph",
+      "identity67 read-only recomputation against the pinned audit and source keyset"
+    ],
+    "review34_sha256": "a0c3a02f4a371faccf19ce52885867a90bea5e0b1d8d917e99d85e410628f1c1",
+    "source_key_fingerprint": "2081e34c2d243f5b0201c73a90830ac74ced207625a6263ca06015031a6a225d"
+  },
+  "metrics": {
+    "abstain": "separate retrieval-only nonempty-result diagnostic; no model rejection rate and no relevance claim without an evidence target",
+    "denominators": "report unique answerable cases, completed trials, eligible mapped cases and mapped spans separately; missing_unknown and unknown_judgment are distinct",
+    "disputes": "retain all source-text-dispute cases in primary; after passing review-freeze validation, project only current-split internal case ID plus dispute-presence bit in memory; report aggregate sensitivity excluding those cases without emitting IDs or per-case flags",
+    "encoder_truncation_diagnostic": "report whether E5's 512-token input contains each full target span; this is a visibility diagnostic, not a causal failure stage, and BM25 uses the full window text",
+    "failure_order": [
+      "locator_unresolved",
+      "single_window_unreachable",
+      "candidate_not_top40",
+      "fusion_below_top40",
+      "ranked_below_top5",
+      "budget_truncated"
+    ],
+    "groups": [
+      "single_paper",
+      "numeric_condition",
+      "cross_paper"
+    ],
+    "locators": "unique normalized locator quote match to source text; ambiguous or missing mappings are unknown judgment and never silently scored as hits",
+    "overlap_union_diagnostic": "merge admitted same-paper same-page character intervals; report spans recoverable only by multiple overlapping windows separately from the primary metric",
+    "pairwise": "paired win/tie/loss on complete-case status, by group, with unknown and missing separate",
+    "primary": "answerable case complete only when every mapped required evidence span is wholly contained by at least one individually admitted window; each required span may be in a different window",
+    "significance": "no statistical significance claim; no production or answer-quality claim",
+    "span_metric": "count each required mapped evidence span found whole in one admitted window"
+  },
+  "missing_and_timeout": {
+    "known_locator_or_retrieval_or_budget_failure": "remains in its registered trial denominator with its failure stage",
+    "only_incomplete_execution_is_missing_unknown": true,
+    "partial_input": "not interpreted as zero cost or passed",
+    "timeout": "stop at first hard limit; no retry; retain completed safe projections and mark all unfinished trials missing_unknown"
+  },
+  "paths": {
+    "confirmation_consumed_marker_relative": "09-confirmation-consumed.v3.json",
+    "confirmation_input_relative": "09-confirmation-input/evidence-v4",
+    "confirmation_output_relative": "09-confirmation-result.v3.json",
+    "development_consumed_marker_relative": "09-dev-consumed.v3.json",
+    "development_output_relative": "09-dev-result.v3.json",
+    "development_selection_lock_relative": "09-dev-selection.v3.lock.json",
+    "external_root_relative_to_home": ".local/share/folio/evals/long-evidence09-v2"
+  },
+  "privacy": {
+    "never_persist": [
+      "question text, answer text, locator quote text, and candidate passage text",
+      "embeddings, rank scores, complete candidate lists, or top-forty lists",
+      "review item IDs or per-case review conclusions"
+    ],
+    "persist": [
+      "aggregate counts and rates",
+      "short case codes, case type, and answerability",
+      "source paper short codes, PDF pages, and normalized-character offsets",
+      "top-five and actually delivered paper:page:start window coordinates only",
+      "failure-stage codes, encoder visibility counts, budget estimates, hashes, and resource measurements"
+    ]
+  },
+  "purpose": "one-shot local retrieval comparison for complete long-document evidence coverage",
+  "registration_id": "folio-20261229-long-evidence09-v3",
+  "resource_budget": {
+    "cpu_wall_measurement": "record process CPU seconds and monotonic wall seconds separately, plus peak RSS",
+    "full_corpus_retrieval_calls": "one BM25 and one E5 branch ranking per query, shared by all strategies",
+    "generation_calls": 0,
+    "max_process_cpu_seconds": 3600,
+    "max_wall_seconds": 900,
+    "onnx_inter_op_threads": 1,
+    "onnx_intra_op_threads": 4,
+    "other_numeric_library_threads": 1,
+    "paper_locator_retrieval_calls": "one additional restricted BM25 and one restricted E5 branch ranking per query where registered source IDs exist",
+    "passage_embedding_calls": "one batch pass over each split's full candidate set",
+    "processes": 1,
+    "query_embedding_calls": "one per completed query, reused for all strategies and paper-locator diagnostic",
+    "reranking_calls": 0
+  },
+  "run_limits": {
+    "confirmation_unique_cases": 24,
+    "development_unique_cases": 24,
+    "evidence_budget_estimated_tokens": 5000,
+    "max_process_cpu_seconds": 3600,
+    "max_wall_seconds": 900
+  },
+  "schema_version": 3,
+  "scope": {
+    "confirmation_owner": "a different fresh evaluator after independently checking this registration",
+    "confirmation_runs": 1,
+    "development_runs": 1,
+    "human_review_claim": false,
+    "online_services": false,
+    "production_retrieval_claim": false
+  },
+  "selection": {
+    "development_only": true,
+    "if_bm25_wins": "declare no candidate better on development; freeze the better of RRF and E5 by the same primary order as a single confirmation challenger diagnostic, with RRF winning exact ties; do not reselect from confirmation",
+    "primary_order": [
+      "answerable complete-case rate",
+      "mapped-span recall"
+    ],
+    "tie_order": [
+      "bm25",
+      "rrf_03_07",
+      "e5_dense"
+    ]
+  },
+  "status": "locked_before_development_run",
+  "strategies": {
+    "bm25": {
+      "b": 0.75,
+      "k1": 1.5,
+      "role": "interpretable historical baseline",
+      "tie_break": "candidate ID ascending"
+    },
+    "branch_depth": 40,
+    "confirmation_methods": "BM25 and exactly one strategy frozen from development; no method selection on confirmation",
+    "e5_dense": {
+      "max_encoder_tokens_per_candidate": 512,
+      "model": "local multilingual E5-small quantized ONNX",
+      "normalization": "L2 unit vectors; stable candidate ID order on tied dot products",
+      "passage_prefix": "passage: ",
+      "query_prefix": "query: ",
+      "role": "candidate 1"
+    },
+    "paper_locator_diagnostic": "separately restrict candidates to the question's registered paper_group_ids; reuse the same query vector; use the same 900/680, depth, top-5, and token budget; never mix with full-corpus metrics or strategy selection",
+    "rrf_03_07": {
+      "bm25_weight": 0.3,
+      "e5_weight": 0.7,
+      "formula": "0.3/(60+bm25_rank) + 0.7/(60+e5_rank)",
+      "missing_branch_rank_contribution": 0,
+      "rank_numbering": "one-based",
+      "role": "candidate 2",
+      "rrf_k": 60,
+      "tie_break": "candidate ID ascending"
+    },
+    "shared_work": "one full-corpus BM25 branch ranking and one full-corpus E5 branch ranking per query; all registered strategies consume those same branch results and candidate IDs",
+    "top_k_evidence_windows": 5
+  },
+  "supersedes": {
+    "reason": "v2 discarded completed safe projections after a mid-run timeout; v3 retains only completed allowlisted projections and reports exact missing trials. Selection, denominators, inputs, budgets, metrics, and assets are unchanged.",
+    "registration_id": "folio-20261229-long-evidence09-v2",
+    "registration_sha256": "68e01375bc666a738fc3351bce7578ed08fbde5a05bea7c3d8dde7f13bd4e7ea"
+  }
+}
