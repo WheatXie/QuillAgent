@@ -17,6 +17,7 @@ from qa_lib.attribution import (
 from qa_lib.candidate_gate import PROTOCOL
 from qa_lib.case_projection import Group, project_group
 from qa_lib.case_registry import ADAPTERS, case_index
+from qa_lib.chunk_stages import check_stage_audit
 from qa_lib.evidence_annotation import _REJECT
 from qa_lib.goal_observations import ACTIONS
 
@@ -118,8 +119,13 @@ def check_cases(step: Row, detail: Row, raw: bytes, index: int) -> None:
     adapter = ADAPTERS[suite]
     require(isinstance(groups, list))
     require(sum(len(g["ledger"]["rows"]) for g in groups) <= adapter.max_trials)
-    require(digest(step["case_summary"]) == digest(case_index(detail, raw, index)))
     expected: Row = {"suite": suite, "schema_version": 1, "groups": groups, "reason": None}
+    if suite == "chunking" and (
+        "stage_audit" in detail or "stage_audit_sha256" in step["case_summary"]
+    ):
+        check_stage_audit(detail, source=step["diagnostics"]["machine_report"]["sha256"])
+        expected["stage_audit"] = detail["stage_audit"]
+    require(digest(step["case_summary"]) == digest(case_index(detail, raw, index)))
     if suite == "agent-state":
         expected["history"] = {"baseline_id": step["baseline_id"], "reason": "aggregate_only"}
     _check_gap(step, detail, expected)

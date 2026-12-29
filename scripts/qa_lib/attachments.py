@@ -7,6 +7,8 @@ from pathlib import Path
 from qa_lib.attachment_cases import check_cases, check_goal
 from qa_lib.attachment_summary import check_step, check_summary
 from qa_lib.attribution import Row, digest, require, unique_fields
+from qa_lib.chunk_stages import StageError, audit_counts
+from qa_lib.metric_evidence import verify_metrics
 
 
 class _EvidenceError(ValueError):
@@ -90,6 +92,8 @@ def read_attachments(summary_path: Path) -> tuple[Row, dict[str, Row]]:
         return _read(summary_path)
     except _EvidenceError:
         raise
+    except StageError as exc:
+        raise _EvidenceError(str(exc)) from None
     except FileNotFoundError:
         raise _EvidenceError("missing_attachment") from None
     except (
@@ -123,13 +127,21 @@ def _state(detail: Row) -> str:
     return "measurement_only" if reasons == {"measurement_only"} else "recorded"
 
 
-def verify_attachments(summary_path: Path) -> Row:
+def verify_attachments(summary_path: Path, *, require_chunk_stages: bool = False) -> Row:
     """仅向外输出固定状态和短码。"""
     result: Row = {"scope": "selected_subset", "consistent": False, "issues": [], "suites": {}}
     try:
         report, details = read_attachments(summary_path)
     except _EvidenceError as exc:
         return result | {"issues": [str(exc)]}
+    if require_chunk_stages:
+        detail = details.get("chunking", {})
+        if "stage_audit" not in detail:
+            return result | {"issues": ["missing_stage"]}
+        metrics = verify_metrics(report, details)["suites"]["chunking"]
+        if not metrics["verified"]:
+            return result | {"issues": metrics["issues"]}
+        result["chunk_stages"] = audit_counts(detail)
     suites = {
         k: "skipped" if report["coverage"][k]["status"] == "skipped" else _state(d)
         for k, d in details.items()

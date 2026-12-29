@@ -231,6 +231,8 @@ def _rank(data: Row) -> list[Group]:
     return groups
 
 
+CHUNK_VARIANTS = "ABCD"
+CHUNK_WINDOW = {"token_budget": 1500, "top_n": 50}
 PILOT = "d0b121a2c4f4acd8734c4e329252c98bd11569eb09ea3316345921a77bdf6cb7"
 PILOT_SNAPSHOTS = "532179ffb722cdd45740048bc7092c80a947f4a31076e9c87f691422b2a7876b"
 BUCKETS = {
@@ -422,7 +424,7 @@ def _chunking(data: Row) -> list[Group]:
         or data.get("parent_target_chars") != 1000
     ):
         raise Gap("fingerprint_mismatch")
-    header = {"schema_version": 1, "token_budget": 1500, "top_n": 50}
+    header = {"schema_version": 1, **CHUNK_WINDOW}
     require(
         digest(data)
         == digest(
@@ -440,8 +442,8 @@ def _chunking(data: Row) -> list[Group]:
     questions = json.loads(_locked("datasets/chunking-pilot.v1.json", PILOT))["questions"]
     tasks = {q["id"][:3]: 1 for q in questions}
     groups = []
-    require(strategies.keys() == set("ABCD"))
-    for key in "ABCD":
+    require(strategies.keys() == set(CHUNK_VARIANTS))
+    for key in CHUNK_VARIANTS:
         s = strategies[key]
         answers: list[Row] = s["answer_questions"]
         negative: list[Row] = s["abstain_questions"]
