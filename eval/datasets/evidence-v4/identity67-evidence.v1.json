@@ -1,0 +1,1891 @@
+{
+  "arxiv_atom_attempt": {
+    "observed_at": "2026-12-29T06:23:34Z",
+    "retried": false,
+    "retry_after": null,
+    "source": "ticket-55-contract",
+    "status": 429
+  },
+  "crossref_title_discrepancy_records": [
+    {
+      "doi": "10.1038/s41597-024-03427-5",
+      "relations": [],
+      "response_sha256": "f728c23ac9cf6eb622d2dbf225a8415fec97cfd515885af72cd3f609e466aca9",
+      "source_id": "P022",
+      "subtitles": [],
+      "titles": [
+        "SDWPF: A Dataset for Spatial Dynamic Wind Power Forecasting over a Large Turbine Array"
+      ],
+      "url": "https://doi.org/10.1038/s41597-024-03427-5"
+    },
+    {
+      "doi": "10.1051/0004-6361/202038107",
+      "relations": [],
+      "response_sha256": "5d342cea5b3062a2e869de288c01ad9ab06d5720cdd94b3eba0a22ae0502a1b0",
+      "source_id": "P061",
+      "subtitles": [
+        "III. The demographics of young giant exoplanets below 300 au with SPHERE"
+      ],
+      "titles": [
+        "The SPHERE infrared survey for exoplanets (SHINE)"
+      ],
+      "url": "https://doi.org/10.1051/0004-6361/202038107"
+    },
+    {
+      "doi": "10.1051/0004-6361/202142146",
+      "relations": [],
+      "response_sha256": "6a076c90445d702939e054d83facf9b85216bc51b85d4306c7957b7034a57f87",
+      "source_id": "P067",
+      "subtitles": [
+        "Proper-motion anomaly and resolved common proper-motion pairs"
+      ],
+      "titles": [
+        "Stellar and substellar companions from\n                    <i>Gaia</i>\n                    EDR3"
+      ],
+      "url": "https://doi.org/10.1051/0004-6361/202142146"
+    },
+    {
+      "doi": "10.1051/0004-6361/202245591",
+      "relations": [],
+      "response_sha256": "84111f5a81a0ffbecb7f3f4f47c6eb6fd6b0001f1a07ead21ba1d51c8368ce49",
+      "source_id": "P068",
+      "subtitles": [
+        "All-sky classification of 12.4 million variable sources into 25 classes"
+      ],
+      "titles": [
+        "<i>Gaia</i>\n                    Data Release 3"
+      ],
+      "url": "https://doi.org/10.1051/0004-6361/202245591"
+    }
+  ],
+  "datacite_records": [
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2603.05581"
+        }
+      ],
+      "doi": "10.48550/arxiv.2603.05581",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2603.05581"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "9d6ea4d10c50fecb65068f36cc1bdde92a03972b2ffcc5beaaaeb47583c33f16",
+      "source_id": "P002",
+      "titles": [
+        {
+          "title": "Spatiotemporal Heterogeneity of AI-Driven Traffic Flow Patterns and Land Use Interaction: A GeoAI-Based Analysis of Multimodal Urban Mobility",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2603.05581",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2012.15267"
+        }
+      ],
+      "doi": "10.48550/arxiv.2012.15267",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2012.15267"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "d956e77f1661118e4d47d9afcd9ad34cde0e8649d85ff79c262775f9f1647d20",
+      "source_id": "P003",
+      "titles": [
+        {
+          "title": "Similarity Classification of Public Transit Stations",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2012.15267",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2109.03873"
+        }
+      ],
+      "doi": "10.48550/arxiv.2109.03873",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2109.03873"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "21caf38e7bca6e5bd8b93343c550f576bd84abac190021c3d76bb4ec0b903838",
+      "source_id": "P005",
+      "titles": [
+        {
+          "title": "Limitations of gravity models in predicting fine-scale spatial-temporal urban mobility networks",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2109.03873",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2201.01437"
+        }
+      ],
+      "doi": "10.48550/arxiv.2201.01437",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2201.01437"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1016/j.trb.2023.02.004",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "fd7e268908ef72ff1525615818b9f79f07ee6bf5e8fd0ef83b1a2b065373230c",
+      "source_id": "P006",
+      "titles": [
+        {
+          "title": "Robust Path Recommendations During Public Transit Disruptions Under Demand Uncertainty",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2201.01437",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2203.10301"
+        }
+      ],
+      "doi": "10.48550/arxiv.2203.10301",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2203.10301"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "c22794bb06660daa28673d550cf5d7d916cead8eaef77989902858025adebc48",
+      "source_id": "P007",
+      "titles": [
+        {
+          "title": "Exploring the impact of spatiotemporal granularity on the demand prediction of dynamic ride-hailing",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2203.10301",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1911.03441"
+        }
+      ],
+      "doi": "10.48550/arxiv.1911.03441",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1911.03441"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1007/978-3-030-17798-0_2",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "34312cc93902988b1ae26c85c8215029ed1c61fc39cee3a7aef8a49780854a30",
+      "source_id": "P008",
+      "titles": [
+        {
+          "title": "Data-Driven Multi-step Demand Prediction for Ride-hailing Services Using Convolutional Neural Network",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/1911.03441",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2212.03956"
+        }
+      ],
+      "doi": "10.48550/arxiv.2212.03956",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2212.03956"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1007/s42421-021-00041-4",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "0b259b925f7a4c4a756123d4b217a1ce1ed9ac1fc2f9558aed9bf1615843d338",
+      "source_id": "P009",
+      "titles": [
+        {
+          "title": "Short term prediction of demand for ride hailing services: A deep learning approach",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2212.03956",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2508.04811"
+        }
+      ],
+      "doi": "10.48550/arxiv.2508.04811",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2508.04811"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "7ab394614f6747795506dd3e4087f35d460bb0a4405286aaa004704df5404db3",
+      "source_id": "P011",
+      "titles": [
+        {
+          "title": "HCRide: Harmonizing Passenger Fairness and Driver Preference for Human-Centered Ride-Hailing",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2508.04811",
+      "version": "3"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2009.01359"
+        }
+      ],
+      "doi": "10.48550/arxiv.2009.01359",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2009.01359"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "c39bcdd245fc3f4557840f86bf9d1e88308c00f88b85f5b3281475e1ee31c852",
+      "source_id": "P012",
+      "titles": [
+        {
+          "title": "Adaptive Reinforcement Learning Model for Simulation of Urban Mobility during Crises",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2009.01359",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.06194"
+        }
+      ],
+      "doi": "10.48550/arxiv.2609.06194",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.06194"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "01dfd84402ee81f0608ac1ca0a9707619778617195d919c98bfaac70a5571667",
+      "source_id": "P018",
+      "titles": [
+        {
+          "title": "Predicting Wind Turbine Power Using Machine Learning and Weather Forecasts",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2609.06194",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2407.13320"
+        }
+      ],
+      "doi": "10.48550/arxiv.2407.13320",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2407.13320"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "ac926eb18a92ce2a5c78c54bdd3dab5d528f1817e8f6af17bf677252205cc01d",
+      "source_id": "P019",
+      "titles": [
+        {
+          "title": "Deep Reinforcement Learning for Multi-Objective Optimization: Enhancing Wind Turbine Energy Generation while Mitigating Noise Emissions",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2407.13320",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2601.06533"
+        }
+      ],
+      "doi": "10.48550/arxiv.2601.06533",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2601.06533"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "ba1aff95eaccdf657e14197a1a0caf38ea01a7db060c0133d69b21f8531b3b83",
+      "source_id": "P020",
+      "titles": [
+        {
+          "title": "Short-term electricity load forecasting with multi-frequency reconstruction diffusion",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2601.06533",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2204.00411"
+        }
+      ],
+      "doi": "10.48550/arxiv.2204.00411",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2204.00411"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "ac3d24872bb0c15f5ea80d10f09cb77580133f0fd8b603d471c6f5778c7da7c1",
+      "source_id": "P021",
+      "titles": [
+        {
+          "title": "Synthetic Photovoltaic and Wind Power Forecasting Data",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2204.00411",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2208.04360"
+        }
+      ],
+      "doi": "10.48550/arxiv.2208.04360",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2208.04360"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1038/s41597-024-03427-5",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "4102b719af9ece33d4adc1ad4e646a1b71d75d3a5aaa8a8f5880dc36cafa3493",
+      "source_id": "P022",
+      "titles": [
+        {
+          "title": "SDWPF: A Dataset for Spatial Dynamic Wind Power Forecasting Challenge at KDD Cup 2022",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2208.04360",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2401.14065"
+        }
+      ],
+      "doi": "10.48550/arxiv.2401.14065",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2401.14065"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1016/j.esr.2022.100864",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "5cbcf2df4dae012aabbe835cd87b2a34956ec2655378b3f9d97696727ab8be09",
+      "source_id": "P023",
+      "titles": [
+        {
+          "title": "Novel application of Relief Algorithm in cascaded artificial neural network to predict wind speed for wind power resource assessment in India",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2401.14065",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1910.08699"
+        }
+      ],
+      "doi": "10.48550/arxiv.1910.08699",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1910.08699"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1016/j.jclepro.2019.118573",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "b08e7c328792d95afc85748a912a9f7f5549fdad9437b24319e864abd0e6d0ba",
+      "source_id": "P024",
+      "titles": [
+        {
+          "title": "Application of a new information priority accumulated grey model with time power to predict short-term wind turbine capacity",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/1910.08699",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2008.01613"
+        }
+      ],
+      "doi": "10.48550/arxiv.2008.01613",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2008.01613"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1145/3340531.3412733",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "6703a261fd1afe3da354463eae3a7850237ebe833f818bea4d47f5d58071ba1f",
+      "source_id": "P029",
+      "titles": [
+        {
+          "title": "Peer-inspired Student Performance Prediction in Interactive Online Question Pools with Graph Neural Network",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2008.01613",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.09120"
+        }
+      ],
+      "doi": "10.48550/arxiv.2612.09120",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.09120"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "26445b124bfc67b0cb1314eff81656cd60b78c2359ce4e85844a0abcbaf5557e",
+      "source_id": "P030",
+      "titles": [
+        {
+          "title": "When Was the Design Decided? A Provenance Test for Human-Centred Learning Analytics",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2612.09120",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.09276"
+        }
+      ],
+      "doi": "10.48550/arxiv.2612.09276",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.09276"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "e9f927f4dac7ddd7effa32fd5c31a6a8b5337db90ed754394773317ad9f5a6fd",
+      "source_id": "P031",
+      "titles": [
+        {
+          "title": "Is Generative AI Reshaping Research Topics? Evidence from Fifteen Years of Learning Analytics",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2612.09276",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2101.11335"
+        }
+      ],
+      "doi": "10.48550/arxiv.2101.11335",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2101.11335"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "87c51ae0b924c5581820e18eaca11e57bf0765aadb74460ffe4305c47db7a365",
+      "source_id": "P032",
+      "titles": [
+        {
+          "title": "On the Interpretability of Deep Learning Based Models for Knowledge Tracing",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2101.11335",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2501.14256"
+        }
+      ],
+      "doi": "10.48550/arxiv.2501.14256",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2501.14256"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "45fd09156a26f873c9597d2b8e8545afabfc42029a7cae2dda7da25b8ec48f27",
+      "source_id": "P033",
+      "titles": [
+        {
+          "title": "DKT2: Revisiting Applicable and Comprehensive Knowledge Tracing in Large-Scale Data",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2501.14256",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1905.04201"
+        }
+      ],
+      "doi": "10.48550/arxiv.1905.04201",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1905.04201"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "2e33f3f2aa86fdabd605e0cccac14035717c4bd1893d64349030a07364373f61",
+      "source_id": "P034",
+      "titles": [
+        {
+          "title": "A survival model for course-course interactions in a Massive Open Online Course platform",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/1905.04201",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2407.12153"
+        }
+      ],
+      "doi": "10.48550/arxiv.2407.12153",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2407.12153"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "e18f046b794da0a6831328a4a4530d94699ccab4f2e58e81b284b64ab33da434",
+      "source_id": "P036",
+      "titles": [
+        {
+          "title": "A Comparative Analysis of Student Performance Predictions in Online Courses using Heterogeneous Knowledge Graphs",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2407.12153",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2603.19288"
+        }
+      ],
+      "doi": "10.48550/arxiv.2603.19288",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2603.19288"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "01b4508da86ad4b15b46a32cd2e4e7828f10b1d743318aade32aad525563d32e",
+      "source_id": "P039",
+      "titles": [
+        {
+          "title": "Joint Return and Risk Modeling with Deep Neural Networks for Portfolio Construction",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2603.19288",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.39911"
+        }
+      ],
+      "doi": "10.48550/arxiv.2611.39911",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.39911"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "12a61ca1f7a8814261895d8bc71e2944868c04c3d085e41f0023b741ecba3028",
+      "source_id": "P040",
+      "titles": [
+        {
+          "title": "Portfolio Optimisation with Causal Networks",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2611.39911",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2605.17307"
+        }
+      ],
+      "doi": "10.48550/arxiv.2605.17307",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2605.17307"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "24611c4424f1970c213497422e178560c20b15a3ab8ad1da3f3785c59bd00938",
+      "source_id": "P041",
+      "titles": [
+        {
+          "title": "Deep Reinforcement Learning Framework for Diversified Portfolio Management Across Global Equity Markets",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2605.17307",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2606.27462"
+        }
+      ],
+      "doi": "10.48550/arxiv.2606.27462",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2606.27462"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "c1cfe8fc817a8d6bf63c4d57ba1684c8a2d842e1644250a101f52e38fec7df56",
+      "source_id": "P042",
+      "titles": [
+        {
+          "title": "Decision-Aware Evaluation of Covariance Estimators under Heavy Tails, with Application to Minimum-Variance Portfolios",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2606.27462",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2607.03858"
+        }
+      ],
+      "doi": "10.48550/arxiv.2607.03858",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2607.03858"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "c6c21ff9c961a728355cf85e4659b92334b4985ff05eb7f61044adda565d6179",
+      "source_id": "P043",
+      "titles": [
+        {
+          "title": "A Spectral Generalisation of the Variance Ratio: Eigenstructure of Long-Horizon Portfolio Covariance and a Multi-Memory Factor Model of U.S. Equity Returns",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2607.03858",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2410.01175"
+        }
+      ],
+      "doi": "10.48550/arxiv.2410.01175",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2410.01175"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "daa67807017dbace1e5df5517e20f0299419fa7741c74cf8db6eecfc32acc27a",
+      "source_id": "P044",
+      "titles": [
+        {
+          "title": "Forecasting short-term inflation in Argentina with Random Forest Models",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2410.01175",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2606.30040"
+        }
+      ],
+      "doi": "10.48550/arxiv.2606.30040",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2606.30040"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "1fa42f2ef8348d8116199afadf3f1cd8cec141d6efafe8140378f1a50b79dae6",
+      "source_id": "P045",
+      "titles": [
+        {
+          "title": "The Shape of Macroeconomic Beliefs",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2606.30040",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2509.16115"
+        }
+      ],
+      "doi": "10.48550/arxiv.2509.16115",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2509.16115"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "3fd7bb5e8cf04179a6d1892a4ba9023512c9105a0813760e3569bccc4f8c4c60",
+      "source_id": "P046",
+      "titles": [
+        {
+          "title": "A Korean Macroeconomic Database for Data-Rich Policy Analysis and U.S.--Korea Dependence",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2509.16115",
+      "version": "4"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1910.11840"
+        }
+      ],
+      "doi": "10.48550/arxiv.1910.11840",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1910.11840"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "a14597803f85584beb2785787e42228c3a43597cd4febdd5fd8b0d4fb4c451ee",
+      "source_id": "P047",
+      "titles": [
+        {
+          "title": "Sparsity and Stability for Minimum-Variance Portfolios",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/1910.11840",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2610.36491"
+        }
+      ],
+      "doi": "10.48550/arxiv.2610.36491",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2610.36491"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "d4c7beec476c39f70f591dac94f09754735dc62dc8a618a965af94d06b971994",
+      "source_id": "P048",
+      "titles": [
+        {
+          "title": "Simple Portfolios that Deliver Consistent Decent Returns",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2610.36491",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.25075"
+        }
+      ],
+      "doi": "10.48550/arxiv.2611.25075",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.25075"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "b5bfa7db29a9dea3e49bdf5acf639a5870d6d49333870b64600a7ee6fddee6fc",
+      "source_id": "P054",
+      "titles": [
+        {
+          "title": "Evaluation of machine-learning and deep-learning SPEI drought forecasts against persistence across timescales and lead times in Bangladesh",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2611.25075",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2401.07104"
+        }
+      ],
+      "doi": "10.48550/arxiv.2401.07104",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2401.07104"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1016/j.scitotenv.2020.143702",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "01b1d8a357ca54ef7281a873b925d197307f87f7ec1b59ddcb4152131fa98d67",
+      "source_id": "P055",
+      "titles": [
+        {
+          "title": "Projected changes in the Iberian Peninsula drought characteristics",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2401.07104",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2406.10410"
+        }
+      ],
+      "doi": "10.48550/arxiv.2406.10410",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2406.10410"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1029/2023jd039920",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "e6aff7203c7315a02385ed7e6c41557db42b3808d860f6fd2abf4168f951e548",
+      "source_id": "P056",
+      "titles": [
+        {
+          "title": "Changes in mesoscale convective system precipitation structures in response to a warming climate",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2406.10410",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2409.09639"
+        }
+      ],
+      "doi": "10.48550/arxiv.2409.09639",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2409.09639"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "da5c2b7680d3708fd37a9d7cd66bbbe20de29a54eed3ba3d2d126abe43b3100c",
+      "source_id": "P057",
+      "titles": [
+        {
+          "title": "GPC/m: Global Precipitation Climatology by Machine Learning; Quasi-global, Daily, and One Degree Spatial Resolution",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2409.09639",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2412.16306"
+        }
+      ],
+      "doi": "10.48550/arxiv.2412.16306",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2412.16306"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "43b1fe01cc0839c18eb0d30deeab790a786ed5e0358a8d1da176276f35bbb40f",
+      "source_id": "P058",
+      "titles": [
+        {
+          "title": "Dependence of convective precipitation extremes on near-surface relative humidity",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2412.16306",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.24429"
+        }
+      ],
+      "doi": "10.48550/arxiv.2505.24429",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.24429"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1016/j.ocemod.2026.102782",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "cc0acccbd25ed4f2ada7e30c4c47f91c33324138ab5940d3e16b0e1a22de0a38",
+      "source_id": "P059",
+      "titles": [
+        {
+          "title": "Deep Learning Weather Models for Subregional Ocean Forecasting: A Case Study on the Canary Current Upwelling System",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2505.24429",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2310.15871"
+        }
+      ],
+      "doi": "10.48550/arxiv.2310.15871",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2310.15871"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "32755e36afa8a56819964f84dbff187126719d8c574acf5f8c3b5780f20bbfbf",
+      "source_id": "P060",
+      "titles": [
+        {
+          "title": "A strategy to compute convective timescales of the Indian monsoon with the WRF model",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2310.15871",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1909.07392"
+        }
+      ],
+      "doi": "10.48550/arxiv.1909.07392",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1909.07392"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.1051/0004-6361/201936049",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "d593555e9d3335681ca702d19cc143f5534e5d70de593778d97c542e436f13b0",
+      "source_id": "P064",
+      "titles": [
+        {
+          "title": "Beyond the exoplanet mass-radius relation",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/1909.07392",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.22387"
+        }
+      ],
+      "doi": "10.48550/arxiv.2612.22387",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.22387"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "f698620533fb2702c4fc8716fb74906ce5827e161fbce4850e86c13bf7a5aafa",
+      "source_id": "P073",
+      "titles": [
+        {
+          "title": "From Structural Distances to Metric Learning: A Conceptual Review of Architectural Floor Plan Retrieval Methods",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2612.22387",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.19876"
+        }
+      ],
+      "doi": "10.48550/arxiv.2609.19876",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.19876"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "bf77d3f7df5d0657e0b00b7fb2486173da70ebc17fc2d5d1f8ed0b4132d1b6c8",
+      "source_id": "P074",
+      "titles": [
+        {
+          "title": "SlugTrails: An Egocentric Benchmark for Floor Plan Localization in Large Buildings",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2609.19876",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.33656"
+        }
+      ],
+      "doi": "10.48550/arxiv.2611.33656",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.33656"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "8889f0f2c314c3ef593af0eb48fcf35713ccf17772e80823e33ddd100d11b0cf",
+      "source_id": "P075",
+      "titles": [
+        {
+          "title": "Online Identification Can Replace a Floor-Plan Prior on Unseen Buildings",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2611.33656",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2306.13333"
+        }
+      ],
+      "doi": "10.48550/arxiv.2306.13333",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2306.13333"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "bd93e27786d5b7b6ad1b036a0c7bfe2261602b313bcef1ea40d6ffdcce703a18",
+      "source_id": "P076",
+      "titles": [
+        {
+          "title": "Energy Optimization for HVAC Systems in Multi-VAV Open Offices: A Deep Reinforcement Learning Approach",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2306.13333",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.22144"
+        }
+      ],
+      "doi": "10.48550/arxiv.2611.22144",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.22144"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "b9fb2255904083c0c60af8ff1e6cd328a11a257133628bbf864f6673d127a0e8",
+      "source_id": "P077",
+      "titles": [
+        {
+          "title": "When does deep reinforcement learning pay off in HVAC supervisory control? Four small Modelica case studies trained directly on FMUs",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2611.22144",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2208.09628"
+        }
+      ],
+      "doi": "10.48550/arxiv.2208.09628",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2208.09628"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "d608cd5cf6a953be990aa583e37fffdd1d66ff2b48db04b88caa9786481d8f95",
+      "source_id": "P078",
+      "titles": [
+        {
+          "title": "Are You Comfortable Now: Deep Learning the Temporal Variation in Thermal Comfort in Winters",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2208.09628",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2204.12380"
+        }
+      ],
+      "doi": "10.48550/arxiv.2204.12380",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2204.12380"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "317cabe3ad54866ad88f1422d2078bb0db0eedc2677089c4e708eaee48d94b95",
+      "source_id": "P079",
+      "titles": [
+        {
+          "title": "Multi-task Learning for Concurrent Prediction of Thermal Comfort, Sensation, and Preference",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2204.12380",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2309.09073"
+        }
+      ],
+      "doi": "10.48550/arxiv.2309.09073",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2309.09073"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "f356522ffcc1c2a9b9b49a484e6bfd80b8586ab2e7cef7e5e8787491cc0af7c1",
+      "source_id": "P081",
+      "titles": [
+        {
+          "title": "Enhancing personalised thermal comfort models with Active Learning for improved HVAC controls",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2309.09073",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2206.14202"
+        }
+      ],
+      "doi": "10.48550/arxiv.2206.14202",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2206.14202"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "6524514251e0ea78b7275cf99cacbfb6fb3c16910100a277b1048a2a3ac1561d",
+      "source_id": "P082",
+      "titles": [
+        {
+          "title": "Building Matters: Spatial Variability in Machine Learning Based Thermal Comfort Prediction in Winters",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2206.14202",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.05314"
+        }
+      ],
+      "doi": "10.48550/arxiv.2609.05314",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.05314"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "e8aa4057cebc9578f8f287549c1014e48545914a68292f2dba07e4a80694db37",
+      "source_id": "P083",
+      "titles": [
+        {
+          "title": "Large Language Models for HVAC Operations in Building Energy Systems: A Critical Review of Methods, Applications, and Deployment Readiness",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2609.05314",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1905.10934"
+        }
+      ],
+      "doi": "10.48550/arxiv.1905.10934",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "1905.10934"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "5e03d0317ba29a25b0e13c3b01e34457ddefa8f9ffe335495c1eae5ed52e530b",
+      "source_id": "P084",
+      "titles": [
+        {
+          "title": "HVAC Energy Cost Optimization for a Multi-zone Building via a Decentralized Approach",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/1905.10934",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2510.21544"
+        }
+      ],
+      "doi": "10.48550/arxiv.2510.21544",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2510.21544"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "6f51840c63991a4e46e390fdec264844b23aaed719f01fa227526d0aa668aac9",
+      "source_id": "P085",
+      "titles": [
+        {
+          "title": "Quantum Similarity-Driven QUBO Framework for Multi-Period Supply Chain Allocation using Time-Multiplexed Coherent Ising Machines and Simulated Quantum Annealing",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2510.21544",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.16319"
+        }
+      ],
+      "doi": "10.48550/arxiv.2505.16319",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.16319"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "de26913594113d5e0c47a5a33bc7e6fac25c9f4caa097300eb5d10498da57b7b",
+      "source_id": "P086",
+      "titles": [
+        {
+          "title": "FreshRetailNet-50K: A Stockout-Annotated Censored Demand Dataset for Latent Demand Recovery and Forecasting in Fresh Retail",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2505.16319",
+      "version": "6"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2007.05278"
+        }
+      ],
+      "doi": "10.48550/arxiv.2007.05278",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2007.05278"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "b5e6148bc7be6ed5832d81635ba69d435f9f25b37f02d179e7f991657c327a03",
+      "source_id": "P087",
+      "titles": [
+        {
+          "title": "Product age based demand forecast model for fashion retail",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2007.05278",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2510.12049"
+        }
+      ],
+      "doi": "10.48550/arxiv.2510.12049",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2510.12049"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "e9b4a35da7e10f9753a621e43ef2e0c80d90180cb5377764337a763d879cdc7f",
+      "source_id": "P088",
+      "titles": [
+        {
+          "title": "Generative AI and Sales Productivity: Field Experiments in Online Retail",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2510.12049",
+      "version": "6"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.23421"
+        }
+      ],
+      "doi": "10.48550/arxiv.2505.23421",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.23421"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "7cf3f1244cb69b0c97235f16d2e07b1d70a2548d01361de1c9a8b11ff08a0dc3",
+      "source_id": "P089",
+      "titles": [
+        {
+          "title": "OTPTO: Joint Product Selection and Inventory Optimization in Fresh E-commerce Front-End Warehouses",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2505.23421",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2602.04464"
+        }
+      ],
+      "doi": "10.48550/arxiv.2602.04464",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2602.04464"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "fdf99d776221ce1d9c56269886daae1a19f7217fc33fbdfbf7454e631a14cf7f",
+      "source_id": "P090",
+      "titles": [
+        {
+          "title": "Discounted Sales of Expiring Perishables: Challenges for Demand Forecasting in Grocery Retail Practice",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2602.04464",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.13539"
+        }
+      ],
+      "doi": "10.48550/arxiv.2609.13539",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.13539"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "02717caa5bdffd13797ff73c43c96740175ccd59cb4f88538c755c1a9acb30ef",
+      "source_id": "P091",
+      "titles": [
+        {
+          "title": "Assortment Control Unlocks the Value of Dynamic Pricing in Mixed Last-Mile Delivery",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2609.13539",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2412.00920"
+        }
+      ],
+      "doi": "10.48550/arxiv.2412.00920",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2412.00920"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "5607f549c11ecd98bbe4a14f83b3c40714523184749c75b760faf5ef166b1cb6",
+      "source_id": "P092",
+      "titles": [
+        {
+          "title": "Neural Network Approach to Demand Estimation and Dynamic Pricing in Retail",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2412.00920",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.08840"
+        }
+      ],
+      "doi": "10.48550/arxiv.2611.08840",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.08840"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "6758305939e9519372457b0732e704ca06c41011bc5c6f1403bec4d3b4d9a158",
+      "source_id": "P093",
+      "titles": [
+        {
+          "title": "What Matters for LLM Persona Simulation: Signal Form in Cold-Start E-Commerce Advertising",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2611.08840",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2608.07055"
+        }
+      ],
+      "doi": "10.48550/arxiv.2608.07055",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2608.07055"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "e106731dc09211c97d5f490c71b22bf17973fe67bb68fdfaab4eaf11f873c09c",
+      "source_id": "P094",
+      "titles": [
+        {
+          "title": "Teacher Retains Full Tokens, Student Merges Efficiently: TM20K for E-Commerce Sequence Modeling in Ad Recommendation",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2608.07055",
+      "version": "2"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2607.13331"
+        }
+      ],
+      "doi": "10.48550/arxiv.2607.13331",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2607.13331"
+        }
+      ],
+      "related_identifiers": [],
+      "response_sha256": "5926a14bf485ea0a8e1dd1ac2745d2942a10bef2b54180a5f6f2815d13bb94f8",
+      "source_id": "P095",
+      "titles": [
+        {
+          "title": "Accuracy-Preserving Stability Regularization for Large-Scale Retail Demand Forecasting",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2607.13331",
+      "version": "1"
+    },
+    {
+      "alternate_identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2106.09532"
+        }
+      ],
+      "doi": "10.48550/arxiv.2106.09532",
+      "fetch_status": 200,
+      "identifiers": [
+        {
+          "scheme": "arxiv",
+          "value": "2106.09532"
+        }
+      ],
+      "related_identifiers": [
+        {
+          "identifier": "10.18653/v1/2021.ecnlp-1.3",
+          "related_metadata_scheme": null,
+          "relation_type": "IsVersionOf",
+          "scheme": "doi"
+        }
+      ],
+      "response_sha256": "857bd68b6214345c0de6b531dc3337551bc8c36a918d97e86262cd45f365fb5d",
+      "source_id": "P096",
+      "titles": [
+        {
+          "title": "ASR Adaptation for E-commerce Chatbots using Cross-Utterance Context and Multi-Task Language Modeling",
+          "title_type": null
+        }
+      ],
+      "url": "https://arxiv.org/abs/2106.09532",
+      "version": "1"
+    }
+  ],
+  "input_fingerprints": {
+    "crossref_metadata_sha256": "6a741e1ddb887daaba24f9ff06a55801540d619a4ab3411a9f6fdf95f7b70b0a",
+    "observations_sha256": "4bf2f32b1cc9fb5212c9ed5276d00dfbda6b3b9fdcfca3f8073ccba1c4f7556e"
+  },
+  "projection_boundary": [
+    "DOI",
+    "title",
+    "subtitle",
+    "URL",
+    "typed identifier",
+    "alternate identifier",
+    "version",
+    "identity relation",
+    "response status and SHA-256"
+  ],
+  "schema_version": 1
+}
