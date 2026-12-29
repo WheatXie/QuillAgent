@@ -8,10 +8,10 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from quill_agent.agent import reading, studio_preview
+from quill_agent.agent import reading, studio_preview, tracing
 from quill_agent.db.models import PaperLayer
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import ToolDefinition
@@ -388,6 +388,13 @@ class Session:
                 if file.project_id != project_id:
                     raise ApiError(ErrorCode.LAYER_CONFLICT)
                 await self.verify(db, approval_id, write=True)
+                # 仅在事务真正进入提交时切入结算态，避免校验失败提前锁死，也保证落盘开始后不再承诺取消。
+                event.listen(
+                    db.sync_session,
+                    "before_commit",
+                    lambda _session: tracing.committing(),
+                    once=True,
+                )
                 body = Confirm(
                     **self.job.model_dump(),
                     proposal_id=self.preview.proposal_id,
