@@ -55,6 +55,7 @@ from quill_agent.agent.tools import (
 )
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
+    ProviderResponseError,
     TokenUsage,
     ToolCallPayload,
     ToolChatMessage,
@@ -818,6 +819,8 @@ def _traced_caller(caller: ModelCaller, route: routing.Plan) -> ModelCaller:
         ) as step:
             result = await caller(settings, messages, tools=tools)
             step.usage(result.usage)
+            if route.reason == "closed" and result.tool_calls:
+                raise ProviderResponseError("本轮已关闭工具，未收到纯文字回答")
             return result
 
     return invoke
@@ -903,7 +906,6 @@ async def _think_node(
 ) -> AgentState:
     """节点 2：调用模型思考下一步工具调用或直接收尾回答，并推送思考流与累计用量。"""
     messages = list(state.get("messages", []))
-    force_final = bool(state.get("force_final", False)) or state.get("explain_marks") == "crop"
     step_count = int(state.get("step_count", 0))
 
     completion, updates = await _decide(state, settings, caller, context)
@@ -916,7 +918,7 @@ async def _think_node(
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
 
-    if completion.tool_calls and not force_final:
+    if completion.tool_calls:
         pending: list[dict[str, str]] = []
         payloads: list[ToolCallPayload] = []
         used_ids = {t["call_id"] for t in state.get("tool_trace", [])}
@@ -941,7 +943,7 @@ async def _think_node(
             )
         assistant_msg: ToolChatMessage = {
             "role": "assistant",
-            "content": completion.text or None,
+            "content": None,  # 工具调用前言未经核验，不写入后续模型上下文。
             "tool_calls": payloads,
         }
         return {
