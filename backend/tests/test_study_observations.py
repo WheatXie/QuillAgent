@@ -826,3 +826,34 @@ def test_independent_counts_require_matching_source(key: str) -> None:
     refs = {f"eval/runs/{exp.batch}/{file}": "a" * 64 for file in exp.files}
     with pytest.raises(ValueError, match="binding"):
         exp.project({}, {"source_sha256": "b" * 64, "sha256": "b" * 64}, hashes=refs)
+
+
+def test_diagnostics_reject_partial_or_inconsistent_observations() -> None:
+    """导入失败不能有正控读数，四格不能重复，也不能把未测项补成零。"""
+    refs = {"one": "f" * 64}
+    setup = {
+        "status": "not_observed",
+        "failure_stage": "runner_import_before_qualification",
+        "qualification": 0,
+    }
+    with pytest.raises(ValueError, match="binding"):
+        observations.memory192(setup, {}, hashes={**refs, "two": "a" * 64})
+    summary = {
+        "registration": "diagnostic181.v1",
+        "status": "complete",
+        "results": [{"engine": "fast_parse", "variant": "vector_text"}] * 4,
+    }
+    with pytest.raises(ValueError, match="binding"):
+        observations.diagnostic181(summary, hashes=refs)
+    report = {
+        "version": "05e4a94",
+        "mode": "docker",
+        "source": "offline_image_lookup_replaced_by_none",
+        "observation": {"outcome": "environment_missing", "error_code": "sandbox_unavailable"},
+        "planned": 3,
+        "image_lookups": 1,
+        "subprocess_fallbacks": 0,
+    }
+    for invalid in (None, True, -1, 0):
+        with pytest.raises(ValueError, match="binding"):
+            observations.sandbox178({**report, "skipped_after_first": invalid}, hashes=refs)
