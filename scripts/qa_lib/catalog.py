@@ -246,7 +246,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
     ModuleSpec(
         name="eval-tests",
         title="评测管线与 QA 底座单测",
-        description="切块/混合/Agent 评测管线全离线单测、数据集语料校验与 QA 统一入口自测",
+        description="切块/混合/Agent 评测管线全离线单测、语料校验、独立复核冻结契约与 QA 入口自测",
         backend_tests=(
             "backend/tests/test_chunking_eval.py",
             "backend/tests/test_hybrid_eval.py",
@@ -254,6 +254,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_research_goal.py",
             "backend/tests/test_trace_replay.py",
             "backend/tests/test_evidence_corpus.py",
+            "backend/tests/test_evidence_review_freeze.py",
             "backend/tests/test_benchmark_dataset.py",
             "backend/tests/test_case_ledger.py",
             "backend/tests/test_historical_cases.py",

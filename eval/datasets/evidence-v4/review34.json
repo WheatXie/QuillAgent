@@ -1,0 +1,841 @@
+{
+  "schema_version": 1,
+  "dataset_id": "evidence-v4",
+  "review_id": "evidence-v4-34",
+  "reviewer_kind": "model",
+  "reviewer_label": "Luna",
+  "review_method": "answer-first-then-annotation-comparison",
+  "initial_review_sha256": "1b3d7864d3221a94088707ac1f60819d78ff7ad6a4c1347842acd294743c9d1f",
+  "baseline_annotation_sha256": {
+    "dev.jsonl": "3caed302bdacbcf66b33edd8cd1b2e5690da13dd30001c35e9ababdd89f5422e",
+    "holdout.jsonl": "fdc30dc7c89b1a2240a09c723b39708d0729e203be121a0c7828e97ec9b8e5ad"
+  },
+  "final_annotation_sha256": {
+    "dev.jsonl": "4767f656484921799b9cbf584c7da69a4f5db7f441fabeb597a7e92ba48b9cf5",
+    "holdout.jsonl": "7013175d90272b94cdafa87777fc7779758817db1482d141d556502f07f51eb2"
+  },
+  "baseline_commit": "0d3cbcd008ea766771df99dc3342c867fa46e7ee",
+  "case_count": 48,
+  "assessment_counts": {
+    "ambiguous": 3,
+    "fail": 2,
+    "pass": 43
+  },
+  "disposition_counts": {
+    "corrected": 3,
+    "retained": 42,
+    "retained_with_note": 3
+  },
+  "open_dispute_count": 3,
+  "review_scope": {
+    "answer_first_before_annotation_comparison": true,
+    "sources": "specified local publisher PDFs only",
+    "candidate_model_results_seen_in_phase_one": false,
+    "retrieval_results_viewed_or_run": false,
+    "human_review_claimed": false,
+    "freeze_identity_fields": [
+      "case_id",
+      "split",
+      "paper_group_ids",
+      "source_pdf_sha256",
+      "final_case_sha256"
+    ]
+  },
+  "items": [
+    {
+      "case_id": "EV4-H-303",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P018"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P018": "cf79ca18a059fe5adc1f6e4ef6ce7235bf382fc26db0ef027777ff2e92308dcb"
+      },
+      "initial_case_sha256": "33bea72fe0501f3d77e5273d28bddf211424dffda837826130ca0dd23644a177",
+      "final_case_sha256": "33bea72fe0501f3d77e5273d28bddf211424dffda837826130ca0dd23644a177",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-303",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P017"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P017": "6a3cd0e0312298d7ffb197bf393ebbe245046ca675a2ec00578fe291ebc99053"
+      },
+      "initial_case_sha256": "dedb55c96b286eadb78ddda342af540828a5940079cf5d38155e0c237b09c816",
+      "final_case_sha256": "dedb55c96b286eadb78ddda342af540828a5940079cf5d38155e0c237b09c816",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-004",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P008"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P008": "410f3c5937a998c31029b451201eeb73b4286b89085a5d5ac36c6cd7ee32001a"
+      },
+      "initial_case_sha256": "18ad6de94f321515c4d3ad8ec2a3a4b9758aeb65e92492b7aff9336f979f497b",
+      "final_case_sha256": "18ad6de94f321515c4d3ad8ec2a3a4b9758aeb65e92492b7aff9336f979f497b",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-008",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P016"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P016": "a53072cd7a4025b94db96ab31894b3984d422a7c94417433f82c84b90d50bf21"
+      },
+      "initial_case_sha256": "5a9f26a373638aa120716b4a153cce332a39b79e655f750876c342187e43a3a0",
+      "final_case_sha256": "5a9f26a373638aa120716b4a153cce332a39b79e655f750876c342187e43a3a0",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-302",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P008"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P008": "410f3c5937a998c31029b451201eeb73b4286b89085a5d5ac36c6cd7ee32001a"
+      },
+      "initial_case_sha256": "90ade2ed0c0c1575a1e94603cd826f6b3c3bab8acd617e0d84d5c00e7e834979",
+      "final_case_sha256": "90ade2ed0c0c1575a1e94603cd826f6b3c3bab8acd617e0d84d5c00e7e834979",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-101",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P001"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P001": "a053812e79fc45c556403d0d6540551ebd566359137a2f6bd4c2afcee79bcb59"
+      },
+      "initial_case_sha256": "515330ac35fa5de6c32e87fb08c0b60acc2543093e07fcce36cd3ad226ae8543",
+      "final_case_sha256": "8ee9d540d8b3c106e91a86d7177eceb808caa9fcccd0ee5d7f57ada78414ad71",
+      "assessment": "ambiguous",
+      "disposition": "corrected",
+      "dispute_codes": [],
+      "dispute_note": "Question narrowed to the 15 quality-screened cores used in growth comparisons; methods separately report 20 drilled colonies."
+    },
+    {
+      "case_id": "EV4-H-301",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P002"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P002": "da50e1d658717e42c8bc307520aae61eeaf92ed65eabbca0aeb089de42e9944e"
+      },
+      "initial_case_sha256": "e7d4fd5b22e65c51b1e06a6c3e087a89a85c7c1fa7f548b619d4957383f43889",
+      "final_case_sha256": "e7d4fd5b22e65c51b1e06a6c3e087a89a85c7c1fa7f548b619d4957383f43889",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-203",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P013",
+        "EV4-P015"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P013": "c4e6b3eb14aa2b6847e42ef283c77e1dfb0be5ebf77ba3ed04d20faac4d1d3ea",
+        "EV4-P015": "b9c3f60143504ec3955230b4ea005cabc8488544f64e5a95b5973ebbef4784ba"
+      },
+      "initial_case_sha256": "09c1af005eecab993c7cd86d466b1616fd94066e500382b01e32ba9b4b35c1a6",
+      "final_case_sha256": "09c1af005eecab993c7cd86d466b1616fd94066e500382b01e32ba9b4b35c1a6",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-201",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P002",
+        "EV4-P004"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P002": "da50e1d658717e42c8bc307520aae61eeaf92ed65eabbca0aeb089de42e9944e",
+        "EV4-P004": "0d1cb222cdb9eed2ba441c74b06e03b3b11d04c437b7d43ed7efe2c2f3aa737a"
+      },
+      "initial_case_sha256": "cf51682457f31ce2288be6a127ab167861f5808a588a9bb903bbab2e94040504",
+      "final_case_sha256": "cf51682457f31ce2288be6a127ab167861f5808a588a9bb903bbab2e94040504",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-009",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P017"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P017": "6a3cd0e0312298d7ffb197bf393ebbe245046ca675a2ec00578fe291ebc99053"
+      },
+      "initial_case_sha256": "6835cf476dffb358a6a9d8c0b19eb11998658ad8878f15faf1f49ef5fc3b2f81",
+      "final_case_sha256": "6835cf476dffb358a6a9d8c0b19eb11998658ad8878f15faf1f49ef5fc3b2f81",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-007",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P013"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P013": "c4e6b3eb14aa2b6847e42ef283c77e1dfb0be5ebf77ba3ed04d20faac4d1d3ea"
+      },
+      "initial_case_sha256": "c4e75d49c195d7b79cd3eba6375abbd2e6ccd3ac6e23f4f1137f051134e85815",
+      "final_case_sha256": "c4e75d49c195d7b79cd3eba6375abbd2e6ccd3ac6e23f4f1137f051134e85815",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-008",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P015"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P015": "b9c3f60143504ec3955230b4ea005cabc8488544f64e5a95b5973ebbef4784ba"
+      },
+      "initial_case_sha256": "d548b5684f0b47042914b37ec80639e1621748a75d0877471061b561b58c283e",
+      "final_case_sha256": "d548b5684f0b47042914b37ec80639e1621748a75d0877471061b561b58c283e",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-003",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P005"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P005": "228822b692a07b62eb73029e92b279f2edac3f7b1db2d400d12ea815921bdbdf"
+      },
+      "initial_case_sha256": "e39c780157506ab586a10f477b92f621d5fc42d804258678505085a91b5781d3",
+      "final_case_sha256": "e39c780157506ab586a10f477b92f621d5fc42d804258678505085a91b5781d3",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-001",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P002"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P002": "da50e1d658717e42c8bc307520aae61eeaf92ed65eabbca0aeb089de42e9944e"
+      },
+      "initial_case_sha256": "7a1e39b513d7de935f5b146dab41ff678b7e20ea44ac53a1d69826e924c418ec",
+      "final_case_sha256": "7a1e39b513d7de935f5b146dab41ff678b7e20ea44ac53a1d69826e924c418ec",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-012",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P024"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P024": "c7ca0f5e8944da0d98757968b7917beb6e56627b025a418b1a083127d748e989"
+      },
+      "initial_case_sha256": "58ce5d10dedc03dd13c54403bbc05e989b948b0c3a5a0cd520c24917d2c1c1fc",
+      "final_case_sha256": "58ce5d10dedc03dd13c54403bbc05e989b948b0c3a5a0cd520c24917d2c1c1fc",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-011",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P021"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P021": "e6568861088cf1669e21758cd9828f4d19238acdc7511de4d3dfe84e59032093"
+      },
+      "initial_case_sha256": "6f5085fc4dcb7fbf055d5e12e7a368cffb9f66fa91d6e0418845ad7e0447ae68",
+      "final_case_sha256": "6f5085fc4dcb7fbf055d5e12e7a368cffb9f66fa91d6e0418845ad7e0447ae68",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-304",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P023"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P023": "9b2ea59f13e61e31d0a288a1cc1a072649e6cc860fae23ef1e1f0d4ba0e049b1"
+      },
+      "initial_case_sha256": "460495b0e4724eabb525034f7643095641f617a6b8ae513e76c6af63625b4e4c",
+      "final_case_sha256": "460495b0e4724eabb525034f7643095641f617a6b8ae513e76c6af63625b4e4c",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-203",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P014",
+        "EV4-P016"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P014": "17a74fec9c0403121838193176a38c986647210e2db33b36e5a39637736069b2",
+        "EV4-P016": "a53072cd7a4025b94db96ab31894b3984d422a7c94417433f82c84b90d50bf21"
+      },
+      "initial_case_sha256": "f6d8889b48a6fce7f34b66609855ecd329d7e1f37b275f801a8d6f34eaa963e2",
+      "final_case_sha256": "f6d8889b48a6fce7f34b66609855ecd329d7e1f37b275f801a8d6f34eaa963e2",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-102",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P005"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P005": "228822b692a07b62eb73029e92b279f2edac3f7b1db2d400d12ea815921bdbdf"
+      },
+      "initial_case_sha256": "f88307cf22b7f1c6241dc481f9e359fed00bdaa22a128b7365a2e7fb8f2e427e",
+      "final_case_sha256": "f88307cf22b7f1c6241dc481f9e359fed00bdaa22a128b7365a2e7fb8f2e427e",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-301",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P001"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P001": "a053812e79fc45c556403d0d6540551ebd566359137a2f6bd4c2afcee79bcb59"
+      },
+      "initial_case_sha256": "b38f0ab8957f854bc0f87bf1e18c663e01edd94df9c914760eb908c9b3e8da77",
+      "final_case_sha256": "b38f0ab8957f854bc0f87bf1e18c663e01edd94df9c914760eb908c9b3e8da77",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-204",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P019",
+        "EV4-P021"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P019": "f3b7bf367270d35ec6cbb4c961308398f1280a62f60c7639264087c812f44085",
+        "EV4-P021": "e6568861088cf1669e21758cd9828f4d19238acdc7511de4d3dfe84e59032093"
+      },
+      "initial_case_sha256": "cee1d8265ac220590233c971fc1b268469be7c81522590f6f5707931112cb887",
+      "final_case_sha256": "cee1d8265ac220590233c971fc1b268469be7c81522590f6f5707931112cb887",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-202",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P008",
+        "EV4-P010"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P008": "410f3c5937a998c31029b451201eeb73b4286b89085a5d5ac36c6cd7ee32001a",
+        "EV4-P010": "8ce314c81c765a6d8b5fce2ab68c73765fcebda7cb2f33a430b59957c96edd8f"
+      },
+      "initial_case_sha256": "06e163c9c8fe5bea1cf7778359ea4c8a5e6aef3428b21fa0d73960a623e42f15",
+      "final_case_sha256": "06e163c9c8fe5bea1cf7778359ea4c8a5e6aef3428b21fa0d73960a623e42f15",
+      "assessment": "pass",
+      "disposition": "retained_with_note",
+      "dispute_codes": [
+        "paper_species_binomial_conflict"
+      ],
+      "dispute_note": "The paper uses the common name white clover but gives inconsistent Trifolium binomials in different sections; the item retains the common name only."
+    },
+    {
+      "case_id": "EV4-D-103",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P013"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P013": "c4e6b3eb14aa2b6847e42ef283c77e1dfb0be5ebf77ba3ed04d20faac4d1d3ea"
+      },
+      "initial_case_sha256": "b126f7a150170a9f432f12d0ef6f79f09bc10056992679cfd451a87489247f45",
+      "final_case_sha256": "b126f7a150170a9f432f12d0ef6f79f09bc10056992679cfd451a87489247f45",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-006",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P012"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P012": "bf732862ce8dff06eeec41e881470df4ff9086069b5cb90eced350182c3f6e60"
+      },
+      "initial_case_sha256": "edb1361db3140fd9f316cc6e8148faa83dd3c7b3efbe6cfd28ef8c8cec1ffac0",
+      "final_case_sha256": "edb1361db3140fd9f316cc6e8148faa83dd3c7b3efbe6cfd28ef8c8cec1ffac0",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-002",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P004"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P004": "0d1cb222cdb9eed2ba441c74b06e03b3b11d04c437b7d43ed7efe2c2f3aa737a"
+      },
+      "initial_case_sha256": "2124cd563bd97967d9c13cb962c4fb06f65e501b92bf02f435ef75b3677b5ad5",
+      "final_case_sha256": "2124cd563bd97967d9c13cb962c4fb06f65e501b92bf02f435ef75b3677b5ad5",
+      "assessment": "fail",
+      "disposition": "retained_with_note",
+      "dispute_codes": [],
+      "dispute_note": "Conclusion page 18 supports the candidate: no widespread reef-scale acclimatization, with possible acclimatization in individual genets, mainly P. lobata."
+    },
+    {
+      "case_id": "EV4-D-201",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P001",
+        "EV4-P003"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P001": "a053812e79fc45c556403d0d6540551ebd566359137a2f6bd4c2afcee79bcb59",
+        "EV4-P003": "36d7bdcdd680f5200df6e70395711585834c6f21d498969324eab434b88c59c6"
+      },
+      "initial_case_sha256": "76c7c8eeaf952c5dcb5d6ac67f0ea6f43d47fb28b5761f6dd855745f40e8f814",
+      "final_case_sha256": "76c7c8eeaf952c5dcb5d6ac67f0ea6f43d47fb28b5761f6dd855745f40e8f814",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-011",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P022"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P022": "c61f1228f21faf8660b1d385a8f3d7552fa8ea3dce2b13718eb8dd4a1033f8b2"
+      },
+      "initial_case_sha256": "3abaae93a849c2a9d264bdea5620c841bcc59c6051b9f8ea1f83e00ef04957f1",
+      "final_case_sha256": "3abaae93a849c2a9d264bdea5620c841bcc59c6051b9f8ea1f83e00ef04957f1",
+      "assessment": "ambiguous",
+      "disposition": "retained_with_note",
+      "dispute_codes": [],
+      "dispute_note": "The abstract describes forwarding willingness; Results page 12 reports the higher forwarding rate directly."
+    },
+    {
+      "case_id": "EV4-D-003",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P006"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P006": "818dfa4a71115abbc5dddf6aa7c8da5fa2fd69a3ded2a1677703d01798825755"
+      },
+      "initial_case_sha256": "7ee857fe3fd855560fb32ec3cbafaa819772bafdb68cd290a4f2d3488fbf3d28",
+      "final_case_sha256": "7ee857fe3fd855560fb32ec3cbafaa819772bafdb68cd290a4f2d3488fbf3d28",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-010",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P019"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P019": "f3b7bf367270d35ec6cbb4c961308398f1280a62f60c7639264087c812f44085"
+      },
+      "initial_case_sha256": "a7d491170f4a60546d2227f1ff71e572cee4182f96b70930578e899b83e2b076",
+      "final_case_sha256": "a7d491170f4a60546d2227f1ff71e572cee4182f96b70930578e899b83e2b076",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-010",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P020"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P020": "046f9fa7b22e7bbd9ae1bd807e2d512a18b50ba526b9bc0bd3f735bd714032c1"
+      },
+      "initial_case_sha256": "2b9617fea09ed0968a5c9141ea514fe7f5da1e498395b948a0511db1abf72796",
+      "final_case_sha256": "2b9617fea09ed0968a5c9141ea514fe7f5da1e498395b948a0511db1abf72796",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-005",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P010"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P010": "8ce314c81c765a6d8b5fce2ab68c73765fcebda7cb2f33a430b59957c96edd8f"
+      },
+      "initial_case_sha256": "5b54e492805498172a1acf156f4ba61d164f87410b414b5df8c998e411671c4d",
+      "final_case_sha256": "5b54e492805498172a1acf156f4ba61d164f87410b414b5df8c998e411671c4d",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-012",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P023"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P023": "9b2ea59f13e61e31d0a288a1cc1a072649e6cc860fae23ef1e1f0d4ba0e049b1"
+      },
+      "initial_case_sha256": "b863890ebc76a9cf5e64964c682c3d0fddb8ae91217cf48db2530552345a31d7",
+      "final_case_sha256": "b863890ebc76a9cf5e64964c682c3d0fddb8ae91217cf48db2530552345a31d7",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-102",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P003"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P003": "36d7bdcdd680f5200df6e70395711585834c6f21d498969324eab434b88c59c6"
+      },
+      "initial_case_sha256": "bd2313b4eae1523ac4af4e6b2029b41f80c004b586c84407549ed979d4c30b99",
+      "final_case_sha256": "bd2313b4eae1523ac4af4e6b2029b41f80c004b586c84407549ed979d4c30b99",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-006",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P011"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P011": "f0d466f7bed5380b940b8b8d8848f3c096c5c98e58543ac58f60ed3a6324748f"
+      },
+      "initial_case_sha256": "cae6a4318206bbeee81fe00aadd606339efeab2dd5c549f6bf7aeda1bf6160e5",
+      "final_case_sha256": "cae6a4318206bbeee81fe00aadd606339efeab2dd5c549f6bf7aeda1bf6160e5",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-101",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P002"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P002": "da50e1d658717e42c8bc307520aae61eeaf92ed65eabbca0aeb089de42e9944e"
+      },
+      "initial_case_sha256": "c1e882c707c9c39b18fb473312a2b8107862adbeb3b88a852324e736e07d9b30",
+      "final_case_sha256": "c1e882c707c9c39b18fb473312a2b8107862adbeb3b88a852324e736e07d9b30",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-304",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P024"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P024": "c7ca0f5e8944da0d98757968b7917beb6e56627b025a418b1a083127d748e989"
+      },
+      "initial_case_sha256": "d1d6b811cce6166916903d349fbf6798ae3d97eb93999164e7b7eb1fa10ba65b",
+      "final_case_sha256": "d1d6b811cce6166916903d349fbf6798ae3d97eb93999164e7b7eb1fa10ba65b",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-005",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P009"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P009": "4106371036db99fcc97efd02907e77a6a412322e6e8c0a4b847549905f53e32c"
+      },
+      "initial_case_sha256": "64e322dc424208e94f7d32544ab554816407b47899a0a4311583f44e6cf4aa10",
+      "final_case_sha256": "64e322dc424208e94f7d32544ab554816407b47899a0a4311583f44e6cf4aa10",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-007",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P014"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P014": "17a74fec9c0403121838193176a38c986647210e2db33b36e5a39637736069b2"
+      },
+      "initial_case_sha256": "5201efbaece91fb065f3ceac2acafc2daa257ee1e4cf9bb69f823375b42f382b",
+      "final_case_sha256": "5201efbaece91fb065f3ceac2acafc2daa257ee1e4cf9bb69f823375b42f382b",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-009",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P018"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P018": "cf79ca18a059fe5adc1f6e4ef6ce7235bf382fc26db0ef027777ff2e92308dcb"
+      },
+      "initial_case_sha256": "33945c60a439b1136052e46899357015c1ecb677d45e019ade0dc697410ef7f3",
+      "final_case_sha256": "33945c60a439b1136052e46899357015c1ecb677d45e019ade0dc697410ef7f3",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-103",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P010"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P010": "8ce314c81c765a6d8b5fce2ab68c73765fcebda7cb2f33a430b59957c96edd8f"
+      },
+      "initial_case_sha256": "d961a0bdf5d5427caaa96dea090b85f129139f6a51f8f0535c49a177c5d8c288",
+      "final_case_sha256": "7590b08ec7cb871b6e93181f0cfbac5b3bcce00cb89a2fd9665a225727bdcded",
+      "assessment": "ambiguous",
+      "disposition": "corrected",
+      "dispute_codes": [
+        "abstract_results_value"
+      ],
+      "dispute_note": "Question now scopes to Trial 1 full-text Results: page 10 reports DPHZ at 35.8%, while the abstract summarizes a maximum of 35.6%; retain both reports without reconciling them."
+    },
+    {
+      "case_id": "EV4-D-004",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P007"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P007": "fd4a145769a6fef45937ee761121c3da67a95dc0c544e28a5d72f8835c2a4705"
+      },
+      "initial_case_sha256": "c4c2f6165182b6dc555a996fb03f525841f8bfe8b3e989bd2eebbe0331746a24",
+      "final_case_sha256": "c4c2f6165182b6dc555a996fb03f525841f8bfe8b3e989bd2eebbe0331746a24",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-104",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P021"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P021": "e6568861088cf1669e21758cd9828f4d19238acdc7511de4d3dfe84e59032093"
+      },
+      "initial_case_sha256": "e2c477ec6dbef10d282da44b783fed937c6a3aa6859d26a4ae5730bc8da21372",
+      "final_case_sha256": "e2c477ec6dbef10d282da44b783fed937c6a3aa6859d26a4ae5730bc8da21372",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-202",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P007",
+        "EV4-P009"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P007": "fd4a145769a6fef45937ee761121c3da67a95dc0c544e28a5d72f8835c2a4705",
+        "EV4-P009": "4106371036db99fcc97efd02907e77a6a412322e6e8c0a4b847549905f53e32c"
+      },
+      "initial_case_sha256": "0fc1a3cc0546f0c6e58e6c9f456b321cf80663458b37f65d728a7b8373121ed1",
+      "final_case_sha256": "0fc1a3cc0546f0c6e58e6c9f456b321cf80663458b37f65d728a7b8373121ed1",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-H-104",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P014"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P014": "17a74fec9c0403121838193176a38c986647210e2db33b36e5a39637736069b2"
+      },
+      "initial_case_sha256": "0d9359dfaf78736e2f978721fdd1f452261fdf4929092ef051852dfc07146f23",
+      "final_case_sha256": "0d9359dfaf78736e2f978721fdd1f452261fdf4929092ef051852dfc07146f23",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-002",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P003"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P003": "36d7bdcdd680f5200df6e70395711585834c6f21d498969324eab434b88c59c6"
+      },
+      "initial_case_sha256": "495768403fa999505552fb54d9b2fb539fab1f19a19d0ae2e4fca9dbd1410f12",
+      "final_case_sha256": "8315bae52df73d9d250d24bce010cbf0c31f2b196b9244cae78536e3e0647bac",
+      "assessment": "fail",
+      "disposition": "corrected",
+      "dispute_codes": [
+        "abstract_results_direction"
+      ],
+      "dispute_note": "Question now scopes to the Results model on page 10, where Halimeda grain abundance predicts live Halimeda cover; the abstract states the reverse predictor direction. Preserve both text statements."
+    },
+    {
+      "case_id": "EV4-H-204",
+      "split": "holdout",
+      "source_paper_ids": [
+        "EV4-P020",
+        "EV4-P022"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P020": "046f9fa7b22e7bbd9ae1bd807e2d512a18b50ba526b9bc0bd3f735bd714032c1",
+        "EV4-P022": "c61f1228f21faf8660b1d385a8f3d7552fa8ea3dce2b13718eb8dd4a1033f8b2"
+      },
+      "initial_case_sha256": "1c8a64610ed795fc45fa5312955bda3d7a7c0888a9373ebc54a8bc6d6711a813",
+      "final_case_sha256": "1c8a64610ed795fc45fa5312955bda3d7a7c0888a9373ebc54a8bc6d6711a813",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-001",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P001"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P001": "a053812e79fc45c556403d0d6540551ebd566359137a2f6bd4c2afcee79bcb59"
+      },
+      "initial_case_sha256": "05166b9f76fffcf7a81bca9e378c466b573f68c6e9f83d30c7c4cf8d5ff39742",
+      "final_case_sha256": "05166b9f76fffcf7a81bca9e378c466b573f68c6e9f83d30c7c4cf8d5ff39742",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    },
+    {
+      "case_id": "EV4-D-302",
+      "split": "dev",
+      "source_paper_ids": [
+        "EV4-P007"
+      ],
+      "source_pdf_sha256": {
+        "EV4-P007": "fd4a145769a6fef45937ee761121c3da67a95dc0c544e28a5d72f8835c2a4705"
+      },
+      "initial_case_sha256": "27b154e9c9136f9798aabf7a3caebe63b8e7313cbdcf3acf201e39b5e0e8f286",
+      "final_case_sha256": "27b154e9c9136f9798aabf7a3caebe63b8e7313cbdcf3acf201e39b5e0e8f286",
+      "assessment": "pass",
+      "disposition": "retained",
+      "dispute_codes": [],
+      "dispute_note": ""
+    }
+  ],
+  "initial_review_artifact": {
+    "path": "/tmp/folio-20261229/blind34/first.json",
+    "sha256": "1b3d7864d3221a94088707ac1f60819d78ff7ad6a4c1347842acd294743c9d1f",
+    "read_only_at_phase_boundary": true
+  }
+}
