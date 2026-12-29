@@ -57,3 +57,44 @@ def test_isolated_order_replay() -> None:
     }
     for axis, key in (("complete", "E.complete"), ("support", "E.support.1")):
         assert report["order"][axis]["changes"] == {key: ["unsupported", "value_unit"]}
+
+
+def test_reject_modified_archive_without_echo(tmp_path: Path) -> None:
+    """拒绝改分、错序、协议漂移和附带敏感字段，失败时不回显输入。"""
+    archive = SCRIPT.parent / "baselines/review-order.v1"
+    public = tmp_path / "08-order-public.json"
+    protocol = tmp_path / "08-order-protocol.json"
+    public.write_bytes((archive / public.name).read_bytes())
+    protocol.write_bytes((archive / protocol.name).read_bytes())
+    original = public.read_bytes()
+    for change in ("score", "order", "token", "protocol"):
+        record = json.loads(original)
+        run = record["samples"]["reverse"]
+        if change == "score":
+            run["marks"][0]["complete"] = "pass"
+        elif change == "order":
+            run["order"].reverse()
+        elif change == "token":
+            record["token"] = "demo-private-marker"
+        else:
+            protocol.write_text("demo-private-marker")
+        public.write_bytes(
+            original
+            if change == "protocol"
+            else json.dumps(record, ensure_ascii=False, indent=2).encode()
+        )
+        result = _replay(tmp_path)
+        assert result.returncode != 0 and not result.stdout
+        assert result.stderr.strip() == "盲评归档校验失败"
+
+
+def test_published_report_matches_replay_and_has_no_role_credentials() -> None:
+    """冻结报告可独立逐字复算，归档只含匿名题目摘要和短码。"""
+    archive = SCRIPT.parent / "baselines/review-order.v1"
+    assert _replay().stdout == (archive / "no-human-review.json").read_text()
+    for path in archive.glob("*.json"):
+        data = path.read_text()
+        assert '"token"' not in data and "private.key" not in data
+    record = json.loads((archive / "08-order-public.json").read_bytes())
+    for run in record["samples"].values():
+        assert set(run) == {"order", "start", "finish", "marks", "output_sha256"}

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -95,6 +96,22 @@ def replay(directory: Path):
         "answer_source": record["answer_source"],
         "grading_source": record["grading_source"],
         "public_sha256": PUBLIC_SHA256,
+        "protocol_sha256": record["protocol_sha256"],
+        "judge": record["judge"],
+        "resolved_snapshot": record["resolved_snapshot"],
+        "usage": record["usage"],
+        "cost": record["cost"],
+        "missing_trials": 0,
+        "verified_runs": {
+            role: {
+                "start": run["start"],
+                "finish": run["finish"],
+                "input_sha256": record["hashes"][role],
+                "output_sha256": run["output_sha256"],
+            }
+            for role, run in runs.items()
+        },
+        "reference_scope": "synthetic_whole_answer_only",
         "command_template": "agy --mode plan --model gemini-helium-high --print-timeout 300s -p '<anonymous prompt>'",
         "replay_command": "backend/.venv/bin/python -B eval/review_order.py",
         "gap_seconds": gap.total_seconds(),
@@ -112,4 +129,10 @@ def replay(directory: Path):
 
 
 if __name__ == "__main__":
-    print(json.dumps(replay(DIRECTORY), ensure_ascii=False, indent=2))
+    try:
+        if len(sys.argv) > 2:
+            raise ValueError
+        result = replay(Path(sys.argv[1]) if len(sys.argv) == 2 else DIRECTORY)
+    except (OSError, ValueError, KeyError, TypeError):
+        sys.exit("盲评归档校验失败")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
