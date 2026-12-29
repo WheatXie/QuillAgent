@@ -50,6 +50,7 @@ class ModelSettings:
     answer_instruction: str = ""
     expanded_context: bool = False
     supports_vision: bool = False
+    max_output_tokens: int | None = None
 
     @property
     def configured(self) -> bool:

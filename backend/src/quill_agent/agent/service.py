@@ -1536,7 +1536,9 @@ async def _prepare_agent_run(
         tracing.pause_available()
     # 选择器只收问题片段，在读取历史的事务结束后调用。
     restored = scope.pause.payload if scope.pause and choice.resume_id else {}
-    if "step" not in restored and not (choice.snapshot and choice.snapshot.visual):
+    dynamic = bool(restored.get("dynamic")) if choice.resume_id else choice.dynamic
+    # 等预算的两臂均不另发历史选择模型请求。
+    if not dynamic and "step" not in restored and not (choice.snapshot and choice.snapshot.visual):
         memory = await _select_agent_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
@@ -1551,10 +1553,14 @@ async def _prepare_agent_run(
     initial = cfg.build_initial_state(content, memory.messages())
     # 接续遵循原研究的选择，客户端不能临时扩大委派范围。
     initial["team"] = bool(restored.get("team")) if choice.resume_id else choice.team
-    initial["brief"] = memory.brief
-    initial["answer_instruction"] = settings.answer_instruction + selected.prompt
-    initial["expanded_context"] = settings.expanded_context
-    initial["recalled_questions"] = [turn.question for turn in memory.recalled]
+    if dynamic and not (choice.snapshot and choice.snapshot.visual):
+        initial["team_policy"] = "dynamic"
+    initial.update(
+        brief=memory.brief,
+        answer_instruction=settings.answer_instruction + selected.prompt,
+        expanded_context=settings.expanded_context,
+        recalled_questions=[turn.question for turn in memory.recalled],
+    )
     receipt = memory.receipt()
     if "step" in restored:
         receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
@@ -1691,6 +1697,9 @@ async def _emit_agent_final(
     receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
     if receipt["total_tokens"] is not None:
         receipt["total_tokens"] += receipt.get("selection_tokens", 0)
+    if meter := final_event.get("turn_budget"):
+        receipt["turn_budget"] = meter
+        receipt["total_tokens"] = meter["tokens"]
     result = await _write_turn(
         session_id,
         content,
@@ -1860,6 +1869,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     mode: schemas.ChatMode | None = None,
     resume_id: str | None = None,
     team: bool = False,
+    team_policy: str | None = None,
     snapshot: reading.Snapshot | None = None,
 ) -> AsyncGenerator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
@@ -1885,7 +1895,13 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                     content,
                     settings=settings,
                     scoped_file_id=file_id if qa_scope == "file" else None,
-                    choice=pauses.Continuation(effort, resume_id, team=team, snapshot=snapshot),
+                    choice=pauses.Continuation(
+                        effort,
+                        resume_id,
+                        team=team,
+                        dynamic=team_policy == "dynamic",
+                        snapshot=snapshot,
+                    ),
                 )
                 if mode == "agent"
                 else _stream_qa_events(
