@@ -1,42 +1,298 @@
 """对话中的项目步骤审阅。项目约定和步骤共用乐观锁与记忆总开关。"""
 
+from collections.abc import Sequence
 from hashlib import sha256
+from typing import Any, Literal
 
+from pydantic import Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
-from quill_agent.agent import agreements
-from quill_agent.db.models import Project, Session, new_id
+from quill_agent.agent import agreements, procedures
+from quill_agent.db.models import File, Message, Project, Session, new_id
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.studio.types import Record
+
+type Behavior = Literal[
+    "source_before_claim",
+    "units_before_comparison",
+    "surface_conflict",
+    "check_sample_scope",
+    "mark_evidence_limitations",
+]
+type Signal = Literal["correction", "confirmation", "conflict"]
+LABELS = {
+    "check_source": "下结论前核对原文出处",
+    "check_units": "比较数值前核对单位和量纲",
+    "compare_conflicts": "并列核对相互冲突的证据",
+    "check_sample": "核对样本范围和适用条件",
+    "mark_limitations": "说明证据的局限性",
+}
+
+
+class Feedback(agreements.Revision):
+    """反馈只指向本会话已提交的回答，工具状态由宿主解析。"""
+
+    message_id: str = Field(min_length=1, max_length=32)
+    behavior: Behavior
+    signal: Signal
+
+
+class Decision(agreements.Revision):
+    """审阅针对完整视图的一项，改动需另行审批。"""
+
+    behavior: Behavior
+    action: Literal["approve", "reject", "revoke", "forget"]
+
+
+class Source(Record):
+    """只展示可追溯指针，原文仍留在原消息里。"""
+
+    session_id: str
+    message_id: str
+    signal: Signal
+    tool: str
+    evidence_id: str
+    file_id: str
+    file_revision: int
+    block_id: str
+
+
+class Item(Record):
+    """一项研究步骤及其支持来源。"""
+
+    behavior: Behavior
+    action: str
+    label: str
+    status: Literal["observing", "pending", "approved", "conflict", "stale", "rejected", "revoked"]
+    sources: list[Source]
 
 
 class View(agreements.Revision):
     """实验开关与当前会话可见的步骤。"""
 
     enabled: bool
-    items: list[str]
+    items: list[Item]
 
 
-async def review(db: AsyncSession, session_id: str, form: agreements.Switch | None = None) -> View:
+class Ledger(Record):
+    """只保存反馈指针。关闭后重新启用会轮换代号。"""
+
+    generation: str = Field(default_factory=new_id)
+    signals: list[Feedback] = Field(default_factory=list, max_length=procedures.MAX_SOURCES)
+    decisions: dict[Behavior, Literal["approved", "rejected", "revoked"]] = Field(
+        default_factory=dict
+    )
+
+
+def capture(
+    refs: Sequence[schemas.MessageRef], trace: list[dict[str, Any]], generation: str, epoch: int
+) -> dict[str, Any] | None:
+    """只登记纯只读回合中实际进入最终引用的第一个受控来源。"""
+    if not generation or any(
+        t.get("name") not in procedures.READ_TOOLS | {"list_files"} or t.get("ok") is not True
+        for t in trace
+    ):
+        return None
+    reads = {
+        eid: t["name"]
+        for t in trace
+        if t["name"] in procedures.READ_TOOLS
+        for eid in t.get("evidence_ids", [])
+    }
+    for ref in refs:
+        if (
+            not ref.get("locatable")
+            or not ref.get("file_hash")
+            or not ref.get("block_id")
+            or not ref.get("file_id")
+        ):
+            continue
+        for eid in ref.get("evidence_ids", []):
+            if eid in reads:
+                return {
+                    "generation": generation,
+                    "epoch": epoch,
+                    "evidence_id": eid,
+                    "tool": reads[eid],
+                    "block_id": ref.get("block_id"),
+                    "file_id": ref.get("file_id"),
+                }
+    return None
+
+
+async def _source(
+    db: AsyncSession, current: agreements.View, project: Project, generation: str, signal: Feedback
+) -> Source | None:
+    answer = await db.scalar(
+        select(Message)
+        .join(Session)
+        .where(
+            Message.id == signal.message_id,
+            Session.project_id == project.id,
+            Message.role == "assistant",
+            Message.memory_excluded.is_(False),
+        )
+    )
+    if not answer:
+        return None
+    receipt = answer.procedure_receipt
+    context = answer.research_context or {}
+    live = {i.id for i in current.items if i.status == "confirmed"}
+    if (
+        not receipt
+        or receipt["generation"] != generation
+        or not set(context.get("agreement_ids", [])).issubset(live)
+    ):
+        return None
+    session = await db.get(Session, answer.session_id)
+    if (
+        not session
+        or session.project_id != project.id
+        or session.memory_epoch != receipt["epoch"]
+        or not schemas.memory_out(session)["enabled"]
+    ):
+        return None
+    file = await db.get(File, receipt["file_id"])
+    if (
+        not file
+        or file.project_id != project.id
+        or file.deleted_at
+        or file.updated_at > answer.created_at
+        or file.status not in ("ready", "enriching", "done")
+        or not any(
+            ref.get("file_id") == file.id
+            and ref.get("block_id") == receipt["block_id"]
+            and ref.get("parse_revision") == file.parse_revision
+            and ref.get("file_hash") == file.content_hash
+            and receipt["evidence_id"] in ref.get("evidence_ids", [])
+            and ref.get("locatable")
+            for ref in answer.refs
+        )
+    ):
+        return None
+    return Source(
+        session_id=session.id,
+        message_id=answer.id,
+        signal=signal.signal,
+        tool=receipt["tool"],
+        evidence_id=receipt["evidence_id"],
+        file_id=file.id,
+        file_revision=file.parse_revision,
+        block_id=receipt["block_id"],
+    )
+
+
+def _item(project_id: str, key: Behavior, ledger: Ledger, sources: list[Source]) -> Item:
+    action = procedures.ACTIONS[key]
+    events = [
+        procedures.Event(project_id, s.session_id, 0, key, s.signal, s.message_id, s.tool, True)
+        for s in sources
+    ]
+    task = next(name for name, actions in procedures.TASKS.items() if action in actions)
+    item = Item(
+        behavior=key, action=action, label=LABELS[action], status="observing", sources=sources
+    )
+    if len(sources) != sum(s.behavior == key for s in ledger.signals):
+        item.status = "stale"
+    elif any(s.signal == "conflict" for s in sources):
+        item.status = "conflict"
+    elif procedures.derive(events, project_id=project_id, cutoff=1, task=task):
+        item.status = ledger.decisions.get(key, "pending")
+    return item
+
+
+async def _items(
+    db: AsyncSession, current: agreements.View, project: Project, ledger: Ledger, generation: str
+) -> list[Item]:
+    groups: dict[Behavior, list[Source]] = {}
+    for signal in ledger.signals:
+        group = groups.setdefault(signal.behavior, [])
+        if source := await _source(db, current, project, generation, signal):
+            group.append(source)
+    return [_item(project.id, key, ledger, sources) for key, sources in groups.items()]
+
+
+def _decide(ledger: Ledger, view: View, form: Decision) -> None:
+    key = form.behavior
+    item = next((i for i in view.items if i.behavior == key), None)
+    if not item:
+        raise ApiError(ErrorCode.MEMORY_CONFLICT)
+    if form.action == "forget":
+        ledger.signals = [s for s in ledger.signals if s.behavior != key]
+        ledger.decisions.pop(key, None)
+    elif item.status == "pending" and form.action in ("approve", "reject"):
+        ledger.decisions[key] = "approved" if form.action == "approve" else "rejected"
+    elif item.status == "approved" and form.action == "revoke":
+        ledger.decisions[key] = "revoked"
+    else:
+        raise ApiError(ErrorCode.MEMORY_CONFLICT)
+
+
+def _record(ledger: Ledger, form: Feedback) -> None:
+    previous = next((s for s in ledger.signals if s.message_id == form.message_id), None)
+    if previous:
+        ledger.signals.remove(previous)
+        ledger.decisions.pop(previous.behavior, None)
+    if len(ledger.signals) >= procedures.MAX_SOURCES:
+        raise ApiError(ErrorCode.MEMORY_CONFLICT, "已有五条来源，请先遗忘不再需要的步骤")
+    ledger.decisions.pop(form.behavior, None)
+    ledger.signals.insert(0, form)
+
+
+async def snapshot(
+    db: AsyncSession,
+    current: agreements.View,
+    project: Project,
+    session: Session,
+    gate: agreements.Gate,
+) -> tuple[View, Ledger | None, str]:
+    """审阅、回执及研究提示依赖同一批核验后的来源。"""
+    active = current.active and schemas.memory_out(session)["enabled"]
+    ledger = Ledger.model_validate(project.procedures) if project.procedures and active else None
+    generation = f"{gate.version}:{ledger.generation}" if ledger else ""
+    items = await _items(db, current, project, ledger, generation) if ledger else []
+    token = sha256(
+        f"{session.id}:{session.memory_epoch}:{current.version}:{items}".encode()
+    ).hexdigest()
+    view = View(version=token, enabled=bool(ledger), items=items)
+    return view, ledger, generation
+
+
+async def review(
+    db: AsyncSession, session_id: str, form: agreements.Switch | Feedback | Decision | None = None
+) -> View:
     """不同项目、会话、版本间的审阅请求不可互换。"""
     session = await db.get(Session, session_id)
     if not session:
         raise ApiError(ErrorCode.SESSION_MISSING)
     current, version, gate = await agreements.load(db, session.project_id, lock=form is not None)
-    project = await db.get(Project, session.project_id)
-    if not project:
-        raise ApiError(ErrorCode.PROJECT_MISSING)
-    active = current.active and schemas.memory_out(session)["enabled"]
-    token = sha256(f"{session.id}:{session.memory_epoch}:{current.version}".encode()).hexdigest()
+    project = await db.get_one(Project, session.project_id)
+    view, ledger, generation = await snapshot(db, current, project, session, gate)
     if not form:
-        return View(version=token, enabled=bool(project.procedures and active), items=[])
-    if not active:
+        return view
+    if (
+        not current.active
+        or not schemas.memory_out(session)["enabled"]
+        or (not ledger and not isinstance(form, agreements.Switch))
+    ):
         raise ApiError(ErrorCode.MEMORY_DISABLED)
-    if token != form.version or not await agreements.advance(db, project.id, version, gate, True):
+    if view.version != form.version or not await agreements.advance(
+        db, project.id, version, gate, True
+    ):
         raise ApiError(ErrorCode.MEMORY_CONFLICT)
-    if bool(project.procedures) != form.enabled:
-        project.procedures = {"generation": new_id()} if form.enabled else None
+    if isinstance(form, agreements.Switch):
+        ledger = (ledger or Ledger()) if form.enabled else None
+    elif ledger and isinstance(form, Feedback):
+        source = await _source(db, current, project, generation, form)
+        if not source or source.session_id != session_id:
+            raise ApiError(ErrorCode.MEMORY_CONFLICT)
+        _record(ledger, form)
+    elif ledger and isinstance(form, Decision):
+        _decide(ledger, view, form)
+    project.procedures = ledger.model_dump() if ledger else None
     await db.flush()
-    view = await review(db, session_id)
+    result = await review(db, session_id)
     await db.commit()
-    return view
+    return result

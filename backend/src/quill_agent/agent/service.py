@@ -18,7 +18,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import governance, pauses, reading, studio_tools, tracing, vision
+from quill_agent.agent import (
+    governance,
+    pauses,
+    procedure_review,
+    reading,
+    studio_tools,
+    tracing,
+    vision,
+)
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -444,6 +452,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     research_context: schemas.ResearchContext | None = None,
     pause_id: str | None = None,
     policy: governance.Policy | None = None,
+    trace: list[dict[str, Any]] | None = None,
 ) -> TurnResult:
     """把一轮的两条消息和会话状态放在一个事务里提交。"""
     now = utcnow()
@@ -480,6 +489,10 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             or (research_context and not research_context["enabled"])
             or not await governance.enabled(db, row)
         )
+        if policy and trace and not assistant.memory_excluded and policy.epoch == row.memory_epoch:
+            assistant.procedure_receipt = procedure_review.capture(
+                assistant.refs, trace, policy.generation, policy.epoch
+            )
         db.add_all([user, assistant])
         if (
             policy
@@ -1701,6 +1714,7 @@ async def _emit_agent_final(
         research_context=receipt,
         pause_id=ctx.scope.pause.id if ctx.scope.pause else None,
         policy=ctx.scope.policy,
+        trace=trace,
     )
     yield {"type": "text", "delta": reply}
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}

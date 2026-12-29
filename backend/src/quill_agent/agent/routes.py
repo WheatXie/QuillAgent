@@ -455,3 +455,19 @@ async def toggle_procedures(
 ) -> procedure_review.View:
     """显式启用实验，关闭时清除项目步骤。"""
     return await procedure_review.review(db, session_id, form)
+
+
+@router.post("/sessions/{session_id}/procedures/feedback")
+async def procedure_feedback(
+    session_id: str, form: procedure_review.Feedback, db: SessionDep
+) -> procedure_review.View:
+    """用户对已提交的回答明确确认或纠正。"""
+    return await procedure_review.review(db, session_id, form)
+
+
+@router.post("/sessions/{session_id}/procedures/review")
+async def decide_procedure(
+    session_id: str, form: procedure_review.Decision, db: SessionDep
+) -> procedure_review.View:
+    """另行审阅具体版本的步骤。"""
+    return await procedure_review.review(db, session_id, form)

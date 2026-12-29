@@ -57,6 +57,7 @@ class Policy:
     proposal: agreements.Add | None = None
     revision: int | None = None
     fingerprint: str | None = None
+    generation: str = ""
 
     @property
     def ids(self) -> tuple[str, ...]:
@@ -91,7 +92,7 @@ async def enabled(db: AsyncSession, session: Session) -> bool:
 
 async def bind(db: AsyncSession, session: Session, question: str, file_id: str | None) -> Policy:
     """只从当前会话所属项目取数。明确改口的本轮也不再带入旧值。"""
-    current, _, _ = await agreements.load(
+    current, _, gate = await agreements.load(
         db, session.project_id, session_enabled=schemas.memory_out(session)["enabled"]
     )
     if not current.active or not schemas.memory_out(session)["enabled"]:
@@ -108,6 +109,8 @@ async def bind(db: AsyncSession, session: Session, question: str, file_id: str |
         for item in current.items
         if item.status == "confirmed" and (not request or item.key != request.key)
     )
+    project = await db.get(Project, session.project_id)
+    generation = project.procedures["generation"] if project and project.procedures else ""
     return Policy(
         True,
         current.version,
@@ -116,6 +119,7 @@ async def bind(db: AsyncSession, session: Session, question: str, file_id: str |
         proposal,
         file.parse_revision if file else None,
         file.content_hash if file else None,
+        f"{gate.version}:{generation}" if generation else "",
     )
 
 
