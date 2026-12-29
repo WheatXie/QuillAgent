@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from qa_lib.attribution import HEADER, Row, digest, require
+from qa_lib.case_projection import v1_measurements
 from qa_lib.case_registry import ADAPTERS
 from qa_lib.catalog import EVAL_BY_ID
 from qa_lib.coverage_v1 import FROZEN, expected_groups
@@ -59,7 +60,7 @@ def _trial_digest(group: Row) -> str:
                 row["paper_group_id"],
                 controls.get(task),
                 reason,
-                sorted(obs["measurements"]),
+                v1_measurements(group["ledger"]["run"]["dataset"], obs["measurements"]),
             )
         )
     return digest(sorted(terms))
