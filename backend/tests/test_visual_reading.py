@@ -153,6 +153,9 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
             too_big["reading_context"]["selection"]["box"] = [0, 0, 1, 1]
             cases = [
                 (no_auth, "授权"),
+                (no_auth | {"content": "我框的这块是什么颜色？"}, "授权"),
+                (baseline | {"content": "这个框里颜色如何？不要发图"}, "未发送"),
+                (baseline | {"content": "这两块选区的颜色一样吗？"}, "哪一处"),
                 (no_auth | {"content": "框线是虚线还是实线？"}, "授权"),
                 (no_auth | {"content": "读一下热图里的值"}, "授权"),
                 (baseline | {"model": "vision-pro"}, "视觉能力"),
@@ -184,6 +187,12 @@ def test_structural_question_ignores_grant(
             body = _paper(desk)
             for prompt in (
                 "解释选区",
+                "总结我框的这块文字",
+                "我框选的区域里提到了哪些颜色？",
+                "Which colors are mentioned in this selection?",
+                "我圈出的这块颜色有什么含义？",
+                "Change the color of the selected area.",
+                "Read the values in this selection.",
                 "热图上我的批注是什么颜色？",
                 "热图颜色映射的原理是什么？",
                 "怎么更改热图的颜色？",
@@ -333,7 +342,16 @@ def test_general_figure_reading_is_isolated(
             body = _paper(desk)
             base = f"sessions/{desk.session_id}"
             await api.put(base + "/memory", json={"enabled": True, "brief": "PRIVATE_BRIEF"})
-            for prompt in ("这张图里蓝线是虚线吗", "看看选中的图里有什么"):
+            for prompt in (
+                "这张图里蓝线是虚线吗",
+                "看看选中的图里有什么",
+                "请根据已框选的区域说明颜色分布。",
+                "我框的这块是什么颜色？",
+                "我圈出的这块图画了什么？",
+                "这个框里哪边颜色更深？",
+                "What colours do you see in the selected region?",
+                "Is the line in this selection dashed?",
+            ):
                 result = await api.post(
                     base + "/turns/stream", json=body | {"content": prompt, "team": True}
                 )
