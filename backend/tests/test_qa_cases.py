@@ -1,6 +1,7 @@
 """逐题产物只收录登记判据，执行、质量与归档互相独立。"""
 
 import json
+import subprocess
 import sys
 from dataclasses import replace
 from hashlib import sha256
@@ -11,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from qa_lib import cases_qasper  # noqa: E402
 from qa_lib.case_projection import Adapter, Group, Row  # noqa: E402
 from qa_lib.case_registry import ADAPTERS, project_cases  # noqa: E402
 from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
@@ -48,6 +50,57 @@ def test_state_current_trials_are_separate_from_history(tmp_path: Path) -> None:
             assert all(
                 term not in text for term in ["FlashAttention", "[E99]", "final_answer", "call_id"]
             )
+
+
+def test_qasper_frozen_replay_projects_two_complete_variant_groups() -> None:
+    """Project only pinned QASPER case statuses, coverage exclusions, and retrieval failures."""
+    raw = subprocess.run(
+        [sys.executable, "-S", str(ROOT / "eval/qasper_evidence.py")],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout
+    detail = project_cases("qasper-evidence", raw)
+
+    assert detail["reason"] is None
+    assert len(detail["groups"]) == 2
+    for group in detail["groups"]:
+        summary = group["summary"]
+        assert group["ledger"]["run"]["source"] == "frozen_replay"
+        assert group["grading_source"] == "local_execution"
+        assert summary["unique_cases"] == summary["total_trials"] == 1005
+        assert summary["eligible"] == summary["regular"]["eligible"] == 888
+        assert summary["counts"]["skipped"] == 117
+        assert summary["negative_controls"]["total"] == 0
+        assert summary["categories"]["RETRIEVAL"] == summary["regular"]["failed"]
+        assert len(group["observations"]) == 1005
+        assert [obs["trial_id"] for obs in group["observations"]] == [
+            row["trial_id"] for row in group["ledger"]["rows"]
+        ]
+        assert all(obs["reason"] == "excluded" for obs in group["observations"] if obs["reason"])
+        assert all(row["failure"]["earliest_stage"] == "retrieval" for row in group["ledger"]["rows"] if row["status"] == "failed")
+
+
+def test_qasper_adapter_refuses_missing_and_mismatched_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No snapshot and wrong fingerprint yield an explicit gap with no fabricated rows."""
+    raw = subprocess.run(
+        [sys.executable, "-S", str(ROOT / "eval/qasper_evidence.py")],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout
+    payload = json.loads(raw)
+    payload["snapshot_sha256"] = "0" * 64
+    mismatch = project_cases("qasper-evidence", json.dumps(payload).encode())
+    assert mismatch["reason"] == "fingerprint_mismatch"
+    assert mismatch["groups"] == []
+
+    monkeypatch.setattr(cases_qasper, "_SNAPSHOT_PATH", tmp_path / "missing.json.gz")
+    missing = project_cases("qasper-evidence", raw)
+    assert missing["reason"] == "missing_resource"
+    assert missing["groups"] == []
 
 
 def _case(task: str, *violations: str) -> Row:

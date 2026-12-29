@@ -1682,6 +1682,36 @@
         }
       ],
       "caveat": "探索性标注位置诊断，不能推断答案正确率。原窗至多 900 字符，另两项各至多 450 字符。"
+    },
+    {
+      "id": "qasper-evidence-v1",
+      "eval_target": "qasper-evidence",
+      "title": "QASPER dev 段落证据 BM25 对照",
+      "category": "local_execution",
+      "scope": {
+        "dataset": "official QASPER 0.3.0 dev; eval/datasets/qasper-evidence.v1.protocol.json",
+        "data_version": "0.3.0",
+        "denominator": "1005 官方题；唯一对齐文本证据 888 题",
+        "comparability_key": "qasper-evidence-v1-dev1005-bm25-top5"
+      },
+      "source": "eval/qasper_evidence.py production BM25; eval/baselines/qasper-evidence.v1.json.gz (sanitized local_execution)",
+      "token_accounting": {
+        "historical_model_tokens": null,
+        "replay_approx_tokens": 0,
+        "recompute_new_tokens": 0
+      },
+      "metrics": [
+        {"key": "body_recall_at_5", "label": "正文 BM25 best-reference Recall@5", "unit": "score", "denominator": 888, "before": null, "current": 0.500571, "direction": "higher_is_better", "note": "仅官方 dev 唯一对齐文本证据题"},
+        {"key": "section_recall_at_5", "label": "加章节名 best-reference Recall@5", "unit": "score", "denominator": 888, "before": null, "current": 0.513970, "direction": "higher_is_better", "note": "best-reference 多标注口径；不代表答案正确率"},
+        {"key": "recall_delta", "label": "章节名 Recall@5 配对差值", "unit": "score", "denominator": 888, "before": null, "current": 0.013399, "direction": "higher_is_better", "note": "低于预登记 2pp 更好阈值；分类 inconclusive"},
+        {"key": "body_hit_at_1", "label": "正文 BM25 Hit@1", "unit": "score", "denominator": 888, "before": null, "current": 0.215090, "direction": "higher_is_better", "note": "唯一对齐文本证据题"},
+        {"key": "section_hit_at_1", "label": "加章节名 Hit@1", "unit": "score", "denominator": 888, "before": null, "current": 0.231982, "direction": "higher_is_better", "note": "唯一对齐文本证据题"},
+        {"key": "hit_delta", "label": "章节名 Hit@1 配对差值", "unit": "score", "denominator": 888, "before": null, "current": 0.016892, "direction": "higher_is_better", "note": "点估计 +1.69pp"},
+        {"key": "body_mrr_at_5", "label": "正文 BM25 best-reference MRR@5", "unit": "score", "denominator": 888, "before": null, "current": 0.346359, "direction": "higher_is_better", "note": "唯一对齐文本证据题"},
+        {"key": "section_mrr_at_5", "label": "加章节名 best-reference MRR@5", "unit": "score", "denominator": 888, "before": null, "current": 0.359891, "direction": "higher_is_better", "note": "唯一对齐文本证据题"},
+        {"key": "eligible_questions", "label": "可唯一对齐文本证据题数", "unit": "题", "denominator": 1005, "before": null, "current": 888, "direction": "higher_is_better", "note": "117 题保留在覆盖分区，未计作检索成败"}
+      ],
+      "caveat": "公开 development split 上的一次本地算法诊断，非盲测。原 PDF 未下载或再分发；报告不含题文、答案或段文。首轮台账写出异常与第二次固定方案恢复均记在脱敏快照。"
     }
   ]
 }

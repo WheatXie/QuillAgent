@@ -351,6 +351,32 @@ def _parse_rag_scifact(d: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _parse_qasper_evidence(d: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract only the registered local paragraph retrieval metrics from QASPER replay."""
+    dataset = d["dataset"]
+    coverage = d["coverage"]
+    metrics = d["metrics"]
+    if dataset["name"] != "QASPER" or dataset["version"] != "0.3.0" or dataset["split"] != "dev":
+        return []
+    if dataset["questions"] != 1005 or coverage["eligible_retrieval_denominator"] != 888:
+        return []
+    body = metrics["body"]
+    section = metrics["section_context"]
+    delta = metrics["section_minus_body"]
+    n = coverage["eligible_retrieval_denominator"]
+    return [
+        _metric("body_recall_at_5", "正文 BM25 best-reference Recall@5", round(body["recall_at_5"], 6), "score", n),
+        _metric("section_recall_at_5", "加章节名 best-reference Recall@5", round(section["recall_at_5"], 6), "score", n),
+        _metric("recall_delta", "章节名 Recall@5 配对差值", round(delta["recall_at_5"], 6), "score", n),
+        _metric("body_hit_at_1", "正文 BM25 Hit@1", round(body["hit_at_1"], 6), "score", n),
+        _metric("section_hit_at_1", "加章节名 Hit@1", round(section["hit_at_1"], 6), "score", n),
+        _metric("hit_delta", "章节名 Hit@1 配对差值", round(delta["hit_at_1"], 6), "score", n),
+        _metric("body_mrr_at_5", "正文 BM25 best-reference MRR@5", round(body["mrr_at_5"], 6), "score", n),
+        _metric("section_mrr_at_5", "加章节名 best-reference MRR@5", round(section["mrr_at_5"], 6), "score", n),
+        _metric("eligible_questions", "可唯一对齐文本证据题数", n, "题", dataset["questions"]),
+    ]
+
+
 def _parse_rag_transfer(d: dict[str, Any]) -> list[dict[str, Any]]:
     metrics = []
     for split, n in (("D", 16), ("H", 32)):
@@ -456,6 +482,7 @@ def _parse_reliability(d: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 EVAL_PARSERS: dict[str, Callable[[dict[str, Any]], list[dict[str, Any]]]] = {
+    "qasper_evidence": _parse_qasper_evidence,
     "rag_scifact": _parse_rag_scifact,
     "rag_transfer": _parse_rag_transfer,
     "industry": _parse_industry,
