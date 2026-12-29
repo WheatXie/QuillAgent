@@ -31,12 +31,13 @@ from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
 from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
-from .errors import ApiError, ErrorCode
+from .errors import ApiError, ErrorCode, ToolCallError
 from .experiments import runner as experiment_runner
 from .experiments import store as experiment_store
 from .experiments.routes import router as experiment_router
 from .markdown_source import MAX_BYTES as MARKDOWN_MAX_BYTES
 from .markdown_source import MarkdownSummary, is_markdown, markdown_sections, parse_markdown
+from .mcp.routes import router as mcp_router
 from .merge import fuse
 from .model_providers.client import ProviderConfigError, ProviderError, ProviderTimeoutError
 from .parse import fast_parse, is_scanned, load_blocks
@@ -574,6 +575,8 @@ def schedule_purge(deleted: FileRow) -> None:
 @app.exception_handler(RequestValidationError)
 async def on_input_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     """选文和待审偏好可能包含敏感输入，拒绝时不携带请求值。"""
+    if "/mcp/" in request.url.path:
+        return JSONResponse({"detail": "请核对工具参数和授权"}, status_code=422)
     if request.url.path.endswith(("/arxiv/search", "/arxiv/import")):
         return JSONResponse(
             {"detail": "请只提交公开主题词或有效候选编号，并核对本次授权"}, status_code=422
@@ -597,6 +600,8 @@ async def on_input_error(request: Request, exc: RequestValidationError) -> JSONR
 async def on_api_error(_request: Request, exc: ApiError) -> JSONResponse:
     """业务错误统一成 {code, message, detail}：HTTP 状态码只管传输层，码说产品上到底怎么了"""
     body = {"code": int(exc.code), "message": exc.message, "detail": exc.detail}
+    if isinstance(exc, ToolCallError):
+        body.update(run_id=exc.run_id, duration_ms=exc.duration_ms, status="failed")
     return JSONResponse(body, status_code=exc.status)
 
 
@@ -1104,6 +1109,7 @@ async def file_blocks(file_id: str, session: SessionDep) -> BlocksDoc:
 # S2.2 的会话、消息、回合与模型设置接口，路由与实现都在 agent/ 下
 app.include_router(parse_queue.router)
 app.include_router(agent_router)
+app.include_router(mcp_router)
 app.include_router(studio_router)
 app.include_router(skills_router)
 app.include_router(experiment_router)

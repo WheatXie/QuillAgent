@@ -65,6 +65,12 @@ class ErrorCode(IntEnum):
     ARXIV_TIMEOUT = 40958
     ARXIV_EXPIRED = 40959
 
+    MCP_DISABLED = 40965
+    MCP_EXPIRED = 40966
+    MCP_INVALID = 40967
+    MCP_UNAVAILABLE = 40968
+    MCP_LIMIT = 40969
+
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
     EXPERIMENT_OFFLINE = 41202
@@ -117,6 +123,11 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.ARXIV_LIMIT: "arXiv 请求过于频繁，请稍后再试",
     ErrorCode.ARXIV_TIMEOUT: "arXiv 检索超时，可继续使用本地资料",
     ErrorCode.ARXIV_EXPIRED: "候选已失效，请重新检索并确认",
+    ErrorCode.MCP_DISABLED: "本机未启用此工具或未授权发现",
+    ErrorCode.MCP_EXPIRED: "授权已失效或工具已变更，请重新发现并核对",
+    ErrorCode.MCP_INVALID: "请核对工具名称和参数",
+    ErrorCode.MCP_UNAVAILABLE: "本机外部服务不可用或协议不兼容，请先核对调用状态",
+    ErrorCode.MCP_LIMIT: "外部服务超时或已达限额，请先核对调用状态",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
@@ -162,3 +173,12 @@ class ApiError(Exception):
     def message(self) -> str:
         """码对应的标准说法，各处的 detail 只补这一条具体在哪儿出的问题"""
         return MESSAGES[self.code]
+
+
+class ToolCallError(ApiError):
+    """公开的独立工具失败回执，不传递上游异常和原始详情。"""
+
+    def __init__(self, code: ErrorCode, run_id: str, duration_ms: int) -> None:
+        super().__init__(code)
+        self.run_id = run_id
+        self.duration_ms = duration_ms
