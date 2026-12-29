@@ -1,5 +1,6 @@
 """待挂载实验的来源绑定和计数白名单。"""
 
+import hashlib
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -10,7 +11,9 @@ from scripts.study_evidence import (
     _FEEDBACK133_CHECKPOINTS,
     EXPERIMENTS,
     OBSERVATIONS,
+    _catalog165,
     _feedback133,
+    _focus162,
     _memory57,
     _sandbox92,
     _steer106,
@@ -232,9 +235,10 @@ def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
 def test_feedback_lifecycle_append_uses_registered_source_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Use the real registered path through the temporary append flow."""
     key = "feedback133-99c1abf"
     experiment = OBSERVATIONS[key]
-    monkeypatch.setattr(history, "snapshot", lambda: {})
+    monkeypatch.setattr(history, "snapshot", dict)
     monkeypatch.setattr(history, "ROOT", tmp_path)
     monkeypatch.setattr(history, "EXPERIMENTS", {key: experiment})
     source = tmp_path / "eval" / "runs" / experiment.batch / experiment.files[0]
@@ -452,3 +456,156 @@ def test_three_numeric_observation_views() -> None:
     assert [row["value"] for row in OBSERVATIONS["sandbox92-5f1ddd7"].view(sandbox)["readings"][:2]] == [
         "5/6", "1/1"
     ]
+
+
+def _focus_fixture() -> tuple[dict, dict, dict, dict]:
+    codes = ("A", "B", "C", "D")
+    before_rows, after_rows, pairs = [], [], []
+    for code, changed in zip(codes, (True, True, False, True), strict=True):
+        before_follow = int(not changed)
+        after_follow = 1
+        checks = dict.fromkeys(("pointer", "unit", "veto", "budget", "pairs"), 1)
+        before_rows.append({
+            "code": code, "pass": changed is False, "changed_focus": changed,
+            "checks": {**checks, "follow_up": before_follow},
+            "chars": {"initial": 2000, "follow_up": 2100, "budget": 48000},
+        })
+        after_rows.append({
+            "code": code, "pass": True, "changed_focus": changed,
+            "checks": {**checks, "follow_up": after_follow},
+            "chars": {"initial": 2000, "follow_up": 2143 if changed else 2100, "budget": 48000},
+        })
+        pairs.append({
+            "id": code,
+            "category": "missing_after_subject_change" if changed else "unaffected_control",
+            "before": before_follow, "after": after_follow,
+            "follow_up_added_chars": 43 if changed else 0,
+        })
+    before = {"revision": "old", "cases": 4, "passed": 1, "rows": before_rows}
+    corrected = {"revision": "new", "cases": 4, "passed": 4, "rows": after_rows}
+    summary = {
+        "protocol": "ctx160.pair.1", "before": "old", "corrected": "new", "pairs": pairs,
+        "retrofit": {
+            "restore_phrasings": 3, "unmodified_state": True,
+            "initial": {"restore": 0}, "fixed": {"restore": 3},
+        },
+    }
+    exp = OBSERVATIONS["focus162-ff29571"]
+    hashes = {f"eval/runs/{exp.batch}/{name}": "a" * 64 for name in exp.files}
+    return before, corrected, summary, hashes
+
+
+def _catalog_fixture() -> tuple[dict, dict, dict, dict, dict, dict]:
+    def item(name: str, prompt: int, completion: int, latency: int) -> dict:
+        return {
+            "id": name, "matched": True, "status": 200, "executed": 0,
+            "latency_ms": latency,
+            "usage": {"prompt_tokens": prompt, "completion_tokens": completion},
+        }
+
+    long_fixed, long_minimal = item("L-F", 947, 35, 1629), item("L-M", 710, 35, 10935)
+    short_minimal, short_fixed = item("S-M", 712, 49, 3329), item("S-F", 949, 58, 2488)
+    summary = {
+        "protocol": "catalog_pair_1", "mode": "real_hy_synthetic_unexecuted",
+        "order": ["fixed5", "minimal3"], "calls": 4, "planned": 4,
+        "complete_pairs": 2, "executions": 0, "stopped": False,
+        "pairs": [
+            {"case": "L", "resolved": True, "prompt_tokens": [947, 710], "completion_tokens": [35, 35], "latency_ms": [1629, 10935]},
+            {"case": "S", "resolved": True, "prompt_tokens": [949, 712], "completion_tokens": [58, 49], "latency_ms": [2488, 3329]},
+        ],
+        "prompt_tokens": [1896, 1422], "completion_tokens": [93, 84], "ok": [2, 2],
+        "hashes": dict.fromkeys(("L-F.json", "L-M.json", "S-M.json", "S-F.json"), "b" * 64),
+    }
+    exp = OBSERVATIONS["catalog165-aac9184"]
+    hashes = {f"eval/runs/{exp.batch}/{name}": "b" * 64 for name in exp.files}
+    return summary, long_fixed, long_minimal, short_minimal, short_fixed, hashes
+
+
+def test_focus_and_catalog_observations_recompute_numeric_projections() -> None:
+    """Recompute counts and reject unsupported usage or paired outcomes."""
+    before, corrected, summary, hashes = _focus_fixture()
+    focus = _focus162(before, corrected, summary, hashes=hashes)
+    assert (focus["before_visible"], focus["after_visible"]) == (0, 3)
+    assert (focus["control_before"], focus["control_after"]) == (1, 1)
+    assert (focus["added_chars_min"], focus["added_chars_max"], focus["added_chars_total"]) == (
+        43,
+        43,
+        129,
+    )
+    assert all(value == 4 for group in (focus["before"], focus["after"]) for value in group.values())
+    assert all(
+        type(value) is int
+        for key, value in focus.items()
+        if key not in ("before", "after")
+    )
+    assert OBSERVATIONS["focus162-ff29571"].view(focus)["readings"][0]["value"] == "0/3 → 3/3"
+
+    catalog_inputs = _catalog_fixture()
+    catalog = _catalog165(*catalog_inputs[:-1], hashes=catalog_inputs[-1])
+    assert (catalog["fixed5"]["choices"], catalog["minimal3"]["choices"]) == (2, 2)
+    assert (catalog["fixed5"]["input"], catalog["minimal3"]["input"]) == (1896, 1422)
+    assert catalog["long_pair"]["minimal_ms"] > catalog["long_pair"]["fixed_ms"]
+    assert catalog["short_pair"]["minimal_ms"] > catalog["short_pair"]["fixed_ms"]
+    assert all(type(value) is int for group in catalog.values() for value in group.values())
+
+
+def test_new_observation_projections_reject_bool_counts() -> None:
+    """A boolean cannot stand in for an integer observation."""
+    before, corrected, summary, hashes = _focus_fixture()
+    before["rows"][0]["checks"]["follow_up"] = True
+    with pytest.raises(ValueError, match="binding"):
+        _focus162(before, corrected, summary, hashes=hashes)
+
+    inputs = list(_catalog_fixture())
+    inputs[1]["usage"]["prompt_tokens"] = True
+    with pytest.raises(ValueError, match="binding"):
+        _catalog165(*inputs[:-1], hashes=inputs[-1])
+
+    inputs = list(_catalog_fixture())
+    inputs[0]["hashes"]["L-F.json"] = "c" * 64
+    with pytest.raises(ValueError, match="binding"):
+        _catalog165(*inputs[:-1], hashes=inputs[-1])
+
+
+def test_new_observations_append_through_registered_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise both source registrations through append_snapshot without writes."""
+    keys = ("focus162-ff29571", "catalog165-aac9184")
+    experiments = {key: OBSERVATIONS[key] for key in keys}
+    monkeypatch.setattr(history, "snapshot", dict)
+    monkeypatch.setattr(history, "ROOT", tmp_path)
+    monkeypatch.setattr(history, "EXPERIMENTS", experiments)
+
+    sources: dict[str, dict] = {}
+    before, corrected, focus_summary, _ = _focus_fixture()
+    sources[keys[0]] = {"before.json": before, "corrected.json": corrected, "summary.json": focus_summary}
+    catalog_summary, long_fixed, long_minimal, short_minimal, short_fixed, _ = _catalog_fixture()
+    catalog_reports = {
+        "L-F.json": long_fixed, "L-M.json": long_minimal,
+        "S-M.json": short_minimal, "S-F.json": short_fixed,
+    }
+    catalog_summary["hashes"] = {
+        name: hashlib.sha256(json.dumps(report).encode()).hexdigest()
+        for name, report in catalog_reports.items()
+    }
+    sources[keys[1]] = {
+        "summary.json": catalog_summary,
+        **catalog_reports,
+    }
+    for key, experiment in experiments.items():
+        for name in experiment.files:
+            path = tmp_path / "eval" / "runs" / experiment.batch / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(sources[key][Path(name).name]))
+
+    appended = json.loads(history.append_snapshot())
+    assert set(appended) == set(keys)
+    assert list(appended[keys[0]]["refs"]) == [
+        f"eval/runs/folio-20261229/{name}" for name in experiments[keys[0]].files
+    ]
+    assert list(appended[keys[1]]["refs"]) == [
+        f"eval/runs/folio-20261229/{name}" for name in experiments[keys[1]].files
+    ]
+    assert appended[keys[0]]["result"]["after_visible"] == 3
+    assert appended[keys[1]]["result"]["fixed5"]["input"] == 1896

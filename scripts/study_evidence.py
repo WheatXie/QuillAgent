@@ -12,9 +12,13 @@ Record = dict[str, Any]
 DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
 if __package__:
     from scripts.study_mechanisms import _harness147, _marks144, _shapes149
+    from scripts.study_observations import catalog165 as _catalog165_counts
+    from scripts.study_observations import focus162 as _focus162_counts
     from scripts.study_runtime import project as _runtime_counts
 else:
     from study_mechanisms import _harness147, _marks144, _shapes149
+    from study_observations import catalog165 as _catalog165_counts
+    from study_observations import focus162 as _focus162_counts
     from study_runtime import project as _runtime_counts
 
 
@@ -524,6 +528,17 @@ def _advice134_view(result: Record) -> Record:
         ],
         [],
     )
+
+
+def _focus162(before: Record, corrected: Record, summary: Record, *, hashes: Record) -> Record:
+    return _focus162_counts(before, corrected, summary, hashes=hashes)
+
+
+def _catalog165(  # noqa: PLR0913 each source remains independently registered and ordered
+    summary: Record, long_fixed: Record, long_minimal: Record,
+    short_minimal: Record, short_fixed: Record, *, hashes: Record,
+) -> Record:
+    return _catalog165_counts(summary, long_fixed, long_minimal, short_minimal, short_fixed, hashes=hashes)
 
 
 def _sandbox92(
@@ -1328,6 +1343,74 @@ OBSERVATIONS = {
                 {"": "缺前序时采用数"},
                 "{gap_applied_count}",
                 "阻断标记 {gap_blocked}；无前序时未采用",
+            ),
+        ),
+    ),
+    "focus162-ff29571": Experiment(
+        "focus-switch-recall",
+        "runtime",
+        "#162",
+        "paired_synthetic_projection_observation",
+        "local_graph_preprocessing",
+        "fixed_anchor_visibility",
+        (
+            "focus162-ff29571/before.json",
+            "focus162-ff29571/corrected.json",
+            "focus162-ff29571/summary.json",
+        ),
+        _focus162,
+        _table(
+            "改问证据回选",
+            "配对合成历史；人工切回原题复查另列，不评价回答质量。",
+            (
+                {"": "改问目标可见"},
+                "{before_visible}/{changed_cases} → {after_visible}/{changed_cases}",
+                "每条追加 {added_chars_min}–{added_chars_max} 字，共 {added_chars_total} 字",
+            ),
+            (
+                {"": "未改问对照"},
+                "{control_before}/{control_cases} → {control_after}/{control_cases}",
+                "格式补充后保持可见",
+            ),
+            (
+                {"": "切回原题复查"},
+                "{recheck_before}/{recheck_cases} → {recheck_after}/{recheck_cases}",
+                "人工定向复查另列；未修改状态 {recheck_state_unchanged}",
+            ),
+            (
+                {"before": "原版结构核对", "after": "纠偏版结构核对"},
+                "指针 {pointer}/{cases} · 单位 {unit}/{cases} · 否决 {veto}/{cases} · 预算 {budget}/{cases} · 配对 {pairs}/{cases}",
+                "各项均按四条合成记录核对",
+            ),
+        ),
+    ),
+    "catalog165-aac9184": Experiment(
+        "tool-choice-usage",
+        "runtime",
+        "#165",
+        "paired_online_synthetic_observation",
+        "provider_recorded_online",
+        "tool_choice_and_reported_usage",
+        (
+            "catalog165-aac9184/summary.json",
+            "catalog165-aac9184/L-F.json",
+            "catalog165-aac9184/L-M.json",
+            "catalog165-aac9184/S-M.json",
+            "catalog165-aac9184/S-F.json",
+        ),
+        _catalog165,
+        _table(
+            "工具选择与用量",
+            "HY 合成请求按同题配对；只核工具选择和用量，未执行工具。耗时仅为本次读数，不代表费用或普遍性能。",
+            (
+                {"fixed5": "固定 5 项", "minimal3": "精简 3 项"},
+                "选择 {choices}/{cases} · 输入 {input} / 输出 {output} token · 执行 {executions}",
+                "各臂 {cases} 题合计",
+            ),
+            (
+                {"long_pair": "较长题时长", "short_pair": "较短题时长"},
+                "固定 5 项 {fixed_ms} ms → 精简 3 项 {minimal_ms} ms",
+                "仅记录本轮同题时长",
             ),
         ),
     ),
