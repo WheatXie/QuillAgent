@@ -5,10 +5,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from qa_state_fixture import BLOCKED_NOTES, assert_state_rejections
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from qa_lib.attribution import digest  # noqa: E402
 from qa_lib.case_projection import Group, Row, project_group  # noqa: E402
 from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
 from qa_lib.cli import main  # noqa: E402
@@ -223,11 +225,14 @@ def test_cli_reads_and_rechecks_attachments(
     code, report = execute_plan(
         build_plan(SelectionRequest(evals=("agent-state",))), out_root=tmp_path
     )
-    assert code == 0
+    assert_state_rejections(code, report)
     run = Path(report["report_dir"])
     args = ["badcases", "--json", "--summary", str(run / "summary.json")]
     assert main(args) == 0
-    assert json.loads(capsys.readouterr().out)["cases"] == []
+    cases = json.loads(capsys.readouterr().out)["cases"]
+    assert len(cases) == 2
+    assert {item["task_sha256"] for item in cases} == {digest(task) for task in BLOCKED_NOTES}
+    assert all(item["unresolved"] == ["other", "grading"] for item in cases)
     (run / "artifacts/1/cases.json").write_text('{"private":"polluted"}')
     assert main(args) == 2
     output = capsys.readouterr()

@@ -1,4 +1,4 @@
-"""全套离线入口仅使用一次性合成报告，不依赖本机语料或外部服务。"""
+"""全套离线入口使用一次性合成报告和冻结回放，不依赖本机语料或外部服务。"""
 
 import json
 import shutil
@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from qa_state_fixture import assert_state_rejections, passing_package
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT)]
@@ -27,12 +28,19 @@ _GIT = {"commit": "a" * 12, "branch": None, "dirty": False}
 
 @pytest.fixture(scope="module")
 def subset(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """只跑两套合成任务，成功的子集不能补成完整报告。"""
+    """两套合成任务中只有状态套件失败，仍保留完整证据。"""
     plan = build_plan(SelectionRequest(evals=("agent-state", "research-goal")))
     with patch("qa_lib.runner._git_metadata", return_value=_GIT):
         code, summary = execute_plan(plan, out_root=tmp_path_factory.mktemp("subset"))
-    assert code == 0
+    assert_state_rejections(code, summary)
     return Path(summary["summary_json"])
+
+
+@pytest.fixture(scope="module")
+def passing_subset(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """完整通过的离线子集，用来核实成功指标的防篡改检查。"""
+    with patch("qa_lib.runner._git_metadata", return_value=_GIT):
+        return passing_package(tmp_path_factory.mktemp("passing"))
 
 
 def _invoke(capsys: pytest.CaptureFixture[str], *paths: Path, code: int = 1) -> dict:
@@ -45,13 +53,14 @@ def _invoke(capsys: pytest.CaptureFixture[str], *paths: Path, code: int = 1) -> 
 
 
 def test_subset(subset: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """合成子集的归档与候选通过仍不能放行。"""
+    """状态套件失败时，归档与候选均应拒收。"""
     before = {p: p.read_bytes() for p in subset.parent.rglob("*") if p.is_file()}
     report = _invoke(capsys, subset)
     assert len(report["modules"]) == 21 and not report["offline_passed"]
     assert {"#09", "#35", "#64", "#72"} <= report["out_of_scope"].keys()
     (run,) = report["runs"]
-    assert run["archive_passed"] and run["candidate"]["candidate_passed"]
+    assert not run["archive_passed"] and not run["candidate"]["candidate_passed"]
+    assert {"strict_blocked", "candidate_blocked"} <= set(run["issues"])
     assert not any(
         run[k]
         for k in ("execution_complete", "coverage_complete", "quality_passed", "product_eligible")
@@ -78,10 +87,22 @@ def test_invalid(raw: bytes, tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert not report["offline_passed"] and not report["runs"][0]["product_eligible"]
 
 
-def test_detached(subset: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_passing_subset(passing_subset: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """归档与候选通过仍不能放行不完整的子集。"""
+    report = _invoke(capsys, passing_subset)
+    (run,) = report["runs"]
+    assert run["archive_passed"] and run["candidate"]["candidate_passed"]
+    assert not report["offline_passed"]
+    assert not any(
+        run[k]
+        for k in ("execution_complete", "coverage_complete", "quality_passed", "product_eligible")
+    )
+
+
+def test_detached(passing_subset: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """补入摘要不能弥补缺失附件，也不能静默丢弃失败包。"""
-    path = Path(shutil.copy(subset, tmp_path))
-    report = _invoke(capsys, subset, path, code=2)
+    path = Path(shutil.copy(passing_subset, tmp_path))
+    report = _invoke(capsys, passing_subset, path, code=2)
     assert not report["offline_passed"] and len(report["runs"]) == 2
     assert report["runs"][1]["issues"] == ["missing_attachment"]
     assert report["runs"][0]["archive_passed"]
@@ -135,11 +156,11 @@ def _tamper(subset: Path, tmp_path: Path, fault: str) -> Path:
         cases.write_text(json.dumps(detail))
         step["case_summary"] = case_index(detail, cases.read_bytes(), 1)
     else:
-        state = next(m for m in step["metrics"] if m["key"] == "state")
+        metric = next(m for m in step["metrics"] if m["key"] == "passed")
         if fault == "metric":
-            state["value"] -= 1
+            metric["value"] -= 1
         else:
-            state["denominator"] += 1
+            metric["denominator"] += 1
         (artifacts / "metrics.json").write_text(
             json.dumps({"name": step["name"], "metrics": step["metrics"]})
         )
@@ -151,17 +172,21 @@ def _tamper(subset: Path, tmp_path: Path, fault: str) -> Path:
     "fault", ["schema", "leak", "identity", "denominator", "metric", "signals"]
 )
 def test_corruption(
-    subset: Path, tmp_path: Path, fault: str, capsys: pytest.CaptureFixture[str]
+    subset: Path,
+    passing_subset: Path,
+    tmp_path: Path,
+    fault: str,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """两处副本同步改动也必须复算，原生告警互换仍由负控层检出。"""
-    path = _tamper(subset, tmp_path, fault)
+    path = _tamper(subset if fault == "signals" else passing_subset, tmp_path, fault)
     code = 2 if fault in {"schema", "leak", "identity"} else 1
     run = _invoke(capsys, path, code=code)["runs"][0]
     assert not run["quality_passed"]
     if fault == "signals":
         assert run["controls"]["findings"]["contradiction"] == 2
     if fault in {"metric", "denominator"}:
-        assert run["metrics"]["agent-state"]["state"]["issue"] == fault + "_mismatch"
+        assert run["metrics"]["agent-reliability"]["passed"]["issue"] == fault + "_mismatch"
         assert (
             "regressed" in run["issues"] if fault == "metric" else "incomparable" in run["issues"]
         )
@@ -228,11 +253,13 @@ def test_no_threshold(subset: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "missing_threshold" in run["issues"]
 
 
-def test_missing_baseline(subset: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_missing_baseline(
+    passing_subset: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """没有可比基线时，不得以独立复算成功冒充质量通过。"""
     baseline = tmp_path / "PRIVATE"
     baseline.write_text('{"schema_version":1,"entries":[]}')
     with patch("qa_lib.acceptance.BASELINE_PATH", baseline):
-        run = _invoke(capsys, subset)["runs"][0]
+        run = _invoke(capsys, passing_subset)["runs"][0]
     assert "incomparable" in run["issues"] and not run["archive_passed"]
-    assert run["metrics"]["agent-state"]["state"]["verified"]
+    assert run["metrics"]["agent-reliability"]["passed"]["verified"]

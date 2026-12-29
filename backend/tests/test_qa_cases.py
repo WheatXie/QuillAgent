@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from qa_state_fixture import assert_state_rejections
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -22,9 +23,9 @@ def test_state_current_trials_are_separate_from_history(tmp_path: Path) -> None:
     """仅本次真实脚本运行有逐题证据，不把负控或归档汇总混入常规题。"""
     plan = build_plan(SelectionRequest(evals=("agent-state",)))
     code, report = execute_plan(plan, out_root=tmp_path)
-    assert code == 0
+    assert_state_rejections(code, report)
     step = report["steps"][0]
-    assert step["metrics"] and "candidate_gate" not in report
+    assert "candidate_gate" not in report
     assert report["coverage"]["agent-state"]["per_case_available"]
     index = step["case_summary"]
     assert index["history"] == {"baseline_id": "agent-state-v1", "reason": "aggregate_only"}
@@ -37,7 +38,7 @@ def test_state_current_trials_are_separate_from_history(tmp_path: Path) -> None:
     summary = group["summary"]
     assert summary == index["groups"][0]["summary"]
     assert summary["unique_cases"] == summary["total_trials"] == summary["eligible"] == 15
-    assert summary["regular"]["passed"] == 11
+    assert summary["regular"]["passed"] == 9
     assert summary["negative_controls"]["passed"] == 4
     assert group["controls"]["neg_forged_citation_leaked"] == "legacy_forged_citation_leak"
     assert group["ledger"]["run"]["source"] == "synthetic"
