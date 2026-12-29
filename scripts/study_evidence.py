@@ -15,7 +15,7 @@ else:
     import study_projections
     import study_runtime
 
-DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
+DIGEST = "45bd5536339b7a99a37f1251e62af62700abcfd0e9ed7843442fabf2f7bda265"
 
 # 保留旧脚本和定向测试的投影入口。新登记可直接引用所属模块的函数。
 Record = study_projections.Record
