@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from qa_lib.case_projection import Group, Row, project_group  # noqa: E402
+from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
 from qa_lib.cli import main  # noqa: E402
+from qa_lib.coverage import inventory  # noqa: E402
 from qa_lib.coverage_v1 import expected_groups  # noqa: E402
 from qa_lib.recurrence import Package, trace_cases  # noqa: E402
 from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
@@ -45,10 +47,22 @@ def test_write_guard_does_not_fix_the_task(capsys: pytest.CaptureFixture[str]) -
     assert "9e91dbd" not in str(prior)
 
 
-def _package(n: int, status: str, *, pending: bool = False, **changes: str) -> Package:
+def _package(
+    n: int,
+    status: str,
+    *,
+    pending: bool = False,
+    changes: dict[str, str] | None = None,
+    spoof: bool = False,
+) -> Package:
 
-    plan = expected_groups()["agent-state"][0] | changes
-    item: Row = {"task_id": "hidden_word", "status": status}
+    plan = expected_groups()["agent-state"][0] | (changes or {})
+    state = json.loads((ROOT / "eval/datasets/state-trials.v1.json").read_bytes())
+    tasks = [t["id"] for t in state["trials"]]
+    controls = {t["id"]: t["defect_type"] for t in state["negative_controls"]}
+    if spoof:
+        tasks[0] = "hidden_word"
+    item: Row = {"task_id": tasks[0], "status": status}
     if status == "failed":
         item["failure"] = {
             "earliest_stage": "tool",
@@ -64,8 +78,9 @@ def _package(n: int, status: str, *, pending: bool = False, **changes: str) -> P
             source=plan["source"],
             grading_source=plan["grading_source"],
             comparability_key=plan["comparability_key"],
-            rows=[item],
-            tasks={"hidden_word": 1},
+            rows=[item, *({"task_id": t, "status": "passed"} for t in [*tasks[1:], *controls])],
+            tasks=dict.fromkeys([*tasks, *controls], 1),
+            controls=controls,
         )
     )
     commit = str(n) * 12
@@ -74,7 +89,24 @@ def _package(n: int, status: str, *, pending: bool = False, **changes: str) -> P
         "run_id": f"20261229-08000{n}-{commit}-aaaaaa",
         "timestamp_utc": f"2026-12-29T08:00:0{n}.100000+00:00",
     }
-    return summary, {"agent-state": {"groups": [group]}}
+    spec = EVAL_BY_ID["agent-state"]
+    detail: Row = {
+        "groups": [group],
+        "suite": "agent-state",
+        "schema_version": 1,
+        "reason": None,
+        "history": {"baseline_id": "agent-state-v1", "reason": "aggregate_only"},
+    }
+    step: Row = {
+        "case_summary": detail,
+        "kind": "offline_eval",
+        "name": "eval:agent-state",
+        "baseline_id": spec.baseline_id,
+        "comparability_key": spec.comparability_key,
+        "status": "passed",
+    }
+    summary.update(steps=[step], schema_version=1, coverage=inventory([step]))
+    return summary, {"agent-state": detail}
 
 
 def test_follow_one_attempt_through_fix_and_regression() -> None:
@@ -104,7 +136,7 @@ def test_follow_one_attempt_through_fix_and_regression() -> None:
 def test_changed_protocol_never_fixes_a_case(changes: dict[str, str]) -> None:
     """任一口径变化都不承认转好。"""
 
-    [record] = trace_cases([_package(1, "failed"), _package(2, "passed", **changes)])["cases"]
+    [record] = trace_cases([_package(1, "failed"), _package(2, "passed", changes=changes)])["cases"]
     assert record["transition"] == "incomparable"
     assert record["unresolved"] == ["tool"]
 
@@ -112,7 +144,7 @@ def test_changed_protocol_never_fixes_a_case(changes: dict[str, str]) -> None:
 @pytest.mark.parametrize(
     ("scenario", "expected"),
     [
-        ("frozen", "frozen_replay"),
+        ("frozen", "incomparable"),
         ("pending", "pending"),
         ("missing", "unscored"),
         ("omitted", "unscored"),
@@ -124,11 +156,11 @@ def test_unconfirmed_changes_stay_open(scenario: str, expected: str) -> None:
     """冻结、待核、缺失或工作树不明确时保持未决。"""
 
     source = "frozen_replay" if scenario == "frozen" else "synthetic"
-    before = _package(1, "failed", pending=scenario == "pending", source=source)
+    before = _package(1, "failed", pending=scenario == "pending", changes={"source": source})
     after = _package(
         2,
         {"missing": "missing_unknown", "skipped": "skipped"}.get(scenario, "passed"),
-        source=source,
+        changes={"source": source},
     )
     if scenario == "omitted":
         after[1]["agent-state"]["groups"].clear()
@@ -136,7 +168,10 @@ def test_unconfirmed_changes_stay_open(scenario: str, expected: str) -> None:
         after[0]["git"]["dirty"] = True
     [record] = trace_cases([before, after])["cases"]
     assert record["transition"] == expected
-    assert record["unresolved"][0] == "tool"
+    if scenario == "frozen":
+        assert not record["unresolved"]  # 真实脚本组不能被重新声明为冻结来源。
+    else:
+        assert record["unresolved"][0] == "tool"
 
 
 @pytest.mark.parametrize(
@@ -204,3 +239,47 @@ def test_cli_rejects_unknown_values_without_echo(capsys: pytest.CaptureFixture[s
     """未登记案例不回显输入。"""
     assert main(["badcases", "--case", "private_question", "--json"]) == 2
     assert json.loads(capsys.readouterr().out) == {"error": "unknown_case"}
+
+
+def test_before_regression_only_exposes_the_earlier_pass() -> None:
+    """尚未失败的题次不出现在失败清单，已知索引可单查先前的判决。"""
+    runs = [_package(1, "passed"), _package(2, "failed")]
+    [index] = trace_cases(runs)["cases"]
+    assert not trace_cases(runs, at=1)["cases"]
+    earlier = trace_cases(runs, case=index["case"], at=1)
+    assert earlier["history"][0]["status"] == "passed"
+    assert earlier["transition"] == "initial"
+    assert earlier["unresolved"] == []
+
+
+def test_fix_scope_and_probe_integrity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """保护、归因、任务判决分开，替换一条原件时拒绝生成结论。"""
+    args = ["badcases", "--case", "swapped-refs", "--json"]
+    assert main(args) == 0
+    rows = json.loads(capsys.readouterr().out)["history"]
+    assert [r["fix_scope"] for r in rows] == [None, "write_guard", None, "diagnosis"]
+    (tmp_path / "39-before.json").write_text('{"status":"passed","note":"polluted"}')
+    monkeypatch.setattr("qa_lib.recurrence._PROBES", tmp_path)
+    assert main(args) == 2
+    assert json.loads(capsys.readouterr().out) == {"error": "probe_mismatch"}
+
+
+def test_unknown_judgment_preserves_previous_failure() -> None:
+    """暂缓评分与失败待核分开列示。"""
+    runs = [_package(1, "failed"), _package(2, "unknown_judgment")]
+    [record] = trace_cases(runs)["cases"]
+    latest = trace_cases(runs, case=record["case"])["history"][-1]
+    assert latest["reason"] == "unknown_judgment"
+    assert latest["failure"] is None
+    assert latest["transition"] == "unscored"
+
+
+def test_repeated_fabricated_task_is_not_a_fix() -> None:
+    """两次相同的伪造身份也不能互证。"""
+    runs = [_package(1, "failed", spoof=True), _package(2, "passed", spoof=True)]
+    [record] = trace_cases(runs)["cases"]
+    assert record["transition"] == "incomparable"
+    assert not record["unresolved"]
+    assert trace_cases(runs, case=record["case"])["history"][0]["failure"] is None

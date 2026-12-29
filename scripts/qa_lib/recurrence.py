@@ -7,7 +7,7 @@ from hashlib import sha256
 
 from qa_lib.attribution import Row, digest
 from qa_lib.catalog import REPO_ROOT
-from qa_lib.coverage_v1 import expected_groups
+from qa_lib.coverage_plan import verify_coverage
 
 # isort: split
 from eval.case_ledger import FAILURE, SUCCESS, UNSCORED, validate_ledger
@@ -17,8 +17,10 @@ _PROBES = REPO_ROOT / "eval/badcases-v1"
 
 def _probe(name: str, pin: str) -> Row:
     path = _PROBES / f"{name}.json"
+    if path.is_symlink() or _PROBES.is_symlink() or not path.is_file():
+        raise ValueError("probe_mismatch")
     raw = path.read_bytes()
-    if path.is_symlink() or sha256(raw).hexdigest() != pin:
+    if sha256(raw).hexdigest() != pin:
         raise ValueError("probe_mismatch")
     return json.loads(raw)
 
@@ -53,6 +55,7 @@ def _intake(history: bool) -> Row:
                 if rejected
                 else None,
                 "fix": "f08374e" if rows else None,
+                "fix_scope": "corpus_identity" if rows else None,
             }
         )
     return {
@@ -102,6 +105,9 @@ def _citation(at: int | None) -> Row:
                 "status": probe["status"],
                 "failure": probe["failure"],
                 "fix": fix,
+                "fix_scope": {"110d598": "write_guard", "9e91dbd": "diagnosis"}.get(fix)
+                if fix
+                else None,
                 "published": checks["published"],
                 "locators": checks["locators"],
             }
@@ -119,10 +125,10 @@ def _transition(before: Row, after: Row) -> str:
         return "unscored"
     if before.get("protocol_sha256") != after.get("protocol_sha256"):
         return "incomparable"
-    if "frozen_replay" in (before["source"], before["grading_source"]):
-        return "frozen_replay"
     if not before.get("registered", True) or not after.get("registered", True):
         return "incomparable"
+    if "frozen_replay" in (before["source"], before["grading_source"]):
+        return "frozen_replay"
     return _verdict(before, after)
 
 
@@ -171,10 +177,14 @@ def review_probes(case: str | None = None, at: int | None = None) -> Row:
 type Package = tuple[Row, dict[str, Row]]
 
 
-def _index(
-    package: Package, registered: dict[tuple[str, str, str], Row], seen: set[str]
-) -> dict[str, Row]:
+def _index(package: Package, seen: set[str]) -> dict[str, Row]:
     summary, details = package
+    coverage = verify_coverage(summary, details)
+    registered = {
+        (suite, p["dataset"], p["variant"]): p
+        for suite, entry in coverage["suites"].items()
+        for p in entry["groups"]
+    }
     index: dict[str, Row] = {}
     for suite, detail in details.items():
         for group in detail.get("groups", [detail]):
@@ -190,16 +200,10 @@ def _index(
                 raise ValueError("unregistered_group")
             protocol = {k: v for k, v in run.items() if k != "run_id"}
             protocol["grading_source"] = group["grading_source"]
-            aligned = summary["git"]["dirty"] is False and all(
-                protocol[k] == plan[k]
-                for k in (
-                    "source",
-                    "grading_source",
-                    "dataset_sha256",
-                    "version",
-                    "scope",
-                    "comparability_key",
-                )
+            aligned = (
+                summary["git"]["dirty"] is False
+                and coverage["suites"][suite]["complete"]
+                and plan["matches"]
             )
             controls = group.get(
                 "controls",
@@ -209,6 +213,7 @@ def _index(
                     if c["negative_control"]
                 },
             )
+            reasons = {obs["trial_id"]: obs["reason"] for obs in group.get("observations", [])}
             for row in ledger["rows"]:
                 task = digest(row["task_id"])
                 case = digest([*key, task, row["attempt"]])
@@ -245,7 +250,9 @@ def _index(
                     "input_sha256": run["dataset_sha256"],
                     "evidence_sha256": digest(row),
                     "status": row["status"],
-                    "failure": row.get("failure"),
+                    "reason": reasons.get(row["trial_id"]),
+                    "negative_control": row["negative_control"],
+                    "failure": row.get("failure") if plan["matches"] else None,
                     "fix": None,
                 }
                 index[case] = identity | {"observation": observation}
@@ -299,17 +306,15 @@ def trace_cases(packages: list[Package], *, case: str | None = None, at: int | N
 
 def _trace(packages: list[Package], case: str | None) -> Row:
     seen: set[str] = set()
-    plans = {
-        (s, p["dataset"], p["variant"]): p
-        for s, groups in expected_groups().items()
-        for p in groups
+    runs = [_index(package, seen) for package in packages]
+    selected = {
+        k
+        for run in runs
+        for k, v in run.items()
+        if k == case or (case is None and v["observation"]["status"] in FAILURE)
     }
-    runs = [_index(package, plans, seen) for package in packages]
-    selected = {k for run in runs for k, v in run.items() if v["observation"]["status"] in FAILURE}
     records = []
     for key in sorted(selected):
-        if case is not None and case != key:
-            continue
         report = next(run[key] for run in runs if key in run).copy()
         del report["observation"]
         report["history"] = [
