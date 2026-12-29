@@ -10,7 +10,12 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from quill_agent import schemas
-from quill_agent.model_providers.client import ToolChatMessage, ToolCompletion, ToolDefinition
+from quill_agent.model_providers.client import (
+    ProviderTimeoutError,
+    ToolChatMessage,
+    ToolCompletion,
+    ToolDefinition,
+)
 from quill_agent.model_providers.settings import ModelSettings
 
 if TYPE_CHECKING:
@@ -71,8 +76,9 @@ async def decide(
         meter["calls"] >= limits["calls"]
         or meter["input_chars"] + chars > limits["input_chars"]
         or remaining <= 0
+        or "stop" in meter
     ):
-        meter["stop"] = "budget"
+        meter.setdefault("stop", "timeout" if remaining <= 0 else "budget")
         return ToolCompletion("", "", (), None)
     meter["calls"] += 1
     meter["input_chars"] += chars
@@ -82,7 +88,7 @@ async def decide(
             reply = await caller(
                 replace(settings, max_output_tokens=limits["output_tokens"]), messages, tools=tools
             )
-    except TimeoutError:
+    except (TimeoutError, ProviderTimeoutError):
         meter["stop"] = "timeout"
         reply = ToolCompletion("", "", (), None)
     finally:
@@ -104,11 +110,13 @@ async def decide(
     return reply
 
 
-def allocate(meter: schemas.TeamMeter, timeout: float) -> schemas.TeamLimits:
+def allocate(meter: schemas.TeamMeter, timeout: float, parent_chars: int) -> schemas.TeamLimits:
     """固定两支，一支一请求、至多两工具。至少为主助手保留两请求、两工具及一半时间。"""
     limits = meter["limits"]
     remaining = limits["seconds"] - meter["elapsed_ms"] / 1000
-    chars = (limits["input_chars"] - meter["input_chars"]) // 6
+    left = limits["input_chars"] - meter["input_chars"]
+    # 留出一次完整主图请求和有界协作材料（四条短摘录及标签）。
+    chars = min(left // 6, (left - parent_chars - 3_000) // 2)
     enough = (
         limits["calls"] - meter["calls"] >= _MIN_CALLS
         and limits["tools"] - meter["tools"] >= _MIN_TOOLS

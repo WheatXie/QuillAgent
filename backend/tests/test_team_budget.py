@@ -6,10 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_agent_approval_stream import _patch_agent_model, _setup_env, line
+from test_agent_approval_stream import USAGE, _patch_agent_model, _ScriptedModel, _setup_env, line
 from test_research_team import FORM, _ask, _client, _TeamModel
 
 from quill_agent.agent import team, team_budget
+from quill_agent.model_providers.client import ToolCallRequest, ToolCompletion
 
 
 def _turn(
@@ -28,7 +29,7 @@ def _turn(
     model = _TeamModel(env, overrides.pop("fault", ""))
     if overrides.pop("sequential", False):
         model.planned.set()
-    _patch_agent_model(monkeypatch, model)
+    _patch_agent_model(monkeypatch, overrides.pop("script", model))
 
     async def run() -> dict[str, Any]:
         try:
@@ -118,3 +119,35 @@ def test_dependent_duplicate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert report["branches"][1]["depends_on"] == ["evidence_scout"]
     assert report["duplicates"] == report["registered"] == 1
     assert report["conflicts"] == [] and "[E2]" not in model.main_view
+
+
+def test_provider_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """主模型未返回用量时不能把分支总和当作全轮已知花费。"""
+    receipt, _ = _turn(tmp_path, monkeypatch, fault="pause")
+    assert receipt["turn_budget"]["stop"] == "timeout"
+    assert receipt["turn_budget"]["outputs"] == [10, 10, None]
+    assert receipt["team"]["tokens"] == 60 and receipt["total_tokens"] is None
+
+
+def test_single_tool_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """允许的首次批次计量，下一批超过剩余额度就整体阻止。"""
+    monkeypatch.setitem(team_budget.LIMITS, "tools", 2)
+    call = ToolCallRequest("read", "list_files", "{}")
+    script = _ScriptedModel(
+        [ToolCompletion("", "", (call,), USAGE), ToolCompletion("", "", (call, call), USAGE)]
+    )
+    receipt, _ = _turn(tmp_path, monkeypatch, team=False, script=script)
+    assert receipt["turn_budget"]["stop"] == "budget"
+    assert script.call_count == 2 and receipt["turn_budget"]["tools"] == 1
+    assert "缩小问题范围" in receipt["answer"]
+
+
+def test_output_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """上游无视单次输出上限时，不派发其中的工具动作。"""
+    call = ToolCallRequest("read", "list_files", "{}")
+    script = _ScriptedModel(
+        [ToolCompletion("", "", (call,), {**USAGE, "completion_tokens": 513, "total_tokens": 533})]
+    )
+    receipt, _ = _turn(tmp_path, monkeypatch, team=False, script=script)
+    meter = receipt["turn_budget"]
+    assert meter["stop"] == "budget" and meter["outputs"] == [513] and meter["tools"] == 0

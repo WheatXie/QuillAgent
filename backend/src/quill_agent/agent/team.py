@@ -481,12 +481,16 @@ def _report(worker: _Worker, ids: list[int], depends: list[str]) -> schemas.Bran
 
 
 async def delegate(
-    task: Assignment, registry: EvidenceRegistry, meter: schemas.TeamMeter, question: str
+    task: Assignment,
+    registry: EvidenceRegistry,
+    meter: schemas.TeamMeter,
+    question: str,
+    parent_chars: int,
 ) -> tuple[Result, schemas.TeamMeter]:
     """主助手确定有界任务图，分支不接收图执行器。两支都完成后才采用证据。"""
     started = time.monotonic()
     strategy = _strategy(question)
-    limits = team_budget.allocate(meter, BRANCH_SECONDS)
+    limits = team_budget.allocate(meter, BRANCH_SECONDS, parent_chars)
     scout = _branch(task, "evidence_scout", limits)
     reviewer = _branch(task, "claim_reviewer", limits)
     fallback = await _schedule(strategy, scout, reviewer) if limits["calls"] else "budget"

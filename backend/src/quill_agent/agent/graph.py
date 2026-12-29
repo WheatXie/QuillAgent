@@ -785,7 +785,7 @@ async def _decide(
 
     def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
         route = routing.Plan((), "closed", 0)
-        if not closed:
+        if not closed and not (meter and team_budget.closed(meter)):
             hooks = get_runtime(CheckpointHooks).context if context else None
             route = routing.plan(
                 instructions[-1] if instructions else state.get("question", ""),
@@ -1003,12 +1003,26 @@ async def _allow_decision(decision: Mapping[str, Any]) -> bool:
     return not inbox or await inbox.allow_action()
 
 
+async def _dispatch_before(
+    deadline: float | None, name: str, args: str, ctx: ToolContext, registry: EvidenceRegistry
+) -> ToolOutput:
+    # 到期不再开始新动作。已经获批且开始的原子写不能从中间取消。
+    if deadline is None or name in APPROVAL_REQUIRED_TOOLS:
+        return await execute_tool(name, args, ctx, registry)
+    try:
+        async with asyncio.timeout(max(0, deadline - time.monotonic())):
+            return await execute_tool(name, args, ctx, registry)
+    except TimeoutError:
+        return ToolOutput(ok=False, content="本轮读取时间已用完。", error="timeout")
+
+
 async def _execute_single_decision(
     decision: Mapping[str, Any],
     *,
     step_num: int,
     tool_ctx: ToolContext,
     registry: EvidenceRegistry,
+    deadline: float | None = None,
 ) -> tuple[dict[str, Any], ToolChatMessage]:
     """执行单条经 policy_gate 裁决的工具调用，并返回 (trace 条目, tool 消息)。"""
     call_id = str(decision["id"])
@@ -1033,9 +1047,16 @@ async def _execute_single_decision(
             {"role": "tool", "name": name, "tool_call_id": call_id, "content": notice},
         )
 
+    allowed = not decision.get("blocked") and await _allow_decision(decision)
+    if deadline is not None and time.monotonic() >= deadline:
+        decision = {**decision, "blocked": "timeout"}
     if error := decision.get("blocked"):
         error = str(error)
-        notice = NOTE_WRITE_FAILURES.get(error, "本轮未授权该工具，未执行。请先向用户澄清。")
+        notice = (
+            "时间预算已用完，未执行。"
+            if error == "timeout"
+            else NOTE_WRITE_FAILURES.get(error, "本轮未授权该工具，未执行。请先向用户澄清。")
+        )
         failure = {
             "call_id": call_id,
             "name": name,
@@ -1051,7 +1072,7 @@ async def _execute_single_decision(
             {"role": "tool", "tool_call_id": call_id, "name": name, "content": notice},
         )
 
-    if not await _allow_decision(decision):
+    if not allowed:
         _emit_custom(
             {
                 "type": "tool_result",
@@ -1095,7 +1116,7 @@ async def _execute_single_decision(
         }
     )
     started = time.perf_counter()
-    out = await execute_tool(name, raw_args, tool_ctx, registry)
+    out = await _dispatch_before(deadline, name, raw_args, tool_ctx, registry)
     duration_ms = int((time.perf_counter() - started) * 1000)
     summary = _summarize_tool_result(name, out)
     evidence_ids = list(out.evidence_ids)
@@ -1171,6 +1192,8 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
     step_num = int(state.get("step_count", 0)) + 1
 
     started = time.monotonic()
+    meter = state.get("turn_budget")
+    deadline = started + meter["limits"]["seconds"] - meter["elapsed_ms"] / 1000 if meter else None
     for candidate in state.get("approved_decisions", []):
         decision = (
             candidate if candidate["name"] in state.get("allowed_tools", ()) else _deny(candidate)
@@ -1184,6 +1207,7 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
                     step_num=step_num,
                     tool_ctx=tool_ctx,
                     registry=registry,
+                    deadline=deadline,
                 )
             )
             if decision.get("over_limit"):
@@ -1305,7 +1329,16 @@ async def _collaborate_node(
     extra: AgentState = {}
     if meter := state.get("turn_budget"):
         result, extra["turn_budget"] = await team.delegate(
-            task, registry, meter, state.get("question", "")
+            task,
+            registry,
+            meter,
+            state.get("question", ""),
+            team_budget.size(
+                messages,
+                routing.plan(
+                    state.get("question", ""), snapshot=context.reading, studio=False
+                ).definitions,
+            ),
         )
     else:
         result = await team.investigate(task, registry)
@@ -1538,6 +1571,8 @@ async def stream_agent_run(
         "forged_citations": list(values.get("forged_citations", [])),
         "tool_trace": list(values.get("tool_trace", [])),
         "steps": int(values.get("step_count", 0)),
-        "usage": dict(values.get("usage", _empty_usage())),
+        "usage": None
+        if values.get("turn_budget", {}).get("tokens", 0) is None
+        else dict(values.get("usage", _empty_usage())),
         "compressed_count": int(values.get("compressed_count", 0)),
     }
