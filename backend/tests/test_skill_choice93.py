@@ -50,7 +50,18 @@ def test_synthetic_cases_report_exact_set_false_selection_and_no_prompt_text() -
         },
     ]
 
-    report = evaluate_cases(library, cases, skills.choose)
+    current = evaluate_cases(library, cases, skills.choose)
+    assert current["top_set_exact"] == {"numerator": 2, "denominator": 2}
+    assert current["false_selection_items"] == current["missed_target_items"] == 0
+    assert all("instruction" not in row and "prompt" not in row for row in current["cases"])
+
+    def ignore_negation(
+        lib: skills.Library, scene: skills.Scene, instruction: str
+    ) -> skills.Selection:
+        """Recreate the old false positive without asking production to regress."""
+        return skills.choose(lib, scene, instruction.replace("Do not ", ""))
+
+    report = evaluate_cases(library, cases, ignore_negation)
 
     assert report["top_set_exact"] == {"numerator": 1, "denominator": 2}
     assert report["false_selection_cases"] == {"numerator": 1, "denominator": 2}
@@ -87,8 +98,23 @@ def test_real_choose_separates_entry_json_and_full_injection_lengths() -> None:
         "group": "size-boundary",
     }
 
-    report = evaluate_cases(library, [case], skills.choose)
-    row = report["cases"][0]
+    current = evaluate_cases(library, [case], skills.choose)["cases"][0]
+    assert current["selected_count"] == 2 and current["skipped_count"] == 1
+    assert current["missed_target_count"] == 1 and current["top_set_exact"] is False
+    assert current["entry_json_chars"] < current["injected_prompt_chars"] <= 8000
+    assert current["injected_prompt_cap_ok"] is True
+
+    def append_unbudgeted(
+        lib: skills.Library, scene: skills.Scene, instruction: str
+    ) -> skills.Selection:
+        """Inject an extra always-on item after accounting for the explicit items."""
+        selected = skills.choose(lib, scene, instruction)
+        extra = skills.choose(lib, scene, "")
+        return skills.Selection(
+            names=selected.names + extra.names, prompt=selected.prompt + extra.prompt
+        )
+
+    row = evaluate_cases(library, [case], append_unbudgeted)["cases"][0]
 
     assert row["selected_count"] == 3
     assert row["entry_json_chars"] <= 8000
