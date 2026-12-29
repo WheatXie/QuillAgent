@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   applyDraftPrefix,
   buildSlashItems,
-  canSendWithModels,
   createTurnSnapshot,
   filterAndSortSlashItems,
   filterResearchSkills,
@@ -14,6 +13,7 @@ import {
   readTurnMeta,
   resolveChatModel,
   resolveSlashKeyAction,
+  selectedChatModel,
   stripLeadingSlashToken,
   switchSessionDraft,
 } from "../src/shell/chatHubLogic.ts";
@@ -371,48 +371,24 @@ test("本轮只读快照隔离：全项目保留活动文件但不锁死单篇�
 });
 
 test("#54 空模型列表兜底：不返回 undefined、不回落 demo 模型、历史回答安全展示", () => {
-  const demo = [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }];
   const fallback = (id) => ({ id, name: id || "未配置模型" });
+  const configured = { id: "qwen3-32b", name: "Qwen" };
+  const sameId = { id: "claude-opus-5-5", name: "自定义模型" };
 
-  // 真实模式下空模型列表不会崩溃，也不会错用 demo 模型
-  const emptyResolved = resolveChatModel("", [], fallback, {
-    simulated: false,
-    sampleModels: demo,
-  });
-  assert.deepEqual(emptyResolved, { id: "", name: "未配置模型" });
-
-  // 即使历史消息 id 碰巧撞名 demo 模型，真实模式下仍走中性兜底而非 demo
-  const noDemo = resolveChatModel("claude-opus-5-5", [], fallback, {
-    simulated: false,
-    sampleModels: demo,
-  });
-  assert.deepEqual(noDemo, { id: "claude-opus-5-5", name: "claude-opus-5-5" });
-
-  // 历史回答携带已移除的模型 id，仍保留模型名不崩
-  const historic = resolveChatModel("deepseek-reasoner", [], fallback, {
-    simulated: false,
-    sampleModels: demo,
-  });
-  assert.equal(historic.name, "deepseek-reasoner");
-
-  // 无可用模型时阻断伪发送；正常配置单模型时不拦截
-  assert.equal(canSendWithModels({ simulated: false, models: [], selectedModelId: "" }), false);
+  assert.deepEqual(resolveChatModel("", [], fallback), { id: "", name: "未配置模型" });
+  assert.deepEqual(resolveChatModel(sameId.id, [], fallback), { id: sameId.id, name: sameId.id });
+  assert.equal(resolveChatModel(sameId.id, [configured, sameId], fallback), sameId);
+  assert.equal(resolveChatModel("", [configured], fallback), configured);
   assert.equal(
-    canSendWithModels({
-      simulated: false,
-      models: [{ id: "qwen3-32b", name: "qwen3-32b" }],
-      selectedModelId: "qwen3-32b",
-    }),
-    true,
+    resolveChatModel("deepseek-reasoner", [configured], fallback).name,
+    "deepseek-reasoner",
   );
-  assert.equal(
-    canSendWithModels({
-      simulated: false,
-      models: [{ id: "qwen3-32b", name: "qwen3-32b" }],
-      selectedModelId: "",
-    }),
-    true,
-  );
+
+  assert.equal(selectedChatModel([], ""), undefined);
+  assert.equal(selectedChatModel([], sameId.id), undefined);
+  assert.equal(selectedChatModel([configured], ""), configured);
+  assert.equal(selectedChatModel([configured], "removed"), configured);
+  assert.equal(selectedChatModel([configured, sameId], sameId.id), sameId);
 });
 
 test("会话草稿隔离：切会话不串写正文与附件，首轮转正不丢草稿", () => {

@@ -11,6 +11,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -124,12 +125,12 @@ import {
 } from "@/shell/readingContext";
 import {
   applyDraftPrefix,
-  canSendWithModels,
   filterAndSortSlashItems,
   parseSlashTrigger,
   readTurnMeta,
   resolveChatModel,
   resolveSlashKeyAction,
+  selectedChatModel,
   type SessionDraft,
   type SlashCommandItem,
   type SlashTrigger,
@@ -139,7 +140,7 @@ import styles from "./ai-chat.module.css";
 
 /* ------------------------------------------------------------------ types */
 
-/** Props a model or source mark accepts, so any brand SVG can stand in for the samples. */
+/** Props a model or source mark accepts. */
 export interface ChatMarkProps {
   className?: string;
   style?: CSSProperties;
@@ -293,27 +294,33 @@ export type ChatRespond = (
 
 /** Props for {@link AiChat}. */
 export interface AiChatProps {
-  /** Streams one reply for the messages on screen. Yield reasoning, reasoning-end, tool, sources and text events; the reply ends when the iterable finishes. Throw or yield an error event to fail it with a Retry. Stop aborts the signal. Without it the chat answers with scripted, simulated replies. */
+  /** Streams one reply for the messages on screen. Yield reasoning, reasoning-end, tool, sources and text events; the reply ends when the iterable finishes. Throw or yield an error event to fail it with a Retry. Stop aborts the signal. Without a responder, sending is disabled. */
   respond?: ChatRespond;
-  /** Models in the header menu. Defaults to Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 4 Argon and Mistral Large 4. */
+  /** Models offered in the picker. */
   models?: ChatModel[];
   /** Id of the model selected first. Defaults to the first model. */
   defaultModel?: string;
   selectedModel?: string;
-  /** The open conversation, alternating user and assistant messages. A trailing user message is answered when the card first scrolls into view. */
+  /** The open conversation, alternating user and assistant messages. A trailing question is only sent with explicit autoPlay. */
   initialMessages?: AiChatMessage[];
   /** Title of the open conversation. Defaults to one taken from its first message. */
   title?: string;
   /** Earlier conversations in the title menu. Each opens settled at its latest message and keeps its own scroll position. */
   history?: AiChatHistoryItem[];
-  /** Up to three prompts in the empty state. Defaults to the sample database, backfill and replica prompts. */
+  /** Up to three prompts in the empty state. */
   suggestions?: ChatSuggestion[];
   /** Heading of the empty state. Defaults to "What are we working on?". */
   greeting?: string;
   /** Composer placeholder. Defaults to "Ask anything". */
   placeholder?: string;
-  /** Plays a two turn scripted conversation once the card is in view. Defaults to true only without respond and initialMessages. Typing, sending or switching chats stops it. */
-  autoPlay?: boolean;
+  /** Opt in to answering the initial question on first view. A preview may supply a scripted follow-up. */
+  autoPlay?:
+    | boolean
+    | {
+        titleForPrompt: (prompt: string) => string;
+        afterReply: (send: (prompt: string) => void) => void;
+        stop: () => void;
+      };
   /** Called when a reply is rated or the rating is cleared. Without it the preview records the rating locally and announces it as simulated. */
   onFeedback?: (message: AiChatMessage, value: "up" | "down" | null) => void;
   /** Called when a model is picked. New replies use it; earlier replies keep the mark of the model that wrote them. */
@@ -392,7 +399,7 @@ export interface AiChatProps {
 interface ThreadReply {
   id: string;
   model: string;
-  status: ChatReplyStatus;
+  status: ChatReplyStatus | "unanswered";
   text: string;
   shown: number;
   streamDone: boolean;
@@ -504,32 +511,6 @@ function useReduced(): boolean {
   const hydrated = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
   const prefersReduced = useReducedMotion();
   return Boolean(hydrated && prefersReduced);
-}
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-  });
-
-/** Greedy word-safe chunker, so a paced reveal never cuts a word in half. */
-function chunkText(text: string, size: number): string[] {
-  const out: string[] = [];
-  let index = 0;
-  while (index < text.length) {
-    let end = Math.min(text.length, index + size);
-    const space = text.indexOf(" ", end);
-    end = space === -1 || space - end > 12 ? end : space + 1;
-    out.push(text.slice(index, end));
-    index = end;
-  }
-  return out;
 }
 
 /* ------------------------------------------------------------- primitives */
@@ -659,115 +640,6 @@ function useHeightFlip(ref: React.RefObject<HTMLElement | null>, key: string, re
 }
 
 /* ------------------------------------------------------------------ marks */
-
-function ClaudeMark({ title = "Claude", ...rest }: ChatMarkProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={title} {...rest}>
-      <path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z" />
-    </svg>
-  );
-}
-
-function OpenAIMark({ title = "OpenAI", ...rest }: ChatMarkProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={title} {...rest}>
-      <path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z" />
-    </svg>
-  );
-}
-
-function GeminiMark({ title = "Gemini", ...rest }: ChatMarkProps) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  return (
-    <svg viewBox="0 0 24 24" role="img" aria-label={title} {...rest}>
-      <path
-        d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z"
-        fill="#3186FF"
-      />
-      <path
-        d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z"
-        fill={`url(#lobe-icons-gemini-0-${uid})`}
-      />
-      <path
-        d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z"
-        fill={`url(#lobe-icons-gemini-1-${uid})`}
-      />
-      <path
-        d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z"
-        fill={`url(#lobe-icons-gemini-2-${uid})`}
-      />
-      <defs>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          id={`lobe-icons-gemini-0-${uid}`}
-          x1="7"
-          x2="11"
-          y1="15.5"
-          y2="12"
-        >
-          <stop stopColor="#08B962" />
-          <stop offset="1" stopColor="#08B962" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          id={`lobe-icons-gemini-1-${uid}`}
-          x1="8"
-          x2="11.5"
-          y1="5.5"
-          y2="11"
-        >
-          <stop stopColor="#F94543" />
-          <stop offset="1" stopColor="#F94543" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          id={`lobe-icons-gemini-2-${uid}`}
-          x1="3.5"
-          x2="17.5"
-          y1="13.5"
-          y2="12"
-        >
-          <stop stopColor="#FABC12" />
-          <stop offset=".46" stopColor="#FABC12" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-    </svg>
-  );
-}
-
-function MistralMark({ title = "Mistral AI", ...rest }: ChatMarkProps) {
-  return (
-    <svg viewBox="0 0 24 24" role="img" aria-label={title} {...rest}>
-      <path d="M3.428 3.4h3.429v3.428H3.428V3.4zm13.714 0h3.43v3.428h-3.43V3.4z" fill="gold" />
-      <path
-        d="M3.428 6.828h6.857v3.429H3.429V6.828zm10.286 0h6.857v3.429h-6.857V6.828z"
-        fill="#FFAF00"
-      />
-      <path d="M3.428 10.258h17.144v3.428H3.428v-3.428z" fill="#FF8205" />
-      <path
-        d="M3.428 13.686h3.429v3.428H3.428v-3.428zm6.858 0h3.429v3.428h-3.429v-3.428zm6.856 0h3.43v3.428h-3.43v-3.428z"
-        fill="#FA500F"
-      />
-      <path d="M0 17.114h10.286v3.429H0v-3.429zm13.714 0H24v3.429H13.714v-3.429z" fill="#E10500" />
-    </svg>
-  );
-}
-
-function PostgresMark({ title = "PostgreSQL", ...rest }: ChatMarkProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={title} {...rest}>
-      <path d="M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z" />
-    </svg>
-  );
-}
-
-function GitHubMark({ title = "GitHub", ...rest }: ChatMarkProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={title} {...rest}>
-      <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
-    </svg>
-  );
-}
 
 function UnconfiguredMark({ title = "模型", ...rest }: ChatMarkProps) {
   return (
@@ -1156,7 +1028,6 @@ function Composer({
   reduced,
   models,
   model,
-  simulated,
   missingModelNotice,
   onDismissMissingModel,
   onOpenSettings,
@@ -1194,7 +1065,6 @@ function Composer({
   reduced: boolean;
   models: ChatModel[];
   model?: ChatModel;
-  simulated: boolean;
   missingModelNotice: boolean;
   onDismissMissingModel: () => void;
   onOpenSettings?: () => void;
@@ -1785,7 +1655,7 @@ function Composer({
             onEffortPick={onEffortPick}
             compact
           />
-        ) : !simulated && onOpenSettings ? (
+        ) : onOpenSettings ? (
           <Tooltip content="未配置模型，前往模型设置">
             <button
               type="button"
@@ -1993,6 +1863,7 @@ function ReplyView({
   const archive = useContext(RunArchive);
   const steeringArchive = useContext(SteeringArchive);
   const reply = version.reply;
+  if (reply.status === "unanswered") return null;
   const live = reply.status === "thinking" || reply.status === "streaming";
   const hasActiveTool =
     reply.publicTools.some(
@@ -2546,232 +2417,7 @@ const Markdown = memo(function Markdown({
   );
 });
 
-/* ------------------------------------------------------------- sample data */
-
-/** Models the sample header menu offers, with the mark each one is drawn with. */
-export const sampleModels: ChatModel[] = [
-  {
-    id: "claude-opus-5-5",
-    name: "Claude Opus 5.5",
-    note: "Anthropic",
-    mark: ClaudeMark,
-    color: "#D97757",
-  },
-  {
-    id: "claude-sonnet-5-5",
-    name: "Claude Sonnet 5.5",
-    note: "Anthropic",
-    mark: ClaudeMark,
-    color: "#D97757",
-  },
-  { id: "gpt-6-1-sol", name: "GPT-6.1 Sol", note: "OpenAI", mark: OpenAIMark },
-  {
-    id: "gemini-4-argon",
-    name: "Gemini 4 Argon",
-    note: "Google",
-    mark: GeminiMark,
-  },
-  {
-    id: "mistral-large-4",
-    name: "Mistral Large 4",
-    note: "Mistral AI",
-    mark: MistralMark,
-  },
-];
-
-const postgres = { mark: PostgresMark, color: "#4169E1" };
-
-const sourceAlterTable: ChatSource = {
-  ...postgres,
-  title: "PostgreSQL 17: ALTER TABLE",
-  url: "https://www.postgresql.org/docs/17/sql-altertable.html",
-  snippet:
-    "Validating a constraint takes only a SHARE UPDATE EXCLUSIVE lock, and SET NOT NULL skips the table scan when a valid CHECK constraint already proves no NULL can exist.",
-};
-
-const sourceLocking: ChatSource = {
-  ...postgres,
-  title: "PostgreSQL 17: Explicit locking",
-  url: "https://www.postgresql.org/docs/17/explicit-locking.html",
-  snippet:
-    "SHARE UPDATE EXCLUSIVE protects a table against concurrent schema changes and VACUUM runs. It does not conflict with the ROW EXCLUSIVE lock that writes take.",
-};
-
-const sourceClientConfig: ChatSource = {
-  ...postgres,
-  title: "PostgreSQL 17: Client connection defaults",
-  url: "https://www.postgresql.org/docs/17/runtime-config-client.html",
-  snippet:
-    "lock_timeout aborts any statement that waits longer than the given time while trying to acquire a lock.",
-};
-
-const sourceCreateIndex: ChatSource = {
-  ...postgres,
-  title: "PostgreSQL 17: CREATE INDEX",
-  url: "https://www.postgresql.org/docs/17/sql-createindex.html",
-  snippet:
-    "With CONCURRENTLY, PostgreSQL builds the index without taking any locks that prevent concurrent inserts, updates or deletes on the table.",
-};
-
-const sourceStrongMigrations: ChatSource = {
-  mark: GitHubMark,
-  title: "strong_migrations: Setting NOT NULL on an existing column",
-  url: "https://github.com/ankane/strong_migrations",
-  snippet:
-    "Add a check constraint without validating existing rows, validate it in a separate step, then set NOT NULL.",
-};
-
-interface SampleScenario {
-  id: string;
-  match: RegExp;
-  title: string;
-  reasoning: string;
-  seconds: number;
-  tool?: ChatTool;
-  sources?: ChatSource[];
-  text: string;
-  /** First line swapped in when the same prompt is retried. */
-  retryLead?: string;
-  /** Message the first run fails with, so Retry has something to recover from. */
-  failFirst?: string;
-}
-
-const sampleEstimate: SampleScenario = {
-  id: "estimate",
-  match: /how long|estimate|backfill take|per batch|duration/i,
-  title: "Backfill estimate",
-  reasoning:
-    "Use the real row count rather than the planner estimate, then multiply the batch count by a realistic time per batch, including a pause for the replicas.",
-  seconds: 2,
-  tool: {
-    id: "count",
-    name: "Queried orders",
-    activeName: "Querying orders",
-    status: "done",
-    summary: "40,213,880 rows",
-    icon: "database",
-    ...postgres,
-    input: ["SELECT count(*) FROM orders;"],
-    output: "40,213,880",
-  },
-  text: `About 23 minutes. The table has 40,213,880 rows, so 5,000 rows per batch makes 8,043 batches.
-
-- **Per batch:** about 120 ms for the update and a 50 ms pause so replicas keep up
-- **Total:** 8,043 \xd7 170 ms ≈ 1,367 s, or just under 23 minutes
-- **Lag:** if replication lag passes 5 s, double the pause instead of shrinking the batch
-
-Walk the primary key in ranges, so every batch uses the index and never rescans finished rows:
-
-\`\`\`sql
-UPDATE orders o
-SET region = c.region
-FROM customers c
-WHERE c.id = o.customer_id
-  AND o.id >= $1 AND o.id < $1 + 5000
-  AND o.region IS NULL;
-\`\`\``,
-  retryLead: "Just under 23 minutes, at about 170 ms for each of the 8,043 batches.",
-};
-
-const sampleLag: SampleScenario = {
-  id: "lag",
-  match: /\blag\b|replica/i,
-  title: "Replication lag",
-  reasoning:
-    "Read the replay delay on the replica itself, then compare it with the threshold the backfill should pause at.",
-  seconds: 2,
-  tool: {
-    id: "lag",
-    name: "Queried replica-eu-2",
-    activeName: "Querying replica-eu-2",
-    status: "done",
-    summary: "0.4 s behind",
-    icon: "database",
-    ...postgres,
-    input: ["SELECT now() - pg_last_xact_replay_timestamp() AS lag;"],
-    output: "00:00:00.412",
-  },
-  failFirst: "Could not reach replica-eu-2. The connection timed out after 10 seconds.",
-  text: `replica-eu-2 is **0.4 seconds** behind the primary, well inside a safe range for a batched backfill.
-
-- **Replay lag:** 0.4 s
-- **Received but not replayed:** 2.1 MB of WAL
-- **Rule of thumb:** pause the backfill when lag passes 5 s, and resume once it drops under 1 s`,
-};
-
-const sampleVerify: SampleScenario = {
-  id: "verify",
-  match: /$^/,
-  title: "",
-  reasoning:
-    "This preview only knows the orders migration, so answer with the step that usually comes next: checking the backfill before release.",
-  seconds: 1,
-  text: "In this preview I only know the `orders` migration, so here is the step that usually comes next: check the backfill before you ship.\n\n```sql\nSELECT count(*) FROM orders WHERE region IS NULL;\n\nSELECT conname, convalidated FROM pg_constraint\nWHERE conrelid = 'orders'::regclass;\n```\n\nYou want zero rows without a region, and `convalidated` set to true for the check.",
-};
-
-const sampleScenarios: SampleScenario[] = [
-  sampleLag,
-  {
-    id: "rollback",
-    match: /roll ?back|undo|revert/i,
-    title: "Rollback plan",
-    reasoning:
-      "Each step is reversible on its own, and the column can stay until the app stops reading it.",
-    seconds: 2,
-    text: "Each step can be undone on its own, and none of them loses data.\n\n1. **Before `SET NOT NULL`:** drop the check constraint. Writes never noticed it.\n2. **After `SET NOT NULL`:** run `ALTER COLUMN region DROP NOT NULL`, which is instant.\n3. **The column itself:** leave it in place until the app stops reading it, then drop it in a later release.\n\nKeep `region IS NULL` in the backfill's `WHERE` clause, so a rerun after a rollback only touches the rows it missed.",
-    retryLead:
-      "Every step is reversible, and you can undo them in reverse order without losing data.",
-  },
-  {
-    id: "index",
-    match: /index/i,
-    title: "Index on region",
-    reasoning:
-      "A plain CREATE INDEX blocks writes for the whole build. CONCURRENTLY avoids that at the cost of a slower build.",
-    seconds: 3,
-    tool: {
-      id: "search-index",
-      name: "Searched the web",
-      activeName: "Searching the web",
-      status: "done",
-      summary: "1 source",
-      icon: "search",
-      input: ["postgres 17 create index concurrently"],
-    },
-    sources: [sourceCreateIndex],
-    text: "Build it with `CREATE INDEX CONCURRENTLY`, so writes keep flowing while it builds. [1]\n\n```sql\nCREATE INDEX CONCURRENTLY orders_region_idx ON orders (region);\n```\n\nIt takes longer than a normal build and cannot run inside a transaction block. If it fails, it leaves an invalid index behind: drop it and run the build again.",
-  },
-  sampleEstimate,
-  {
-    id: "add-column",
-    match:
-      /not null|non-null|nonnull|add (a |the )?(\w+ )?column|without (blocking|downtime|locking)/i,
-    title: "Add region to orders",
-    reasoning:
-      "A NOT NULL column with no default fails on existing rows, and setting it on a filled column scans 40M rows under an exclusive lock. Safer path: nullable column, batched backfill, a NOT VALID check, validation under a weaker lock, then SET NOT NULL, which can skip the scan. Confirm the lock levels in the docs.",
-    seconds: 4,
-    tool: {
-      id: "search",
-      name: "Searched the web",
-      activeName: "Searching the web",
-      status: "done",
-      summary: "4 sources",
-      icon: "search",
-      input: ["postgres 17 set not null without table scan", "validate constraint lock level"],
-    },
-    sources: [sourceAlterTable, sourceLocking, sourceStrongMigrations, sourceClientConfig],
-    text: "Split it into four short steps, so no single statement holds a heavy lock for long.\n\n1. **Add the column as nullable.** With no default, this only touches the catalog and returns at once.\n2. **Backfill in batches** of about 5,000 rows, committing each batch so transactions stay short and autovacuum keeps up.\n3. **Add a `NOT VALID` check, then validate it.** Validation scans the table under a `SHARE UPDATE EXCLUSIVE` lock, so reads and writes keep flowing. [1][2]\n4. **Set `NOT NULL`.** Postgres sees the validated check and skips the full scan, so this lock lasts milliseconds. [1][3]\n\n```sql\nALTER TABLE orders ADD COLUMN region text;\n\nALTER TABLE orders ADD CONSTRAINT orders_region_not_null\n  CHECK (region IS NOT NULL) NOT VALID;\n\nALTER TABLE orders VALIDATE CONSTRAINT orders_region_not_null;\nALTER TABLE orders ALTER COLUMN region SET NOT NULL;\nALTER TABLE orders DROP CONSTRAINT orders_region_not_null;\n```\n\nRun each `ALTER` with a short `lock_timeout`, such as `2s`, so a statement stuck behind a long query gives up instead of queueing every write behind it. [4]",
-    retryLead: "Do it in four steps, each holding a heavy lock for only a moment.",
-  },
-];
-
-const pickScenario = (prompt: string) =>
-  sampleScenarios.find((scenario) => scenario.match.test(prompt)) ?? sampleVerify;
-
-/** Titles the conversation from the question: the matched scenario name, else its first six words. */
 function deriveTitle(prompt: string) {
-  const titled = pickScenario(prompt).title;
-  if (titled) return titled;
   const trimmed = prompt
     .replace(/[`*?.!]+/g, "")
     .trim()
@@ -2780,91 +2426,6 @@ function deriveTitle(prompt: string) {
     .join(" ");
   return trimmed.length > 40 ? `${trimmed.slice(0, 38)}…` : trimmed || "New chat";
 }
-
-/** Prompts the empty state offers before the first message. */
-export const sampleSuggestions: ChatSuggestion[] = [
-  {
-    label: "Add a NOT NULL column without downtime",
-    prompt: "How do I add a NOT NULL column to a 40M row table without blocking writes?",
-    icon: "database",
-  },
-  {
-    label: "Estimate a backfill for 40M rows",
-    prompt: "How long will a backfill of 40M rows take at 5,000 rows per batch?",
-    icon: "timer",
-  },
-  { label: "Check replication lag on replica-eu-2", icon: "activity" },
-];
-
-/** Conversations the sample title menu lists. */
-export const sampleHistory: AiChatHistoryItem[] = [
-  {
-    id: "partition-events",
-    title: "Partition the events table",
-    group: "今天",
-    messages: [
-      {
-        role: "user",
-        content:
-          "Should we partition `events` by month or by week? It grows by about 90M rows a month.",
-      },
-      {
-        role: "assistant",
-        model: "claude-opus-5-5",
-        thoughtFor: 3,
-        reasoning:
-          "At 90M rows a month the main costs are vacuum time and retention deletes. Monthly partitions keep both cheap without a large partition count.",
-        content:
-          "By month. At about 90M rows a month, each partition stays small enough for quick vacuums and index builds, and the partition count stays low.\n\n- **Retention:** dropping a month is one `DETACH PARTITION` and a `DROP TABLE`, with no bulk delete\n- **Queries:** filters on `created_at` prune to one or two partitions\n- **Weekly** partitions only pay off once a single month gets slow to vacuum",
-      },
-    ],
-  },
-  {
-    id: "status-page",
-    title: "Status page incident draft",
-    group: "更早",
-    messages: [
-      {
-        role: "user",
-        content:
-          "Draft a status page update for the checkout slowdown on October 14. It was resolved at 15:40 UTC.",
-      },
-      {
-        role: "assistant",
-        model: "claude-sonnet-5-5",
-        thoughtFor: 2,
-        reasoning:
-          "Lead with the impact and the time window, say plainly that no payment was lost, then the cause and the fix.",
-        content: `**Resolved: slower checkout**
-
-Between 14:55 and 15:40 UTC on October 14, some customers saw checkout take longer than usual. No payment was lost or charged twice. A database migration held a lock for longer than expected; we stopped it, and checkout recovered at 15:40 UTC.
-
-We are adding lock timeouts to every migration, so a schema change cannot hold up checkout again.`,
-      },
-    ],
-  },
-  {
-    id: "churn-themes",
-    title: "Churn interview themes",
-    group: "更早",
-    messages: [
-      {
-        role: "user",
-        content: "Summarize the themes from the 12 churn interviews in three bullets.",
-      },
-      {
-        role: "assistant",
-        model: "gpt-6-1-sol",
-        thoughtFor: 5,
-        reasoning:
-          "Group the notes by the reason each customer gave first, then count how many interviews mention each.",
-        content: `- **Setup took too long:** 7 of 12 never finished connecting their data in the first week
-- **Pricing jumped at 10 seats:** 4 left at renewal when the team plan started
-- **Exports were missing:** 3 needed CSV exports for finance and moved to a tool that had them`,
-      },
-    ],
-  },
-];
 
 const SUGGESTION_ICONS = {
   database: Database,
@@ -2937,13 +2498,18 @@ function replyToMessage(reply: ThreadReply): AiChatMessage {
 }
 
 /** Turns a plain message list into the linked turn list the component walks. */
-function threadFromMessages(messages: AiChatMessage[], model: string, prefix: string): Thread {
+function threadFromMessages(
+  messages: AiChatMessage[],
+  model: string,
+  prefix: string,
+  playLast = false,
+): Thread {
   const turns: Record<string, TurnRecord> = {};
   let root: string | null = null;
   let last: TurnVersion | null = null;
   let index = 0;
 
-  for (const message of messages) {
+  for (const [position, message] of messages.entries()) {
     if (message.role === "user") {
       const turnId = `${prefix}-t${index}`;
       const version: TurnVersion = {
@@ -2954,6 +2520,11 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         reply: newReply(`${prefix}-r${index}`, model),
         next: null,
       };
+      // 历史中未得到回答的问题不应显示为仍在推理，也不能自动重发。
+      if (!playLast || position !== messages.length - 1) {
+        version.reply.status = "unanswered";
+        version.reply.streamDone = true;
+      }
       turns[turnId] = { id: turnId, versions: [version], active: 0 };
       if (last) last.next = turnId;
       else root = turnId;
@@ -3024,85 +2595,10 @@ function appendTurn(thread: Thread, turn: TurnRecord): Thread {
   return { root: thread.root, turns };
 }
 
-/* -------------------------------------------------------- sample responder */
-
-/** Scripted responder the preview streams when no `respond` prop is given. */
-export function createSampleResponder(): ChatRespond {
-  const runs = new Map<string, number>();
-
-  return async function* respond(messages, { signal }) {
-    const prompt =
-      [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
-    const scenario = pickScenario(prompt);
-    const run = runs.get(scenario.id) ?? 0;
-    runs.set(scenario.id, run + 1);
-
-    for (const chunk of chunkText(scenario.reasoning, 34)) {
-      await sleep(110, signal);
-      if (signal.aborted) return;
-      yield { type: "reasoning", delta: chunk };
-    }
-
-    yield { type: "reasoning-end", seconds: scenario.seconds };
-
-    if (scenario.tool) {
-      yield {
-        type: "tool",
-        tool: {
-          ...scenario.tool,
-          status: "running",
-          summary: undefined,
-          output: undefined,
-        },
-      };
-      await sleep(scenario.failFirst && run === 0 ? 1400 : 850, signal);
-      if (signal.aborted) return;
-
-      if (scenario.failFirst && run === 0) {
-        yield {
-          type: "tool",
-          tool: {
-            ...scenario.tool,
-            status: "error",
-            name: scenario.tool.activeName ?? scenario.tool.name,
-            summary: "Timed out",
-            output: undefined,
-          },
-        };
-        yield { type: "error", message: scenario.failFirst };
-        return;
-      }
-
-      yield {
-        type: "tool",
-        tool: { ...scenario.tool, sources: scenario.sources },
-      };
-    }
-
-    if (scenario.sources) yield { type: "sources", sources: scenario.sources };
-
-    const text =
-      run > 0 && scenario.retryLead
-        ? scenario.text.replace(/^[^\n]+/, scenario.retryLead)
-        : scenario.text;
-
-    await sleep(120, signal);
-    for (const chunk of chunkText(text, 42)) {
-      if (signal.aborted) return;
-      yield { type: "text", delta: chunk };
-      await sleep(18, signal);
-    }
-  };
-}
-
 /* ------------------------------------------------------------------- chat */
 
-const DEMO_CHAT = "chat-demo";
 let uid = 0;
 const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${(uid++).toString(36)}`;
-
-const DEMO_PROMPT =
-  "We need a non-null `region` column on our 40M row `orders` table in Postgres 17. How do we add it without blocking writes?";
 
 /** 围栏行，逐字揭示时整行跳过 */
 const FENCE_LINE = /^\s*(```|~~~)/;
@@ -3155,9 +2651,9 @@ function revealNext(text: string, shown: number, words: number, streamDone: bool
 
 /** The chat itself: header, thread, composer and the status region screen readers follow. */
 export function AiChat({
-  models = sampleModels,
+  models = [],
   respond,
-  suggestions = sampleSuggestions,
+  suggestions = [],
   greeting = "What are we working on?",
   placeholder = "Ask anything",
   initialMessages,
@@ -3200,9 +2696,8 @@ export function AiChat({
 }: AiChatProps) {
   const archive = useContext(RunArchive);
   const reduced = useReduced();
-  const playing = autoPlay ?? (!respond && !initialMessages?.length);
-  const simulated = !respond;
-  const responder = useMemo(() => respond ?? createSampleResponder(), [respond]);
+  const preview = typeof autoPlay === "object" ? autoPlay : undefined;
+  const titleFor = (prompt: string) => preview?.titleForPrompt(prompt) || deriveTitle(prompt);
 
   const [localModel, setModelId] = useState(() => defaultModel ?? models[0]?.id ?? "");
   const modelId = selectedModel ?? localModel;
@@ -3212,15 +2707,15 @@ export function AiChat({
     if (!preferences) setLocalEffort(next);
     onPrefsChange?.({ effort: next });
   }
-  const model = models.find((item) => item.id === modelId) ?? models[0];
-  const hasSendableModel = canSendWithModels({ simulated, models, selectedModelId: modelId });
+  const model = selectedChatModel(models, modelId);
+  const hasSendableModel = Boolean(respond && model?.id.trim());
   const resolveModel = useCallback(
-    (id: string) => resolveChatModel(id, models, makeFallbackModel, { simulated, sampleModels }),
-    [models, simulated],
+    (id: string) => resolveChatModel(id, models, makeFallbackModel),
+    [models],
   );
 
   const [seeded, setChats] = useState<Chat[]>(() => {
-    const earlier = (history ?? (respond || initialMessages ? [] : sampleHistory)).map((item) => ({
+    const earlier = (history ?? []).map((item) => ({
       id: item.id,
       title: item.title,
       group: item.group ?? "更早",
@@ -3233,16 +2728,14 @@ export function AiChat({
       const firstUser = initialMessages.find((message) => message.role === "user")?.content ?? "";
       current = {
         id: chatId ?? "chat-current",
-        title: titleProp ?? deriveTitle(firstUser),
+        title: titleProp ?? titleFor(firstUser),
         group: "今天",
-        thread: threadFromMessages(initialMessages, fallbackModel, "initial"),
-      };
-    } else if (playing) {
-      current = {
-        id: DEMO_CHAT,
-        title: titleProp ?? deriveTitle(DEMO_PROMPT),
-        group: "今天",
-        thread: threadFromMessages([{ role: "user", content: DEMO_PROMPT }], fallbackModel, "demo"),
+        thread: threadFromMessages(
+          initialMessages,
+          model?.id ?? fallbackModel,
+          "initial",
+          Boolean(autoPlay && hasSendableModel),
+        ),
       };
     } else {
       current = {
@@ -3469,8 +2962,6 @@ export function AiChat({
   const pinned = useRef(true);
   const scrollTo = useRef<() => void>(() => {});
   const scrollMemory = useRef(new Map<string, { top: number; bottom: boolean }>());
-  const autoplayStep = useRef(playing ? 0 : -1);
-  const autoplayTimer = useRef(0);
   const reducedRef = useRef(reduced);
   const inView = useInView(rootRef, { once: true, amount: 0.2 });
 
@@ -3672,12 +3163,7 @@ export function AiChat({
     (text: string) => setLive((current) => ({ text, n: current.n + 1 })),
     [],
   );
-  const suffix = simulated ? " (simulated)" : "";
-
-  function stopAutoplay() {
-    autoplayStep.current = -1;
-    window.clearTimeout(autoplayTimer.current);
-  }
+  const suffix = preview ? " (simulated)" : "";
 
   function finish(active: ActiveStream, status: "done" | "error" | "stopped", message?: string) {
     if (streamRef.current !== active) return;
@@ -3703,22 +3189,12 @@ export function AiChat({
       );
     }, 240);
 
-    if (status !== "done" || active.chatId !== DEMO_CHAT) return;
-    if (autoplayStep.current === 0) {
-      autoplayStep.current = 1;
-      autoplayTimer.current = window.setTimeout(() => {
-        if (
-          autoplayStep.current !== 1 ||
-          activeRef.current !== DEMO_CHAT ||
-          streamRef.current ||
-          inputRef.current?.value
-        )
-          return;
-        autoplayStep.current = 2;
-        sendRef.current.send("How long will the backfill take at 5,000 rows per batch?", [], true);
-      }, 1500);
-    } else if (autoplayStep.current === 2) {
-      autoplayStep.current = -1;
+    if (status === "done") {
+      preview?.afterReply((prompt) => {
+        if (activeRef.current === active.chatId && !streamRef.current && !inputRef.current?.value) {
+          sendRef.current.send(prompt, [], true);
+        }
+      });
     }
   }
 
@@ -3742,7 +3218,7 @@ export function AiChat({
       updateThread(chatId, (thread) => withReply(thread, turnId, versionId, update));
 
     try {
-      if (!simulated && !currentModel.id) {
+      if (!respond || !hasSendableModel || !currentModel.id) {
         throw new Error("尚未配置可用模型，请先前往模型设置完成配置。");
       }
       const thread = chatsRef.current.find((item) => item.id === chatId)?.thread ?? EMPTY_THREAD;
@@ -3756,7 +3232,9 @@ export function AiChat({
           meta: entry.version.meta,
         });
         if (entry.turn.id === turnId) break;
-        history.push(replyToMessage(entry.version.reply));
+        if (entry.version.reply.status !== "unanswered") {
+          history.push(replyToMessage(entry.version.reply));
+        }
       }
 
       const syncSteering = (sid: string, rid: string) => {
@@ -3768,7 +3246,7 @@ export function AiChat({
           .catch(() => {});
       };
 
-      for await (const event of responder(history, {
+      for await (const event of respond(history, {
         signal,
         model: currentModel,
         resumeId,
@@ -4291,7 +3769,7 @@ export function AiChat({
         ...current,
         status: "stopped",
         stopping: awaitingCancel,
-        cancelState: awaitingCancel ? "cancelling" : simulated ? "confirmed" : "unconfirmed",
+        cancelState: awaitingCancel ? "cancelling" : preview ? "confirmed" : "unconfirmed",
         text: current.text.slice(0, current.shown),
         streamDone: true,
         steering: settleSteeringOnRunEnd(current.steering),
@@ -4602,7 +4080,7 @@ export function AiChat({
     }
     if (missingModelRequested) setMissingModelRequested(false);
     setSteeringNotice(null);
-    if (!silent) stopAutoplay();
+    if (!silent) preview?.stop();
     if (stream) {
       // 切到别的会话发起新轮时仅断开旧读流释放连接，绝不误取消其他会话的后台任务
       if (stream.chatId !== activeRef.current) detachStream();
@@ -4635,7 +4113,7 @@ export function AiChat({
       current.map((item) =>
         item.id !== chatId || item.title
           ? item
-          : { ...item, title: deriveTitle(prompt || files[0].name) },
+          : { ...item, title: titleFor(prompt || files[0].name) },
       ),
     );
 
@@ -4657,7 +4135,7 @@ export function AiChat({
       announce("尚未配置可用模型，请先前往模型设置完成配置。");
       return;
     }
-    stopAutoplay();
+    preview?.stop();
     if (stream) {
       if (stream.chatId !== activeRef.current) detachStream();
       else stopReply();
@@ -4714,7 +4192,7 @@ export function AiChat({
         announce("尚未配置可用模型，请先前往模型设置完成配置。");
         return;
       }
-      stopAutoplay();
+      preview?.stop();
       if (stream) stopReply();
       const chatId = activeRef.current;
       const effectiveModelId = model?.id ?? modelId;
@@ -4905,7 +4383,7 @@ export function AiChat({
 
   function openChat(id: string) {
     if (id === activeRef.current) return;
-    stopAutoplay();
+    preview?.stop();
     setMissingModelRequested(false);
     setSteeringNotice(null);
     saveScroll();
@@ -4918,7 +4396,7 @@ export function AiChat({
   }
 
   function newChat() {
-    stopAutoplay();
+    preview?.stop();
     setMissingModelRequested(false);
     setSteeringNotice(null);
     const empty = chatsRef.current.find((item) => !item.thread.root && !item.title);
@@ -4943,6 +4421,8 @@ export function AiChat({
     reducedRef.current = reduced;
   }, [reduced]);
 
+  const finishReveal = useEffectEvent((active: ActiveStream) => finish(active, "done"));
+
   // Reveal clock: advances `shown` in whole words so each new piece can fade in on its own.
   useEffect(() => {
     if (!stream) return;
@@ -4965,7 +4445,7 @@ export function AiChat({
               status: "done",
             })),
           );
-          finish(stream, "done");
+          finishReveal(stream);
         }
         return;
       }
@@ -5061,25 +4541,24 @@ export function AiChat({
     };
   }, []);
 
-  // The scripted conversation only starts once the card is actually on screen.
-  useEffect(() => {
-    if (!inView || stream) return;
-    const chat = chatsRef.current.find((item) => item.id === activeRef.current);
+  // 只有明确启用播放的初始问题才会在进入视口时发送。等待期间切换会话或手动发送则跳过。
+  const playInitial = useEffectEvent((id: string) => {
+    if (!autoPlay || !hasSendableModel || streamRef.current || activeRef.current !== id) return;
+    const chat = chatsRef.current.find((item) => item.id === id);
     const last = chat ? visibleTurns(chat.thread).at(-1) : undefined;
-    if (!chat || !last || last.version.reply.status !== "thinking") return;
-
-    const timer = window.setTimeout(
-      () => {
-        if (!stream) void beginStream(chat.id, last.turn.id, last.version.id);
-      },
-      450 * (autoplayStep.current === 0 ? 1 : 0),
-    );
+    if (last?.version.reply.status === "thinking") {
+      void beginStream(id, last.turn.id, last.version.id);
+    }
+  });
+  useEffect(() => {
+    if (!autoPlay || !inView) return;
+    const id = activeRef.current;
+    const timer = window.setTimeout(() => playInitial(id), 450);
     return () => window.clearTimeout(timer);
-  }, [inView]);
+  }, [autoPlay, inView]);
 
   useEffect(() => {
     return () => {
-      window.clearTimeout(autoplayTimer.current);
       streamRef.current?.controller.abort();
     };
   }, []);
@@ -5101,7 +4580,11 @@ export function AiChat({
 
   return (
     <TimelineContext.Provider value={timelineController}>
-      <section ref={rootRef} className={cx(styles.root, className)} aria-label="对话">
+      <section
+        ref={autoPlay ? rootRef : undefined}
+        className={cx(styles.root, className)}
+        aria-label="对话"
+      >
         <header className={styles.header}>
           <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger
@@ -5322,7 +4805,6 @@ export function AiChat({
             reduced={reduced}
             models={models}
             model={model}
-            simulated={simulated}
             missingModelNotice={showMissingModel}
             onDismissMissingModel={() => setMissingModelRequested(false)}
             onOpenSettings={onOpenSettings}
@@ -5342,7 +4824,7 @@ export function AiChat({
             onSlashMenuOpenChange={onSlashMenuOpenChange}
             onRegisterComposerFocus={onRegisterComposerFocus}
             onChange={(value) => {
-              stopAutoplay();
+              preview?.stop();
               if (steeringNotice) setSteeringNotice(null);
               setInput(value);
             }}
@@ -5350,7 +4832,7 @@ export function AiChat({
             onSteer={({ hasSlashTrigger }) => submitSteering({ text: input, hasSlashTrigger })}
             onStop={stopReply}
             onAttach={(files) => {
-              stopAutoplay();
+              preview?.stop();
               setAttachments((current) =>
                 [
                   ...current,
