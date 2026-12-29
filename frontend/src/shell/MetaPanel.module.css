@@ -1,7 +1,9 @@
 :global(.card).panel {
-  background: var(--surface-chrome);
-  border-color: transparent;
-  box-shadow: none;
+  flex: auto;
+  overflow-y: auto;
+  background: var(--surface-raised);
+  border-color: var(--border);
+  box-shadow: var(--shadow-floating);
   width: 100%;
   min-width: 0;
   container-type: inline-size;
@@ -160,8 +162,8 @@
 /* 目录区块：细分隔线 + 极简小头（目录 / 当前进度） */
 .outlineSection {
   display: flex;
-  flex: 1;
-  min-height: 0;
+  flex: auto;
+  min-height: 80px;
   flex-direction: column;
   border-top: 1px solid var(--border-subtle);
 }
@@ -192,7 +194,7 @@
 }
 
 .outlineScroll {
-  flex: 1;
+  flex: auto;
   min-height: 0;
   padding: 2px 8px 10px;
 }

@@ -1,4 +1,5 @@
 .card {
+  container: reader / inline-size;
   width: 100%;
   min-width: 0;
 }
@@ -53,7 +54,18 @@
   line-height: 1.5;
 }
 
-/* 恢复信息栏按钮：工具栏内与空态右上角共享同一视觉语言，不再叠盖工具按钮 */
+.meta {
+  z-index: 40;
+  display: flex;
+  width: min(320px, var(--radix-popover-content-available-width));
+  max-height: min(640px, var(--radix-popover-content-available-height));
+}
+
+.restoreBtn[aria-expanded="true"] {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+
 .restoreBtn {
   display: inline-flex;
   width: 30px;
@@ -83,6 +95,25 @@
 .restoreBtn:active {
   background: var(--surface-active);
   color: var(--foreground);
+}
+
+.restoreBtn > span {
+  display: none;
+}
+
+/* 与 PDF 工具栏共用宽度分界，窄栏先保留页码和操作。 */
+@container reader (width > 680px) {
+  .restoreBtn {
+    width: auto;
+    gap: 4px;
+    padding-inline: 7px;
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .restoreBtn > span {
+    display: inline;
+  }
 }
 
 .restoreBtnFloating {

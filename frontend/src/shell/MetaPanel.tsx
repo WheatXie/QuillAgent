@@ -19,20 +19,23 @@ import {
   Pencil,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import type { BlocksPayload, FileNode } from "@/api";
 import { Badge } from "@/components/arc/badge/badge";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { ExperimentDesk } from "@/experiments/ExperimentDesk";
+import { IconAction } from "./IconAction";
 import { formatSize } from "./model";
 import { isMarkdown } from "./markdownSource";
 import type { OutlineEntry, OutlineRow } from "./outline";
-import { READER_MOTION, usePressFeedback, useSyncCardToHostWidth } from "./readerMotion";
+import { READER_MOTION, usePressFeedback } from "./readerMotion";
 import { STATUS } from "./status";
 import styles from "./MetaPanel.module.css";
 
 export interface MetaPanelProps {
+  onClose: () => void;
   summary: React.ReactNode;
   reading: FileNode | null;
   blocks: BlocksPayload | null;
@@ -118,6 +121,7 @@ function recovery(file: FileNode, pending?: "parse" | "index") {
 }
 
 export function MetaPanel({
+  onClose,
   summary,
   reading,
   blocks,
@@ -135,8 +139,6 @@ export function MetaPanel({
   const issue = reading && recovery(reading, repair?.id === reading.id ? repair.kind : undefined);
   const markdown = reading && isMarkdown(reading.name);
   const canParse = reading && ["ready", "failed", "stale"].includes(reading.status);
-  const cardRef = useRef<HTMLElement>(null);
-  useSyncCardToHostWidth(cardRef, 136);
   const nameRef = useRef<HTMLDivElement>(null);
   const outlineRef = useRef<HTMLOListElement>(null);
 
@@ -311,11 +313,11 @@ export function MetaPanel({
       : null;
 
   return (
-    <aside ref={cardRef} className={`card ${styles.panel}`} aria-label="文献信息">
+    <div className={`card ${styles.panel}`}>
       <header className="cardHead">
         <span className="cardTitle">{reading ? "文献信息" : "项目概览"}</span>
-        {reading && (
-          <div className="headActions">
+        <div className="headActions">
+          {reading && (
             <DropdownMenu
               appearance="icon"
               label="当前文献操作"
@@ -347,8 +349,11 @@ export function MetaPanel({
                 },
               ]}
             />
-          </div>
-        )}
+          )}
+          <IconAction label={reading ? "关闭目录与文献信息" : "关闭项目概览"} onClick={onClose}>
+            <X size={15} />
+          </IconAction>
+        </div>
       </header>
 
       {reading ? (
@@ -482,6 +487,6 @@ export function MetaPanel({
       ) : (
         summary
       )}
-    </aside>
+    </div>
   );
 }

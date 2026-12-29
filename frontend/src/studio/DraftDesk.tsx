@@ -44,6 +44,7 @@ interface Props {
   working: Working<Draft>;
   title: string;
   modes: ReactNode;
+  actions: ReactNode;
   locate: (origin: Origin) => void;
   entry: Entry;
   location: RefObject<DraftLocation | null>;
@@ -138,6 +139,7 @@ export function DraftDesk({
   working,
   title,
   modes,
+  actions,
   locate,
   entry,
   location,
@@ -283,6 +285,7 @@ export function DraftDesk({
           </Action>
           <Revision working={working} title={title} reset={() => select(null)} />
           <ExportButton working={working} title={title} disabled={busy} />
+          {actions}
         </div>
       </div>
       <div className={s.bar} role="toolbar" aria-label="编辑工具">
