@@ -1,5 +1,5 @@
 .root {
-  --label: clamp(108px, 45cqi, 156px);
+  --label: clamp(136px, 43cqi, 208px);
   --c: var(--text-secondary);
   display: grid;
   gap: 4px;
@@ -13,18 +13,13 @@
   --c: var(--accent);
 }
 .root [data-kind="waiting"][data-status="running"] {
-  --c: var(--warning);
+  --c: var(--text-secondary);
 }
 .root [data-status="failed"],
 .root [data-status="interrupted"],
 .root [data-status="disconnected"] {
   --c: var(--danger);
 }
-.root [data-status="rejected"],
-.root [data-status="paused"] {
-  --c: var(--warning);
-}
-.hint,
 .lane {
   font: inherit;
   background: transparent;
@@ -35,50 +30,56 @@
   border-radius: 8px;
   --focus-outline-offset: -2px;
 }
-.hint {
-  min-height: 28px;
-  width: fit-content;
-  padding: 4px 6px;
-  color: var(--c);
-  overflow-wrap: anywhere;
-}
-.scroller {
-  max-height: min(34vh, 276px);
-  min-width: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
-  overscroll-behavior: contain;
-}
 .lanes {
+  min-width: 0;
   margin: 0;
   list-style: none;
   padding: 0;
 }
+.lanes > li {
+  min-width: 0;
+}
 .lane {
+  box-sizing: border-box;
   display: grid;
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   grid-template-columns: minmax(0, 1fr);
   padding: 0 6px;
   align-items: stretch;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 .root[data-timed] .lane {
   grid-template-columns: var(--label) minmax(0, 1fr);
 }
+@media (hover: hover) {
+  .lane:hover {
+    background-color: var(--surface-hover);
+  }
+}
 .lane[data-linked] {
   background-color: var(--surface-muted-hover);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 .lane[data-selected],
 .lane[aria-pressed="true"] {
   background-color: var(--accent-subtle);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 38%, transparent);
+}
+.lane:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--focus-outline-offset, -2px);
 }
 .label {
   display: grid;
   min-width: 0;
+  overflow: hidden;
   align-content: center;
-  padding: 4px 4px 4px 0;
+  gap: 1px;
+  padding: 5px 10px 5px 0;
 }
 .name,
 .meta {
@@ -91,6 +92,7 @@
   font-weight: 500;
 }
 .name span {
+  min-width: 0;
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
@@ -107,14 +109,20 @@
 }
 .meta {
   color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.35;
   flex-wrap: wrap;
-  row-gap: 0;
+  row-gap: 1px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .meta svg {
   color: var(--c);
 }
 .meta span {
+  flex: none;
   margin-inline-start: auto;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 .track {
@@ -152,46 +160,31 @@
 }
 .axis {
   display: flex;
+  min-width: 0;
   justify-content: space-between;
-  margin: -4px 6px 0 calc(var(--label) + 6px);
+  gap: 8px;
+  margin-block: -4px 0;
+  margin-inline: calc(var(--label) + 6px) 6px;
   padding-top: 4px;
   border-top: 1px solid var(--border);
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  font-size: 11px;
   white-space: nowrap;
 }
-.detail {
-  display: grid;
-  gap: 2px;
-  overflow-wrap: anywhere;
-  color: var(--text-secondary);
-  padding: 6px;
-}
-.detail strong {
-  color: var(--foreground);
-  font-weight: 500;
-}
-.detail[data-status="failed"] strong {
-  color: var(--danger);
-}
-@container (max-width: 298px) {
+@container (max-width: 340px) {
   .axis span:nth-child(2) {
     display: none;
   }
 }
-@container (max-width: 186px) {
+@container (max-width: 236px) {
   .root {
-    --label: 100px;
+    --label: 112px;
   }
   .axis span:first-child {
     display: none;
   }
   .axis {
     justify-content: flex-end;
-  }
-}
-@media (hover: hover) {
-  .hint:hover {
-    background: var(--surface-muted-hover);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -221,10 +214,5 @@
   .lane,
   .span {
     transition: none;
-  }
-}
-@media (pointer: coarse) {
-  .hint {
-    min-height: 44px;
   }
 }
