@@ -10,14 +10,17 @@ from uuid import uuid4
 from sqlalchemy import (
     JSON,
     Boolean,
+    Connection,
     DateTime,
     ForeignKey,
     Index,
     Integer,
     LargeBinary,
     String,
+    Table,
     Text,
     UniqueConstraint,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -379,12 +382,18 @@ class RunSteering(Base):
 
 
 class MemoryGate(Base):
-    """全局开关仅有一条记录，由迁移初始化。"""
+    """全局开关仅有一条记录，创建表时初始化。"""
 
     __tablename__ = "memory_gate"
     id: Mapped[int] = mapped_column(primary_key=True)
     enabled: Mapped[bool]
     version: Mapped[int]
+
+
+@event.listens_for(MemoryGate.__table__, "after_create")
+def _seed_memory_gate(table: Table, connection: Connection, **_kwargs: Any) -> None:
+    """直接建库与迁移 81afc0b3d720 对齐，不在应用启动或读写时补行。"""
+    connection.execute(table.insert().values(id=1, enabled=True, version=0))
 
 
 class Agreement(Base):
