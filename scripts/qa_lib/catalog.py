@@ -209,6 +209,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         backend_tests=("backend/tests/test_run_traces.py",),
         frontend_tests=(
             "frontend/tests/runTrace.test.mjs",
+            "frontend/tests/timelineRun.test.mjs",
             "frontend/tests/runControl.test.mjs",
             "frontend/tests/activityStream.test.mjs",
         ),

@@ -17,7 +17,7 @@
   top: 16px;
   right: 16px;
   display: flex;
-  width: min(520px, calc(100vw - 32px));
+  width: min(780px, calc(100vw - 32px));
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 32px);
   flex-direction: column;
@@ -196,24 +196,17 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 5px;
-  padding: 9px 16px;
+  gap: 4px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border-subtle);
   background: color-mix(in oklab, var(--surface-muted) 55%, transparent);
   color: var(--text-secondary);
 }
 
-.overviewRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-
 .usageText {
-  color: var(--foreground);
-  font-weight: 500;
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .policyNote {
@@ -252,10 +245,134 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 10px 12px;
+  padding: 12px 14px;
   scroll-padding-block-end: 36px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+
+.details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.detailsSummary {
+  padding: 4px 2px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.detailsSummary:hover {
+  color: var(--foreground);
+}
+
+.detailsSummary:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+.detailsBody,
+.plainDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detailsBody {
+  padding-top: 8px;
+}
+
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepItem {
+  min-width: 0;
+}
+
+.stepButton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.stepButton:hover {
+  background: color-mix(in oklab, var(--surface-muted) 65%, transparent);
+}
+
+.stepButton:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: -1px;
+}
+
+.stepButton[data-active="true"] {
+  background: color-mix(in oklab, var(--surface-muted) 80%, transparent);
+}
+
+.stepButton[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--surface-muted);
+}
+
+.stepIndex {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--text-muted);
+}
+
+.stepLabel {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.stepMeta {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.stepStatus {
+  color: var(--text-secondary);
+}
+
+.stepDuration {
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepButton {
+    transition: none;
+  }
 }
 
 .stateBox {

@@ -2875,6 +2875,10 @@ export function AiChat({
         calls: resolvedTimelineTurn.version.reply.publicTools,
         team: resolvedTimelineTurn.version.reply.team,
         resumed: resolvedTimelineTurn.version.reply.resumed,
+        modelId:
+          resolvedTimelineTurn.version.reply.responseOrigin === "local"
+            ? undefined
+            : resolvedTimelineTurn.version.reply.model,
         live:
           (resolvedTimelineTurn.version.reply.status === "thinking" ||
             resolvedTimelineTurn.version.reply.status === "streaming") &&
