@@ -254,6 +254,7 @@ export function toReadOnlySteeringEntries(
       key: item.client_id ? `cid:${item.client_id}` : `seq:${item.sequence}`,
       clientId: item.client_id,
       sequence: item.sequence,
+      missing_sequence: item.missing_sequence,
       content: item.content,
       status,
       step: status === "applied" ? item.step : null,

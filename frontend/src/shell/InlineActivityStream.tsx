@@ -73,12 +73,14 @@ function steeringStatusMeta(entry: SteeringEntry): {
       };
     case "unapplied":
       return {
-        label: "结束未采用",
+        label: entry.missing_sequence
+          ? `缺少第 ${entry.missing_sequence} 条，未采用`
+          : "结束未采用",
         title: "本轮结束前未能纳入模型请求",
         tone: "warning",
       };
     case "failed":
-      return { label: "未送达", tone: "danger" };
+      return { label: entry.retryable ? "收件待核对" : "未送达", tone: "danger" };
   }
 }
 
@@ -150,7 +152,7 @@ function InlineSteeringItem({
       <p className={s.steeringText}>{entry.content}</p>
       {entry.status === "failed" && entry.error ? (
         <p className={s.steeringError} role="alert">
-          {entry.error}
+          {entry.retryable && !onRetry ? "本轮已结束，请核对记录后手动回填。" : entry.error}
         </p>
       ) : null}
     </div>
@@ -413,7 +415,7 @@ interface StreamProps extends Omit<AgentApprovalCardProps, "approval" | "fileNam
   waiting: boolean;
   children: ReactNode;
   resolveFileName?: (fileId: string) => string | undefined;
-  onRetrySteering: (entry: SteeringEntry) => void;
+  onRetrySteering?: (entry: SteeringEntry) => void;
   onRefillDraft: (text: string) => void;
   onCopied: (ok: boolean) => void;
 }

@@ -484,11 +484,18 @@ export interface ToolLocation {
 /** 运行中纠偏回执状态：已接收待生效 / 已采用 / 本轮结束未采用 */
 export type SteeringStatus = "received" | "applied" | "unapplied";
 
+export interface SteeringInstruction {
+  client_id: string;
+  client_sequence: number;
+  content: string;
+}
+
 /** POST /runs/{run_id}/steer 返回结构 */
 export interface SteeringReceipt {
   run_id: string;
   sequence: number;
   status: SteeringStatus;
+  missing_sequence?: number;
   step: number | null;
 }
 
@@ -921,12 +928,7 @@ export const api = {
     ),
 
   /** 向活跃研究轮投递幂等运行中追加指令 */
-  steerRun: (
-    sid: string,
-    runId: string,
-    form: { client_id: string; content: string },
-    signal?: AbortSignal,
-  ) =>
+  steerRun: (sid: string, runId: string, form: SteeringInstruction, signal?: AbortSignal) =>
     send<SteeringReceipt>(
       "POST",
       `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(runId)}/steer`,
