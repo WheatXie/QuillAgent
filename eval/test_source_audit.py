@@ -147,6 +147,42 @@ def test_complete_metadata_claim_cannot_shrink_registered_cohort() -> None:
     }
 
 
+def test_full_size_claim_with_missing_per_row_metadata_is_rejected() -> None:
+    """A complete flag cannot substitute for per-source identity evidence."""
+    papers = [
+        _paper(f"EV4-P{index:03d}", f"10.1000/p{index}", f"Paper {index}", "dev")
+        for index in range(1, 25)
+    ]
+    legacy = [
+        {
+            "source_id": f"OLD-{index:03d}",
+            "doi": f"10.2000/old{index}",
+            "title": f"Old Paper {index}",
+            "url": f"https://doi.org/10.2000/old{index}",
+        }
+        for index in range(1, 97)
+    ]
+    report = audit_source_catalog(
+        papers,
+        legacy,
+        [],
+        [],
+        metadata_coverage={
+            "alias_review_complete": True,
+            "historical_metadata_complete": True,
+            "expected_selected_source_count": 24,
+            "selected_metadata_checked_count": 24,
+            "expected_historical_source_count": 96,
+            "historical_metadata_checked_count": 96,
+        },
+    )
+
+    assert report["confirmation_status"] == "rejected"
+    assert {reason["kind"] for reason in report["hard_stop_reasons"]} >= {
+        "unsubstantiated_complete_metadata_claim"
+    }
+
+
 def test_invalid_coverage_boolean_and_integer_types_are_rejected() -> None:
     """String booleans and booleans-as-counts cannot bypass coverage gates."""
     paper = _paper("EV4-P1", "10.1000/current", "Current Paper", "dev")

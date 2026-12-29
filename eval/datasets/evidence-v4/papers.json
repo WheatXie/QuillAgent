@@ -131,7 +131,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -218,7 +220,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -305,7 +309,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -392,7 +398,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -479,7 +487,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -566,7 +576,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -653,7 +665,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -740,7 +754,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -827,7 +843,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -914,7 +932,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1001,7 +1021,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1088,7 +1110,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1175,7 +1199,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1262,7 +1288,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1350,7 +1378,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1437,7 +1467,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1525,7 +1557,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1628,7 +1662,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1715,7 +1751,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1802,7 +1840,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1889,7 +1929,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -1976,7 +2018,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -2063,7 +2107,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [
@@ -2150,7 +2196,9 @@
         "primary_doi_title": "checked_against_crossref_and_plos_metadata",
         "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
         "alias_scope": "incomplete; external aliases may remain undiscovered",
-        "historical_identity_match": "none_found_within_checked_identifiers"
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
       },
       "citation_reference_audit": {
         "metadata_sources": [

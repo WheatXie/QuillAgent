@@ -199,7 +199,9 @@
     "distinct_known_preprint_aliases_with_metadata": 6,
     "arxiv_urls": 64,
     "arxiv_metadata_rows_returned": 0,
-    "exact_current_batch_alias_or_title_matches": 0
+    "exact_current_batch_alias_or_title_matches": 0,
+    "crossref_primary_metadata_checked": 44,
+    "rows_with_complete_alias_review": 0
   },
   "records": [
     {
@@ -218,7 +220,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P002",
@@ -241,7 +245,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2603.05581",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P003",
@@ -264,7 +270,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2012.15267",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P004",
@@ -282,7 +290,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P005",
@@ -305,7 +315,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2109.03873",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P006",
@@ -328,7 +340,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2201.01437",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P007",
@@ -351,7 +365,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2203.10301",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P008",
@@ -379,7 +395,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "1911.03441",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P009",
@@ -402,7 +420,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2212.03956",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P010",
@@ -420,7 +440,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P011",
@@ -443,7 +465,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2508.04811",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P012",
@@ -466,7 +490,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2009.01359",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P013",
@@ -533,7 +559,9 @@
       ],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P014",
@@ -596,7 +624,9 @@
       ],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P015",
@@ -614,7 +644,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P016",
@@ -645,7 +677,9 @@
       ],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P017",
@@ -676,7 +710,9 @@
       ],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P018",
@@ -699,7 +735,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2609.06194",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P019",
@@ -722,7 +760,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2407.13320",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P020",
@@ -745,7 +785,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2601.06533",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P021",
@@ -768,7 +810,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2204.00411",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P022",
@@ -796,7 +840,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2208.04360",
-      "identity_review_status": "doi_confirmed_title_discrepancy"
+      "identity_review_status": "doi_confirmed_title_discrepancy",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P023",
@@ -819,7 +865,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2401.14065",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P024",
@@ -842,7 +890,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "1910.08699",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P025",
@@ -860,7 +910,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P026",
@@ -878,7 +930,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P027",
@@ -896,7 +950,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P028",
@@ -914,7 +970,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P029",
@@ -937,7 +995,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2008.01613",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P030",
@@ -960,7 +1020,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2612.09120",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P031",
@@ -983,7 +1045,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2612.09276",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P032",
@@ -1006,7 +1070,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2101.11335",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P033",
@@ -1029,7 +1095,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2501.14256",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P034",
@@ -1052,7 +1120,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "1905.04201",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P035",
@@ -1070,7 +1140,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P036",
@@ -1093,7 +1165,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2407.12153",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P037",
@@ -1111,7 +1185,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P038",
@@ -1129,7 +1205,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P039",
@@ -1152,7 +1230,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2603.19288",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P040",
@@ -1175,7 +1255,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2611.39911",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P041",
@@ -1198,7 +1280,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2605.17307",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P042",
@@ -1221,7 +1305,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2606.27462",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P043",
@@ -1244,7 +1330,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2607.03858",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P044",
@@ -1267,7 +1355,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2410.01175",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P045",
@@ -1290,7 +1380,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2606.30040",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P046",
@@ -1313,7 +1405,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2509.16115",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P047",
@@ -1336,7 +1430,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "1910.11840",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P048",
@@ -1359,7 +1455,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2610.36491",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P049",
@@ -1462,7 +1560,9 @@
       ],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P050",
@@ -1533,7 +1633,9 @@
       ],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P051",
@@ -1551,7 +1653,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P052",
@@ -1586,7 +1690,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P053",
@@ -1617,7 +1723,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P054",
@@ -1640,7 +1748,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2611.25075",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P055",
@@ -1663,7 +1773,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2401.07104",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P056",
@@ -1686,7 +1798,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2406.10410",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P057",
@@ -1709,7 +1823,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2409.09639",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P058",
@@ -1732,7 +1848,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2412.16306",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P059",
@@ -1755,7 +1873,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2505.24429",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P060",
@@ -1778,7 +1898,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2310.15871",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P061",
@@ -1796,7 +1918,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_discrepancy"
+      "identity_review_status": "doi_confirmed_title_discrepancy",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P062",
@@ -1814,7 +1938,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P063",
@@ -1832,7 +1958,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P064",
@@ -1855,7 +1983,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "1909.07392",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P065",
@@ -1873,7 +2003,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P066",
@@ -1891,7 +2023,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P067",
@@ -1909,7 +2043,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_discrepancy"
+      "identity_review_status": "doi_confirmed_title_discrepancy",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P068",
@@ -1927,7 +2063,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_discrepancy"
+      "identity_review_status": "doi_confirmed_title_discrepancy",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P069",
@@ -1945,7 +2083,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P070",
@@ -1963,7 +2103,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P071",
@@ -1981,7 +2123,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P072",
@@ -1999,7 +2143,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P073",
@@ -2022,7 +2168,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2612.22387",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P074",
@@ -2045,7 +2193,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2609.19876",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P075",
@@ -2068,7 +2218,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2611.33656",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P076",
@@ -2091,7 +2243,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2306.13333",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P077",
@@ -2114,7 +2268,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2611.22144",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P078",
@@ -2137,7 +2293,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2208.09628",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P079",
@@ -2160,7 +2318,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2204.12380",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P080",
@@ -2178,7 +2338,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "not_applicable",
       "arxiv_identifier": null,
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     },
     {
       "source_id": "P081",
@@ -2201,7 +2363,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2309.09073",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P082",
@@ -2224,7 +2388,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2206.14202",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P083",
@@ -2247,7 +2413,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2609.05314",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P084",
@@ -2270,7 +2438,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "1905.10934",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P085",
@@ -2293,7 +2463,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2510.21544",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P086",
@@ -2316,7 +2488,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2505.16319",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P087",
@@ -2339,7 +2513,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2007.05278",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P088",
@@ -2362,7 +2538,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2510.12049",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P089",
@@ -2385,7 +2563,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2505.23421",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P090",
@@ -2408,7 +2588,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2602.04464",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P091",
@@ -2431,7 +2613,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2609.13539",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P092",
@@ -2454,7 +2638,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2412.00920",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P093",
@@ -2477,7 +2663,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2611.08840",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P094",
@@ -2500,7 +2688,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2608.07055",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P095",
@@ -2523,7 +2713,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2607.13331",
-      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved",
+      "metadata_checked": false,
+      "alias_review_complete": false
     },
     {
       "source_id": "P096",
@@ -2546,7 +2738,9 @@
       "known_preprint_aliases": [],
       "arxiv_api_status": "unresolved_due_to_rate_limit",
       "arxiv_identifier": "2106.09532",
-      "identity_review_status": "doi_confirmed_title_exact"
+      "identity_review_status": "doi_confirmed_title_exact",
+      "metadata_checked": true,
+      "alias_review_complete": false
     }
   ]
 }

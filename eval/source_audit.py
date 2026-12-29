@@ -464,6 +464,8 @@ def audit_source_catalog(
     source_records = []
     seen_ids: set[str] = set()
     pdf_digest_to_ids: dict[str, list[str]] = defaultdict(list)
+    selected_metadata_checked_count = 0
+    selected_alias_review_complete_count = 0
 
     for paper in papers:
         paper_id = str(paper.get("paper_group_id") or "")
@@ -489,6 +491,22 @@ def audit_source_catalog(
         else:
             pdf_digest_to_ids[digest.casefold()].append(paper_id)
         paper_keys[paper_id] = keys
+        identity_review = paper.get("identity_review")
+        identity_review = identity_review if isinstance(identity_review, Mapping) else {}
+        if (
+            "metadata_checked" in identity_review
+            and type(identity_review["metadata_checked"]) is not bool
+        ):
+            paper_errors.append(
+                {"kind": "invalid_paper_metadata_status", "paper_group_id": paper_id}
+            )
+        if (
+            "alias_review_complete" in identity_review
+            and type(identity_review["alias_review_complete"]) is not bool
+        ):
+            paper_errors.append({"kind": "invalid_paper_alias_status", "paper_group_id": paper_id})
+        selected_metadata_checked_count += identity_review.get("metadata_checked") is True
+        selected_alias_review_complete_count += identity_review.get("alias_review_complete") is True
         source_license = paper.get("source_license")
         annotation_license = paper.get("annotation_license")
         source_records.append(
@@ -503,6 +521,7 @@ def audit_source_catalog(
                     "known_preprint_aliases": paper.get("known_preprint_aliases") or [],
                     "alias_review_status": paper.get("preprint_alias_review") or "not_recorded",
                 },
+                "identity_review": dict(identity_review),
                 "source_license": _license_rights(
                     source_license if isinstance(source_license, Mapping) else {}, annotation=False
                 ),
@@ -538,6 +557,8 @@ def audit_source_catalog(
         hard_stop_reasons.append({"kind": "invalid_metadata_coverage_type"})
     historical_identity_gaps = []
     historical_ids: set[str] = set()
+    historical_metadata_checked_count = 0
+    historical_alias_review_complete_count = 0
     for source in legacy_sources:
         source_id = str(source.get("source_id") or source.get("id") or "")
         if not source_id or source_id in historical_ids:
@@ -549,6 +570,16 @@ def audit_source_catalog(
             )
             continue
         historical_ids.add(source_id)
+        if "metadata_checked" in source and type(source["metadata_checked"]) is not bool:
+            historical_identity_gaps.append(
+                {"kind": "invalid_historical_metadata_status", "source_id": source_id}
+            )
+        if "alias_review_complete" in source and type(source["alias_review_complete"]) is not bool:
+            historical_identity_gaps.append(
+                {"kind": "invalid_historical_alias_status", "source_id": source_id}
+            )
+        historical_metadata_checked_count += source.get("metadata_checked") is True
+        historical_alias_review_complete_count += source.get("alias_review_complete") is True
         keys = _record_keys(source)
         missing = [
             field
@@ -598,6 +629,10 @@ def audit_source_catalog(
             and len(legacy_sources) == _INDUSTRY_V1_EXPECTED_HISTORICAL_SOURCES
             and selected_checked == _EVIDENCE_V4_EXPECTED_SELECTED_SOURCES
             and historical_checked == _INDUSTRY_V1_EXPECTED_HISTORICAL_SOURCES
+            and selected_metadata_checked_count == _EVIDENCE_V4_EXPECTED_SELECTED_SOURCES
+            and historical_metadata_checked_count == _INDUSTRY_V1_EXPECTED_HISTORICAL_SOURCES
+            and selected_alias_review_complete_count == _EVIDENCE_V4_EXPECTED_SELECTED_SOURCES
+            and historical_alias_review_complete_count == _INDUSTRY_V1_EXPECTED_HISTORICAL_SOURCES
         )
         if expected_selected_count != _EVIDENCE_V4_EXPECTED_SELECTED_SOURCES:
             hard_stop_reasons.append({"kind": "selected_source_count_mismatch"})
@@ -650,6 +685,8 @@ def audit_source_catalog(
                 "url": source.get("url"),
                 "crossref_status": source.get("crossref_status") or "not_checked",
                 "crossref_title_match": source.get("crossref_title_match"),
+                "metadata_checked": source.get("metadata_checked"),
+                "alias_review_complete": source.get("alias_review_complete"),
                 "relation_targets": source.get("relation_targets") or [],
                 "known_preprint_aliases": source.get("known_preprint_aliases") or [],
             }
@@ -666,6 +703,12 @@ def audit_source_catalog(
             "expected_historical_source_count": expected_historical_count,
             "actual_historical_source_count": len(legacy_sources),
             "historical_metadata_checked_count": coverage.get("historical_metadata_checked_count"),
+        },
+        "per_row_evidence_counts": {
+            "selected_primary_metadata_checked": selected_metadata_checked_count,
+            "selected_alias_review_complete": selected_alias_review_complete_count,
+            "historical_primary_metadata_checked": historical_metadata_checked_count,
+            "historical_alias_review_complete": historical_alias_review_complete_count,
         },
         "identity_collisions": identity_collisions,
         "pdf_digest_collisions": pdf_digest_collisions,
@@ -728,6 +771,8 @@ def _load_legacy_sources(path: Path, evidence_path: Path | None) -> list[dict[st
                 continue
             row["crossref_status"] = record.get("crossref_status")
             row["crossref_title_match"] = record.get("crossref_title_match")
+            row["metadata_checked"] = record.get("metadata_checked")
+            row["alias_review_complete"] = record.get("alias_review_complete")
             row["relation_targets"] = record.get("relation_targets") or []
             row["known_preprint_aliases"] = record.get("known_preprint_aliases") or []
     return projected
