@@ -71,8 +71,8 @@
           "layout": "wide_ordered",
           "segments": [
             {"id": "D1-S05", "order": 5, "column": 0, "box": [42, 115, 553, 161], "text": "温度为 21.0 °C；压力上限 ≤ 2.4 kPa，\n变化区间为 1.8 ± 0.1 kPa。"},
-            {"id": "D1-S06", "order": 6, "column": 0, "box": [42, 215, 553, 261], "text": "For this sample, 12 μm × 8 μm cells\ncarry a 0.75% marker and a −0.5 offset."},
-            {"id": "D1-S07", "order": 7, "column": 0, "box": [42, 315, 553, 361], "text": "独立符号检查保留希腊字母 α、β，\n并记录 10⁻³ 与 2.0e−4 两种写法。"},
+            {"id": "D1-S06", "order": 6, "column": 0, "box": [42, 215, 553, 261], "text": "For this sample, 12 μm × 8 μm cells\ncarry a 0.75% marker and a -0.5 offset."},
+            {"id": "D1-S07", "order": 7, "column": 0, "box": [42, 315, 553, 361], "text": "独立符号检查保留希腊字母 α、β，\n并记录 10^-3 与 2.0e-4 两种写法。"},
             {"id": "D1-S08", "order": 8, "column": 0, "box": [42, 415, 553, 461], "text": "The arrow A → B is directional; a reversed\narrow must count as a changed token."}
           ]
         }
@@ -88,7 +88,7 @@
             {"id": "D2-S01", "order": 1, "column": 1, "box": [42, 105, 272, 151], "text": "This paragraph sits above the page break;\nits anchor remains first in sequence."},
             {"id": "D2-S02", "order": 2, "column": 1, "box": [42, 205, 272, 251], "text": "跨页前的中文记录保留编号 P-17，\n并以“续页标记”结束本页。"},
             {"id": "D2-S03", "order": 3, "column": 2, "box": [310, 105, 540, 151], "text": "Reference code R91-04 binds 45 °C to\nan interval of 6.0 min and 250 μL."},
-            {"id": "D2-S04", "order": 4, "column": 2, "box": [310, 205, 540, 251], "text": "本页第二栏记录：总量 1,250 mg，\n差值 −0.4 mg，舍入单位为 0.1 mg。"}
+            {"id": "D2-S04", "order": 4, "column": 2, "box": [310, 205, 540, 251], "text": "本页第二栏记录：总量 1,250 mg，\n差值 -0.4 mg，舍入单位为 0.1 mg。"}
           ]
         },
         {
@@ -97,7 +97,7 @@
           "segments": [
             {"id": "D2-S05", "order": 5, "column": 0, "box": [42, 105, 553, 151], "text": "跨页接续段紧跟 P-17：后续状态为\n完成，顺序不可提前到前页。"},
             {"id": "D2-S06", "order": 6, "column": 0, "box": [42, 205, 553, 251], "text": "After the page turn, the next paragraph\ncaptures 18.2 kPa and 600 μL exactly."},
-            {"id": "D2-S07", "order": 7, "column": 0, "box": [42, 305, 553, 351], "text": "这里测试长短线：0–5 min、0.5–1.0 g，\n并保留 2 × 10⁶ 个计数。"},
+            {"id": "D2-S07", "order": 7, "column": 0, "box": [42, 305, 553, 351], "text": "这里测试长短线：0–5 min、0.5–1.0 g，\n并保留 2 × 10^6 个计数。"},
             {"id": "D2-S08", "order": 8, "column": 0, "box": [42, 405, 553, 451], "text": "Final check keeps (x₁ + x₂) / 2 = 3.0\nand preserves the ≤ symbol in context."}
           ]
         }
