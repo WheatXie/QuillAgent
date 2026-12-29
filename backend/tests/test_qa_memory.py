@@ -94,6 +94,9 @@ def test_arena_partitions(suite: str, n: int) -> None:
         (fallback,) = [g for g in groups if g["summary"]["eligible"] == 5]
         assert fallback["ledger"]["run"]["source"] == "local_execution"
         assert fallback["summary"]["counts"]["skipped"] == 35
+        report["llm_returned"] = 35.0
+        assert _project(suite, report)["reason"] == "invalid_report"
+        report["llm_returned"] = 35
         report["rows"][0]["llm_error"] = not report["rows"][0]["llm_error"]
     else:
         report["rows"][0]["id"] = report["rows"][1]["id"]
@@ -155,6 +158,10 @@ def test_local_compression() -> None:
         stats = group["summary"]
         assert stats["eligible"] == 11 and stats["counts"]["skipped"] == 3
         assert stats["counts"]["passed"] == report[run["variant"]]["aggregate"]["complete"]
+    full = next(r for r in report["current"]["questions"].values() if r["all"])
+    full["best_recall"] = True
+    assert _project(suite, report)["reason"] == "invalid_report"
+    full["best_recall"] = 1.0
     report["current"]["aggregate"]["visible"] -= 1
     assert _project(suite, report)["reason"] == "invalid_report"
     report["current"]["aggregate"]["visible"] += 1

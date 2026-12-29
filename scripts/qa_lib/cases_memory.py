@@ -124,7 +124,7 @@ def _check(data: Row) -> list[Group]:
         and all(type(v) is int and v >= 0 for v in stress.values())
     )
     rows = data["details"]
-    require(data["questions"] == len(rows) == 20)
+    require(type(data["questions"]) is int and data["questions"] == len(rows) == 20)
     for case, row in zip(_cases(("check",)), rows, strict=True):
         require(row.keys() == {"id", "expected", *CHECK})
         _validate(case, row, CHECK)
@@ -232,7 +232,7 @@ def _arena(data: Row, *, blind: bool) -> list[Group]:
         raise Gap("aggregate_only")
     require(data.keys() == {"size", "results", "rows", *extras})
     rows = data["rows"]
-    require(data["size"] == len(rows))
+    require(type(data["size"]) is int and data["size"] == len(rows))
     failed = _validate_arena(splits, rows, blind=blind)
     require(digest(data["results"]) == digest(table(rows)))
 
@@ -245,7 +245,7 @@ def _arena(data: Row, *, blind: bool) -> list[Group]:
     groups = groups_for(name, POLICIES, set())
     if blind:
         returned = [r for r in rows if not r["llm_error"]]
-        require(data["llm_returned"] == len(returned))
+        require(type(data["llm_returned"]) is int and data["llm_returned"] == len(returned))
         require(digest(data["returned_only"]) == digest(table(returned)))
         groups.extend(
             groups_for(
@@ -375,7 +375,10 @@ def _validate_visibility(entry: Row, tasks: Row) -> None:
         require(visible <= required and row["visible"] == sorted(visible))
         require(row["missing"] == sorted(required - visible))
         require(row["all"] is (bool(required) and required == visible))
-        require(row["best_recall"] == (len(visible) / len(required) if required else 0.0))
+        require(
+            type(row["best_recall"]) is float
+            and row["best_recall"] == (len(visible) / len(required) if required else 0.0)
+        )
     target = [r for r in rows.values() if r["answerable"]]
     require(
         digest(entry["aggregate"])
