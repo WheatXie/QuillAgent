@@ -11,12 +11,21 @@ from qa_lib.catalog import EVAL_BY_ID, REPO_ROOT
 
 # 对 stdout 经 JSON 解码再规范化，锁定全部字段与数值类型，不含计时或运行 ID。
 _REPORTS = {
+    "industry": "64f22e43dd1954c85ddbc82a8023b5b9cffce090bac08b045f155eca66bfe7b3",
+    "rag-transfer": "bf6fdaabcc2a9e97b2a2f12e6dd91eabee92086134beb0a3f9daa05aa9aa37b9",
     "agent-reliability": "09bf65edf1229eaaa3015cc48c12a788d1806cb305d5553fa1856522d90257df",
 }
 
 
 # 独立锁定脚本登记的题库、协议和快照，避免只凭旧汇总还原明细。
 _LOCKS = {
+    "eval/datasets/industry.v1.json": "b22f8ec6391660fbe809efce48705a514981a8d21236b3335ba6a07d2d277d61",
+    "eval/baselines/industry.v1.json": "c39ff2dd53c0bfd463858848b114ded8714dbab94773553c4c5e007f0055b42b",
+    "eval/datasets/rag-transfer.v1.json": "a7298e5d2998026defafdd7263f9f102a2b0c549ddcad603f734c7d7542f7f3d",
+    "eval/baselines/rag-choice.json": "bae8846855242e8701be0d37a8729e97c931e786fc916690c7fadd7142abb101",
+    "eval/baselines/rag-transfer.json": "d569ad3a14313d8bea7809a1bf30df96795e85d22901638bcfa5ccbcaad9c86f",
+    "eval/datasets/rag-crop.v1.json": "b839bd6a45fd5f3593d29f83f26557b1ff91d6cf942fd328c98133f485c2ca4e",
+    "eval/baselines/rag-crop.json": "7b60adcfc3bd256bb838545b494c99b06b8aa29a06a62798aa74544fc9385917",
     "eval/datasets/research-benchmark.v2.json": "0dfe0cab6355559f12ba4007113793b50429bb2ad57115ceeca8e771ddedc0d1",
     "eval/baselines/agent-reliability.v1.json": "a92ea93ad77ca830e75c0a82b735ed1830a9f4c01250c786bc1ee56ba9cd6d41",
 }
@@ -77,5 +86,7 @@ def _project(suite: str, report: Row) -> list[Group]:
 
 
 ADAPTERS = {
+    "industry": Adapter(partial(_project, "industry"), 832, "frozen_replay"),
+    "rag-transfer": Adapter(partial(_project, "rag-transfer"), 912, "frozen_replay"),
     "agent-reliability": Adapter(partial(_project, "agent-reliability"), 48, "frozen_replay"),
 }

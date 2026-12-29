@@ -95,7 +95,20 @@ def _counts(rows: list[Row], *, control: bool) -> Row:
 
 def project_group(group: Group) -> Row:
     """先核对计划与来源，再交给台账核验尝试序号、判分与失败证据。"""
-    require(group.scope in {"offline", "eight-by-three"})
+    require(
+        group.scope
+        in {
+            "offline",
+            "D16.original",
+            "D16.posthoc",
+            "H32.original",
+            "H32.posthoc",
+            "abstracts",
+            "positive.112",
+            "positive.32",
+            "eight-by-three",
+        }
+    )
     require(group.source in OFFLINE and group.grading_source in OFFLINE)
     require(group.controls.keys() <= group.tasks.keys())
     require(all(LABEL.fullmatch(d) and not SECRET.search(d) for d in group.controls.values()))

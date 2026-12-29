@@ -150,7 +150,9 @@ def _empty_archive() -> Record:
 def build_frozen(suite: str) -> Record:
     """仅复算指定历史套件，QA 不加载其他套件的数据或运行可选策略。"""
     out = _empty_archive()
-    {"agent-reliability": _reliability}[suite](out)
+    {"rag-transfer": _transfer, "industry": _industry, "agent-reliability": _reliability}[suite](
+        out
+    )
     return out
 
 

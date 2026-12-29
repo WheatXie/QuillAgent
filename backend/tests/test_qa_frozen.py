@@ -11,6 +11,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "eval")]
+from eval.case_ledger import pair_ledgers  # noqa: E402
+
 from qa_lib.case_registry import project_cases  # noqa: E402
 from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
 
@@ -98,3 +100,56 @@ def test_forged_judgment_and_boolean_counts_are_rejected() -> None:
         detail = project_cases(suite, json.dumps(report).encode())
         assert not detail["groups"] and detail["reason"] == "invalid_report"
         assert "sk-test" not in str(detail)
+
+
+def test_h47_preserves_crop_protocol_and_split() -> None:
+    """原窗、原协议两种裁剪及追加两种裁剪可单独对照。"""
+    groups = _groups("rag-transfer")
+    assert len(groups) == 38
+    for name, group in groups.items():
+        n = 16 if name.startswith("D16.") else 32
+        s = group["summary"]
+        assert s["unique_cases"] == s["total_trials"] == s["eligible"] == n
+        assert group["grading_source"] == "local_execution"
+    for strategy, passed in {
+        "full": 9,
+        "prefix": 1,
+        "query": 1,
+        "center": 6,
+        "semantic": 7,
+    }.items():
+        ledger = groups["H32.convex." + strategy]["ledger"]
+        assert ledger["counts"]["passed"] == passed
+        row = next(r for r in ledger["rows"] if r["task_id"] == "H47")
+        if strategy in {"full", "center"}:
+            assert row["status"] == "passed"
+        else:
+            assert row["status"] == "failed" and row["failure"]["category"] == "CROP"
+    prefix = groups["H32.convex.prefix"]["ledger"]
+    for name in ("H32.convex.full", "H32.convex.center", "D16.convex.query"):
+        with pytest.raises(ValueError, match="incomparable"):
+            pair_ledgers(prefix, groups[name]["ledger"])
+    pair_ledgers(prefix, groups["H32.convex.query"]["ledger"])
+
+
+def test_industry_disputes_stay_failed_and_rewrites_stay_paired() -> None:
+    """两个争议判分不改为缺测，原题全集、配对子集、改写分母互不替代。"""
+    groups = _groups("industry")
+    assert len(groups) == 13
+    strict = groups["industry.strict"]
+    assert strict["grading_source"] == "frozen_replay"
+    summary = strict["summary"]
+    assert summary["eligible"] == 128
+    assert summary["counts"]["abstained_correct"] == 16
+    assert summary["counts"]["passed"] == 108 and summary["counts"]["failed"] == 4
+    assert summary["categories"] == {"UNKNOWN_PENDING": 2, "CITATION": 2}
+    assert {
+        r["task_id"] for r in strict["ledger"]["rows"] if r.get("failure", {}).get("unknown_items")
+    } == {"Q022", "X013b"}
+    for mode in ("bm25", "vector", "rrf", "rrf_rerank"):
+        for label, n in (("original", 112), ("paired", 32), ("rewrite", 32)):
+            group = groups[f"industry.{label}.{mode}"]
+            assert group["grading_source"] == "local_execution"
+            assert group["summary"]["eligible"] == n
+            passed = {"original": 106, "paired": 32, "rewrite": 0}[label] if mode == "bm25" else n
+            assert group["summary"]["counts"]["passed"] == passed
