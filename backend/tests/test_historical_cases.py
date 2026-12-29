@@ -147,10 +147,33 @@ def test_coverage(archive: ModuleType) -> None:
     assert (
         state["registered_defects"]["neg_forged_citation_leaked"] == "legacy_forged_citation_leak"
     )
-    assert coverage["stage3-agent-holdout"]["category"] == "UNKNOWN_PENDING"
+    assert coverage["stage3-agent-holdout"]["category"] is None
     assert coverage["memory-paired-v1"]["runs"] == []
     assert coverage["rag-transfer-v1"]["granularity"] == "per_trial"
-    assert all(entry["reason"] for entry in coverage.values() if not entry["runs"])
+    for entry in coverage.values():
+        assert entry["category"] is None
+        if not entry["runs"]:
+            assert entry["granularity"] == "aggregate_only"
+            assert entry["reason"]
+            assert "failure" not in entry
+
+
+def test_only_failed_trials_can_have_pending_causes(archive: ModuleType) -> None:
+    """冻结报告分母按实际可判题次统计，只有已证失败可挂待核归因。"""
+    result = archive.build_archive()
+    for name, report in result["ledgers"].items():
+        assert report["run"]["source"] == "frozen_replay"
+        summary = result["summaries"][name]
+        assert summary["total_trials"] == len(report["rows"])
+        assert summary["unique_cases"] == len({row["task_id"] for row in report["rows"]})
+        assert summary["eligible"] == sum(
+            report["counts"][status]
+            for status in ("passed", "failed", "abstained_correct", "abstained_wrong")
+        )
+        for row in report["rows"]:
+            if row.get("failure", {}).get("category") == "UNKNOWN_PENDING":
+                assert row["status"] in {"failed", "abstained_wrong"}
+                assert row["failure"]["unknown_items"]
 
 
 def test_lookup() -> None:

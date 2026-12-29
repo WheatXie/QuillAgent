@@ -442,7 +442,7 @@ def _coverage(out: Record) -> None:
             "comparability_key": scope["comparability_key"],
             "runs": runs,
             "granularity": "per_trial" if runs else "aggregate_only",
-            "category": None if runs else "UNKNOWN_PENDING",
+            "category": None,
             "reason": None if runs else "no_matching_trial_snapshot",
         }
     if not coverage["memory-paired-v1"]["runs"]:
