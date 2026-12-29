@@ -25,7 +25,7 @@
         <span class="btn-label-desktop">目录</span>
       </button>
       <div class="brand-group">
-        <span class="brand-title">Folio 演进笔记</span>
+        <span class="brand-title" aria-label="Folio 演进笔记">Folio<span class="brand-title-rest"> 演进笔记</span></span>
         <span class="topbar-sep" aria-hidden="true">/</span>
         <span id="topbar-context" class="topbar-context"></span>
       </div>
@@ -52,7 +52,7 @@
   <div class="workspace" id="workspace">
     <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
 
-    <aside class="sidebar" id="sidebar" aria-label="书目与复习工具">
+    <aside class="sidebar" id="sidebar" aria-label="目录与检索">
       <div class="sidebar-header">
         <div class="progress-block">
           <div class="progress-meta">
@@ -81,7 +81,7 @@
             type="search"
             id="search-input"
             class="search-input"
-            placeholder="检索问题、方案或结论…"
+            placeholder="搜索章节或正文…"
             autocomplete="off"
             spellcheck="false"
           >
@@ -102,6 +102,8 @@
     </aside>
 
     <main class="main-col" id="main-content" tabindex="-1">
+      <div id="print-book" class="print-book" aria-hidden="true"></div>
+
       <div id="article-header-bar" class="article-header-bar" hidden></div>
 
       <div id="node-view" class="node-view"></div>
@@ -110,13 +112,13 @@
 <!--__STUDY_ARTICLES__-->
       </div>
 
+      <div id="print-appendix" class="print-book print-appendix" aria-hidden="true" hidden></div>
+
       <nav id="chapter-pager" class="chapter-pager" aria-label="章节切换"></nav>
     </main>
 
-    <aside class="evidence-rail" id="evidence-rail" aria-label="来源、读数与上下游"></aside>
+    <aside class="evidence-rail" id="evidence-rail" aria-label="来源与相关章节"></aside>
   </div>
-
-  <div id="print-book" class="print-book" aria-hidden="true"></div>
 
   <div
     id="glossary-modal"
@@ -141,7 +143,7 @@
           type="search"
           id="glossary-search"
           class="search-input modal-search-input"
-          placeholder="输入术语或释义关键字…"
+          placeholder="筛选术语或释义…"
           autocomplete="off"
           spellcheck="false"
         >

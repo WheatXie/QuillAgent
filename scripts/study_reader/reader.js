@@ -14,32 +14,45 @@
   };
 
   var STATUS_LABELS = {
-    observed: "已有实测记录",
-    archived: "归档复盘记录",
-    not_run: "尚未实测"
+    observed: "已实测",
+    archived: "已归档",
+    not_run: "未实测"
   };
 
   var KIND_LABELS = {
     frozen_case: "冻结单题回放",
     preregistered_holdout: "预登记独立确认集",
     aggregate_audit: "跨套件汇总审计",
-    archive_note: "归档复盘说明"
+    archive_note: "归档复盘说明",
+    preregistered_paired: "预登记配对对照",
+    synthetic_regression: "合成回归测试",
+    archive_audit: "历史报告核验",
+    preregistered_pilot: "预登记小样本试点"
   };
 
   var EXEC_LABELS = {
     frozen_replay: "冻结归档回放",
-    local_execution: "本机规则执行",
-    mixed_suites: "多套件混合来源"
+    local_execution: "本地执行",
+    mixed_suites: "多套件混合来源",
+    strict_window: "严格预算内的证据留存",
+    synthetic_asgi: "本地模拟模型与真实服务接口",
+    marker_and_state: "标记与最终状态核对",
+    isolated_cli: "隔离命令行模型"
   };
 
   var GRADING_LABELS = {
     interval_containment: "半开区间包含判定",
     coordinate_rule: "坐标规则判定",
-    control_review: "负控逐项审查"
+    control_review: "负控逐项审查",
+    strict_window: "严格预算内的证据留存",
+    synthetic_asgi: "本地模拟模型与真实服务接口",
+    marker_and_state: "标记与最终状态核对",
+    isolated_cli: "隔离命令行模型",
+    local_execution: "本地执行"
   };
 
   var INTENT_LABELS = {
-    history_only: "仅作历史复盘（不作上线资格）"
+    history_only: "仅作历史复盘，不作上线依据"
   };
 
   var FALLBACK_TITLES = {
@@ -223,6 +236,25 @@
     return String(val === null || val === undefined ? "—" : val);
   }
 
+  function formatReadingLabel(rawLabel) {
+    var s = String(rawLabel || "").trim();
+    if (!s) return "";
+    var parentMatch = s.match(/^parent_(\d+)$/i);
+    if (parentMatch) {
+      return "父块目标 " + parentMatch[1] + " 字符";
+    }
+    return s;
+  }
+
+  function hasLeadingNumber(text) {
+    var s = String(text || "").trim();
+    return /^(\d+\s*[.、)）:：\-—]|[A-Za-z]\s*[.、)）]|[①②③④⑤⑥⑦⑧⑨⑩]|第[一二三四五六七八九十\d]+[章节步篇]|方案\s*[A-Za-z\d])/.test(s);
+  }
+
+  function normalizeText(text) {
+    return String(text || "").replace(/\s+/g, " ").trim();
+  }
+
   function topicLabel(topic) {
     return TOPIC_LABELS[topic] || String(topic || "未分类");
   }
@@ -347,7 +379,11 @@
     active: null, /* { type: 'node'|'article', id: string, anchorId: string|null } */
     initialId: null,
     dagExpanded: false,
+    drawerTrigger: null,
     lastModalTrigger: null,
+    pendingMatch: null,
+    inPrintMode: false,
+    printOpenedDetails: [],
     resetConfirmTimer: null
   };
 
@@ -488,11 +524,21 @@
       if (isPlainObject(ev.refs)) parts = parts.concat(Object.keys(ev.refs));
       var disp = payload.display[node.evidence];
       if (isPlainObject(disp)) {
-        parts.push(disp.label, disp.scope);
+        parts.push(disp.label, disp.scope, disp.note);
         if (Array.isArray(disp.readings)) {
           for (var r = 0; r < disp.readings.length; r++) {
             var rd = disp.readings[r];
-            if (isPlainObject(rd)) parts.push(rd.label, rd.value, rd.note);
+            if (isPlainObject(rd)) {
+              parts.push(rd.label, formatReadingLabel(rd.label), rd.value, rd.unit, rd.note);
+            }
+          }
+        }
+        if (Array.isArray(disp.series)) {
+          for (var s = 0; s < disp.series.length; s++) {
+            var pt = disp.series[s];
+            if (isPlainObject(pt)) {
+              parts.push(pt.label, formatReadingLabel(pt.label), pt.value, pt.unit);
+            }
           }
         }
       }
@@ -503,6 +549,8 @@
   /* ---------- DOM References ---------- */
 
   var els = {
+    skipLink: document.querySelector(".skip-link"),
+    topbar: document.querySelector(".topbar"),
     workspace: document.getElementById("workspace"),
     sidebar: document.getElementById("sidebar"),
     drawerBackdrop: document.getElementById("drawer-backdrop"),
@@ -530,6 +578,7 @@
     chapterPager: document.getElementById("chapter-pager"),
     evidenceRail: document.getElementById("evidence-rail"),
     printBook: document.getElementById("print-book"),
+    printAppendix: document.getElementById("print-appendix"),
     glossaryModal: document.getElementById("glossary-modal"),
     glossarySearch: document.getElementById("glossary-search"),
     glossaryList: document.getElementById("glossary-list"),
@@ -728,7 +777,7 @@
   }
 
   function extractSnippet(text, query) {
-    var clean = String(text || "").replace(/\s+/g, " ").trim();
+    var clean = normalizeText(text);
     var idx = clean.toLowerCase().indexOf(query.toLowerCase());
     if (idx === -1) return clean.slice(0, 72) + (clean.length > 72 ? "…" : "");
     var start = Math.max(0, idx - 22);
@@ -736,9 +785,176 @@
     return (start > 0 ? "…" : "") + clean.slice(start, end) + (end < clean.length ? "…" : "");
   }
 
+  var ARTICLE_BLOCK_SELECTOR = "h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, pre, tr, figcaption, summary";
+
+  function getArticleCandidateBlocks(artEl) {
+    if (!artEl) return [];
+    var raw = artEl.querySelectorAll(ARTICLE_BLOCK_SELECTOR);
+    var list = [];
+    for (var i = 0; i < raw.length; i++) {
+      if (raw[i].closest(".print-article-header")) continue;
+      list.push(raw[i]);
+    }
+    return list;
+  }
+
+  function getValidAnchorIdOnElement(art, node) {
+    if (!node || node === art.el) return null;
+    var aid = node.getAttribute("id") || (node.tagName && node.tagName.toLowerCase() === "a" ? node.getAttribute("name") : null);
+    if (aid && anchorToArticleSlug.get(aid) === art.slug) {
+      var found = findAnchorElement(art.el, aid);
+      if (found === node) return aid;
+    }
+    return null;
+  }
+
+  function findNearestAnchorId(art, targetEl) {
+    if (!art || !targetEl || !art.el.contains(targetEl)) return art ? art.slug : "";
+    var own = getValidAnchorIdOnElement(art, targetEl);
+    if (own) return own;
+
+    var innerAnchor = targetEl.querySelector("[id], a[name]");
+    if (innerAnchor) {
+      var innerId = getValidAnchorIdOnElement(art, innerAnchor);
+      if (innerId) return innerId;
+    }
+
+    var cur = targetEl;
+    while (cur && cur !== art.el) {
+      var ancId = getValidAnchorIdOnElement(art, cur);
+      if (ancId) return ancId;
+
+      var prev = cur.previousElementSibling;
+      while (prev) {
+        if (!prev.classList.contains("print-article-header")) {
+          var prevOwn = getValidAnchorIdOnElement(art, prev);
+          if (prevOwn) return prevOwn;
+          var prevHeadings = prev.querySelectorAll("h1[id], h2[id], h3[id], h4[id]");
+          if (prevHeadings.length > 0) {
+            var lastH = getValidAnchorIdOnElement(art, prevHeadings[prevHeadings.length - 1]);
+            if (lastH) return lastH;
+          }
+        }
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentNode;
+    }
+    return art.slug;
+  }
+
+  function findNearestSectionTitle(art, targetEl) {
+    if (!art || !targetEl || !art.el.contains(targetEl)) return "";
+    var cur = targetEl;
+    while (cur && cur !== art.el) {
+      if (cur.tagName && cur.tagName.toLowerCase() === "details") {
+        var sum = cur.querySelector(":scope > summary");
+        if (sum && sum !== targetEl) {
+          var sumText = normalizeText(sum.textContent);
+          if (sumText) return firstSentence(sumText, 18);
+        }
+      }
+      var prev = cur.previousElementSibling;
+      while (prev) {
+        if (!prev.classList.contains("print-article-header")) {
+          if (/^H[2-4]$/.test(prev.tagName)) {
+            var hText = normalizeText(prev.textContent);
+            if (hText) return firstSentence(hText, 18);
+          }
+          var nestedH = prev.querySelectorAll("h2, h3, h4");
+          if (nestedH.length > 0) {
+            var nhText = normalizeText(nestedH[nestedH.length - 1].textContent);
+            if (nhText) return firstSentence(nhText, 18);
+          }
+        }
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentNode;
+    }
+    return "";
+  }
+
+  function findArticleMatches(art, query, maxHits) {
+    var lowerQ = query.toLowerCase();
+    var limit = maxHits || 4;
+    var blocks = getArticleCandidateBlocks(art.el);
+    var rawHits = [];
+
+    for (var i = 0; i < blocks.length; i++) {
+      var blk = blocks[i];
+      var text = normalizeText(blk.textContent);
+      if (!text) continue;
+      if (text.toLowerCase().indexOf(lowerQ) !== -1) {
+        rawHits.push({ el: blk, blockIndex: i, text: text });
+      }
+    }
+
+    /* Prefer innermost matching block so outer containers do not shadow exact paragraph/row */
+    var specific = [];
+    for (var j = 0; j < rawHits.length; j++) {
+      var cand = rawHits[j];
+      var hasChildHit = false;
+      for (var k = j + 1; k < rawHits.length; k++) {
+        if (cand.el.contains(rawHits[k].el)) {
+          hasChildHit = true;
+          break;
+        }
+      }
+      if (!hasChildHit) {
+        specific.push(cand);
+      }
+    }
+
+    /* Fallback to TextNode TreeWalker when matching text sits directly in a container without block tags */
+    if (specific.length === 0) {
+      var walker = document.createTreeWalker(art.el, NodeFilter.SHOW_TEXT, null);
+      var seenEls = new Set();
+      var tNode = walker.nextNode();
+      while (tNode && specific.length < limit) {
+        var parentEl = tNode.parentElement;
+        if (parentEl && !seenEls.has(parentEl) && !parentEl.closest("script, style, .print-article-header")) {
+          var pText = normalizeText(parentEl.textContent);
+          if (pText.toLowerCase().indexOf(lowerQ) !== -1) {
+            seenEls.add(parentEl);
+            specific.push({ el: parentEl, blockIndex: -1, text: pText });
+          }
+        }
+        tNode = walker.nextNode();
+      }
+    }
+
+    if (specific.length === 0) {
+      return [{
+        matchEl: null,
+        blockIndex: -1,
+        anchorId: art.slug,
+        sectionLabel: "",
+        snippet: extractSnippet(art.searchText, query),
+        hitIndex: 0,
+        totalHits: 1
+      }];
+    }
+
+    var totalHits = specific.length;
+    var capped = specific.slice(0, limit);
+    var out = [];
+    for (var m = 0; m < capped.length; m++) {
+      var h = capped[m];
+      out.push({
+        matchEl: h.el,
+        blockIndex: h.blockIndex,
+        anchorId: findNearestAnchorId(art, h.el),
+        sectionLabel: findNearestSectionTitle(art, h.el),
+        snippet: extractSnippet(h.text, query),
+        hitIndex: m + 1,
+        totalHits: totalHits
+      });
+    }
+    return out;
+  }
+
   function renderSearchResults() {
-    var q = state.searchQuery.trim();
-    els.searchClear.hidden = !q;
+    var q = normalizeText(state.searchQuery);
+    els.searchClear.hidden = !state.searchQuery.trim();
 
     if (!q) {
       els.searchStatus.hidden = true;
@@ -756,18 +972,39 @@
       if (state.topicFilter !== "all" && item.groupKey !== state.topicFilter) continue;
       if (state.unreadOnly && state.readSet.has(item.id)) continue;
 
-      var haystack = "";
       if (item.type === "node") {
-        haystack = buildNodeSearchText(nodesById.get(item.id));
+        var haystack = buildNodeSearchText(nodesById.get(item.id));
+        if (haystack.toLowerCase().indexOf(lowerQ) !== -1) {
+          matches.push({
+            item: item,
+            targetId: item.id,
+            metaLabel: item.groupLabel,
+            snippet: extractSnippet(haystack, q),
+            matchEl: null,
+            blockIndex: -1
+          });
+        }
       } else {
         var art = articlesBySlug.get(item.id);
-        haystack = art ? art.searchText : "";
-      }
-      if (haystack.toLowerCase().indexOf(lowerQ) !== -1) {
-        matches.push({
-          item: item,
-          snippet: extractSnippet(haystack, q)
-        });
+        if (!art || art.searchText.toLowerCase().indexOf(lowerQ) === -1) continue;
+        var artHits = findArticleMatches(art, q, 6);
+        for (var h = 0; h < artHits.length; h++) {
+          var hit = artHits[h];
+          var metaText = item.groupLabel;
+          if (hit.totalHits > 1) {
+            metaText = (hit.sectionLabel ? hit.sectionLabel + " · " : "") + hit.hitIndex + "/" + hit.totalHits;
+          } else if (hit.sectionLabel) {
+            metaText = hit.sectionLabel;
+          }
+          matches.push({
+            item: item,
+            targetId: hit.anchorId || item.id,
+            metaLabel: metaText,
+            snippet: hit.snippet,
+            matchEl: hit.matchEl,
+            blockIndex: hit.blockIndex
+          });
+        }
       }
     }
 
@@ -775,14 +1012,14 @@
     els.searchResults.hidden = false;
     els.searchStatus.hidden = false;
     els.searchStatus.textContent = matches.length > 0
-      ? "匹配 " + matches.length + " 项"
+      ? "匹配 " + matches.length + " 处"
       : "未找到与“" + q + "”相关的内容";
 
     clearEl(els.searchResults);
 
     if (matches.length === 0) {
       var empty = el("div", { className: "search-empty" }, [
-        el("p", { text: "没有找到匹配的章节或旧文内容。" })
+        el("p", { text: "没有找到匹配的章节或归档正文。" })
       ]);
       var btn = el("button", { type: "button", className: "action-btn action-btn-subtle", text: "清空检索" });
       btn.addEventListener("click", function () {
@@ -800,15 +1037,28 @@
         appendHighlightedText(titleSpan, entry.item.title, q);
         var head = el("div", { className: "search-result-head" }, [
           titleSpan,
-          el("span", { className: "search-result-meta", text: entry.item.groupLabel })
+          el("span", { className: "search-result-meta", text: entry.metaLabel })
         ]);
         var snip = el("p", { className: "search-result-snippet" });
         appendHighlightedText(snip, entry.snippet, q);
         btn.appendChild(head);
         btn.appendChild(snip);
         btn.addEventListener("click", function () {
-          navigateToId(entry.item.id);
-          closeDrawerIfMobile();
+          var wasDrawer = isMobileDrawerOpen();
+          closeDrawerIfMobile(false);
+          if (entry.item.type === "article" && entry.matchEl) {
+            navigateToArticleMatch(entry.targetId, entry.item.id, entry.matchEl, entry.blockIndex);
+          } else {
+            state.pendingMatch = null;
+            navigateToId(entry.targetId);
+            if (wasDrawer && els.mainContent) {
+              try {
+                els.mainContent.focus({ preventScroll: true });
+              } catch (_) {
+                els.mainContent.focus();
+              }
+            }
+          }
         });
         els.searchResults.appendChild(btn);
       })(matches[m]);
@@ -885,7 +1135,7 @@
       height: height,
       viewBox: "0 0 " + width + " " + height,
       role: "img",
-      "aria-label": "演进节点因果关系图，共 " + nodes.length + " 个节点"
+      "aria-label": "演进脉络图，共 " + nodes.length + " 节"
     });
 
     var defs = svgEl("defs", null, [
@@ -951,6 +1201,9 @@
       var link = svgEl("a", {
         href: "#" + encodeAnchorId(id),
         class: "dag-node-link",
+        tabindex: "0",
+        "data-node-id": id,
+        "aria-current": isCurrent ? "page" : null,
         "aria-label": label + (isUntested ? "（尚未实测）" : "")
       });
       link.appendChild(svgEl("title", { text: label }));
@@ -991,9 +1244,9 @@
   }
 
   function renderCausalSection(node) {
-    var box = el("section", { className: "causal-box", "aria-label": "演进因果位置" });
+    var box = el("section", { className: "causal-box", "aria-label": "这一步的前后" });
     var head = el("div", { className: "causal-head" }, [
-      el("span", { className: "causal-kicker", text: "演进因果位置" })
+      el("span", { className: "causal-kicker", text: "这一步的前后" })
     ]);
 
     var dagPanel = el("div", { className: "dag-panel", hidden: !state.dagExpanded });
@@ -1002,15 +1255,19 @@
         type: "button",
         className: "causal-map-btn",
         "aria-expanded": state.dagExpanded ? "true" : "false",
-        text: state.dagExpanded ? "收起演进全图" : "展开演进全图"
+        text: state.dagExpanded ? "收起全图" : "查看全图"
       });
       mapBtn.addEventListener("click", function () {
         state.dagExpanded = !state.dagExpanded;
         mapBtn.setAttribute("aria-expanded", state.dagExpanded ? "true" : "false");
-        mapBtn.textContent = state.dagExpanded ? "收起演进全图" : "展开演进全图";
+        mapBtn.textContent = state.dagExpanded ? "收起全图" : "查看全图";
         dagPanel.hidden = !state.dagExpanded;
-        if (state.dagExpanded && !dagPanel.firstChild) {
-          populateDagPanel(dagPanel, node.id);
+        if (state.dagExpanded) {
+          if (!dagPanel.firstChild) {
+            populateDagPanel(dagPanel, node.id);
+          } else {
+            refreshDagScrollIndicators(dagPanel);
+          }
         }
       });
       head.appendChild(mapBtn);
@@ -1020,54 +1277,46 @@
     var parents = Array.isArray(node.parents) ? node.parents.filter(function (pid) { return nodesById.has(pid); }) : [];
     var children = (childrenById.get(node.id) || []).filter(function (cid) { return nodesById.has(cid); });
 
-    var parentCol = el("div", { className: "lineage-col" }, [
-      el("span", { className: "lineage-col-label", text: "前因节点" })
-    ]);
-    if (parents.length === 0) {
-      parentCol.appendChild(el("div", { className: "lineage-empty", text: "独立问题起点" }));
+    if (parents.length === 0 && children.length === 0) {
+      box.appendChild(el("p", { className: "lineage-empty-inline", text: "独立章节，暂无前后关联。" }));
     } else {
-      for (var p = 0; p < parents.length; p++) {
-        var pn = nodesById.get(parents[p]);
-        parentCol.appendChild(el("a", {
-          className: "lineage-node",
-          href: "#" + encodeAnchorId(pn.id),
-          text: resolveNodeTitle(pn)
-        }));
+      var flow = el("div", {
+        className: "lineage-flow" + ((parents.length === 0 || children.length === 0) ? " lineage-flow-single" : "")
+      });
+
+      if (parents.length > 0) {
+        var parentCol = el("div", { className: "lineage-col" }, [
+          el("span", { className: "lineage-col-label", text: "前一步" })
+        ]);
+        for (var p = 0; p < parents.length; p++) {
+          var pn = nodesById.get(parents[p]);
+          parentCol.appendChild(el("a", {
+            className: "lineage-node",
+            href: "#" + encodeAnchorId(pn.id),
+            text: resolveNodeTitle(pn)
+          }));
+        }
+        flow.appendChild(parentCol);
       }
-    }
 
-    var currentCol = el("div", { className: "lineage-col" }, [
-      el("span", { className: "lineage-col-label", text: "当前节点" }),
-      el("div", {
-        className: "lineage-node lineage-node-current" + (node.status === "not_run" ? " lineage-node-untested" : ""),
-        text: resolveNodeTitle(node)
-      })
-    ]);
-
-    var childCol = el("div", { className: "lineage-col" }, [
-      el("span", { className: "lineage-col-label", text: "后续分支" })
-    ]);
-    if (children.length === 0) {
-      childCol.appendChild(el("div", { className: "lineage-empty", text: "当前分支末端" }));
-    } else {
-      for (var c = 0; c < children.length; c++) {
-        var cn = nodesById.get(children[c]);
-        var label = resolveNodeTitle(cn) + (cn.status === "not_run" ? "（未测）" : "");
-        childCol.appendChild(el("a", {
-          className: "lineage-node" + (cn.status === "not_run" ? " lineage-node-untested" : ""),
-          href: "#" + encodeAnchorId(cn.id),
-          text: label
-        }));
+      if (children.length > 0) {
+        var childCol = el("div", { className: "lineage-col" }, [
+          el("span", { className: "lineage-col-label", text: "后续相关" })
+        ]);
+        for (var c = 0; c < children.length; c++) {
+          var cn = nodesById.get(children[c]);
+          var label = resolveNodeTitle(cn) + (cn.status === "not_run" ? "（未测）" : "");
+          childCol.appendChild(el("a", {
+            className: "lineage-node" + (cn.status === "not_run" ? " lineage-node-untested" : ""),
+            href: "#" + encodeAnchorId(cn.id),
+            text: label
+          }));
+        }
+        flow.appendChild(childCol);
       }
-    }
 
-    box.appendChild(el("div", { className: "lineage-flow" }, [
-      parentCol,
-      el("span", { className: "lineage-arrow", "aria-hidden": "true", text: "→" }),
-      currentCol,
-      el("span", { className: "lineage-arrow", "aria-hidden": "true", text: "→" }),
-      childCol
-    ]));
+      box.appendChild(flow);
+    }
 
     if (state.dagExpanded && payload.nodes.length > 1) {
       populateDagPanel(dagPanel, node.id);
@@ -1076,16 +1325,100 @@
     return box;
   }
 
+  function ensureDagNodeVisible(frame, linkEl) {
+    if (!frame || !linkEl) return;
+    var fRect = frame.getBoundingClientRect();
+    var nRect = linkEl.getBoundingClientRect();
+    if (!fRect.width || !nRect.width) return;
+    var pad = 20;
+    if (nRect.left < fRect.left + pad) {
+      frame.scrollLeft -= (fRect.left + pad - nRect.left);
+    } else if (nRect.right > fRect.right - pad) {
+      frame.scrollLeft += (nRect.right - (fRect.right - pad));
+    }
+  }
+
+  function refreshDagScrollIndicators(scopeEl) {
+    var root = scopeEl || document;
+    var frames = root.querySelectorAll(".dag-scroll-frame");
+    for (var i = 0; i < frames.length; i++) {
+      var frame = frames[i];
+      var canScroll = frame.scrollWidth > frame.clientWidth + 2;
+      frame.setAttribute("data-can-scroll", canScroll ? "true" : "false");
+      frame.setAttribute("data-scroll-left", canScroll && frame.scrollLeft > 4 ? "true" : "false");
+      frame.setAttribute("data-scroll-right", canScroll && (frame.scrollLeft + frame.clientWidth < frame.scrollWidth - 4) ? "true" : "false");
+      var panel = frame.closest(".dag-panel");
+      var hint = panel ? panel.querySelector(".dag-scroll-hint") : null;
+      if (hint) {
+        hint.hidden = !canScroll;
+      }
+    }
+  }
+
   function populateDagPanel(container, currentId) {
     clearEl(container);
-    container.appendChild(el("p", {
-      className: "dag-caption",
-      text: "实线为已有记录节点，虚线为未测分支；点击任意节点可直接跳转。"
-    }));
-    var frame = el("div", { className: "scroll-frame" });
+    var hint = el("p", {
+      className: "dag-scroll-hint",
+      hidden: true,
+      text: "可左右拖动或用方向键浏览"
+    });
+    container.appendChild(el("div", { className: "dag-caption-row" }, [
+      el("p", {
+        className: "dag-caption",
+        text: "实线表示已有记录，虚线表示尚未实测，点按节点可跳转。"
+      }),
+      hint
+    ]));
+
+    var frame = el("div", {
+      className: "scroll-frame dag-scroll-frame",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "演进全图，可左右滚动"
+    });
     var svg = buildFullDagSvg(currentId);
     if (svg) frame.appendChild(svg);
+
+    frame.addEventListener("scroll", function () {
+      refreshDagScrollIndicators(container);
+    });
+
+    frame.addEventListener("keydown", function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var step = 120;
+      var behavior = prefersReducedMotion() ? "auto" : "smooth";
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        frame.scrollBy({ left: step, behavior: behavior });
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        frame.scrollBy({ left: -step, behavior: behavior });
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        frame.scrollTo({ left: 0, behavior: behavior });
+      } else if (e.key === "End") {
+        e.preventDefault();
+        frame.scrollTo({ left: frame.scrollWidth, behavior: behavior });
+      }
+    });
+
+    frame.addEventListener("focusin", function (e) {
+      var linkEl = e.target && e.target.closest ? e.target.closest(".dag-node-link") : null;
+      if (linkEl) {
+        ensureDagNodeVisible(frame, linkEl);
+        refreshDagScrollIndicators(container);
+      }
+    });
+
     container.appendChild(frame);
+
+    window.requestAnimationFrame(function () {
+      var activeLink = frame.querySelector('.dag-node-link[aria-current="page"]');
+      if (activeLink) {
+        ensureDagNodeVisible(frame, activeLink);
+      }
+      refreshDagScrollIndicators(container);
+    });
   }
 
   /* ---------- Evidence Charts & Tables (100% Dynamic) ---------- */
@@ -1309,23 +1642,36 @@
 
     plate.appendChild(el("p", {
       className: "plate-note",
-      text: "按半开区间 [起点,终点) 坐标直接绘制，仅呈现单题各窗口的覆盖差异，不外推至整体题集。"
+      text: "按半开区间 [起点,终点) 坐标绘制，仅反映本题各窗口覆盖范围。"
     }));
     return plate;
+  }
+
+  function estimateLabelWidth(text) {
+    var s = String(text || "");
+    var units = 0;
+    for (var i = 0; i < s.length; i++) {
+      units += s.charCodeAt(i) > 255 ? 12.2 : 7;
+    }
+    return Math.ceil(units) + 18;
   }
 
   function buildRawBarsSvg(entries, captionLabel) {
     if (!entries.length) return null;
     var maxVal = 0;
+    var labelW = 136;
     for (var i = 0; i < entries.length; i++) {
       if (entries[i].value > maxVal) maxVal = entries[i].value;
+      var est = estimateLabelWidth(entries[i].label);
+      if (est > labelW) labelW = est;
     }
+    if (labelW > 210) labelW = 210;
     if (maxVal <= 0) maxVal = 1;
 
     var svgW = 580;
-    var labelW = 136;
-    var rightW = 92;
-    var barMaxW = svgW - labelW - rightW;
+    var rightW = 96;
+    var barMaxW = Math.max(180, svgW - labelW - rightW);
+    svgW = labelW + barMaxW + rightW;
     var rowH = 28;
     var padY = 10;
     var svgH = padY * 2 + entries.length * rowH;
@@ -1410,7 +1756,7 @@
     var plate = el("div", { className: "evidence-plate" });
 
     var headChildren = [
-      el("h4", { className: "plate-title", text: "跨套件审计与负控分类明细" })
+      el("h4", { className: "plate-title", text: "审计与负控明细" })
     ];
     if (typeof result.blocked === "boolean") {
       headChildren.push(el("span", {
@@ -1423,13 +1769,13 @@
     var grid = el("div", { className: "audit-grid" });
     if (isPlainObject(result.steps)) {
       grid.appendChild(el("div", null, [
-        el("h5", { className: "audit-subtable-title", text: "步骤执行统计（与任务质量分开）" }),
+        el("h5", { className: "audit-subtable-title", text: "步骤执行" }),
         el("div", { className: "scroll-frame" }, [buildKVTable(result.steps, STEP_LABELS)])
       ]));
     }
     if (isPlainObject(result.coverage)) {
       grid.appendChild(el("div", null, [
-        el("h5", { className: "audit-subtable-title", text: "覆盖与分母明细（各口径独立）" }),
+        el("h5", { className: "audit-subtable-title", text: "覆盖统计" }),
         el("div", { className: "scroll-frame" }, [buildKVTable(result.coverage, COVERAGE_LABELS)])
       ]));
     }
@@ -1437,7 +1783,7 @@
       plate.appendChild(grid);
     }
 
-    plate.appendChild(el("h5", { className: "audit-subtable-title", text: "负控逐项发现分布（原始题次）" }));
+    plate.appendChild(el("h5", { className: "audit-subtable-title", text: "负控发现分布" }));
     var findingKeys = Object.keys(result.by_finding);
     var barEntries = [];
     for (var i = 0; i < findingKeys.length; i++) {
@@ -1454,7 +1800,7 @@
       }
     }
     if (barEntries.length) {
-      var svg = buildRawBarsSvg(barEntries, "负控逐项发现原始题次分布图");
+      var svg = buildRawBarsSvg(barEntries, "负控发现原始题次分布图");
       if (svg) {
         plate.appendChild(el("div", { className: "scroll-frame" }, [svg]));
       }
@@ -1462,7 +1808,7 @@
     plate.appendChild(el("div", { className: "scroll-frame" }, [buildKVTable(result.by_finding, FINDING_LABELS)]));
     plate.appendChild(el("p", {
       className: "plate-note",
-      text: "各项计数保持原始分母独立展示，不跨套件合并计算总通过率。"
+      text: "各项按原始口径分别计数，不合并计算总通过率。"
     }));
     return plate;
   }
@@ -1476,8 +1822,8 @@
 
     var plate = el("div", { className: "evidence-plate" }, [
       el("div", { className: "plate-head" }, [
-        el("h4", { className: "plate-title", text: "预登记独立确认集对照（全语料）" }),
-        el("span", { className: "plate-scope", text: "仅呈现原始分项计数" })
+        el("h4", { className: "plate-title", text: "独立确认集对照" }),
+        el("span", { className: "plate-scope", text: "原始分项计数" })
       ])
     ]);
 
@@ -1536,7 +1882,7 @@
     plate.appendChild(el("div", { className: "scroll-frame" }, [table]));
     plate.appendChild(el("p", {
       className: "plate-note",
-      text: "各方案独立统计，禁止跨变体相加；本表不推断额外得分或上线资格。"
+      text: "各方案分别统计，不作跨项合并，也不代表上线结论。"
     }));
     return plate;
   }
@@ -1549,7 +1895,7 @@
 
     var plate = el("div", { className: "evidence-plate" }, [
       el("div", { className: "plate-head" }, [
-        el("h4", { className: "plate-title", text: disp.label || "核定读数摘要" }),
+        el("h4", { className: "plate-title", text: disp.label || "实测读数" }),
         disp.scope ? el("span", { className: "plate-scope", text: disp.scope }) : null
       ])
     ]);
@@ -1559,9 +1905,10 @@
       for (var i = 0; i < disp.readings.length; i++) {
         var rd = disp.readings[i];
         if (!isPlainObject(rd)) continue;
+        var valText = formatNumber(rd.value) + (rd.unit ? " " + String(rd.unit) : "");
         strip.appendChild(el("div", { className: "metric-item" }, [
-          el("span", { className: "metric-label", text: rd.label || "" }),
-          el("span", { className: "metric-value", text: formatNumber(rd.value) }),
+          el("span", { className: "metric-label", text: formatReadingLabel(rd.label) }),
+          el("span", { className: "metric-value", text: valText }),
           rd.note ? el("span", { className: "metric-note", text: rd.note }) : null
         ]));
       }
@@ -1576,18 +1923,22 @@
         var num = Number(pt.value);
         if (!Number.isFinite(num)) continue;
         entries.push({
-          label: String(pt.label || ""),
+          label: formatReadingLabel(pt.label),
           value: num,
           unit: pt.unit ? String(pt.unit) : "",
           tone: "teal"
         });
       }
       if (entries.length) {
-        var svg = buildRawBarsSvg(entries, disp.label || "原始读数对比图");
+        var svg = buildRawBarsSvg(entries, disp.label || "实测读数对比图");
         if (svg) {
           plate.appendChild(el("div", { className: "scroll-frame" }, [svg]));
         }
       }
+    }
+
+    if (typeof disp.note === "string" && disp.note.trim()) {
+      plate.appendChild(el("p", { className: "plate-note", text: disp.note.trim() }));
     }
 
     return plate;
@@ -1624,17 +1975,51 @@
 
   /* ---------- Self-Test Quiz ---------- */
 
-  function getQuizItems(node) {
-    var raw = payload.quiz[node.id];
-    var items = [];
-    if (Array.isArray(raw)) {
-      for (var i = 0; i < raw.length; i++) {
-        if (isPlainObject(raw[i]) && raw[i].question && raw[i].answer) {
-          items.push({ question: String(raw[i].question), answer: String(raw[i].answer), points: null });
+  function normalizeQuizEntry(entry) {
+    if (!isPlainObject(entry)) return null;
+    var q = entry.question || entry.q || entry.prompt;
+    var a = entry.answer !== undefined ? entry.answer
+      : (entry.a !== undefined ? entry.a
+        : (entry.reference !== undefined ? entry.reference : entry.expected));
+    if (!q || a === undefined || a === null) return null;
+    if (Array.isArray(a)) {
+      var pts = [];
+      for (var i = 0; i < a.length; i++) {
+        if (typeof a[i] === "string" && a[i].trim()) {
+          pts.push({ label: "", text: a[i].trim() });
+        } else if (isPlainObject(a[i]) && a[i].text) {
+          pts.push({ label: String(a[i].label || ""), text: String(a[i].text) });
         }
       }
-    } else if (isPlainObject(raw) && raw.question && raw.answer) {
-      items.push({ question: String(raw.question), answer: String(raw.answer), points: null });
+      if (!pts.length) return null;
+      return { question: String(q).trim(), answer: null, points: pts, isOfficial: true };
+    }
+    var ansStr = String(a).trim();
+    if (!ansStr) return null;
+    return { question: String(q).trim(), answer: ansStr, points: null, isOfficial: true };
+  }
+
+  function getQuizItems(node) {
+    var raw = payload.quiz[node.id];
+    var list = null;
+    if (Array.isArray(raw)) {
+      list = raw;
+    } else if (isPlainObject(raw)) {
+      if (Array.isArray(raw.items)) {
+        list = raw.items;
+      } else if (Array.isArray(raw.questions)) {
+        list = raw.questions;
+      } else {
+        list = [raw];
+      }
+    }
+
+    var items = [];
+    if (list) {
+      for (var i = 0; i < list.length; i++) {
+        var norm = normalizeQuizEntry(list[i]);
+        if (norm) items.push(norm);
+      }
     }
 
     if (items.length > 0) return items;
@@ -1642,19 +2027,19 @@
     /* Fallback recall exercise derived strictly from existing node decision/reason/conclusion */
     var isNotRun = node.status === "not_run" || !node.evidence;
     var qText = isNotRun
-      ? "合上正文想一想：针对“" + resolveNodeTitle(node) + "”，计划采用怎样的对照与隔离方式？为什么目前不记收益？"
-      : "合上正文回忆：面对“" + resolveNodeTitle(node) + "”，最终选了哪项方案、依据是什么，以及实测后的结论边界在哪里？";
+      ? "合上正文回忆：针对“" + resolveNodeTitle(node) + "”，计划如何对照验证，为什么目前不写结论？"
+      : "合上正文回忆：针对“" + resolveNodeTitle(node) + "”，最终选了什么方案，依据与结论边界分别是什么？";
 
     var points = [];
-    if (node.decision) points.push({ label: "方案决策", text: node.decision });
-    if (node.reason) points.push({ label: "选型依据", text: node.reason });
+    if (node.decision) points.push({ label: "最终选定", text: node.decision });
+    if (node.reason) points.push({ label: "选择理由", text: node.reason });
     if (node.conclusion) {
-      points.push({ label: "结论局限", text: node.conclusion });
+      points.push({ label: "结论与边界", text: node.conclusion });
     } else if (isNotRun) {
-      points.push({ label: "当前边界", text: "该分支尚未实测，暂不记录验证结果或收益结论。" });
+      points.push({ label: "当前状态", text: "尚未执行实测，暂不记录结果与结论。" });
     }
 
-    return [{ question: qText, answer: null, points: points }];
+    return [{ question: qText, answer: null, points: points, isOfficial: false }];
   }
 
   function renderQuizSection(node) {
@@ -1675,7 +2060,7 @@
             id: "quiz-draft-" + node.id + "-" + idx,
             className: "quiz-draft",
             rows: 2,
-            placeholder: "先写下你的判断或关键词，再展开参考答案核对…"
+            placeholder: "先记下思路，再展开核对…"
           })
         ]);
 
@@ -1693,7 +2078,7 @@
         } else if (q.points) {
           for (var p = 0; p < q.points.length; p++) {
             ansBox.appendChild(el("p", { className: "quiz-answer-point" }, [
-              el("span", { className: "quiz-answer-label", text: q.points[p].label }),
+              q.points[p].label ? el("span", { className: "quiz-answer-label", text: q.points[p].label }) : null,
               q.points[p].text
             ]));
           }
@@ -1811,7 +2196,7 @@
       var jumpEv = el("button", {
         type: "button",
         className: "action-btn action-btn-subtle btn-jump-evidence",
-        text: "查看来源栏"
+        text: "查看来源"
       });
       jumpEv.addEventListener("click", function () {
         els.evidenceRail.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
@@ -1842,13 +2227,13 @@
     ]);
     els.nodeView.appendChild(header);
 
-    /* Connected causal lineage */
+    /* Related chapters & full map */
     els.nodeView.appendChild(renderCausalSection(node));
 
     /* 1. Problem & Pain Point */
     if (node.problem) {
       els.nodeView.appendChild(el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "具体问题与当时痛点" }),
+        el("h2", { className: "section-heading", text: "遇到的问题" }),
         el("p", { className: "prose-para", text: node.problem })
       ]));
     }
@@ -1871,17 +2256,17 @@
     /* 3. Decision & Rationale */
     if (node.decision || node.reason) {
       var decSec = el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "如何决策与选型依据" })
+        el("h2", { className: "section-heading", text: "方案与理由" })
       ]);
       if (node.decision) {
         decSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "选定方案" }),
+          el("h3", { className: "sub-label", text: "最终选定" }),
           el("p", { className: "prose-para", text: node.decision })
         ]));
       }
       if (node.reason) {
         decSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "选型依据" }),
+          el("h3", { className: "sub-label", text: "选择理由" }),
           el("p", { className: "prose-para", text: node.reason })
         ]));
       }
@@ -1891,20 +2276,20 @@
     /* 4. Verification, Failure, Retest & Conclusion OR Untested Boundary */
     if (status === "not_run" || !node.evidence) {
       els.nodeView.appendChild(el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "验证进展与边界" }),
+        el("h2", { className: "section-heading", text: "验证状态" }),
         el("div", { className: "untested-notice" }, [
           el("p", { className: "untested-notice-title", text: "尚未实测" }),
-          el("p", { text: "该分支当前仅完成对照思路与隔离设计，尚未执行独立验证；实测前不记录失败复测过程，也不写入收益结论。" })
+          el("p", { text: "当前已完成对照方案设计，尚未执行实测，暂不记录结果与结论。" })
         ])
       ]));
     } else {
       var verSec = el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "验证、失败与复测" })
+        el("h2", { className: "section-heading", text: "验证与复测" })
       ]);
 
       if (node.verification) {
         verSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "怎么验证" }),
+          el("h3", { className: "sub-label", text: "验证方式" }),
           el("p", { className: "prose-para", text: node.verification })
         ]));
       }
@@ -1914,21 +2299,21 @@
 
       if (node.failure) {
         verSec.appendChild(el("div", { className: "failure-callout" }, [
-          el("h3", { className: "sub-label", text: "哪里失败" }),
+          el("h3", { className: "sub-label", text: "失败现象" }),
           el("p", { className: "prose-para", text: node.failure })
         ]));
       }
 
       if (node.retest) {
         verSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "怎么复测" }),
+          el("h3", { className: "sub-label", text: "复测情况" }),
           el("p", { className: "prose-para", text: node.retest })
         ]));
       }
 
       if (node.conclusion) {
         verSec.appendChild(el("div", { className: "conclusion-callout" }, [
-          el("h3", { className: "sub-label", text: "结论与局限" }),
+          el("h3", { className: "sub-label", text: "结论与边界" }),
           el("p", { className: "prose-para", text: node.conclusion })
         ]));
       }
@@ -1952,19 +2337,19 @@
     var disp = evKey ? payload.display[evKey] : null;
 
     var srcSec = el("section", { className: "rail-section" }, [
-      el("h2", { className: "rail-title", text: "分母、来源与口径" })
+      el("h2", { className: "rail-title", text: "来源与口径" })
     ]);
 
     if (!ev) {
-      srcSec.appendChild(el("div", { className: "boundary-pill", text: "当前未测，暂无实测证据绑定" }));
+      srcSec.appendChild(el("div", { className: "boundary-pill", text: "尚未实测，暂无对应记录" }));
       srcSec.appendChild(el("p", {
         className: "rail-empty",
-        text: "待取得独立测试结果后再挂接来源与版本记录，不借用其他模块数据。"
+        text: "完成独立验证后再补充来源与版本记录。"
       }));
     } else {
       srcSec.appendChild(el("div", {
         className: "boundary-pill",
-        text: INTENT_LABELS[ev.intent] || "仅作历史记录，不作上线资格"
+        text: INTENT_LABELS[ev.intent] || "仅作历史复盘，不作上线依据"
       }));
 
       var dl = el("dl", { className: "rail-dl" });
@@ -1976,14 +2361,14 @@
         ]));
       }
 
-      addRow("证据类型", KIND_LABELS[ev.kind] || ev.kind, false);
-      addRow("版本标识", ev.version, true);
+      addRow("记录类型", KIND_LABELS[ev.kind] || ev.kind, false);
+      addRow("版本指纹", ev.version, true);
       addRow("记录日期", ev.date, true);
       if (ev.execution_source) {
-        addRow("执行来源", EXEC_LABELS[ev.execution_source] || ev.execution_source, false);
+        addRow("执行来源", EXEC_LABELS[ev.execution_source] || GRADING_LABELS[ev.execution_source] || ev.execution_source, false);
       }
       if (ev.grading_source) {
-        addRow("判定口径", GRADING_LABELS[ev.grading_source] || ev.grading_source, false);
+        addRow("判定来源", GRADING_LABELS[ev.grading_source] || EXEC_LABELS[ev.grading_source] || ev.grading_source, false);
       }
       if (Array.isArray(ev.tags) && ev.tags.length > 0) {
         addRow("来源标签", ev.tags.join(" · "), true);
@@ -1993,7 +2378,7 @@
       if (ev.result === null && !isPlainObject(disp)) {
         srcSec.appendChild(el("p", {
           className: "rail-empty",
-          text: "该条为归档复盘记录，未附结构化数值读数；不补写分项或自创评分。"
+          text: "本条为归档复盘，不含结构化读数。"
         }));
       }
 
@@ -2002,7 +2387,7 @@
         var refKeys = Object.keys(ev.refs);
         if (refKeys.length > 0) {
           var details = el("details", { className: "refs-details" }, [
-            el("summary", { text: "来源归档与校验指纹（" + refKeys.length + "）" })
+            el("summary", { text: "来源文件与校验指纹（" + refKeys.length + "）" })
           ]);
           var ul = el("ul", { className: "refs-list" });
           for (var r = 0; r < refKeys.length; r++) {
@@ -2026,7 +2411,10 @@
       for (var d = 0; d < disp.readings.length; d++) {
         var dr = disp.readings[d];
         if (isPlainObject(dr)) {
-          quickReadings.push({ k: dr.label || "", v: formatNumber(dr.value) });
+          quickReadings.push({
+            k: formatReadingLabel(dr.label),
+            v: formatNumber(dr.value) + (dr.unit ? " " + String(dr.unit) : "")
+          });
         }
       }
     } else if (ev && isPlainObject(ev.result)) {
@@ -2075,20 +2463,20 @@
       els.evidenceRail.appendChild(rdSec);
     }
 
-    /* Upstream / Downstream Causal Links */
+    /* Related Chapters */
     var parents = Array.isArray(node.parents) ? node.parents.filter(function (pid) { return nodesById.has(pid); }) : [];
     var children = (childrenById.get(node.id) || []).filter(function (cid) { return nodesById.has(cid); });
 
     if (parents.length > 0 || children.length > 0) {
       var linkSec = el("section", { className: "rail-section" }, [
-        el("h2", { className: "rail-title", text: "上下游因果" })
+        el("h2", { className: "rail-title", text: "相关章节" })
       ]);
       var ulLinks = el("ul", { className: "rail-links" });
       for (var p = 0; p < parents.length; p++) {
         var pn = nodesById.get(parents[p]);
         ulLinks.appendChild(el("li", null, [
           el("a", { className: "rail-link", href: "#" + encodeAnchorId(pn.id) }, [
-            el("span", { className: "rail-link-sub", text: "上游前因" }),
+            el("span", { className: "rail-link-sub", text: "前一步" }),
             resolveNodeTitle(pn)
           ])
         ]));
@@ -2097,7 +2485,7 @@
         var cn = nodesById.get(children[c]);
         ulLinks.appendChild(el("li", null, [
           el("a", { className: "rail-link", href: "#" + encodeAnchorId(cn.id) }, [
-            el("span", { className: "rail-link-sub", text: cn.status === "not_run" ? "下游分支 · 未测" : "下游分支" }),
+            el("span", { className: "rail-link-sub", text: cn.status === "not_run" ? "后续 · 未测" : "后续" }),
             resolveNodeTitle(cn)
           ])
         ]));
@@ -2112,7 +2500,7 @@
     els.articleHeaderBar.hidden = false;
     els.articleHeaderBar.appendChild(el("div", { className: "chapter-meta-row" }, [
       el("span", { className: "badge badge-topic", text: article.group }),
-      el("span", { className: "badge badge-archived", text: "归档专题正文" })
+      el("span", { className: "badge badge-archived", text: "归档专题" })
     ]));
     els.articleHeaderBar.appendChild(el("h1", { className: "chapter-title", text: article.title }));
     els.articleHeaderBar.appendChild(renderChapterActions(article.slug, "article"));
@@ -2123,7 +2511,7 @@
       el("h2", { className: "rail-title", text: "本篇索引" })
     ]);
     if (headings.length === 0) {
-      sec.appendChild(el("p", { className: "rail-empty", text: "本篇已按原始归档结构完整保留，所有页内锚点与交互控件均可直接使用。" }));
+      sec.appendChild(el("p", { className: "rail-empty", text: "本篇保留原始归档排版，未拆分小节索引。" }));
     } else {
       var list = el("ul", { className: "rail-links" });
       for (var i = 0; i < headings.length; i++) {
@@ -2206,31 +2594,91 @@
     return null;
   }
 
-  function scrollToTargetPosition(target) {
+  function openAncestorDetails(targetEl, stopEl) {
+    var cur = targetEl;
+    while (cur && cur !== stopEl) {
+      if (cur.tagName && cur.tagName.toLowerCase() === "details") {
+        cur.open = true;
+      }
+      cur = cur.parentNode;
+    }
+  }
+
+  function focusTemporarily(targetEl) {
+    if (!targetEl || typeof targetEl.focus !== "function") return;
+    var hadTabIndex = targetEl.hasAttribute("tabindex");
+    if (!hadTabIndex) {
+      targetEl.setAttribute("tabindex", "-1");
+      var cleanup = function () {
+        targetEl.removeAttribute("tabindex");
+        targetEl.removeEventListener("blur", cleanup);
+      };
+      targetEl.addEventListener("blur", cleanup);
+    }
+    try {
+      targetEl.focus({ preventScroll: true });
+    } catch (_) {
+      targetEl.focus();
+    }
+  }
+
+  function locateArticleMatch(art, matchEl, shouldFocus) {
+    if (!art || !matchEl || !art.el.contains(matchEl)) return false;
+    openAncestorDetails(matchEl, art.el);
     var behavior = prefersReducedMotion() ? "auto" : "smooth";
-    if (target.type === "article" && target.anchorId) {
+    matchEl.scrollIntoView({ behavior: behavior, block: "center" });
+    matchEl.classList.add("anchor-flash");
+    window.setTimeout(function () {
+      matchEl.classList.remove("anchor-flash");
+    }, 1100);
+    if (shouldFocus) {
+      focusTemporarily(matchEl);
+    }
+    return true;
+  }
+
+  function saveMatchHistoryState(articleSlug, blockIndex) {
+    if (typeof blockIndex !== "number" || blockIndex < 0) return;
+    try {
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState({ studyArticle: articleSlug, studyBlockIndex: blockIndex }, "");
+      }
+    } catch (_) {
+      /* file:// history state may be restricted */
+    }
+  }
+
+  function scrollToTargetPosition(target, matchInfo) {
+    var behavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (target.type === "article") {
       var art = articlesBySlug.get(target.id);
-      var anchorEl = art ? findAnchorElement(art.el, target.anchorId) : null;
-      if (anchorEl) {
-        var cur = anchorEl.parentNode;
-        while (cur && cur !== art.el) {
-          if (cur.tagName && cur.tagName.toLowerCase() === "details") {
-            cur.open = true;
-          }
-          cur = cur.parentNode;
+      if (art && matchInfo && matchInfo.articleSlug === art.slug) {
+        var matchedEl = matchInfo.matchEl;
+        if ((!matchedEl || !art.el.contains(matchedEl)) && typeof matchInfo.blockIndex === "number" && matchInfo.blockIndex >= 0) {
+          var cands = getArticleCandidateBlocks(art.el);
+          matchedEl = cands[matchInfo.blockIndex] || null;
         }
-        anchorEl.scrollIntoView({ behavior: behavior, block: "start" });
-        anchorEl.classList.add("anchor-flash");
-        window.setTimeout(function () {
-          anchorEl.classList.remove("anchor-flash");
-        }, 900);
-        return;
+        if (matchedEl && locateArticleMatch(art, matchedEl, Boolean(matchInfo.focusMatch))) {
+          return;
+        }
+      }
+      if (art && target.anchorId) {
+        var anchorEl = findAnchorElement(art.el, target.anchorId);
+        if (anchorEl) {
+          openAncestorDetails(anchorEl, art.el);
+          anchorEl.scrollIntoView({ behavior: behavior, block: "start" });
+          anchorEl.classList.add("anchor-flash");
+          window.setTimeout(function () {
+            anchorEl.classList.remove("anchor-flash");
+          }, 900);
+          return;
+        }
       }
     }
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
-  function activateTarget(target, shouldScroll) {
+  function activateTarget(target, shouldScroll, matchInfo) {
     if (!target) return;
     var sameChapter = Boolean(
       state.active &&
@@ -2278,21 +2726,46 @@
     }
 
     if (shouldScroll) {
-      scrollToTargetPosition(target);
+      scrollToTargetPosition(target, matchInfo || null);
     }
   }
 
   function applyHash() {
     var hashId = safeDecodeHash(window.location.hash);
     var target = resolveTarget(hashId);
+    var matchInfo = null;
+    if (state.pendingMatch && state.pendingMatch.targetHash === hashId) {
+      matchInfo = state.pendingMatch;
+      state.pendingMatch = null;
+    } else if (
+      target &&
+      target.type === "article" &&
+      window.history &&
+      isPlainObject(window.history.state) &&
+      window.history.state.studyArticle === target.id &&
+      typeof window.history.state.studyBlockIndex === "number"
+    ) {
+      matchInfo = {
+        articleSlug: target.id,
+        matchEl: null,
+        blockIndex: window.history.state.studyBlockIndex,
+        focusMatch: false
+      };
+    }
+
     if (target) {
-      activateTarget(target, true);
+      activateTarget(target, true, matchInfo);
+      if (matchInfo && matchInfo.focusMatch && typeof matchInfo.blockIndex === "number" && matchInfo.blockIndex >= 0) {
+        saveMatchHistoryState(matchInfo.articleSlug, matchInfo.blockIndex);
+      }
       return true;
     }
+    state.pendingMatch = null;
     /* If hash points to an element inside the currently active view, scroll to it */
     if (hashId) {
       var localEl = document.getElementById(hashId);
       if (localEl) {
+        openAncestorDetails(localEl, els.mainContent);
         localEl.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
         return true;
       }
@@ -2306,41 +2779,197 @@
     var encoded = encodeAnchorId(rawId);
     var currentHash = safeDecodeHash(window.location.hash);
     if (currentHash === rawId) {
-      activateTarget(target, true);
+      activateTarget(target, true, null);
     } else {
       window.location.hash = "#" + encoded;
     }
   }
 
-  /* ---------- Sidebar Drawer & Collapse ---------- */
+  function navigateToArticleMatch(rawTargetId, articleSlug, matchEl, blockIndex) {
+    var targetId = rawTargetId || articleSlug;
+    var target = resolveTarget(targetId);
+    if (!target || target.type !== "article") {
+      target = resolveTarget(articleSlug);
+      targetId = articleSlug;
+    }
+    if (!target) return;
+
+    var info = {
+      targetHash: targetId,
+      articleSlug: articleSlug,
+      matchEl: matchEl,
+      blockIndex: blockIndex,
+      focusMatch: true
+    };
+    var currentHash = safeDecodeHash(window.location.hash);
+    if (currentHash === targetId) {
+      state.pendingMatch = null;
+      activateTarget(target, true, info);
+      saveMatchHistoryState(articleSlug, blockIndex);
+    } else {
+      state.pendingMatch = info;
+      window.location.hash = "#" + encodeAnchorId(targetId);
+    }
+  }
+
+  /* ---------- Sidebar Drawer, Collapse & Focus Management ---------- */
+
+  function setElementInert(node, isInert) {
+    if (!node) return;
+    node.inert = Boolean(isInert);
+    if (isInert) {
+      node.setAttribute("aria-hidden", "true");
+    } else {
+      node.removeAttribute("aria-hidden");
+    }
+  }
+
+  function setMobileBackgroundInert(isInert) {
+    setElementInert(els.skipLink, isInert);
+    setElementInert(els.topbar, isInert);
+    setElementInert(els.mainContent, isInert);
+    setElementInert(els.evidenceRail, isInert);
+  }
+
+  function setGlossaryBackgroundInert(isInert) {
+    setElementInert(els.skipLink, isInert);
+    setElementInert(els.topbar, isInert);
+    setElementInert(els.workspace, isInert);
+  }
+
+  function setSidebarHiddenState(isHidden, asModalDialog) {
+    els.sidebar.hidden = Boolean(isHidden);
+    els.sidebar.inert = Boolean(isHidden);
+    if (isHidden) {
+      els.sidebar.setAttribute("aria-hidden", "true");
+      els.sidebar.style.visibility = "hidden";
+      els.sidebar.removeAttribute("role");
+      els.sidebar.removeAttribute("aria-modal");
+    } else {
+      els.sidebar.removeAttribute("aria-hidden");
+      els.sidebar.style.visibility = "visible";
+      if (asModalDialog) {
+        els.sidebar.setAttribute("role", "dialog");
+        els.sidebar.setAttribute("aria-modal", "true");
+      } else {
+        els.sidebar.removeAttribute("role");
+        els.sidebar.removeAttribute("aria-modal");
+      }
+    }
+  }
+
+  function isMobileDrawerOpen() {
+    return isNarrowViewport() && els.workspace.classList.contains("drawer-open");
+  }
+
+  function getFocusableElements(container) {
+    if (!container) return [];
+    var raw = container.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    var visible = [];
+    for (var i = 0; i < raw.length; i++) {
+      var node = raw[i];
+      if (node.hidden || node.closest("[hidden]")) continue;
+      if (node.getClientRects().length === 0) continue;
+      visible.push(node);
+    }
+    return visible;
+  }
+
+  function trapContainerTab(e, container) {
+    if (e.key !== "Tab") return;
+    var focusables = getFocusableElements(container);
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
+    var first = focusables[0];
+    var last = focusables[focusables.length - 1];
+    if (!container.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+      return;
+    }
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function canRestoreFocusTo(node) {
+    if (!node || node === document.body || node === document.documentElement) return false;
+    if (!document.contains(node) || typeof node.focus !== "function") return false;
+    if (node.hidden || node.disabled || node.closest("[hidden]")) return false;
+    if (els.sidebar.contains(node) && els.sidebar.hidden) return false;
+    return node.getClientRects().length > 0;
+  }
 
   function syncSidebarPresentation() {
+    var glossaryOpen = !els.glossaryModal.hidden;
     if (isNarrowViewport()) {
       var open = els.workspace.classList.contains("drawer-open");
       els.drawerBackdrop.hidden = !open;
       els.btnSidebarToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      setSidebarHiddenState(!open, open);
+      if (!glossaryOpen) {
+        setMobileBackgroundInert(open);
+      }
+      if (!open && els.sidebar.contains(document.activeElement)) {
+        els.btnSidebarToggle.focus();
+      }
     } else {
       els.workspace.classList.remove("drawer-open");
       els.drawerBackdrop.hidden = true;
+      state.drawerTrigger = null;
+      if (!glossaryOpen) {
+        setMobileBackgroundInert(false);
+      }
       els.workspace.classList.toggle("sidebar-collapsed", state.sidebarCollapsed);
       els.btnSidebarToggle.setAttribute("aria-expanded", state.sidebarCollapsed ? "false" : "true");
+      setSidebarHiddenState(state.sidebarCollapsed, false);
+      if (state.sidebarCollapsed && els.sidebar.contains(document.activeElement)) {
+        els.btnSidebarToggle.focus();
+      }
     }
   }
 
-  function openMobileDrawer() {
+  function openMobileDrawer(focusTarget, triggerEl) {
+    if (!isNarrowViewport()) return;
+    if (!els.workspace.classList.contains("drawer-open")) {
+      state.drawerTrigger = triggerEl || document.activeElement || els.btnSidebarToggle;
+    }
     els.workspace.classList.add("drawer-open");
     els.drawerBackdrop.hidden = false;
     els.btnSidebarToggle.setAttribute("aria-expanded", "true");
+    setSidebarHiddenState(false, true);
+    setMobileBackgroundInert(true);
+
+    var target = focusTarget || els.btnDrawerClose || els.searchInput;
+    if (target && typeof target.focus === "function") {
+      target.focus();
+    }
   }
 
   function closeDrawerIfMobile(restoreFocus) {
-    if (!isNarrowViewport()) return;
     if (!els.workspace.classList.contains("drawer-open")) return;
+    var trigger = state.drawerTrigger;
+    state.drawerTrigger = null;
     els.workspace.classList.remove("drawer-open");
     els.drawerBackdrop.hidden = true;
     els.btnSidebarToggle.setAttribute("aria-expanded", "false");
+    setSidebarHiddenState(true, false);
+    if (els.glossaryModal.hidden) {
+      setMobileBackgroundInert(false);
+    }
     if (restoreFocus) {
-      els.btnSidebarToggle.focus();
+      var target = canRestoreFocusTo(trigger) ? trigger : els.btnSidebarToggle;
+      if (target && typeof target.focus === "function") {
+        target.focus();
+      }
     }
   }
 
@@ -2370,9 +2999,13 @@
 
   function openGlossaryModal(triggerEl) {
     if (!payload.glossary.length) return;
+    if (isMobileDrawerOpen()) {
+      closeDrawerIfMobile(false);
+    }
     state.lastModalTrigger = triggerEl || document.activeElement;
     els.glossarySearch.value = "";
     renderGlossaryItems("");
+    setGlossaryBackgroundInert(true);
     els.glossaryModal.hidden = false;
     els.glossarySearch.focus();
   }
@@ -2380,44 +3013,100 @@
   function closeGlossaryModal() {
     if (els.glossaryModal.hidden) return;
     els.glossaryModal.hidden = true;
-    if (state.lastModalTrigger && typeof state.lastModalTrigger.focus === "function") {
-      state.lastModalTrigger.focus();
-    }
+    setGlossaryBackgroundInert(false);
+    syncSidebarPresentation();
+    var target = canRestoreFocusTo(state.lastModalTrigger) ? state.lastModalTrigger : els.btnGlossary;
     state.lastModalTrigger = null;
-  }
-
-  function trapModalTab(e) {
-    if (els.glossaryModal.hidden || e.key !== "Tab") return;
-    var focusables = els.glossaryModal.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])');
-    if (!focusables.length) return;
-    var first = focusables[0];
-    var last = focusables[focusables.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
+    if (target && typeof target.focus === "function") {
+      target.focus();
     }
   }
 
-  /* ---------- Full-Book Print Builder ---------- */
+  /* ---------- Full-Book Print Builder & Print Lifecycle ---------- */
+
+  function injectPrintArticleHeaders() {
+    for (var i = 0; i < articles.length; i++) {
+      var art = articles[i];
+      if (!art || !art.el) continue;
+      if (art.el.querySelector(":scope > .print-article-header")) continue;
+
+      var existingH1 = art.el.querySelector("h1");
+      var sameTitleH1 = existingH1 && normalizeText(existingH1.textContent) === normalizeText(art.title);
+
+      var headerChildren = [
+        el("p", { className: "print-article-meta", text: "归档专题 · " + art.group })
+      ];
+      if (!sameTitleH1) {
+        headerChildren.push(el("h2", { className: "print-article-title", text: art.title }));
+      }
+      var headerBox = el("div", { className: "print-article-header", "aria-hidden": "true" }, headerChildren);
+      art.el.insertBefore(headerBox, art.el.firstChild);
+    }
+  }
+
+  function renderPrintQuizBlock(node) {
+    var items = getQuizItems(node);
+    if (!items.length) return null;
+
+    var wrap = el("section", { className: "print-quiz" }, [
+      el("h3", { className: "print-quiz-heading", text: "自测与参考答案" })
+    ]);
+
+    for (var i = 0; i < items.length; i++) {
+      var q = items[i];
+      var qPrefix = (items.length > 1 && !hasLeadingNumber(q.question)) ? (i + 1) + ". " : "";
+      var itemEl = el("div", { className: "print-quiz-item" }, [
+        el("p", { className: "print-quiz-q", text: qPrefix + q.question })
+      ]);
+
+      var ansWrap = el("div", { className: "print-quiz-a" });
+      if (q.answer) {
+        ansWrap.appendChild(el("p", { className: "print-quiz-a-line" }, [
+          el("strong", { text: "参考答案：" }),
+          q.answer
+        ]));
+      } else if (q.points && q.points.length > 0) {
+        for (var p = 0; p < q.points.length; p++) {
+          ansWrap.appendChild(el("p", { className: "print-quiz-a-line" }, [
+            q.points[p].label ? el("strong", { text: q.points[p].label + "：" }) : null,
+            q.points[p].text
+          ]));
+        }
+      }
+      itemEl.appendChild(ansWrap);
+      wrap.appendChild(itemEl);
+    }
+    return wrap;
+  }
 
   function buildPrintBook() {
     clearEl(els.printBook);
-    if (!payload.nodes.length && !payload.glossary.length) return;
+    if (els.printAppendix) {
+      clearEl(els.printAppendix);
+      els.printAppendix.hidden = true;
+    }
+
+    if (!payload.nodes.length && !articles.length && !payload.glossary.length) return;
+
+    var subParts = [];
+    if (payload.nodes.length) subParts.push("共 " + payload.nodes.length + " 节演进记录");
+    if (articles.length) subParts.push(articles.length + " 篇归档专题");
+    if (payload.glossary.length) subParts.push(payload.glossary.length + " 条附录术语");
 
     els.printBook.appendChild(el("div", { className: "print-book-header" }, [
       el("h1", { className: "print-book-title", text: "Folio 演进笔记" }),
-      el("p", { className: "print-book-sub", text: "共 " + payload.nodes.length + " 节演进记录" + (articles.length ? "，附 " + articles.length + " 篇归档专题" : "") })
+      subParts.length ? el("p", { className: "print-book-sub", text: subParts.join("，") }) : null
     ]));
 
     for (var i = 0; i < payload.nodes.length; i++) {
       var node = payload.nodes[i];
       var status = node.status || (node.evidence ? "observed" : "not_run");
       var ev = node.evidence ? payload.evidence[node.evidence] : null;
+      var rawTitle = resolveNodeTitle(node);
+      var chapterHeading = hasLeadingNumber(rawTitle) ? rawTitle : (i + 1) + ". " + rawTitle;
+
       var sec = el("article", { className: "print-chapter" }, [
-        el("h2", { className: "chapter-title", text: (i + 1) + ". " + resolveNodeTitle(node) }),
+        el("h2", { className: "chapter-title", text: chapterHeading }),
         el("p", {
           className: "print-book-sub",
           text: [topicLabel(node.topic), STATUS_LABELS[status] || status, node.date || ""].filter(Boolean).join(" · ")
@@ -2425,70 +3114,81 @@
       ]);
 
       if (node.problem) {
-        sec.appendChild(el("h3", { className: "sub-label", text: "具体问题与当时痛点" }));
+        sec.appendChild(el("h3", { className: "sub-label", text: "遇到的问题" }));
         sec.appendChild(el("p", { className: "prose-para", text: node.problem }));
       }
       if (Array.isArray(node.options) && node.options.length) {
         sec.appendChild(el("h3", { className: "sub-label", text: "候选方案" }));
-        var ol = el("ol");
+        var alreadyNumbered = node.options.some(hasLeadingNumber);
+        var optList = el(alreadyNumbered ? "ul" : "ol", { className: alreadyNumbered ? "print-options-plain" : null });
         for (var o = 0; o < node.options.length; o++) {
-          ol.appendChild(el("li", { text: node.options[o] }));
+          optList.appendChild(el("li", { text: node.options[o] }));
         }
-        sec.appendChild(ol);
+        sec.appendChild(optList);
       }
       if (node.decision) {
-        sec.appendChild(el("h3", { className: "sub-label", text: "选定方案" }));
+        sec.appendChild(el("h3", { className: "sub-label", text: "最终选定" }));
         sec.appendChild(el("p", { className: "prose-para", text: node.decision }));
       }
       if (node.reason) {
-        sec.appendChild(el("h3", { className: "sub-label", text: "选型依据" }));
+        sec.appendChild(el("h3", { className: "sub-label", text: "选择理由" }));
         sec.appendChild(el("p", { className: "prose-para", text: node.reason }));
       }
 
       if (status === "not_run" || !node.evidence) {
         sec.appendChild(el("div", { className: "untested-notice" }, [
           el("p", { className: "untested-notice-title", text: "尚未实测" }),
-          el("p", { text: "该分支当前未执行独立验证，不记录失败复测或收益结论。" })
+          el("p", { text: "尚未执行实测，暂不记录结果与结论。" })
         ]));
       } else {
         if (node.verification) {
-          sec.appendChild(el("h3", { className: "sub-label", text: "怎么验证" }));
+          sec.appendChild(el("h3", { className: "sub-label", text: "验证方式" }));
           sec.appendChild(el("p", { className: "prose-para", text: node.verification }));
         }
         sec.appendChild(renderEvidencePlates(node.evidence, false));
         if (node.failure) {
           sec.appendChild(el("div", { className: "failure-callout" }, [
-            el("h3", { className: "sub-label", text: "哪里失败" }),
+            el("h3", { className: "sub-label", text: "失败现象" }),
             el("p", { className: "prose-para", text: node.failure })
           ]));
         }
         if (node.retest) {
-          sec.appendChild(el("h3", { className: "sub-label", text: "怎么复测" }));
+          sec.appendChild(el("h3", { className: "sub-label", text: "复测情况" }));
           sec.appendChild(el("p", { className: "prose-para", text: node.retest }));
         }
         if (node.conclusion) {
           sec.appendChild(el("div", { className: "conclusion-callout" }, [
-            el("h3", { className: "sub-label", text: "结论与局限" }),
+            el("h3", { className: "sub-label", text: "结论与边界" }),
             el("p", { className: "prose-para", text: node.conclusion })
           ]));
         }
       }
 
       if (ev) {
+        var execLabel = ev.execution_source ? (EXEC_LABELS[ev.execution_source] || GRADING_LABELS[ev.execution_source] || ev.execution_source) : "";
+        var gradeLabel = ev.grading_source ? (GRADING_LABELS[ev.grading_source] || EXEC_LABELS[ev.grading_source] || ev.grading_source) : "";
         var metaText = [
           INTENT_LABELS[ev.intent] || "仅作历史复盘",
           "类型：" + (KIND_LABELS[ev.kind] || ev.kind),
           ev.version ? "版本：" + ev.version : "",
-          ev.execution_source ? "执行：" + (EXEC_LABELS[ev.execution_source] || ev.execution_source) : "",
-          ev.grading_source ? "判定：" + (GRADING_LABELS[ev.grading_source] || ev.grading_source) : ""
-        ].filter(Boolean).join(" ｜ ");
+          execLabel ? "执行：" + execLabel : "",
+          gradeLabel ? "判定：" + gradeLabel : ""
+        ].filter(Boolean).join(" · ");
         sec.appendChild(el("div", { className: "print-meta-box", text: metaText }));
+      }
+
+      var printQuiz = renderPrintQuizBlock(node);
+      if (printQuiz) {
+        sec.appendChild(printQuiz);
       }
 
       els.printBook.appendChild(sec);
     }
 
-    if (payload.glossary.length > 0) {
+    injectPrintArticleHeaders();
+
+    if (els.printAppendix && payload.glossary.length > 0) {
+      els.printAppendix.hidden = false;
       var gSec = el("section", { className: "print-chapter" }, [
         el("h2", { className: "chapter-title", text: "附录：术语速查" })
       ]);
@@ -2498,8 +3198,31 @@
           payload.glossary[g].definition
         ]));
       }
-      els.printBook.appendChild(gSec);
+      els.printAppendix.appendChild(gSec);
     }
+  }
+
+  function enterPrintMode() {
+    if (state.inPrintMode) return;
+    state.inPrintMode = true;
+    state.printOpenedDetails = [];
+    if (!els.articlesHost) return;
+    var detailsList = els.articlesHost.querySelectorAll("details");
+    for (var i = 0; i < detailsList.length; i++) {
+      if (!detailsList[i].open) {
+        detailsList[i].open = true;
+        state.printOpenedDetails.push(detailsList[i]);
+      }
+    }
+  }
+
+  function exitPrintMode() {
+    if (!state.inPrintMode) return;
+    state.inPrintMode = false;
+    for (var i = 0; i < state.printOpenedDetails.length; i++) {
+      state.printOpenedDetails[i].open = false;
+    }
+    state.printOpenedDetails = [];
   }
 
   /* ---------- Event Wiring ---------- */
@@ -2508,9 +3231,9 @@
     els.btnSidebarToggle.addEventListener("click", function () {
       if (isNarrowViewport()) {
         if (els.workspace.classList.contains("drawer-open")) {
-          closeDrawerIfMobile(false);
+          closeDrawerIfMobile(true);
         } else {
-          openMobileDrawer();
+          openMobileDrawer(els.btnDrawerClose, els.btnSidebarToggle);
         }
       } else {
         state.sidebarCollapsed = !state.sidebarCollapsed;
@@ -2529,13 +3252,15 @@
 
     els.btnSearchFocus.addEventListener("click", function () {
       if (isNarrowViewport()) {
-        openMobileDrawer();
-      } else if (state.sidebarCollapsed) {
-        state.sidebarCollapsed = false;
-        persistState();
-        syncSidebarPresentation();
+        openMobileDrawer(els.searchInput, els.btnSearchFocus);
+      } else {
+        if (state.sidebarCollapsed) {
+          state.sidebarCollapsed = false;
+          persistState();
+          syncSidebarPresentation();
+        }
+        els.searchInput.focus();
       }
-      els.searchInput.focus();
       els.searchInput.select();
     });
 
@@ -2559,6 +3284,24 @@
     els.btnPrint.addEventListener("click", function () {
       window.print();
     });
+
+    window.addEventListener("beforeprint", enterPrintMode);
+    window.addEventListener("afterprint", exitPrintMode);
+    if (window.matchMedia) {
+      var printMql = window.matchMedia("print");
+      var onPrintMediaChange = function (e) {
+        if (e.matches) {
+          enterPrintMode();
+        } else {
+          exitPrintMode();
+        }
+      };
+      if (typeof printMql.addEventListener === "function") {
+        printMql.addEventListener("change", onPrintMediaChange);
+      } else if (typeof printMql.addListener === "function") {
+        printMql.addListener(onPrintMediaChange);
+      }
+    }
 
     /* Search input with IME composition guard */
     els.searchInput.addEventListener("compositionstart", function () {
@@ -2615,7 +3358,7 @@
       announce("已清空全部已读标记");
     });
 
-    /* Internal hash link delegation (works for TOC, causal links, SVG links, legacy anchors & double-clicks) */
+    /* Internal hash link delegation (works for TOC, related links, SVG links, legacy anchors & double-clicks) */
     document.addEventListener("click", function (e) {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return;
@@ -2632,12 +3375,21 @@
             var resolved = resolveTarget(rawId);
             if (resolved) {
               e.preventDefault();
+              state.pendingMatch = null;
+              var wasDrawer = isMobileDrawerOpen();
               closeDrawerIfMobile(false);
               var currentHash = safeDecodeHash(window.location.hash);
               if (currentHash === rawId) {
-                activateTarget(resolved, true);
+                activateTarget(resolved, true, null);
               } else {
                 window.location.hash = "#" + encodeAnchorId(rawId);
+              }
+              if (wasDrawer && els.mainContent) {
+                try {
+                  els.mainContent.focus({ preventScroll: true });
+                } catch (_) {
+                  els.mainContent.focus();
+                }
               }
               return;
             }
@@ -2652,13 +3404,14 @@
       if (!applyHash() && !window.location.hash && state.initialId) {
         var fallbackTarget = resolveTarget(state.initialId);
         if (fallbackTarget) {
-          activateTarget(fallbackTarget, true);
+          activateTarget(fallbackTarget, true, null);
         }
       }
     });
 
     window.addEventListener("resize", function () {
       syncSidebarPresentation();
+      refreshDagScrollIndicators(document);
     });
 
     /* Keyboard shortcuts (excluding inputs, IME, and browser modifier combinations) */
@@ -2672,16 +3425,23 @@
           closeGlossaryModal();
           return;
         }
-        trapModalTab(e);
+        trapContainerTab(e, els.glossaryModal);
         return;
       }
 
-      if (e.key === "Escape") {
-        if (isNarrowViewport() && els.workspace.classList.contains("drawer-open")) {
+      if (isMobileDrawerOpen()) {
+        if (e.key === "Escape") {
           e.preventDefault();
           closeDrawerIfMobile(true);
           return;
         }
+        if (e.key === "Tab") {
+          trapContainerTab(e, els.sidebar);
+          return;
+        }
+      }
+
+      if (e.key === "Escape") {
         if (document.activeElement === els.searchInput) {
           e.preventDefault();
           if (els.searchInput.value) {
@@ -2701,13 +3461,19 @@
       if (e.key === "/") {
         e.preventDefault();
         if (isNarrowViewport()) {
-          openMobileDrawer();
-        } else if (state.sidebarCollapsed) {
-          state.sidebarCollapsed = false;
-          persistState();
-          syncSidebarPresentation();
+          if (isMobileDrawerOpen()) {
+            els.searchInput.focus();
+          } else {
+            openMobileDrawer(els.searchInput, document.activeElement);
+          }
+        } else {
+          if (state.sidebarCollapsed) {
+            state.sidebarCollapsed = false;
+            persistState();
+            syncSidebarPresentation();
+          }
+          els.searchInput.focus();
         }
-        els.searchInput.focus();
         els.searchInput.select();
       }
     });
@@ -2739,6 +3505,9 @@
     }
 
     buildPrintBook();
+    if (window.matchMedia && window.matchMedia("print").matches) {
+      enterPrintMode();
+    }
 
     /* Route priority: URL hash -> persisted lastId -> first item */
     var matchedHash = applyHash();
@@ -2749,7 +3518,7 @@
       }
       if (initialTarget) {
         state.initialId = initialTarget.id;
-        activateTarget(initialTarget, false);
+        activateTarget(initialTarget, false, null);
       }
     } else if (state.active) {
       state.initialId = state.active.id;
