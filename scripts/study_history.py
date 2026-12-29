@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
+    from scripts.study_edits import heading_question
     from scripts.study_evidence import DIGEST, EXPERIMENTS, display
 else:
+    from study_edits import heading_question
     from study_evidence import DIGEST, EXPERIMENTS, display
 
 Record = dict[str, Any]
@@ -365,6 +367,7 @@ def review_copy(nodes: list[Record]) -> Record:
     )
     for title in copy["titles"].values():
         _text(title)
+        _require(not heading_question(title), "title")
     for row in copy["quiz"].values():
         _require(row.keys() == {"question", "answer"}, "quiz")
         _text(row["question"])
