@@ -157,11 +157,6 @@
   .headline {
     flex-basis: 0;
   }
-
-  .headline:not(:first-child) {
-    order: 3;
-    flex: 1 0 100%;
-  }
 }
 
 .closeBtn {
@@ -301,10 +296,10 @@
 }
 
 .stepButton {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(min(40%, 96px), 1fr) auto;
   align-items: baseline;
-  gap: 4px 8px;
+  column-gap: 8px;
   width: 100%;
   min-width: 0;
   padding: 6px 8px;
@@ -339,34 +334,37 @@
 }
 
 .stepIndex {
-  flex: none;
   min-width: 1.5em;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .stepLabel {
-  flex: 1 1 160px;
   min-width: 0;
   color: var(--foreground);
   overflow-wrap: anywhere;
 }
 
 .stepMeta {
-  display: inline-flex;
-  flex: none;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  margin-inline-start: auto;
+  justify-content: flex-end;
+  gap: 2px 8px;
+  min-width: 0;
   color: var(--text-muted);
-  white-space: nowrap;
+  text-align: end;
 }
 
 .stepStatus {
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .stepDuration {
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -588,6 +586,12 @@
   color: var(--text-muted);
   font-size: 11px;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .kbdHint {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

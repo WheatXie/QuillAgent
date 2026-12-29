@@ -915,7 +915,7 @@ export function AgentTimeline({
   let totalTokens = 0;
   const working = new Set<number>();
   for (const span of model.spans) {
-    if (!span.open && typeof span.tokens === "number" && span.tokens > 0) {
+    if ((live || !span.open) && typeof span.tokens === "number" && span.tokens > 0) {
       totalTokens += span.tokens;
       if (live || (span.end ?? span.start) <= shownNow) shownTokens += span.tokens;
     }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { createElement, useContext, useEffect, useId, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, Copy, Download, Lock, RotateCcw, Trash2, X } from "lucide-react";
@@ -312,41 +312,29 @@ export function TimelineFloat({
 
   const chartLive = Boolean(active && !stale);
   const rawModelId = turnData?.modelId?.trim();
-  const strippedModelId = rawModelId ? rawModelId.replace(/^cn:/i, "") : undefined;
+  const strippedModelId = rawModelId?.replace(/^cn:/i, "");
   const displayModel =
     rawModelId &&
     strippedModelId &&
     rawModelId.length <= 64 &&
-    /^[A-Za-z0-9][A-Za-z0-9.:_/-]*$/.test(rawModelId) &&
+    /^[A-Za-z0-9][A-Za-z0-9.:_/-]*$/.test(strippedModelId) &&
     strippedModelId.toLowerCase() !== "local" &&
-    !/^(?:sk|pk|rk)[-_]/i.test(rawModelId) &&
     !/^(?:sk|pk|rk)[-_]/i.test(strippedModelId) &&
-    !/^AIza/.test(rawModelId) &&
     !/^AIza/.test(strippedModelId)
       ? strippedModelId
       : undefined;
 
-  const parsedStartedAt =
-    chartLive && detail?.started_at ? Date.parse(detail.started_at) : Number.NaN;
-  const startedAt = Number.isFinite(parsedStartedAt) ? parsedStartedAt : undefined;
-
-  const baseChartRun = detail ? timelineRun(steps, duration, chartLive) : null;
-  const chartRun = baseChartRun
-    ? {
-        ...baseChartRun,
-        title: `${modeTitle(current?.mode)} · ${steps.length} 步`,
-        ...(startedAt !== undefined ? { startedAt } : {}),
-        agents: baseChartRun.agents.map((agent, index) => {
-          if (index !== 0 || !displayModel) return agent;
-          const Mark = markFor(displayModel);
-          return {
-            ...agent,
-            model: displayModel,
-            mark: <Mark />,
-          };
-        }),
-      }
-    : null;
+  const chartRun = detail ? timelineRun(steps, duration, chartLive) : null;
+  if (chartRun) {
+    chartRun.title = `${modeTitle(current?.mode)} · ${steps.length} 步`;
+    const startedAt = chartLive && detail?.started_at ? Date.parse(detail.started_at) : Number.NaN;
+    if (Number.isFinite(startedAt)) chartRun.startedAt = startedAt;
+    const leadAgent = chartRun.agents[0];
+    if (displayModel && leadAgent) {
+      leadAgent.model = displayModel;
+      leadAgent.mark = createElement(markFor(displayModel));
+    }
+  }
 
   const showAdvanced = advancedFor === targetKey;
   const showDeleteConfirm = confirmDeleteFor === targetKey;
@@ -403,6 +391,80 @@ export function TimelineFloat({
   }
 
   const instant = { duration: 0 } as const;
+  const hasDetails = Boolean(usageText || team || steps.length > 0);
+
+  function moveStep(
+    event: { key: string; preventDefault: () => void; currentTarget: HTMLButtonElement },
+    index: number,
+  ) {
+    const last = steps.length - 1;
+    const nextIndex =
+      event.key === "ArrowDown"
+        ? Math.min(index + 1, last)
+        : event.key === "ArrowUp"
+          ? Math.max(index - 1, 0)
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : -1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    const targetButton = event.currentTarget
+      .closest("ol")
+      ?.querySelectorAll<HTMLButtonElement>("button")[nextIndex];
+    const targetStep = steps[nextIndex];
+    if (targetButton && targetStep) {
+      targetButton.focus();
+      setSelection({ targetKey, stepId: targetStep.id });
+    }
+  }
+
+  const detailsBody = hasDetails ? (
+    <>
+      {usageText ? <p className={s.usageText}>{usageText}</p> : null}
+      {team ? (
+        <TeamSummary
+          className={s.teamStrip}
+          team={team}
+          timing={timing}
+          receipt={!detail && (!targetRun || fetchFailed)}
+          previous={previousTeam}
+        />
+      ) : null}
+      {steps.length > 0 ? (
+        <ol className={s.stepList} aria-label="逐步执行过程">
+          {steps.map((step, index) => {
+            const pinned = selectedId === step.id;
+            return (
+              <li key={step.id} className={s.stepItem}>
+                <button
+                  type="button"
+                  className={s.stepButton}
+                  aria-pressed={pinned}
+                  data-active={selectedStep?.id === step.id ? "true" : undefined}
+                  data-status={step.status}
+                  onClick={() => setSelection({ targetKey, stepId: pinned ? null : step.id })}
+                  onKeyDown={(event) => moveStep(event, index)}
+                >
+                  <span className={s.stepIndex} aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span className={s.stepLabel}>{step.label}</span>
+                  <span className={s.stepMeta}>
+                    <span className={s.stepStatus}>{step.statusLabel}</span>
+                    {step.duration !== null ? (
+                      <span className={s.stepDuration}>{durationLabel(step.duration)}</span>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <DialogPrimitive.Root
@@ -569,105 +631,16 @@ export function TimelineFloat({
                     />
                   ) : null}
 
-                  {(() => {
-                    const hasExtra = Boolean(usageText || team || steps.length > 0);
-                    if (!hasExtra) return null;
-
-                    const body = (
-                      <>
-                        {usageText ? <p className={s.usageText}>{usageText}</p> : null}
-                        {team ? (
-                          <TeamSummary
-                            className={s.teamStrip}
-                            team={team}
-                            timing={timing}
-                            receipt={!detail && (!targetRun || fetchFailed)}
-                            previous={previousTeam}
-                          />
-                        ) : null}
-                        {steps.length > 0 ? (
-                          <ol className={s.stepList} aria-label="逐步执行过程">
-                            {steps.map((step, index) => {
-                              const pinned = selectedId === step.id;
-                              const activeStep = selectedStep?.id === step.id;
-                              return (
-                                <li key={step.id} className={s.stepItem}>
-                                  <button
-                                    type="button"
-                                    className={s.stepButton}
-                                    aria-pressed={pinned}
-                                    data-active={activeStep ? "true" : undefined}
-                                    data-status={step.status}
-                                    onClick={() =>
-                                      setSelection({
-                                        targetKey,
-                                        stepId: pinned ? null : step.id,
-                                      })
-                                    }
-                                    onKeyDown={(event) => {
-                                      let nextIndex: number;
-                                      if (event.key === "ArrowDown") {
-                                        nextIndex = Math.min(index + 1, steps.length - 1);
-                                      } else if (event.key === "ArrowUp") {
-                                        nextIndex = Math.max(index - 1, 0);
-                                      } else if (event.key === "Home") {
-                                        nextIndex = 0;
-                                      } else if (event.key === "End") {
-                                        nextIndex = steps.length - 1;
-                                      } else {
-                                        return;
-                                      }
-                                      event.preventDefault();
-                                      const buttons = event.currentTarget
-                                        .closest("ol")
-                                        ?.querySelectorAll<HTMLButtonElement>("button");
-                                      const targetButton = buttons?.[nextIndex];
-                                      const targetStep = steps[nextIndex];
-                                      if (targetButton && targetStep) {
-                                        targetButton.focus();
-                                        setSelection({ targetKey, stepId: targetStep.id });
-                                      }
-                                    }}
-                                  >
-                                    <span className={s.stepIndex} aria-hidden="true">
-                                      {index + 1}
-                                    </span>
-                                    <span className={s.stepLabel}>{step.label}</span>
-                                    <span className={s.stepMeta}>
-                                      <span className={s.stepStatus}>{step.statusLabel}</span>
-                                      {step.duration !== null ? (
-                                        <span className={s.stepDuration}>
-                                          {durationLabel(step.duration)}
-                                        </span>
-                                      ) : null}
-                                    </span>
-                                  </button>
-                                </li>
-                              );
-                            })}
-                          </ol>
-                        ) : null}
-                      </>
-                    );
-
-                    if (!chartRun) {
-                      return <div className={s.plainDetails}>{body}</div>;
-                    }
-
-                    const summaryLabel =
-                      steps.length > 0
-                        ? usageText || team
-                          ? `步骤与用量 · ${steps.length} 步`
-                          : `步骤清单 · ${steps.length} 步`
-                        : "用量与协作";
-
-                    return (
+                  {detailsBody ? (
+                    chartRun ? (
                       <details key={targetKey} className={s.details}>
-                        <summary className={s.detailsSummary}>{summaryLabel}</summary>
-                        <div className={s.detailsBody}>{body}</div>
+                        <summary className={s.detailsSummary}>查看步骤与用量</summary>
+                        <div className={s.detailsBody}>{detailsBody}</div>
                       </details>
-                    );
-                  })()}
+                    ) : (
+                      <div className={s.plainDetails}>{detailsBody}</div>
+                    )
+                  ) : null}
                 </div>
 
                 {selectedStep ? (
@@ -804,7 +777,7 @@ export function TimelineFloat({
                       </span>
                     ) : (
                       <span className={s.kbdHint} aria-hidden="true">
-                        ↑↓ 逐项核查 · Esc 关闭
+                        方向键选择 · Esc 关闭
                       </span>
                     )}
                   </div>
