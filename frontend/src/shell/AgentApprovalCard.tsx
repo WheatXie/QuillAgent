@@ -278,28 +278,30 @@ function toolMeta(
   };
 }
 
-function statusTagMeta(
-  status: AgentApprovalStatus,
-  studioOutcome?: ReturnType<typeof resolveStudioApprovalOutcome>,
-): {
-  tone: "warning" | "success" | "danger" | "neutral";
+type StatusTagTone = ReturnType<typeof resolveStudioApprovalOutcome>["tone"];
+
+interface ApprovalStatusMeta {
+  tone: StatusTagTone;
   label: string;
-} {
-  if (studioOutcome) {
-    if (studioOutcome.tone === "success") return { tone: "success", label: studioOutcome.badge };
-    if (studioOutcome.tone === "danger") return { tone: "danger", label: studioOutcome.badge };
-    if (studioOutcome.tone === "neutral") return { tone: "neutral", label: studioOutcome.badge };
-    return { tone: "warning", label: studioOutcome.badge };
-  }
+  receipt?: string;
+}
+
+function nonStudioStatusMeta(
+  status: AgentApprovalStatus,
+  result?: AgentApprovalItem["result"],
+): ApprovalStatusMeta {
   switch (status) {
     case "pending":
-      return { tone: "warning", label: "需确认" };
+      return { tone: "pending", label: "待确认" };
     case "approved":
-      return { tone: "success", label: "已批准" };
+      if (result?.ok === true) return { tone: "success", label: "执行成功", receipt: "执行成功" };
+      if (result?.ok === false)
+        return { tone: "danger", label: "执行未成功", receipt: "执行未成功" };
+      return { tone: "waiting_receipt", label: "已批准", receipt: "已批准 · 等待回执" };
     case "rejected":
-      return { tone: "neutral", label: "已拒绝" };
+      return { tone: "neutral", label: "已拒绝", receipt: "已拒绝 · 未执行" };
     case "cancelled":
-      return { tone: "neutral", label: "已停止" };
+      return { tone: "neutral", label: "已停止", receipt: "已停止 · 未执行" };
   }
 }
 
@@ -328,7 +330,7 @@ function settledHeadline(
       acceptedSteps.length > 0 &&
       acceptedSteps.length < total
     ) {
-      return `${shortTitle} · ${formatStepNumbers(acceptedSteps)} (${acceptedSteps.length}/${total})`;
+      return `${shortTitle} · ${acceptedSteps.length}/${total}`;
     }
     return `${shortTitle} · ${total} 项`;
   }
@@ -472,7 +474,6 @@ function NotePayload({ args }: { args: Record<string, unknown> }) {
 function StudioPreviewPayload({
   preview,
   unsafe,
-  expired,
   isPending,
   approvalStatus,
   result,
@@ -489,7 +490,6 @@ function StudioPreviewPayload({
 }: {
   preview?: StudioPreview;
   unsafe?: boolean;
-  expired: boolean;
   isPending: boolean;
   approvalStatus: AgentApprovalStatus;
   result?: AgentApprovalItem["result"];
@@ -522,7 +522,17 @@ function StudioPreviewPayload({
       ? acceptedSteps
       : preview.steps.map((_, index) => index),
   );
+  const canSelect = isPending && canSelectSteps;
+  const showSelectAll = canSelect && total > 1;
   const allSelected = selectedSteps.length === total;
+  let countText = `共 ${total} 项`;
+  if (canSelect) {
+    if (total === 1) {
+      countText = selectedSteps.length > 0 ? "已选" : "未选";
+    } else {
+      countText = `已选 ${selectedSteps.length}/${total} 项`;
+    }
+  }
 
   return (
     <div className={styles.studioBox}>
@@ -534,28 +544,38 @@ function StudioPreviewPayload({
       ) : null}
 
       <div className={styles.studioMeta}>
-        <span className={styles.studioKind}>{kindLabel}</span>
         {fileName ? (
-          <span className={styles.studioFile} title={fileName}>
+          <div className={styles.studioFile} title={fileName}>
             {fileName}
-          </span>
+          </div>
         ) : null}
-        <span className={styles.studioVersion}>基准 v{preview.version}</span>
-        <span className={styles.studioCount}>
-          {isPending && canSelectSteps
-            ? `已选 ${selectedSteps.length}/${total} 项`
-            : `共 ${total} 项`}
-        </span>
-        {expired ? <span className={styles.studioExpired}>已过期</span> : null}
-        {isPending && canSelectSteps && total > 1 ? (
-          <button
-            type="button"
-            className={styles.studioSelectAllBtn}
-            disabled={selectionDisabled}
-            onClick={() => (allSelected ? onClearAllSteps() : onSelectAllSteps())}
-          >
-            {allSelected ? "取消全选" : "全选"}
-          </button>
+        <div className={styles.studioMetaInfo}>
+          <span className={styles.studioKind}>{kindLabel}</span>
+          <span className={styles.studioSep} aria-hidden="true">
+            ·
+          </span>
+          <span className={styles.studioVersion}>基准 v{preview.version}</span>
+          {!showSelectAll ? (
+            <>
+              <span className={styles.studioSep} aria-hidden="true">
+                ·
+              </span>
+              <span className={styles.studioCount}>{countText}</span>
+            </>
+          ) : null}
+        </div>
+        {showSelectAll ? (
+          <div className={styles.studioMetaBar}>
+            <span className={styles.studioCount}>{countText}</span>
+            <button
+              type="button"
+              className={styles.studioSelectAllBtn}
+              disabled={selectionDisabled}
+              onClick={() => (allSelected ? onClearAllSteps() : onSelectAllSteps())}
+            >
+              {allSelected ? "取消全选" : "全选"}
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -563,6 +583,7 @@ function StudioPreviewPayload({
         {preview.steps.map((step, index) => {
           const opLabel = studioOperationLabel(step.operation);
           const shapeLabel = studioShapeLabel(step.shape);
+          const stepDesc = `第 ${index + 1} 项：${shapeLabel ? `${opLabel}，${shapeLabel}` : opLabel}`;
           const target = studioPreviewTarget(preview, step);
           const beforeText = describeStudioDiffText(step, step.before);
           const afterText = describeStudioDiffText(step, step.after);
@@ -609,7 +630,7 @@ function StudioPreviewPayload({
                       className={styles.studioCheckbox}
                       checked={isChecked}
                       disabled={selectionDisabled}
-                      aria-label={`选择第 ${index + 1} 项：${opLabel}`}
+                      aria-label={`选择${stepDesc}`}
                       onChange={() => onToggleStep(index)}
                     />
                   ) : null}
@@ -618,21 +639,19 @@ function StudioPreviewPayload({
                     type="button"
                     className={styles.studioInspectBtn}
                     aria-expanded={isInspected}
-                    title="点击查看前后差异对比"
+                    aria-label={`${stepDesc}，${isInspected ? "收起详情" : "查看详情"}`}
+                    title={`${stepDesc}（${isInspected ? "收起详情" : "展开详情"}）`}
                     onClick={() =>
                       setInspectedIndex((current) => (current === index ? null : index))
                     }
                   >
-                    <span className={styles.studioIndex}>#{index + 1}</span>
-                    {step.ink ? (
-                      <span
-                        className={styles.studioInkDot}
-                        style={{ background: inkColor(step.ink as Ink) }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <span className={styles.studioOpText}>{opLabel}</span>
-                    {shapeLabel ? <span className={styles.studioShape}>{shapeLabel}</span> : null}
+                    <span className={styles.studioOpText}>
+                      {step.operation === "annotate" && shapeLabel
+                        ? shapeLabel
+                        : shapeLabel
+                          ? `${opLabel} · ${shapeLabel}`
+                          : opLabel}
+                    </span>
                   </button>
                 </div>
 
@@ -655,7 +674,7 @@ function StudioPreviewPayload({
                       }
                       onClick={() => onLocatePreview(target)}
                     >
-                      <MapPin size={11} strokeWidth={1.9} aria-hidden="true" />
+                      <MapPin size={11} strokeWidth={1.75} aria-hidden="true" />
                       <span>{locationText}</span>
                     </button>
                   ) : (
@@ -677,14 +696,19 @@ function StudioPreviewPayload({
                 <div
                   className={styles.studioDiffRow}
                   data-side="before"
+                  data-replaced={
+                    (preview.kind === "draft" && step.operation === "replace") || undefined
+                  }
                   data-expanded={isInspected || undefined}
                 >
-                  <span className={styles.studioDiffLabel}>原</span>
+                  <span className={styles.studioDiffLabel}>
+                    {step.operation === "reply" ? "原评" : "原文"}
+                  </span>
                   <span className={styles.studioDiffText}>{beforeText}</span>
                 </div>
               ) : isInspected ? (
                 <div className={styles.studioDiffRow} data-side="before" data-expanded="true">
-                  <span className={styles.studioDiffLabel}>原</span>
+                  <span className={styles.studioDiffLabel}>原文</span>
                   <span className={styles.studioDiffEmpty}>无（新增内容）</span>
                 </div>
               ) : null}
@@ -694,8 +718,32 @@ function StudioPreviewPayload({
                   data-side="after"
                   data-expanded={isInspected || undefined}
                 >
-                  <span className={styles.studioDiffLabel}>{beforeText ? "改为" : "新增"}</span>
+                  <span className={styles.studioDiffLabel}>
+                    {step.operation === "annotate"
+                      ? "批注"
+                      : step.operation === "reply"
+                        ? "回复"
+                        : preview.kind === "draft" && beforeText
+                          ? "改为"
+                          : "新增"}
+                  </span>
                   <span className={styles.studioDiffText}>{afterText}</span>
+                </div>
+              ) : null}
+              {isInspected && (step.ink || (step.operation === "annotate" && shapeLabel)) ? (
+                <div className={styles.studioInspectMeta}>
+                  <span>{opLabel}</span>
+                  {shapeLabel ? <span>· {shapeLabel}</span> : null}
+                  {step.ink ? (
+                    <span className={styles.studioInkNote}>
+                      <span
+                        className={styles.studioInkDot}
+                        style={{ background: inkColor(step.ink as Ink) }}
+                        aria-hidden="true"
+                      />
+                      <span>标色</span>
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
             </li>
@@ -776,11 +824,20 @@ export function AgentApprovalCard({
     enabled: canSelectSteps,
     selectedCount: selectedSteps.length,
   });
-  const tag = isFrozen
-    ? { tone: "neutral" as const, label: "已冻结" }
-    : statusTagMeta(approval.status, studioOutcome);
   const submittingAction =
     isPending && submission.phase === "submitting" ? submission.action : null;
+  const statusMeta: ApprovalStatusMeta = studioOutcome
+    ? {
+        tone: studioOutcome.tone,
+        label: studioOutcome.badge,
+        receipt: studioOutcome.message,
+      }
+    : nonStudioStatusMeta(approval.status, approval.result);
+  const tag: ApprovalStatusMeta = isFrozen
+    ? { tone: "neutral", label: "已冻结" }
+    : submittingAction
+      ? { tone: "waiting_receipt", label: "处理中" }
+      : statusMeta;
   const showPayload = isPending || settledExpanded;
   const compactSettledTitle = settledHeadline(
     approval.tool,
@@ -890,13 +947,7 @@ export function AgentApprovalCard({
         ? "expired"
         : "pending";
 
-  const receiptText = isStudio
-    ? studioOutcome?.message
-    : approval.status === "approved"
-      ? "已批准执行"
-      : approval.status === "rejected"
-        ? "已拒绝 · 未执行"
-        : "已停止 · 未执行";
+  const receiptText = statusMeta.receipt;
 
   return (
     <section
@@ -907,29 +958,41 @@ export function AgentApprovalCard({
       aria-labelledby={titleId}
       onKeyDown={handleCardKeyDown}
     >
-      <span className={styles.statusRail} aria-hidden="true" />
-
       <header className={styles.header}>
-        <span className={styles.toolWell}>{meta.icon}</span>
-        <h4
-          id={titleId}
-          className={styles.title}
-          title={isPending ? meta.title : compactSettledTitle}
-        >
-          {isPending ? meta.title : compactSettledTitle}
-        </h4>
-        <span className={styles.statusTag} data-tone={tag.tone}>
-          {tag.label}
+        <span className={styles.toolWell} data-tone={tag.tone} aria-hidden="true">
+          {meta.icon}
         </span>
+        <div className={styles.summary}>
+          <h4
+            id={titleId}
+            className={styles.title}
+            title={isPending ? meta.title : compactSettledTitle}
+          >
+            {isPending ? meta.title : compactSettledTitle}
+          </h4>
+          {tag.tone !== "pending" ? (
+            <span
+              className={styles.statusTag}
+              data-tone={tag.tone}
+              title={isFrozen && approval.frozenMessage ? approval.frozenMessage : undefined}
+            >
+              {tag.label}
+            </span>
+          ) : (
+            <span className={styles.srOnly}>{tag.label}</span>
+          )}
+        </div>
         {!isPending ? (
           <button
             type="button"
             className={styles.settledToggle}
             aria-expanded={settledExpanded}
             aria-controls={payloadId}
+            aria-label={settledExpanded ? "收起审批详情" : "展开审批详情"}
+            title={settledExpanded ? "收起详情" : "查看详情"}
             onClick={() => setSettledExpanded((open) => !open)}
           >
-            <span>{settledExpanded ? "收起" : "详情"}</span>
+            <span className={styles.settledToggleLabel}>{settledExpanded ? "收起" : "详情"}</span>
             <ChevronDown
               size={13}
               strokeWidth={1.75}
@@ -966,7 +1029,6 @@ export function AgentApprovalCard({
                 <StudioPreviewPayload
                   preview={preview}
                   unsafe={approval.previewUnsafe}
-                  expired={expired || staleSubmission}
                   isPending={isPending}
                   approvalStatus={approval.status}
                   result={approval.result}
@@ -1131,7 +1193,7 @@ export function AgentApprovalCard({
                   </p>
                 ) : noStepsSelected ? (
                   <p className={styles.selectionHint} role="status">
-                    未选中任何项；请至少勾选 1 项，或点击拒绝。
+                    请至少勾选一项。
                   </p>
                 ) : null}
                 <div className={styles.actions}>

@@ -868,6 +868,7 @@ function SendStopButton({
       data-steer={(busy && canSteer) || undefined}
       data-approval={showStop && waitingApproval ? true : undefined}
       aria-label={showStop ? "停止生成" : busy ? "追加指令" : "发送消息"}
+      title={showStop ? "停止生成 (Esc)" : undefined}
       aria-busy={steeringSending || undefined}
       disabled={disabled}
       style={disabled ? { borderRadius: 10 } : { scale, borderRadius }}
@@ -1137,15 +1138,20 @@ function Composer({
   const hasLeadingSlashCommand = Boolean(
     hasSlashSupport && firstTokenEnd >= 1 && parseSlashTrigger(value, firstTokenEnd, firstTokenEnd),
   );
-  const effectivePlaceholder = busy
-    ? cancelling
-      ? "正在停止本轮…"
-      : reconnecting
-        ? "正在重连补齐输出…"
-        : canSteer
-          ? "运行中，输入补充要求（Enter 发送）"
-          : placeholder
-    : placeholder;
+  let effectivePlaceholder = placeholder;
+  if (busy) {
+    if (cancelling) {
+      effectivePlaceholder = "正在停止本轮…";
+    } else if (reconnecting) {
+      effectivePlaceholder = "正在重连补齐输出…";
+    } else if (canSteer && waitingApproval) {
+      effectivePlaceholder = "可补充要求，或核对上方操作";
+    } else if (canSteer) {
+      effectivePlaceholder = "运行中，输入补充要求";
+    } else if (waitingApproval) {
+      effectivePlaceholder = "请核对上方操作，或按 Esc 停止";
+    }
+  }
 
   function submit(event?: { preventDefault: () => void }) {
     event?.preventDefault();
@@ -1286,28 +1292,6 @@ function Composer({
               >
                 <X size={13} strokeWidth={1.75} aria-hidden="true" />
               </button>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence initial={false}>
-        {waitingApproval ? (
-          <motion.div
-            key="approval-banner"
-            className={styles.clip}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={
-              reduced
-                ? { duration: 0 }
-                : { height: RESIZE, opacity: { duration: 0.14, ease: [...ENTER] } }
-            }
-          >
-            <div className={styles.composerNotice} role="status">
-              <span className={styles.composerNoticeDot} aria-hidden="true" />
-              <span>等待确认上方工具操作，或按 Esc 停止</span>
             </div>
           </motion.div>
         ) : null}

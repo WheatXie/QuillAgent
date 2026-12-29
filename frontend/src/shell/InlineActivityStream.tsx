@@ -161,7 +161,7 @@ function InlineSteeringItem({
 function commandStatus(call: PublicToolCall) {
   switch (call.status) {
     case "approval":
-      return { Icon: ShieldQuestion, label: "待确认", tone: s.warnTag };
+      return { Icon: ShieldQuestion, label: "待确认", tone: undefined };
     case "success":
       if (call.resultOk === true) return { Icon: Check, label: "已完成" };
       return { Icon: X, label: "未确认", tone: s.mutedTag };

@@ -123,7 +123,6 @@ button.commandRow:active,
 }
 
 .errorTag,
-.warnTag,
 .mutedTag {
   margin-left: 6px;
   font-size: 11px;
@@ -148,10 +147,8 @@ button.commandRow:active,
 [data-status="error"] :is(.rowIcon, .tailIcon, .detailSummary) {
   color: var(--danger);
 }
-[data-status="approval"] .tailIcon,
-.warnTag,
 .steeringState[data-tone="warning"] {
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
+  color: var(--text-muted);
 }
 
 .duration {
@@ -185,10 +182,10 @@ button.commandRow:active,
 }
 
 .detailList {
+  min-width: 0;
   gap: 6px;
-  margin: 0 0 2px 6px;
-  padding: 2px 0 2px 11px;
-  border-left: 1px solid var(--border-subtle);
+  margin: 0 0 2px;
+  padding: 2px 0;
   list-style: none;
 }
 
@@ -327,23 +324,19 @@ button.commandRow:active,
 }
 
 .steeringRow {
-  gap: 3px;
-  padding: 4px 0 4px 10px;
-  border-left: 2px solid var(--border);
+  min-width: 0;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--surface-muted) 65%, var(--surface));
   font-size: var(--text-xs);
   line-height: 1.45;
 }
 
-.steeringRow[data-status="applied"] {
-  border-left-color: color-mix(in oklab, var(--success) 55%, var(--border));
-}
-
-.steeringRow[data-status="received"] {
-  border-left-color: color-mix(in oklab, var(--accent) 55%, var(--border));
-}
-
 .steeringRow[data-status="failed"] {
-  border-left-color: color-mix(in oklab, var(--danger) 65%, var(--border));
+  border-color: color-mix(in oklab, var(--danger) 30%, var(--border));
+  background: color-mix(in oklab, var(--danger) 5%, var(--surface));
 }
 
 .steeringHead {
@@ -351,7 +344,7 @@ button.commandRow:active,
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px 6px;
 }
 
 .steeringLead {
@@ -363,9 +356,9 @@ button.commandRow:active,
 
 .steeringState {
   flex: none;
+  color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-secondary);
 }
 
 .steeringState[data-tone="accent"] {
@@ -380,6 +373,11 @@ button.commandRow:active,
   color: var(--danger);
 }
 
+.steeringState:has(+ .steeringActions),
+.steeringSeq {
+  margin-right: auto;
+}
+
 .steeringSeq {
   flex: none;
   color: var(--text-muted);
@@ -391,20 +389,28 @@ button.commandRow:active,
 .steeringActions {
   display: inline-flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
-  margin-left: auto;
+  gap: 4px;
 }
 
 .steeringBtn {
-  height: 22px;
+  min-width: 24px;
+  height: 24px;
   flex: none;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 0 5px;
-  border-radius: 5px;
+  padding: 0 6px;
+  border-radius: 6px;
   font-size: 11px;
+  line-height: 1;
   white-space: nowrap;
+}
+
+.steeringBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .steeringText {
