@@ -134,12 +134,29 @@ def _item(row: Agreement, file: File | None) -> Item:
     )
 
 
-async def load(db: AsyncSession, project_id: str, *, lock: bool = False) -> tuple[View, int, Gate]:
+async def load(
+    db: AsyncSession, project_id: str, *, lock: bool = False, session_enabled: bool | None = None
+) -> tuple[View, int, Gate]:
     """版本同时绑定开关、项目、条目与来源有效性。读者不能用异项目的版本审阅。"""
     policy = await gate(db, lock=lock)
     project = await db.get(Project, project_id, with_for_update=lock, populate_existing=True)
     if not project:
         raise ApiError(ErrorCode.PROJECT_MISSING)
+    digest = sha256(f"{policy.version}:{project_id}:{project.memory_version}".encode())
+    # 仅显式审阅接口可以在停用后取回条目用于遗忘。
+    if session_enabled is not None and not (
+        session_enabled and policy.enabled and project.memory_enabled
+    ):
+        return (
+            View(
+                enabled=project.memory_enabled,
+                global_enabled=policy.enabled,
+                version=digest.hexdigest(),
+                items=[],
+            ),
+            project.memory_version,
+            policy,
+        )
     rows = await db.execute(
         select(Agreement, File)
         .outerjoin(File, (File.id == Agreement.file_id) & (File.project_id == project_id))
@@ -152,7 +169,6 @@ async def load(db: AsyncSession, project_id: str, *, lock: bool = False) -> tupl
     for item in items:
         if item.status != "stale":
             values.setdefault(item.key, set()).add(item.value)
-    digest = sha256(f"{policy.version}:{project_id}:{project.memory_version}".encode())
     for item in items:
         if item.status != "stale" and len(values[item.key]) > 1:
             item.status = "conflict"

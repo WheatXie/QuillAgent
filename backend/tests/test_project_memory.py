@@ -6,8 +6,13 @@ from typing import Any
 
 import httpx
 import pytest
-from test_agent_memory import _run, _setup
+from test_agent_approval_stream import _parse_sse_text, _setup_env
+from test_agent_memory import _run, _setup, _turn, _update_file
+from test_research_pauses import QUESTION, _pause
+from test_steering import DONE, _Provider
 
+from quill_agent.db import engine as db_engine
+from quill_agent.db.models import Project, new_id, utcnow
 from quill_agent.main import app
 
 
@@ -92,5 +97,241 @@ def test_concurrent_review_keeps_one_decision(
             )
             assert sorted(r.status_code for r in results) == [200, 409]
             assert (await api.get(path)).json() == next(r.json() for r in results if r.is_success)
+
+    _run(env, run)
+
+
+def test_confirmed_in_other_session_and_forgotten_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """确认前不经历史透传。撤销后连同引用过该项的问答排除。"""
+    env, model = _setup(tmp_path, monkeypatch, ["偏好回声 MPa", "常规回答", "曾使用 MPa", "已切换"])
+    base = f"/api/projects/{env.project_id}"
+    path = base + "/memory"
+
+    async def run() -> None:
+        async with _client() as api:
+            source = await _turn(api, env.session_id, "本项目默认用 MPa")
+            view = (await api.get(path)).json()
+            [item] = view["items"]
+            assert item["status"] == "pending" and item["origin"] == "extracted"
+            assert (
+                item["message_id"] == source["user"]["id"] and item["session_id"] == env.session_id
+            )
+            await _turn(api, env.session_id, "之前的结果呢")
+            assert "MPa" not in str(model.sent[-1])
+            sid = (await api.post(base + "/sessions")).json()["id"]
+            view = (await _confirm(api, path, view, item)).raise_for_status().json()
+            done = await _turn(api, sid, "请对比两项测试")
+            receipt = done["assistant"]["research_context"]
+            assert receipt["agreement_ids"] == [item["id"]] and "MPa" not in str(receipt)
+            assert "压力单位=MPa" in str(model.sent[-1]) and "偏好回声" not in str(model.sent[-1])
+            await _forget(api, path, view, item)
+            await _turn(api, sid, "继续")
+            assert "MPa" not in str(model.sent[-1])
+
+    _run(env, run)
+
+
+@pytest.mark.parametrize(
+    ("question", "value"),
+    [
+        ("以后请用英文回答", "英文"),
+        ("本项目默认用表格展示", "表格"),
+        ("本项目压力单位默认用 MPa", "MPa"),
+        ("本项目以后用列表回答", "列表"),
+        ("这次用表格", ""),
+        ("默认用表格吗？", ""),
+        ("论文中默认用 MPa", ""),
+        ("本项目默认压力单位为 GB", ""),
+        ("本项目默认用 MPa。先处理正文", ""),
+        ("> 以后用英文回答", ""),
+        ("```\n本项目默认用表格\n```", ""),
+        ("    本项目默认用 MPa", ""),
+    ],
+)
+def test_only_explicit_declarations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, question: str, value: str
+) -> None:
+    """整句用户声明才有资格。引用、代码块、论文与助手生成的声明都没有。"""
+    env, _ = _setup(tmp_path, monkeypatch, ["本项目默认用中文回答"])
+
+    async def run() -> None:
+        async with _client() as api:
+            done = await _turn(api, env.session_id, question)
+            items = (await api.get(f"/api/projects/{env.project_id}/memory")).json()["items"]
+            assert [row["value"] for row in items] == ([value] if value else [])
+            assert bool(done["assistant"]["research_context"].get("candidate_id")) == bool(value)
+
+    _run(env, run)
+
+
+@pytest.mark.parametrize("change", ["reparse", "delete", "replace"])
+def test_file_source_and_conflict_are_not_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    """文件只作溯源，不是项目约定的事实背书。冲突和来源过期均阻断回流。"""
+    env, model = _setup(tmp_path, monkeypatch, ["使用 kPa"] * 6)
+    path = f"/api/projects/{env.project_id}/memory"
+
+    async def run() -> None:
+        async with _client() as api:
+            await _turn(
+                api, env.session_id, "本项目默认用 kPa", scope="file", file_id=env.file_a_id
+            )
+            current = (await api.get(path)).json()
+            [item] = current["items"]
+            assert (item["file_id"], item["file_revision"]) == (env.file_a_id, 2)
+            (await _confirm(api, path, current, item)).raise_for_status()
+            await _turn(api, env.session_id, "现在呢")
+            assert "压力单位=kPa" in str(model.sent[-1])
+            await _turn(api, env.session_id, "以后改用 MPa")
+            assert "kPa" not in str(model.sent[-1])
+            conflict = (await api.get(path)).json()
+            await _turn(api, env.session_id, "继续")
+            assert "kPa" not in str(model.sent[-1]) and "MPa" not in str(model.sent[-1])
+            new = next(row for row in conflict["items"] if not row["confirmed"])
+            restored = await _forget(api, path, conflict, new)
+            assert restored["items"][0]["status"] == "confirmed"
+            mutation = {
+                "delete": {"deleted_at": utcnow()},
+                "reparse": {"parse_revision": 3},
+                "replace": {"content_hash": "new-file"},
+            }
+            await _update_file(env, env.file_a_id, **mutation[change])
+            stale = (await api.get(path)).json()
+            assert stale["items"][0]["status"] == "stale"
+            assert (await _confirm(api, path, restored, item)).status_code == 409
+            assert (await _confirm(api, path, stale, item)).status_code == 409
+            await _turn(api, env.session_id, "再次比较")
+            assert "压力单位=kPa" not in str(model.sent[-1])
+
+    _run(env, run)
+
+
+async def _switch(api: httpx.AsyncClient, path: str, enabled: bool) -> None:
+    if "/sessions/" in path:
+        body = {"enabled": enabled, "brief": "SESSION_ONLY"}
+    else:
+        body = {"enabled": enabled, "version": (await api.get(path)).json()["version"]}
+    (await api.put(path, json=body)).raise_for_status()
+
+
+@pytest.mark.parametrize("scope", ["session", "project", "global"])
+def test_disabled_memory_stops_use_and_old_pauses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scope: str
+) -> None:
+    """各级开关都禁止提炼、注入、隐式断点和旧任务复活。"""
+    env, model = _setup(tmp_path, monkeypatch, ["停用期回答", "开启后"])
+    path = f"/api/projects/{env.project_id}/memory"
+    session = f"/api/sessions/{env.session_id}"
+    switch = {"session": session + "/memory", "project": path, "global": "/api/memory"}[scope]
+
+    async def run() -> None:
+        async with _client() as api:
+            await _switch(api, session + "/memory", True)
+            view = await _create(api, path, "format", "表格")
+            (await _confirm(api, path, view, view["items"][0])).raise_for_status()
+            with monkeypatch.context() as patch:
+                task = await _pause(env, patch)
+            await _switch(api, switch, False)
+            paused = (await api.get(session + "/paused")).json()
+            assert not any(row["resumable"] for row in paused)
+            await _switch(api, switch, True)
+            [row] = (await api.get(session + "/paused")).json()
+            assert not row["resumable"] and row["id"] == task
+            resp = await api.post(
+                session + "/turns/stream",
+                json={"mode": "agent", "scope": "project", "content": QUESTION, "resume_id": task},
+            )
+            assert "done" not in resp.text
+            await _switch(api, switch, False)
+            done = await _turn(api, env.session_id, "以后用英文回答")
+            assert not done["assistant"]["research_context"]["enabled"]
+            assert "SESSION_ONLY" not in str(model.sent[-1]) and "展示方式=表格" not in str(
+                model.sent[-1]
+            )
+            assert len((await api.get(path)).json()["items"]) == 1
+            await _switch(api, switch, True)
+            await _turn(api, env.session_id, "继续")
+            assert "展示方式=表格" in str(model.sent[-1]) and "停用期回答" not in str(
+                model.sent[-1]
+            )
+
+    _run(env, run)
+
+
+def test_same_name_foreign_project_cannot_read_or_modify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同名项目使用独立版本与来源权限。"""
+    env, model = _setup(tmp_path, monkeypatch, ["完成"])
+    path = f"/api/projects/{env.project_id}/memory"
+
+    async def run() -> None:
+        other = new_id()
+        async with env.session_factory.begin() as db:
+            db.add(Project(id=other, name="Agent 测试项目", path=str(tmp_path / other)))
+        async with _client() as api:
+            foreign = f"/api/projects/{other}"
+            other_path = foreign + "/memory"
+            view = await _create(api, path, "language", "英文")
+            [item] = view["items"]
+            (await _confirm(api, path, view, item)).raise_for_status()
+            clean = (await api.get(other_path)).json()
+            assert clean["items"] == []
+            assert (await _confirm(api, other_path, clean, item)).status_code == 409
+            form = {
+                "file_id": env.file_a_id,
+                "version": clean["version"],
+                "key": "format",
+                "value": "表格",
+            }
+            assert (await api.post(other_path + "/items", json=form)).status_code == 404
+            sid = (await api.post(foreign + "/sessions")).json()["id"]
+            await _turn(api, sid, "比较结果")
+            assert "回答语言=英文" not in str(model.sent[-1])
+
+    _run(env, run)
+
+
+@pytest.mark.parametrize("race", ["disabled", "forget", "off_then_on", "failure"])
+def test_candidate_is_committed_with_its_turn_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, race: str
+) -> None:
+    """停用期间不创建断点。失败、用户已遗忘或期间关闭过记忆都不再从旧请求提炼。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(db_engine, "SessionFactory", env.session_factory)
+    model = _Provider(monkeypatch, answer=DONE, failure=race == "failure")
+    path = f"/api/projects/{env.project_id}/memory"
+    session = f"/api/sessions/{env.session_id}"
+
+    async def run() -> None:
+        async with _client() as api, asyncio.timeout(5):
+            current = await _create(api, path, "format", "表格")
+            if race == "disabled":
+                await _switch(api, "/api/memory", False)
+            body = {"mode": "agent", "scope": "project", "content": "本项目默认用列表"}
+            task = asyncio.create_task(api.post(session + "/turns/stream", json=body))
+            await model.first.wait()
+            if race == "disabled":
+                assert (await api.get(session + "/paused")).json() == []
+                disabled = (await api.get(path)).json()
+                assert (
+                    await _confirm(api, path, disabled, disabled["items"][0])
+                ).status_code == 409
+                await _forget(api, path, disabled, disabled["items"][0])
+            elif race == "forget":
+                await _forget(api, path, current, current["items"][0])
+            elif race == "off_then_on":
+                await _switch(api, path, False)
+                await _switch(api, path, True)
+            model.release.set()
+            events = _parse_sse_text((await task).text)
+            assert events[-1]["type"] == ("error" if race == "failure" else "done")
+            assert "candidate_id" not in str(events)
+            assert not any(
+                item["origin"] == "extracted" for item in (await api.get(path)).json()["items"]
+            )
 
     _run(env, run)
