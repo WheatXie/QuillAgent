@@ -3,7 +3,7 @@
 import pytest
 from quill_agent.agent import team, team_budget
 
-from eval.runtime100_team import run_case
+from eval.runtime100_team import _over_budget, run_case
 
 
 def _trial(text: str, arm: str = "team"):
@@ -63,3 +63,28 @@ def test_character_stop(monkeypatch: pytest.MonkeyPatch) -> None:
     assert row["failure_code"] == "budget_exceeded"
     assert not row["signals"]["task_completed"]
     assert row["input_chars"] == row["tool_dispatches"] == 0
+
+
+def test_meter_caps_and_actual_usage_are_both_checked() -> None:
+    meter = {
+        "limits": {"calls": 4, "tools": 8, "input_chars": 24000, "output_tokens": 512},
+        "calls": 0,
+        "tools": 0,
+        "input_chars": 0,
+        "outputs": [None],
+    }
+    assert not _over_budget(meter)
+    for field, limit in (("calls", 4), ("tools", 8), ("input_chars", 24000)):
+        assert _over_budget({**meter, field: limit + 1})
+    assert _over_budget({**meter, "outputs": [513]})
+    assert _over_budget({**meter, "limits": {**meter["limits"], "tools": 9}})
+
+
+def test_tool_cap_reports_configuration_without_clipping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(team_budget.LIMITS, "tools", 9)
+    row = _trial("核查记录", "single")
+    assert row["failure_code"] == "budget_exceeded"
+    assert row["signals"]["budget_cap"] == 9
+    assert row["signals"]["total_budget_used"] == row["tool_dispatches"]
