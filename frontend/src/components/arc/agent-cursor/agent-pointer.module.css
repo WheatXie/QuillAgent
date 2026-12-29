@@ -1,0 +1,74 @@
+/* Arc Kit agent-cursor, d333200. See ../LICENSE. */
+.tagMark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: opacity 0.16s ease-out;
+  will-change: transform;
+}
+.cursor[data-ready="false"] {
+  opacity: 0;
+}
+.arrow {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  transform-origin: 3px 3px;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0/0.24));
+}
+.arrow path {
+  fill: var(--c);
+  stroke: var(--surface-raised);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+.tag {
+  position: absolute;
+  top: 18px;
+  left: 12px;
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px 0 5px;
+  border: 1px solid color-mix(in oklab, var(--c) 34%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--c) 12%, var(--surface-raised));
+  box-shadow: var(--shadow-raised);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--foreground);
+  white-space: nowrap;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tag[data-flip="true"] {
+  transform: translateX(calc(-100% - 20px));
+}
+.tagMark {
+  display: inline-flex;
+  color: var(--c);
+}
+
+.anchor {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+  --surface-raised: #ffffff;
+  --foreground: #18181b;
+  --border: #e4e4e7;
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.08);
+}
+
+.anchor[data-above="true"] .tag {
+  top: auto;
+  bottom: 6px;
+}
