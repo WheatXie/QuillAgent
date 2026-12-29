@@ -275,6 +275,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "eval/test_qasper_evidence.py",
             "eval/test_state_trials.py",
             "eval/test_trial_metrics.py",
+            "eval/test_source_audit.py",
         ),
         frontend_tests=(),
     ),
