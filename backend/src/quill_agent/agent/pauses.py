@@ -6,16 +6,19 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 from typing import Any, cast
 
+from pydantic import TypeAdapter
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
 from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.client import ToolChatMessage
 
 MAX_PAUSES = 5
 MAX_BYTES = 3 * 1024 * 1024
 VERSION = 1
+_MESSAGES = TypeAdapter(list[ToolChatMessage])
 
 # 明确列出可落盘的状态。审批与 reasoning 只能存在于当前连接。
 _FIELDS = (
@@ -176,18 +179,21 @@ async def save(
     step = {k: state[k] for k in _FIELDS if k in state}
     messages = step.get("messages", [])
     cut = max((i + 1 for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
-    step["messages"] = messages[cut:]
+    step["messages"] = _MESSAGES.validate_python(messages[cut:], strict=True)
     if "tool_trace" in step:
         step["tool_trace"] = [
-            {key: value for key, value in call.items() if key != "approval_id"}
+            {
+                key: value
+                for key, value in call.items()
+                if key in {"call_id", "name", "ok", "error", "evidence_ids"}
+            }
             for call in step["tool_trace"]
         ]
     payload: dict[str, Any] = {
         "format": VERSION,
         **({"team": True} if task.payload.get("team") else {}),
-        "receipt": receipt,
+        "receipt": schemas.research_receipt.validate_python(receipt, strict=True),
         "step": step,
-        "recalled": state.get("recalled_questions", []),
     }
     # 异常大的批次不能拖垮会话持久化，保留此前的完整进度。
     if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_BYTES:

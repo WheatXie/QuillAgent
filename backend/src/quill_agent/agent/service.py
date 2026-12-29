@@ -431,7 +431,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             session_id=session_id,
             role="user",
             content=content,
-            refs=list(user_refs or []),
+            refs=schemas.message_refs.validate_python(list(user_refs or []), strict=True),
             created_at=now,
         )
         assistant = Message(
@@ -439,8 +439,10 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             session_id=session_id,
             role="assistant",
             content=reply,
-            refs=list(assistant_refs or []),
-            research_context=dict(research_context) if research_context else None,
+            refs=schemas.message_refs.validate_python(list(assistant_refs or []), strict=True),
+            research_context=schemas.research_receipt.validate_python(
+                research_context, strict=True
+            ),
             created_at=now + timedelta(microseconds=1),
         )
         if first_turn:
@@ -1368,6 +1370,12 @@ async def _select_agent_history(
         return memory
 
 
+def _restore_questions(memory: MemoryPlan, ids: list[str]) -> list[str]:
+    # 旧断点也只按已选 ID 取本轮范围内的历史，保持选择顺序，不重跑模型。
+    candidates = {t.message_id: t.question for t in (*memory.recalled, *memory.candidates)}
+    return [candidates[k] for k in ids if k in candidates]
+
+
 @tracing.span("prepare")
 async def _prepare_agent_run(
     session_id: str,
@@ -1415,7 +1423,7 @@ async def _prepare_agent_run(
     if "step" in restored:
         receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
         initial["completed_step"] = restored["step"]
-        initial["recalled_questions"] = restored["recalled"]
+        initial["recalled_questions"] = _restore_questions(memory, receipt["recalled_ids"])
     if paper:
         receipt["file_revision"] = paper.parse_revision
     if selected.names:

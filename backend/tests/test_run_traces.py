@@ -395,6 +395,8 @@ async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> No
         "dropped_count",
     ):
         run.pop(key, None)
+    run["assistant_id"] = SECRET
+    run["reasoning"] = SECRET
     nodes = [item["node"].copy() for item in events[:3]]
     for node in nodes:
         for key in ("attempt", "prompt_tokens", "completion_tokens"):
@@ -405,7 +407,9 @@ async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> No
     restored = await tracing.get_run(env.session_factory, env.session_id, run["run_id"])
     async with _client() as client:
         url = f"/api/sessions/{env.session_id}/runs/{run['run_id']}"
-        assert (await client.get(url)).status_code == 200
+        result = await client.get(url)
+        assert result.status_code == 200 and SECRET not in result.text
+        assert SECRET not in (await client.get(f"/api/sessions/{env.session_id}/runs")).text
         response = await client.get(url + "/export")
         assert SECRET not in response.text
         export = response.json()

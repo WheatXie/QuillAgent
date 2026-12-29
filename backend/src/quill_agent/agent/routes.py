@@ -19,6 +19,7 @@ from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
 from . import service, trace_store, tracing
+from .public_events import public_events
 
 router = APIRouter(prefix="/api")
 
@@ -100,7 +101,7 @@ async def create_stream_turn(
     form: schemas.StreamTurn,
     trace: bool = False,
 ) -> StreamingResponse:
-    """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
+    """跑一轮流式对话，按 SSE 推公开进展、正文和终态。
 
     form.scope == "project" 时跨当前项目全部活跃文献检索；form.file_id 有值且非全项目
     模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；断开时关掉上游流。
@@ -123,11 +124,9 @@ async def create_stream_turn(
             mode=form.mode,
         )
         async with aclosing(
-            tracing.observe(service.SessionFactory, session_id, mode, source, trace)
+            tracing.observe(service.SessionFactory, session_id, mode, public_events(source), trace)
         ) as stream:
             async for event in stream:
-                if event["type"] == "reasoning" and not form.show_reasoning:
-                    continue
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
 
     return StreamingResponse(

@@ -495,7 +495,7 @@ def test_memory_excerpt_boundaries_and_round_limit(
 def test_deep_effort_and_hidden_reasoning_stay_local_to_one_turn(  # noqa: PLR0915
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """deep 指令只进本轮 system，原文与历史不污染，reasoning 按请求开关过滤且下轮恢复默认。"""
+    """deep 指令只进本轮 system，原文与历史不污染，两轮均不公开私有思维。"""
     env = fixtures._setup_env(tmp_path, monkeypatch)
     monkeypatch.setattr(db_engine, "SessionFactory", env.session_factory)
     sent: list[list[dict[str, Any]]] = []
@@ -550,10 +550,9 @@ def test_deep_effort_and_hidden_reasoning_stay_local_to_one_turn(  # noqa: PLR09
             )
             assert r2.status_code == 200, r2.text
             e2 = fixtures._parse_sse_text(r2.text)
-            assert [e["delta"] for e in e2 if e["type"] == "reasoning"] == [
-                "SECRET_REASONING",
-                "SECRET_REASONING",
-            ]
+            assert all(e["type"] != "reasoning" for e in e2)
+            assert "SECRET_REASONING" not in r1.text + r2.text
+            assert any(e["type"] == "tool_result" and "篇" in e["summary"] for e in e2)
             d2 = e2[-1]
             assert (d2["type"], d2["user"]["content"], d2["assistant"]["content"]) == (
                 "done",
@@ -563,6 +562,7 @@ def test_deep_effort_and_hidden_reasoning_stay_local_to_one_turn(  # noqa: PLR09
             assert _pairs(sent[1]) == [q1, "回答1"]
             assert "关键依据与适用条件" not in json.dumps(sent[1], ensure_ascii=False)
             history = await _history(client, env.session_id)
+            assert "SECRET_REASONING" not in json.dumps(history)
             assert [m["content"] for m in history] == [q1, "回答1", q2, "回答2"]
             assert "关键依据与适用条件" not in json.dumps(history, ensure_ascii=False)
 
