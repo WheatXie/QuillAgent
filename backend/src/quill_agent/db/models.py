@@ -17,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -352,3 +353,22 @@ class PaperExperiment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class RunSteering(Base):
+    """本机私有输入。仅显式继续同一断点时可读回已采用的约束。"""
+
+    __tablename__ = "run_steering"
+    __table_args__ = (UniqueConstraint("run_id", "client_id"),)
+
+    run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    sequence: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
+    pause_id: Mapped[str | None] = mapped_column(
+        ForeignKey("research_pauses.id", ondelete="SET NULL", onupdate="CASCADE"), index=True
+    )
+    client_id: Mapped[str] = mapped_column(String(64))
+    content: Mapped[str] = mapped_column(Text)
+    step: Mapped[int | None] = mapped_column(Integer)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

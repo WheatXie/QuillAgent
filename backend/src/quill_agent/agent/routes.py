@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
-from . import service, trace_store, tracing
+from . import service, steering, trace_store, tracing
 from .public_events import public_events
 
 router = APIRouter(prefix="/api")
@@ -168,6 +168,25 @@ async def delete_run(session_id: str, run_id: str) -> dict[str, bool]:
     """保留问答与断点，仅删除本次运行记录。"""
     await tracing.delete_run(service.SessionFactory, session_id, run_id)
     return {"ok": True}
+
+
+@router.post("/sessions/{session_id}/runs/{run_id}/steer")
+async def steer(session_id: str, run_id: str, form: steering.Instruction) -> steering.Event:
+    """仅向指定的活跃研究轮投递。"""
+    if not (inbox := tracing.find_inbox(session_id, run_id)):
+        raise ApiError(ErrorCode.STEERING_CLOSED)
+    return await inbox.receive(form)
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/steer")
+async def list_instructions(
+    session_id: str, run_id: str, response: Response
+) -> list[steering.Event]:
+    """本机会话私有内容，独立于诊断导出。"""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await steering.history(
+        service.SessionFactory, session_id, run_id, tracing.find_inbox(session_id, run_id)
+    )
 
 
 @router.post("/sessions/{session_id}/runs/{run_id}/cancel")

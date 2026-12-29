@@ -1508,10 +1508,14 @@ def _pending_approval(session_id: str, approval_id: str) -> Iterator[asyncio.Fut
     key = (session_id, approval_id)
     future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
     _PENDING_APPROVALS[key] = future
+    if inbox := tracing.current_inbox():
+        inbox.watch_approval(future)
     try:
         yield future
     finally:
         _PENDING_APPROVALS.pop(key, None)
+        if inbox:
+            inbox.approval = None
 
 
 async def _emit_agent_final(
@@ -1664,6 +1668,10 @@ async def _agent_stream_events(
             scoped_file_id=scoped_file_id,
             choice=choice,
         )
+        if inbox := tracing.open_inbox(SessionFactory):
+            inbox.pause_id = ctx.scope.pause.id if ctx.scope.pause else None
+            if choice.resume_id and inbox.pause_id:
+                await inbox.resume()
         async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
             async for event in stream:
                 yield event
