@@ -510,6 +510,7 @@ function Shell() {
             yield {
               type: "saved",
               assistantId: event.assistant.id,
+              model: event.assistant.model_id,
               team: teamReceipt(event.assistant),
               resumed: event.assistant.research_context?.resumed_steps !== undefined,
             };

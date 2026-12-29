@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { resolveChatModel, selectedChatModel } from "../src/shell/chatHubLogic.ts";
 import { markFor, providerLabel, toChatModel } from "../src/shell/modelMarks.ts";
 
 test("WorkBuddy 模型沿用品牌图标，选值和提示保留完整 ID", () => {
@@ -78,4 +79,20 @@ test("相似词、未知代理及错配的供应商前缀保留首字母", () =>
     const svg = renderToStaticMarkup(createElement(markFor(id)));
     assert.ok(svg.includes(">" + id.slice(0, 2).toUpperCase() + "</text>"));
   }
+});
+
+test("#129 混元菜单下恢复智谱和未记录的回复，历史模型不进入发送菜单", () => {
+  const hy = toChatModel("cn:hy4.1-flash");
+  const models = Object.freeze([hy]);
+  const glm = resolveChatModel("cn:glm-5.4", models, toChatModel);
+  assert.equal(glm.name, "cn:glm-5.4");
+  assert.equal(glm.mark, markFor("glm-5.4"));
+  assert.notEqual(glm.mark, hy.mark);
+  for (const id of ["", "   "]) {
+    const missing = resolveChatModel(id, models, toChatModel);
+    assert.equal(missing.name, "未记录模型");
+    assert.match(renderToStaticMarkup(createElement(missing.mark)), />\?<\/text>/);
+  }
+  assert.equal(selectedChatModel(models, glm.id), hy);
+  assert.equal(selectedChatModel([hy, glm], glm.id), glm);
 });

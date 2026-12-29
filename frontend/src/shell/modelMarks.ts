@@ -121,6 +121,7 @@ export function providerLabel(id: string): string {
 
 /** 一个模型 id 变成 ai-chat 的 ChatModel：名字就用 id，标注写供应商 */
 export function toChatModel(id: string): ChatModel {
+  if (!id) return { id, name: "未记录模型", mark: markFor("") };
   const brand = brandOf(markKey(id));
   return { id, name: id, note: brand?.label, mark: markFor(id) };
 }

@@ -651,14 +651,15 @@ export interface BasicModel {
   name: string;
 }
 
-/** 显示历史回答时保留旧模型 id，只有未指定 id 才默认选第一项。 */
+/** 历史回答只认记录的模型，缺失时也不能借用菜单首项。 */
 export function resolveChatModel<T extends BasicModel>(
   id: string,
   models: readonly T[],
   fallbackFactory: (id: string) => T,
 ): T {
-  const configured = id ? models.find((item) => item.id === id) : models[0];
-  return configured ?? fallbackFactory(id);
+  const key = id.trim();
+  if (!key) return fallbackFactory("");
+  return models.find((item) => item.id === key) ?? fallbackFactory(key);
 }
 
 /** 发送时只能选用已配置的模型，原选择失效时沿用菜单的首项。 */

@@ -137,7 +137,7 @@ export interface SessionsPanelProps {
  * 落库的消息转成初始线程。
  * 用户那条带上发问时的文件，助手那条带上可点的引用；页码与条目都来自落库的 refs。
  */
-function seedOf(rows: Message[], modelId: string, files: FileNode[]): AiChatMessage[] {
+function seedOf(rows: Message[], files: FileNode[]): AiChatMessage[] {
   let paperId: string | null = null;
   return rows.map((row) => {
     if (row.role === "user") {
@@ -150,7 +150,7 @@ function seedOf(rows: Message[], modelId: string, files: FileNode[]): AiChatMess
       id: row.id,
       role: "assistant" as const,
       content: row.content,
-      model: modelId,
+      model: row.model_id ?? undefined,
       team: teamReceipt(row),
       resumed: row.research_context?.resumed_steps !== undefined,
       refs: refChips(row.refs, files, paperId),
@@ -229,7 +229,7 @@ export function SessionsPanel({
     () => toChatModels(modelIds.length ? modelIds : modelId ? [modelId] : []),
     [modelIds, modelId],
   );
-  const seed = useMemo(() => seedOf(messages, modelId, files), [messages, modelId, files]);
+  const seed = useMemo(() => seedOf(messages, files), [messages, files]);
   const sources = useMemo(() => ({ files, jump: onRefSelect }), [files, onRefSelect]);
   const [activity, setActivity] = useState<AiChatActivity>(IDLE_ACTIVITY);
   const archive = useRunArchive(session?.id, activity.busy);
