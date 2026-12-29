@@ -1376,11 +1376,17 @@ async def _resolve_agent_scope(
                 await reading.recheck(db, project_id, choice.snapshot, file_id)
                 if choice.snapshot.truncated:
                     step.reason = "over_limit"
-        stamp = choice.snapshot.stamp if choice.snapshot else None
-        memory, first_turn = await read_memory(
-            db, session_row, file_id, question, reading_stamp=stamp
-        )
-        selected = skills.choose(await skills.library_for(db, project_id), "research", question)
+        if choice.snapshot and choice.snapshot.visual:
+            first_turn = not await db.scalar(
+                select(Message.id).where(Message.session_id == session_id).limit(1)
+            )
+            memory, selected = MemoryPlan(False), skills.Selection()
+        else:
+            stamp = choice.snapshot.stamp if choice.snapshot else None
+            memory, first_turn = await read_memory(
+                db, session_row, file_id, question, reading_stamp=stamp
+            )
+            selected = skills.choose(await skills.library_for(db, project_id), "research", question)
         scope = await pauses.begin(
             db, session_row, question, file_id, replace(choice, skill_digest=selected.digest)
         )
@@ -1707,7 +1713,10 @@ async def _agent_stream_events(
             scoped_file_id=scoped_file_id,
             choice=choice,
         )
-        if inbox := tracing.open_inbox(SessionFactory):
+        # 纯读图只允许本次提问的一次请求，没有可采用追加指令的后续决策。
+        if not (choice.snapshot and choice.snapshot.visual) and (
+            inbox := tracing.open_inbox(SessionFactory)
+        ):
             inbox.pause_id = ctx.scope.pause.id if ctx.scope.pause else None
             if choice.resume_id and inbox.pause_id:
                 await inbox.resume()

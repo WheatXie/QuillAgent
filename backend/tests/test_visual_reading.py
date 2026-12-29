@@ -232,15 +232,21 @@ def test_invalid_binding_never_reaches_provider(
     asyncio.run(run())
 
 
-def test_no_second_image_on_tool_step_error_or_resume(
-    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, requests_seen: list[dict[str, Any]]
+@pytest.mark.parametrize("mode", ["tool", "redirect", "unavailable", "echo"])
+def test_reject_tools_redirects_retries_and_image_echo(
+    mode: str,
+    desk: _StreamEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    requests_seen: list[dict[str, Any]],
 ) -> None:
-    """首轮工具后模拟带请求内容的上游错误，检查断点续接不重放。"""
+    """纯读图禁用工具，禁重定向、重试、图像回显和续跑复用。"""
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests_seen.append(json.loads(request.content))
-        if len(requests_seen) > 1:
-            return httpx.Response(400, json={"error": {"message": str(requests_seen)}})
+        if len(requests_seen) > 1 or mode == "unavailable":
+            return httpx.Response(503, json={"error": {"message": str(requests_seen)}})
+        if mode == "redirect":
+            return httpx.Response(307, headers={"Location": "https://other.test/"})
         call = {
             "id": "list",
             "type": "function",
@@ -256,11 +262,18 @@ def test_no_second_image_on_tool_step_error_or_resume(
                 "choices": [
                     {
                         "index": 0,
-                        "finish_reason": "tool_calls",
+                        "finish_reason": "tool_calls" if mode == "tool" else "stop",
                         "message": {
                             "role": "assistant",
-                            "tool_calls": [call],
-                            "content": None,
+                            "tool_calls": [call] if mode == "tool" else [],
+                            "content": None
+                            if mode == "tool"
+                            else json.dumps(
+                                {
+                                    "answer": "iVBORw0KGgo" + "a" * 128,
+                                    "citations": [],
+                                }
+                            ),
                         },
                     }
                 ],
@@ -279,18 +292,46 @@ def test_no_second_image_on_tool_step_error_or_resume(
             path = base + "/turns/stream"
             result = await api.post(path, json=body)
             assert _parse_sse_text(result.text)[-1]["type"] == "error"
-            first, second = requests_seen
+            (first,) = requests_seen
+            assert "tools" not in first
             assert "image_url" in str(first)
             paused = (await api.get(base + "/paused")).json()
-            assert paused[0]["steps"] == 1
+            assert paused[0]["steps"] == 0
             body["resume_id"] = paused[0]["id"]
             assert (await api.post(path, json=body)).is_client_error
             del body["reading_context"]["visual"]
             response = await api.post(path, json=body)
             assert "授权" in response.text
-            assert len(requests_seen) == 2
+            assert len(requests_seen) == 1
             for private in ("data:image/", "iVBOR", "allow_once", "DO_NOT_COPY"):
-                assert private not in str(second) + str(paused) + result.text + response.text
+                assert private not in str(paused) + result.text + response.text
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_general_figure_reading_is_isolated(
+    desk: _StreamEnv, requests_seen: list[dict[str, Any]]
+) -> None:
+    """非热图问题也支持明确要求的看图，模型仅看本轮，不自动进入记忆。"""
+
+    async def run() -> None:
+        async with _api() as api:
+            body = _paper(desk)
+            base = f"sessions/{desk.session_id}"
+            await api.put(base + "/memory", json={"enabled": True, "brief": "PRIVATE_BRIEF"})
+            for prompt in ("这张图里蓝线是虚线吗", "看看选中的图里有什么"):
+                result = await api.post(
+                    base + "/turns/stream", json=body | {"content": prompt, "team": True}
+                )
+                done = _parse_sse_text(result.raise_for_status().text)[-1]
+                assert "局部" in done["assistant"]["content"]
+                assert done["assistant"]["research_context"]["enabled"] is False
+                (request,) = requests_seen
+                assert "tools" not in request and "image_url" in str(request)
+                assert prompt in str(request)
+                assert "PRIVATE_BRIEF" not in str(request) and "合成样例" not in str(request)
+                requests_seen.clear()
         await desk.engine.dispose()
 
     asyncio.run(run())
