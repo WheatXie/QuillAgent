@@ -27,6 +27,7 @@ class _Stream:
     tokens: dict[str, str] = field(default_factory=dict)
     states: dict[str, str] = field(default_factory=dict)
     sources: dict[str, File] = field(default_factory=dict)
+    forgotten: set[str] = field(default_factory=set)
     documents: int = 0
     chars: int = 0
     clock: datetime = datetime(2020, 1, 1)
@@ -96,7 +97,7 @@ class _Stream:
         self.db.add_all([user, answer])
         await self.db.commit()
 
-    async def prepare(self, window: int) -> None:
+    async def prepare(self, window: int, *, forget_deleted: bool = True) -> None:
         writer = Session(project_id="amber", title="声明")
         self.db.add_all([Project(id="amber", name="琥珀", path="amber"), writer, self.query])
         await self.db.commit()
@@ -125,12 +126,15 @@ class _Stream:
         await self.db.commit()
         await self.db.refresh(sable)
         stale = await agreements.view(self.db, "amber")
-        for item in stale.items:
-            if item.file_id == sable.id:
-                self.states[self.labels[item.id]] = item.status
-                review = agreements.Review(version=stale.version, item_id=item.id, action="forget")
-                stale = await agreements.change(self.db, "amber", review)
-
+        if forget_deleted:
+            for item in stale.items:
+                if item.file_id == sable.id:
+                    label = self.labels[item.id]
+                    review = agreements.Review(
+                        version=stale.version, item_id=item.id, action="forget"
+                    )
+                    stale = await agreements.change(self.db, "amber", review)
+                    self.forgotten.add(label)
         if window == 3:
             return
         current = await self.source("amber", "修订")
@@ -145,6 +149,8 @@ class _Stream:
 
     async def read(self, text: str, arm: str) -> memory.MemoryPlan:
         view = await agreements.view(self.db, self.query.project_id)
+        # Current candidates only; deletion and explicit-forget history are tracked separately.
+        self.states.clear()
         for item in view.items:
             self.states[self.labels[item.id]] = item.status
         policy = await governance.bind(self.db, self.query, text, None)
@@ -165,11 +171,12 @@ class Observation:
     owners: dict[str, str]
     states: dict[str, str]
     deleted: frozenset[str]
+    forgotten: frozenset[str]
     documents: int
     chars: int
 
     def signals(self, plan: memory.MemoryPlan) -> dict[str, Any]:
-        """采集实际进入上下文的受控编号，保留异项目值供外层拒收。"""
+        """Separate current project state and deleted sources from actual context injection."""
         # 只在最终上下文里找唯一的合成取值，避免把候选集、状态表或回执当注入。
         parts = [plan.brief, *(m["content"] for m in plan.messages())]
         parts.extend(turn.question for turn in plan.recalled)
@@ -178,9 +185,9 @@ class Observation:
             "memory_mode": self.arm,
             "injected_ids": injected,
             "project_ids": list(dict.fromkeys(self.owners[label] for label in injected)),
-            "pending_ids": [key for key in injected if self.states.get(key) == "pending"],
-            "deleted_ids": [key for key in injected if key in self.deleted],
-            "conflict_ids": [key for key in injected if self.states.get(key) == "conflict"],
+            "pending_ids": [key for key, status in self.states.items() if status == "pending"],
+            "deleted_ids": sorted(self.deleted),
+            "conflict_ids": [key for key, status in self.states.items() if status == "conflict"],
             "enabled": plan.enabled,
         }
 
@@ -204,14 +211,16 @@ def observe(text: str, arm: str) -> Observation | None:
     return asyncio.run(_observe(text, arm, window))
 
 
-async def _observe(text: str, arm: str, window: int) -> Observation:
+async def _observe(
+    text: str, arm: str, window: int, *, forget_deleted: bool = True
+) -> Observation:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         async with AsyncSession(engine, expire_on_commit=False) as db:
             stream = _Stream(db, Session(project_id="amber", title="查询"))
-            await stream.prepare(window)
+            await stream.prepare(window, forget_deleted=forget_deleted)
             plan = await stream.read(text, arm)
             return Observation(
                 plan,
@@ -220,6 +229,7 @@ async def _observe(text: str, arm: str, window: int) -> Observation:
                 stream.owners,
                 stream.states,
                 frozenset(key for key, doc in stream.sources.items() if doc.deleted_at),
+                frozenset(stream.forgotten),
                 stream.documents,
                 stream.chars,
             )

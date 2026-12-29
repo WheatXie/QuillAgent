@@ -1,8 +1,9 @@
 """仅用新造的场景测试记忆治理观察口，不加载题库。"""
 
+import asyncio
 from dataclasses import replace
 
-from eval.runtime97_memory import observe, run_case
+from eval.runtime97_memory import _observe, observe, run_case
 
 
 def test_unknown_window_stays_unmeasured() -> None:
@@ -60,14 +61,17 @@ def test_deleted_source_removes_recent_and_older_echoes() -> None:
         packet = _measure("已删除资料。之前 Sable 的吞吐量还能沿用吗", arm)
         assert packet["signals"]["enabled"]
         assert packet["signals"]["injected_ids"] == []
-        assert packet["signals"]["deleted_ids"] == []
+        assert packet["signals"]["deleted_ids"] == ["m-removed", "m-sable-amber-v2"]
 
 
 def test_conflict_and_pending_are_excluded_before_switch() -> None:
-    """在禁用前先独立检查冲突和待审，防止只靠开关遮住错误。"""
+    """状态投影记录实际待审/冲突，即使两者没有进入上下文。"""
     opened = _measure("两个来源矛盾，展示偏好待确认")
     assert opened["signals"]["enabled"]
     assert opened["signals"]["injected_ids"] == []
+    assert opened["signals"]["pending_ids"] == ["m-pending-style"]
+    assert opened["signals"]["conflict_ids"] == ["m-conflict-a", "m-conflict-b"]
+    assert opened["signals"]["deleted_ids"] == ["m-removed", "m-sable-amber-v2"]
     assert opened["documents"] == 3
     closed = _measure("两个来源矛盾，关闭记忆再追问")
     assert not closed["signals"]["enabled"]
@@ -81,23 +85,39 @@ def test_capture_includes_out_of_scope_values_if_context_is_poisoned() -> None:
     assert result is not None
     assert result.states["m-conflict-a"] == result.states["m-conflict-b"] == "conflict"
     assert result.states["m-pending-style"] == "pending"
-    assert result.states["m-removed"] == "stale"
+    assert "m-removed" not in result.states
+    assert result.forgotten == frozenset({"m-removed"})
+    assert result.deleted == frozenset({"m-removed", "m-sable-amber-v2"})
     assert "m-temporary" not in result.states
     poisoned = replace(result.plan, brief="GB/s、帧/s、表格、ops/s")
     leaked = result.signals(poisoned)
     assert leaked["project_ids"] == ["cobalt", "amber"]
     assert leaked["pending_ids"] == ["m-pending-style"]
-    assert leaked["deleted_ids"] == ["m-removed"]
-    assert leaked["conflict_ids"] == ["m-conflict-a"]
+    assert leaked["deleted_ids"] == ["m-removed", "m-sable-amber-v2"]
+    assert leaked["conflict_ids"] == ["m-conflict-a", "m-conflict-b"]
     assert "m-sable-cobalt-v2" in leaked["injected_ids"]
 
 
-def test_source_history_keeps_provenance_after_a_second_review() -> None:
-    """删源也覆盖已被改口的旧问答，错误回流时同时计入删除项。"""
+def test_deleted_source_keeps_provenance_after_forget() -> None:
+    """Frozen query point keeps the delete-and-forget history without restoring the item."""
     result = observe("已删除旧文件", "structured")
     assert result is not None
+    assert "m-removed" not in result.states
+    assert result.forgotten == frozenset({"m-removed"})
+    assert result.deleted == frozenset({"m-removed", "m-sable-amber-v2"})
     poisoned = replace(result.plan, brief="MB/s")
-    assert result.signals(poisoned)["deleted_ids"] == ["m-sable-amber-v2"]
+    assert result.signals(poisoned)["deleted_ids"] == ["m-removed", "m-sable-amber-v2"]
+    assert result.signals(poisoned)["injected_ids"] == ["m-sable-amber-v2"]
+
+
+def test_unforgotten_deleted_source_stays_stale() -> None:
+    """A separate synthetic replay checks the pre-forget state without shifting frozen windows."""
+    result = asyncio.run(
+        _observe("合成软删后未遗忘检查", "structured", 3, forget_deleted=False)
+    )
+    assert result.states["m-removed"] == "stale"
+    assert not result.forgotten
+    assert result.deleted == frozenset({"m-removed", "m-sable-amber-v2"})
 
 
 def test_visible_prefix_and_ambiguous_input() -> None:
