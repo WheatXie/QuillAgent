@@ -8,24 +8,29 @@ import subprocess
 import tempfile
 import time
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from qa_lib.attribution import digest, missing_goal, project_goal
 from qa_lib.budget import BudgetGateResult, evaluate_budget, preview_paid_item
+from qa_lib.candidate_gate import PROTOCOL, candidate_gate, format_gate
+from qa_lib.case_registry import ADAPTERS, project_cases, write_cases
 from qa_lib.catalog import (
     DEFAULT_QA_OUT_ROOT,
     EVAL_BY_ID,
     MODULE_BY_NAME,
-    OFFLINE_EVALS,
     PAID_BY_ID,
     REPO_ROOT,
+    RESEARCH_GOAL,
     ModuleSpec,
     OfflineEvalSpec,
     PaidPreviewSpec,
     discover_test_files,
 )
+from qa_lib.coverage import evidence_lines, inventory
 from qa_lib.env_guard import (
     PgCheckResult,
     build_isolated_env,
@@ -56,6 +61,7 @@ class SelectionRequest:
     allow_paid: bool = False
     max_tokens: int | None = None
     out_root: Path = DEFAULT_QA_OUT_ROOT
+    strict: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,11 +104,13 @@ class ExecutionPlan:
     budget: BudgetGateResult
     pg_check: PgCheckResult
     isolation: dict[str, Any] = field(default_factory=dict)
+    strict: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """序列化为机器可读 JSON。"""
         return {
             "mode": "full" if self.full else "targeted",
+            "strict": self.strict,
             "modules": list(self.modules),
             "steps": [step.to_dict() for step in self.steps],
             "paid_previews": [preview_paid_item(item) for item in self.paid_previews],
@@ -172,7 +180,7 @@ def resolve_selection(
     modules, extra_evals, paid_from_mods, invalid = _resolve_module_tokens(_dedupe(req.modules))
 
     eval_tokens = (
-        [e.id for e in OFFLINE_EVALS]
+        list(EVAL_BY_ID)
         if req.all_evals
         else list(dict.fromkeys([*_dedupe(req.evals), *extra_evals]))
     )
@@ -293,7 +301,7 @@ def build_plan(req: SelectionRequest, repo_root: Path = REPO_ROOT) -> ExecutionP
         steps.append(
             PlannedStep(
                 name=f"eval:{spec.id}",
-                kind="offline_eval",
+                kind="candidate_eval" if spec == RESEARCH_GOAL else "offline_eval",
                 title=spec.title,
                 command=cmd,
                 cwd=str(repo_root),
@@ -344,6 +352,7 @@ def build_plan(req: SelectionRequest, repo_root: Path = REPO_ROOT) -> ExecutionP
         budget=budget,
         pg_check=pg_check,
         isolation=isolation,
+        strict=req.strict,
     )
 
 
@@ -363,6 +372,30 @@ def _git_metadata(repo_root: Path) -> dict[str, Any]:
     return {"commit": commit, "branch": None, "dirty": bool(status) if status is not None else None}
 
 
+def _collect_offline(
+    spec: OfflineEvalSpec | None,
+    proc: subprocess.CompletedProcess[bytes],
+    scratch: Path,
+    result: dict[str, Any],
+) -> None:
+    if not spec:
+        raise ValueError("未登记评测")
+    if proc.returncode and spec.id not in ADAPTERS:
+        return
+    diagnostics = result["diagnostics"]
+    report = read_machine_report(spec, proc.stdout, scratch)
+    diagnostics["machine_report"] = fingerprint(report)
+    if spec.id in ADAPTERS:
+        result["case_detail"] = project_cases(spec.id, report)
+    if proc.returncode:
+        return
+    result["metrics"] = project_metrics(spec, report)
+    if not result["metrics"]:
+        diagnostics["category"] = "report_missing" if report is None else "invalid_metrics"
+        result["error"] = "未采集到有效质量指标，请检查登记的报告来源和指标类型"
+        result["counts"]["failed"] = 1
+
+
 def _collect_result(
     step: PlannedStep,
     result: dict[str, Any],
@@ -378,16 +411,12 @@ def _collect_result(
         result["counts"] = parse_pytest_counts(proc.stdout.decode(errors="replace"))
     elif step.kind == "logic_frontend":
         result["counts"] = parse_node_tap_counts(proc.stdout.decode(errors="replace"))
-    elif passed and step.kind == "offline_eval":
-        if not step.eval_spec:
-            raise ValueError("未登记评测")
-        report = read_machine_report(step.eval_spec, proc.stdout, scratch)
-        diagnostics["machine_report"] = fingerprint(report)
-        result["metrics"] = project_metrics(step.eval_spec, report)
-        if not result["metrics"]:
-            diagnostics["category"] = "report_missing" if report is None else "invalid_metrics"
-            result["error"] = "未采集到有效质量指标，请检查登记的报告来源和指标类型"
-            result["counts"]["failed"] = 1
+    elif step.eval_spec == RESEARCH_GOAL:
+        diagnostics["machine_report"] = diagnostics["stdout"]
+        result["attribution"] = project_goal(proc.stdout)
+    elif step.kind == "offline_eval":
+        _collect_offline(step.eval_spec, proc, scratch, result)
+        if passed and not result["metrics"]:
             return
     if step.kind not in {"logic_backend", "logic_frontend"}:
         result["counts"]["passed" if passed else "failed"] = 1
@@ -424,13 +453,23 @@ def _execute_step(
     result["diagnostics"]["stage"] = "collect"
     try:
         _collect_result(step, result, proc, scratch)
-    except (OSError, ValueError, OverflowError, RecursionError, AttributeError):
+    except (
+        OSError,
+        ValueError,
+        OverflowError,
+        RecursionError,
+        AttributeError,
+        KeyError,
+        TypeError,
+    ):
         result["counts"]["failed"] = 1
         result["diagnostics"]["category"] = "invalid_metrics"
         result["error"] = "未采集到有效质量指标，请核对报告格式与编码"
 
 
 def _step_identity(step: PlannedStep, index: int) -> tuple[str, str]:
+    if step.eval_spec == RESEARCH_GOAL:
+        return "eval:research-goal", "candidate_eval"
     if step.kind == "offline_eval" and step.eval_spec:
         return f"eval:{step.eval_spec.id}", "offline_eval"
     names = {
@@ -482,18 +521,41 @@ def _run_step(
     }
     if not missing:
         _execute_step(step, env=env, scratch=scratch / str(index), result=result)
+    if spec == RESEARCH_GOAL:
+        result["registry"] = deepcopy(PROTOCOL) | {"config_sha256": digest(step.command[1:])}
+    if spec == RESEARCH_GOAL and "attribution" not in result:
+        result["attribution"] = missing_goal(result["diagnostics"]["category"])
     log = {k: result[k] for k in ("name", "status", "counts", "exit_code", "diagnostics")}
     (run_dir.parent / result["log_path"]).write_text(
         json.dumps(log, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    if result["metrics"]:
-        target = run_dir / "artifacts" / str(index)
+    target = run_dir / "artifacts" / str(index)
+    if spec and spec.id in ADAPTERS:
+        detail = result.pop("case_detail", None)
+        if detail is None:
+            detail = project_cases(spec.id, None)
+            detail["reason"] = "missing_resource" if missing else "launch_error"
+        if spec.id == "agent-state":
+            detail["history"] = {"baseline_id": spec.baseline_id, "reason": "aggregate_only"}
+        result["case_summary"] = write_cases(detail, run_dir, index)
+    if "attribution" in result:
         target.mkdir()
+        (target / "attribution.json").write_text(
+            json.dumps(result["attribution"], ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    if result["metrics"]:
+        target.mkdir(exist_ok=True)
         (target / "metrics.json").write_text(
             json.dumps({"name": name, "metrics": result["metrics"]}, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
     return result
+
+
+def _gate_section(summary: dict[str, Any]) -> list[str]:
+    if "candidate_gate" in summary:
+        return ["", "## 候选准入", format_gate(summary["candidate_gate"])]
+    return []
 
 
 def _render_summary_md(summary: dict[str, Any]) -> str:
@@ -521,6 +583,8 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
             f"| {step['name']} | {step['status']} | {c['passed']}/{c['failed']}/{c['skipped']} "
             f"| {step['duration_ms'] if step['duration_ms'] is not None else '—'} | `{step['log_path']}` |"
         )
+    lines.extend(evidence_lines(summary))
+    lines.extend(_gate_section(summary))
     metric_steps = [s for s in summary["steps"] if s.get("metrics")]
     if metric_steps:
         lines.extend(["", "## 质量指标"])
@@ -614,7 +678,10 @@ def execute_plan(
         "summary_json": f"{run_id}/summary.json",
         "summary_md": f"{run_id}/summary.md",
         "steps": results,
+        "coverage": inventory(results),
     }
+    if plan.strict or any("attribution" in s for s in results):
+        summary["candidate_gate"] = candidate_gate(summary)
     (run_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -625,4 +692,5 @@ def execute_plan(
             summary[key] = str(out_root / summary[key])
         for step in results:
             step["log_path"] = str(out_root / step["log_path"])
-    return (1 if status == "failed" else 0), summary
+    rejected = plan.strict and not summary["candidate_gate"]["candidate_passed"]
+    return int(status == "failed" or rejected), summary

@@ -16,17 +16,18 @@ from qa_lib.baselines import (
     load_baselines,
 )
 from qa_lib.budget import preview_paid_item
+from qa_lib.candidate_gate import candidate_gate, format_gate
 from qa_lib.catalog import (
     BASELINE_PATH,
     DEFAULT_QA_OUT_ROOT,
+    EVAL_BY_ID,
     LOGIC_MODULES,
-    OFFLINE_EVALS,
     PAID_PREVIEWS,
     REPO_ROOT,
 )
 from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan, preview_plan
 
-SUBCOMMANDS = ("list", "plan", "run", "history", "compare")
+SUBCOMMANDS = ("gate", "list", "plan", "run", "history", "compare")
 
 
 def _print_json(data: Any) -> None:
@@ -44,6 +45,8 @@ def _format_catalog_text() -> str:
         "  ./scripts/qa run <模块...>                     按模块运行隔离逻辑回归",
         "  ./scripts/qa run --full                        全量逻辑回归（自动覆盖新增测试文件）",
         "  ./scripts/qa run --eval memory-check           运行白名单离线质量评测（0 新增模型 token）",
+        "  ./scripts/qa run --eval research-goal --strict  脚本演练与候选门禁",
+        "  ./scripts/qa gate <summary.json>                复核候选报告",
         "  ./scripts/qa run --check --build               单独运行静态门禁与前端 build",
         "  ./scripts/qa history [id]                      查看归档历史基线、前后数值与退步",
         "  ./scripts/qa compare [summary.json]            与归档基线做同口径对比",
@@ -54,7 +57,7 @@ def _format_catalog_text() -> str:
         counts = f"BE:{len(mod.backend_tests)} FE:{len(mod.frontend_tests)}"
         lines.append(f"  - {mod.name:12s} {mod.title}（{counts}）— {mod.description}")
     lines.extend(["", "离线质量评测白名单（--eval <id> 或 eval:<id>，0 新增模型 token）："])
-    for ev in OFFLINE_EVALS:
+    for ev in EVAL_BY_ID.values():
         lines.append(f"  - {ev.id:18s} {ev.title}")
     lines.extend(["", "付费/在线项目（仅预算预览，无硬限，启动前拒绝执行）："])
     for paid in PAID_PREVIEWS:
@@ -164,6 +167,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="按模块/离线评测/全量执行隔离回归")
     _add_selection_args(p_run)
+    p_run.add_argument("--strict", action="store_true", help="要求 research-goal 候选门禁通过")
+
+    p_gate = sub.add_parser("gate", help="只读重算 research-goal 候选准入")
+    p_gate.add_argument("summary_path", type=Path)
+    p_gate.add_argument("--json", action="store_true", help="以 JSON 输出")
 
     p_hist = sub.add_parser("history", help="查看 Git 归档的历史基线与典型前后/退步指标")
     p_hist.add_argument("filter_id", nargs="?", default=None, help="可选基线 ID 或 eval 目标名")
@@ -211,7 +219,7 @@ def _handle_list(as_json: bool) -> int:
                         "baseline_id": e.baseline_id,
                         "replay_approx_tokens": e.replay_approx_tokens,
                     }
-                    for e in OFFLINE_EVALS
+                    for e in EVAL_BY_ID.values()
                 ],
                 "paid_previews": [preview_paid_item(p) for p in PAID_PREVIEWS],
             }
@@ -269,6 +277,7 @@ def _handle_plan_or_run(args: argparse.Namespace, *, is_plan: bool) -> int:
         allow_paid=bool(args.allow_paid),
         max_tokens=args.max_tokens,
         out_root=args.out_dir,
+        strict=not is_plan and args.strict,
     )
     try:
         plan = build_plan(req, repo_root=REPO_ROOT)
@@ -314,6 +323,16 @@ def _strict_compare(target: Path, baseline: Path) -> dict[str, Any]:
     result = compare_run_to_baselines(summary, entries, strict=True)
     json.dumps(result, allow_nan=False)
     return result
+
+
+def _handle_gate(args: argparse.Namespace) -> int:
+    summary = json.loads(args.summary_path.read_bytes(), object_pairs_hook=_unique_fields)
+    result = candidate_gate(summary)
+    if args.json:
+        _print_json(result)
+    else:
+        print(format_gate(result))
+    return 0 if result["candidate_passed"] else 1
 
 
 def _handle_compare(args: argparse.Namespace) -> int:
@@ -373,6 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         "plan": lambda: _handle_plan_or_run(args, is_plan=True),
         "run": lambda: _handle_plan_or_run(args, is_plan=False),
         "history": lambda: _handle_history(args),
+        "gate": lambda: _handle_gate(args),
         "compare": lambda: _handle_compare(args),
     }
     handler = handlers.get(args.command)
@@ -388,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
             OverflowError,
             RecursionError,
         ):
-            if args.command not in ("history", "compare"):
+            if args.command not in ("history", "compare", "gate"):
                 raise
             return _emit_error("无法读取报告或基线，请核对文件和 JSON 结构", as_json=args.json)
     print(_format_catalog_text())
