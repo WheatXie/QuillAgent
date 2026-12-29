@@ -239,6 +239,13 @@ def classify(node: "Node", title: "Node") -> tuple[str, list[str]]:
         reasons.append("filter")
     if policy.REVIEW.search(raw):
         reasons.append("mixed")
+    if re.search(
+        r"点回|点开|右侧|打开|先在「|点一下|进入「|文件栏|点回答|点「|选「|"
+        r"截图|图中的|下方|行距|勾选|侧边|切到|从「|在「|下载|边注|原件|"
+        r"指针|上方|看原文|导入|单篇|约定|左侧|复跑|批注|对话框|绘图|图形|图像|点选|复现实验|标记|下拉",
+        raw,
+    ):
+        reasons.append("instruction")
     return role, reasons
 
 
