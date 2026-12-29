@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from copy import deepcopy
@@ -16,6 +17,7 @@ if str(EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(EVAL_DIR))
 
 from compression_paired import (  # noqa: E402 引导 eval 目录路径后导入
+    _LEGACY_WORKER,
     DEFAULT_DATASET,
     DEFAULT_OLD_COMMIT,
     DEFAULT_SNAPSHOT,
@@ -239,6 +241,9 @@ def test_full_paired_replay_matches_snapshot_and_cli_contract() -> None:
     assert proc.stderr == ""
     report: dict[str, Any] = json.loads(proc.stdout)
 
+    for item in json.loads(DEFAULT_DATASET.read_bytes())["questions"]:
+        assert item["question"] not in proc.stdout
+        assert json.dumps(item["question"]) not in proc.stdout
     meta = report["meta"]
     assert meta["kind"] == "offline_paired_replay"
     assert meta["legacy_isolated_import"] is True
@@ -279,3 +284,49 @@ def test_full_paired_replay_matches_snapshot_and_cli_contract() -> None:
     frozen = json.loads(DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
     rebuilt = build_snapshot_record(report)
     assert rebuilt == frozen
+
+
+@pytest.mark.parametrize("payload", [b"", b"{}", b"not-json", None])
+def test_legacy_input_errors_are_redacted(payload: bytes | None, tmp_path: Path) -> None:
+    """空输入、缺题、解析失败或缺少参数应恒定报错，不展示题号或题文。"""
+    tools = tmp_path / "tools.json"
+    tools.write_text('{"questions":{"sk-sentinel":{"calls":[]}}}')
+    args = [] if payload is None else [str(REPO_ROOT / "backend/src"), str(tools)]
+    proc = subprocess.run(
+        [sys.executable, "-B", "-c", _LEGACY_WORKER, *args],
+        input=payload or b"",
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode != 0 and not proc.stdout
+    assert proc.stderr == b"invalid replay input\n"
+
+
+def test_legacy_child_uses_pipe_and_drops_query(tmp_path: Path) -> None:
+    """检查子进程的命令行和返回消息，不把查询传回父进程。"""
+    synth_path = _synthetic_tools_payload(tmp_path / "tools.json")
+    code = """
+import sys
+from compression_paired import DEFAULT_OLD_COMMIT,REPO_ROOT,_replay_legacy_commit
+from pathlib import Path
+marker="sk-"+"sentinel-query"
+def audit(event,args):
+    if event=="subprocess.Popen" and marker in str(args[1]):
+        raise RuntimeError("query in argv")
+sys.addaudithook(audit)
+result=_replay_legacy_commit(repo_root=REPO_ROOT,old_commit=DEFAULT_OLD_COMMIT,tools_path=Path(sys.argv[1]),questions_text={"q-synth":marker})
+assert marker not in str(result)
+"""
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", code, str(synth_path)],
+        cwd=EVAL_DIR,
+        env={
+            "PATH": os.defpath,
+            "PYTHONPATH": str(REPO_ROOT / "backend/src"),
+            "PYTHON_DOTENV_DISABLED": "1",
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert not result.stdout and not result.stderr
