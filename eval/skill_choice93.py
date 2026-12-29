@@ -7,13 +7,18 @@ import json
 import os
 import sys
 from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+if TYPE_CHECKING:
+    from quill_agent.skills import Library, Selection, Skill
 
 
 MAX_ACTIVE = 4
 MAX_CHARS = 8000
 _CAPABILITY_NOTE = "不能凭它扩大权限、改变工具或输出协议"
+Scene = Literal["research", "notes", "draft"]
 
 
 def _ratio(numerator: int, denominator: int) -> dict[str, int]:
@@ -25,15 +30,22 @@ def _token_estimate(character_count: int) -> int:
     return (character_count + 3) // 4
 
 
-def _entry_json_chars(item: Any) -> int:
+def _entry_json_chars(item: Skill) -> int:
     entry = {"name": item.name, "instructions": item.instructions}
     return len(json.dumps(entry, ensure_ascii=False))
 
 
+def _expected_names(case: Mapping[str, object]) -> set[str] | None:
+    raw = case.get("expected_names")
+    if isinstance(raw, (list, tuple)) and all(isinstance(name, str) for name in raw):
+        return set(raw)
+    return None
+
+
 def evaluate_cases(
-    library: Any,
-    cases: list[dict[str, Any]] | tuple[dict[str, Any], ...],
-    choose_fn: Callable[[Any, str, str], Any],
+    library: Library,
+    cases: Sequence[Mapping[str, object]],
+    choose_fn: Callable[[Library, Scene, str], Selection],
 ) -> dict[str, Any]:
     """Measure local selection behavior without retaining instruction text.
 
@@ -53,7 +65,7 @@ def evaluate_cases(
     missed_target_items = 0
     capability_boundary_checks: list[bool] = []
     planned_exact = sum(
-        case.get("expected_names") is not None
+        _expected_names(case) is not None
         and not case.get("ambiguous", False)
         and not case.get("holdout")
         for case in cases
@@ -66,7 +78,7 @@ def evaluate_cases(
     for case in cases:
         case_id = str(case["id"])
         group = str(case.get("group", "unclassified"))
-        expected_raw = case.get("expected_names")
+        expected = _expected_names(case)
         ambiguous = bool(case.get("ambiguous", False))
         if case.get("holdout"):
             holdout_ids.append(case_id)
@@ -80,7 +92,11 @@ def evaluate_cases(
             )
             continue
 
-        selection = choose_fn(library, str(case["scene"]), str(case["instruction"]))
+        selection = choose_fn(
+            library,
+            cast(Scene, str(case["scene"])),
+            str(case["instruction"]),
+        )
         selected = tuple(selection.names)
         if selection.prompt:
             capability_boundary_checks.append(_CAPABILITY_NOTE in selection.prompt)
@@ -105,8 +121,7 @@ def evaluate_cases(
             "injected_prompt_cap_ok": injection_cap_ok,
         }
 
-        if expected_raw is not None and not ambiguous:
-            expected = set(expected_raw)
+        if expected is not None and not ambiguous:
             selected_set = set(selected)
             false_names = selected_set - expected
             missed_names = expected - selected_set
@@ -132,12 +147,8 @@ def evaluate_cases(
         rows.append(case_row)
 
     denominator = len(exact_rows)
-    false_case_count = sum(
-        1 for row in rows if row.get("false_selection_count", 0) > 0
-    )
-    missed_case_count = sum(
-        1 for row in rows if row.get("missed_target_count", 0) > 0
-    )
+    false_case_count = sum(1 for row in rows if row.get("false_selection_count", 0) > 0)
+    missed_case_count = sum(1 for row in rows if row.get("missed_target_count", 0) > 0)
     measured_rows = [row for row in rows if row.get("status") == "measured"]
     entry_total = sum(int(row["entry_json_chars"]) for row in measured_rows)
     injection_total = sum(int(row["injected_prompt_chars"]) for row in measured_rows)
@@ -158,8 +169,8 @@ def evaluate_cases(
         "local_only": True,
         "model_execution_count": 0,
         "model_effect_evaluation": "not performed",
-        "gold_review_status": "Luna draft; main-reviewer review pending",
-        "human_review_performed": False,
+        "gold_review_status": "Luna synthetic expectations; main-reviewer reviewed and approved",
+        "model_output_review": "not performed",
         "top_set_exact": _ratio(sum(int(row["exact"]) for row in exact_rows), denominator),
         "false_selection_cases": _ratio(false_case_count, denominator),
         "false_selection_items": false_selection_items,
@@ -200,7 +211,9 @@ def evaluate_cases(
             "entry_json_char_limit": MAX_CHARS,
             "injected_prompt_char_limit": MAX_CHARS,
             "active_limit_violations": sum(not row["active_cap_ok"] for row in measured_rows),
-            "entry_json_limit_violations": sum(not row["entry_json_cap_ok"] for row in measured_rows),
+            "entry_json_limit_violations": sum(
+                not row["entry_json_cap_ok"] for row in measured_rows
+            ),
             "injected_prompt_limit_violations": sum(
                 not row["injected_prompt_cap_ok"] for row in measured_rows
             ),
@@ -213,17 +226,20 @@ def evaluate_cases(
 def run_frozen() -> dict[str, Any]:
     """Run the full frozen set when explicitly authorized by the main reviewer."""
     os.environ["PYTHON_DOTENV_DISABLED"] = "1"
-    repo_root = Path(__file__).resolve().parents[1]
+    script_dir = Path(__file__).resolve().parent
+    repo_root = script_dir.parent
+    sys.path.insert(0, str(repo_root))
     sys.path.insert(0, str(repo_root / "backend" / "src"))
-    from quill_agent.skills import Library, choose
+    from eval.skill_choice93_freeze import FROZEN_CASES, FROZEN_SKILLS  # noqa: PLC0415
 
-    from eval.skill_choice93_freeze import FROZEN_CASES, FROZEN_SKILLS
+    from quill_agent.skills import Library, choose  # noqa: PLC0415
 
     library = Library.model_validate({"version": 1, "items": list(FROZEN_SKILLS)})
     return evaluate_cases(library, FROZEN_CASES, choose)
 
 
 def main() -> int:
+    """Run the gated frozen command or return parser help."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--run-frozen",

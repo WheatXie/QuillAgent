@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from eval.skill_choice93 import evaluate_cases
+
 from quill_agent import skills
 
 
@@ -21,6 +22,7 @@ def _skill(name: str, *, triggers: list[str] | None = None, **changes: object) -
 
 
 def test_synthetic_cases_report_exact_set_false_selection_and_no_prompt_text() -> None:
+    """Summarize a clean target and a negative-control false selection."""
     library = skills.Library(
         version=1,
         items=[
@@ -54,7 +56,12 @@ def test_synthetic_cases_report_exact_set_false_selection_and_no_prompt_text() -
     assert report["false_selection_cases"] == {"numerator": 1, "denominator": 2}
     assert report["missed_target_cases"] == {"numerator": 0, "denominator": 2}
     assert report["model_execution_count"] == 0
-    assert report["gold_review_status"] == "Luna draft; main-reviewer review pending"
+    assert (
+        report["gold_review_status"]
+        == "Luna synthetic expectations; main-reviewer reviewed and approved"
+    )
+    assert report["model_output_review"] == "not performed"
+    assert "human_review_performed" not in report
     assert report["capability_boundary"]["schema_has_tool_or_permission_fields"] is False
     assert report["capability_boundary"]["selected_prompts_include_capability_boundary"] is True
     assert report["capability_boundary"]["external_calls"] == 0
@@ -62,6 +69,7 @@ def test_synthetic_cases_report_exact_set_false_selection_and_no_prompt_text() -
 
 
 def test_real_choose_separates_entry_json_and_full_injection_lengths() -> None:
+    """Count entry JSON and the full injected string independently."""
     library = skills.Library(
         version=1,
         items=[
@@ -91,6 +99,7 @@ def test_real_choose_separates_entry_json_and_full_injection_lengths() -> None:
 
 
 def test_real_choose_enforces_four_item_cap_for_synthetic_explicit_targets() -> None:
+    """Keep the synthetic selection within the configured four-skill ceiling."""
     names = ["cap-a", "cap-b", "cap-c", "cap-d", "cap-e"]
     library = skills.Library(version=1, items=[_skill(name) for name in names])
     instruction = "Use " + " ".join(f"@{name}" for name in names) + "."
@@ -111,10 +120,15 @@ def test_real_choose_enforces_four_item_cap_for_synthetic_explicit_targets() -> 
 
 
 def test_ambiguous_and_slash_holdout_use_separate_denominators() -> None:
+    """Do not score ambiguous intent or execute the slash holdout."""
     library = skills.Library(version=1, items=[_skill("base", always=True)])
     calls: list[str] = []
 
-    def observe(library: skills.Library, scene: str, instruction: str) -> skills.Selection:
+    def observe(
+        library: skills.Library,
+        scene: skills.Scene,
+        instruction: str,
+    ) -> skills.Selection:
         calls.append(instruction)
         return skills.choose(library, scene, instruction)
 
