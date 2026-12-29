@@ -75,6 +75,10 @@ _EDIT = re.compile(
     r"改稿|编辑稿|修改.{0,8}(稿|段|句|标题|摘要|结论)|润色|改写|重写|排版|替换|\b(?:rewrite|revise|edit)\b",
     re.I,
 )
+_REWORD = re.compile(
+    r"^\s*请?(?:帮我)?(?:把|将)\s*(?:第?\s*[\d一二三四五六七八九十]+\s*页的?)?"
+    r"(?:标题|摘要|草稿|文稿|段落|原句|选区)[^。？！?!，,]{0,40}改[为成]\s*\S"
+)
 _ART = re.compile(r"手绘|画[一只个幅张]|插画|素描|\b(?:sketch|illustrate)\b", re.I)
 _DRAW = re.compile(
     r"(?:画|加|绘制|标出).{0,9}(?:框|圈|箭头|线|图)|框出|圈出|圈起来|\bdraw (?:a |an )?(?:circle|rectangle|arrow|box)(?! plot)\b",
@@ -99,7 +103,10 @@ def actions(question: str) -> list[str]:
         question
     ):
         return []
-    if _EDIT.search(question):
+    instruction = re.sub(r'[“"「‘][^”"」’]+[”"」’]', "…", question)
+    if (_EDIT.search(instruction) or _REWORD.match(instruction)) and not re.search(
+        r"怎么|如何|不需要修改|无需改|禁止修改|原文(?:提到|说|写道)", instruction
+    ):
         return ["edit"]
     if _DRAW.search(question):
         return ["draw", "annotate"]

@@ -742,3 +742,35 @@ def test_compare_shape_and_selected_ids(desk: _StreamEnv) -> None:
         await desk.engine.dispose()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "请把第1页标题里的 ‘旧’ 改为 ‘新’",
+        "将摘要中的“First”改成“Second”",
+        "把标题改成“New title”",
+        "润色段落",
+        "修改草稿",
+    ],
+)
+def test_direct_edit_intent(question: str) -> None:
+    """只对明确改写论文的指令提供预演。"""
+    assert reading.actions(question) == ["edit"]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "把检索改为单篇",
+        "怎么修改标题？",
+        "请解释如何把标题改为“新标题”",
+        "原文提到‘把标题里的旧改为新’，这是什么意思？",
+        "只读，帮我把标题改为新标题",
+        "不要把标题改成结论",
+        "不需要修改草稿",
+    ],
+)
+def test_no_edit_intent(question: str) -> None:
+    """设置、引用、方法提问和否定句都不发起改稿。"""
+    assert not reading.actions(question)

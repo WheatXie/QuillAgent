@@ -10,7 +10,7 @@ from .types import Box, Draft, Paragraph
 
 _MAX_LINES = 4
 _MAX_CHARS = 600
-_QUOTED = re.compile(r'[“"「]([^”"」]+)[”"」]')
+_QUOTED = re.compile(r'[“"「‘]([^”"」’]+)[”"」’]')
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,5 +171,7 @@ def _originals(question: str) -> list[str]:
     return [
         match[1]
         for match in _QUOTED.finditer(question)
-        if not re.search(r'(?:改|改写|替换|换|润色|[”"」]\s*)[为成]\s*$', question[: match.start()])
+        if not re.search(
+            r'(?:改|改写|替换|换|润色|[”"」’]\s*)[为成]\s*$', question[: match.start()]
+        )
     ]

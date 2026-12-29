@@ -340,7 +340,11 @@ def test_research_edit_page_scope() -> None:
     assert [b["text"] for b in space.context()["blocks"]] == ["Alpha", "Beta", "Gamma"]
     with pytest.raises(op.RevisionError):
         space.lookup("Elsewhere")
-    for question, quote in [("逐段润色第1页", "Beta"), ("替换“Beta”为“Alpha”", "")]:
+    for question, quote in [
+        ("逐段润色第1页", "Beta"),
+        ("替换“Beta”为“Alpha”", ""),
+        ("把标题里的 ‘Beta’ 改为 ‘Alpha’", ""),
+    ]:
         space = _research_edit(question, "Alpha", "Private Beta", "Gamma", quote=quote)
         assert [b["text"] for b in space.context()["blocks"]] == ["Beta"]
     space = _research_edit("润色第1页的选区", "Alpha", "Beta")
