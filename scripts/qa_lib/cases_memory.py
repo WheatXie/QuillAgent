@@ -102,6 +102,13 @@ def _group(
                     },
                 }
             )
+        if (dataset, policy) in {("memory.check.v1", "memory"), ("memory.blind_40.v1", "208dbaa")}:
+            expected, picked = set(row["expected"]), set(row[policy])
+            trials[-1]["measurements"] = {
+                "targets": len(expected),
+                "picked": len(picked),
+                "hits": len(expected & picked),
+            }
     return Group(
         dataset,
         digest({s: SPLITS[s] for s in splits}),
@@ -271,7 +278,16 @@ TOOLS = "e84c693d54b46651e7ef0ae07456458bc71aa244a270eb088a3cff90dc4c0830"
 
 def _visibility(qid: str, policy: str, row: Row, raw: Row) -> Row:
     # q11–q24 的数字前缀在登记集合内唯一，长描述不进入台账。
-    task = {"task_id": qid[:3]}
+    task: Row = {"task_id": qid[:3]}
+    if policy in ("208dbaa_default", "duplicates", "current"):
+        m = {"approx_tokens": row["approx_tokens"]}
+        if row["answerable"] and policy == "208dbaa_default":
+            m["visible"] = row["visible_count"]
+            m["required"] = row["required_count"]
+        elif row["answerable"]:
+            m["visible"] = len(row["visible"])
+            m["required"] = len(row["missing"]) + m["visible"]
+        task["measurements"] = m
     if not row["answerable"]:
         return task | {"status": "skipped", "reason": "measurement_only"}
     if row["all"]:
