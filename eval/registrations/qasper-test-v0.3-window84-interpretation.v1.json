@@ -1,0 +1,45 @@
+{
+  "supplement_id": "qasper-test-v0.3-window84-interpretation.v1",
+  "revision": 1,
+  "status": "frozen_pre_execution_interpretation",
+  "recorded_at_utc": "2026-12-29T09:50:43Z",
+  "base_protocol": {
+    "protocol_id": "qasper-test-v0.3-window83.v1",
+    "canonical_sha256": "6cf828dfb37219d9a299d306338113dcadc6ae2fa38ddf906acc7d59f8e4d271",
+    "structure_receipt_id": "qasper-test-v0.3-window83-structure.v1"
+  },
+  "scope": "Interpret only the distinction between logical three-arm candidate use and physical retrieval calls. All source choices, qualification rules, metrics, cost limits, statistical rules, and stop conditions remain those of the base protocol.",
+  "locked_interpretation": {
+    "questions_qualified_before_retrieval": 1289,
+    "questions_excluded_before_retrieval": 162,
+    "questions_total_for_qualification": 1451,
+    "physical_bm25_calls_per_eligible_question": {
+      "A": 1,
+      "B": 1,
+      "C_additional": 0,
+      "total": 2
+    },
+    "physical_bm25_calls_total": 2578,
+    "B_candidate_sequences_shared_with_C": 1289,
+    "logical_arm_candidate_uses_per_eligible_question": 3,
+    "logical_arm_candidate_uses_total": 3867,
+    "accounting_rule": "Derive physical calls, shared B/C sequence count, and logical arm uses from the frozen eligible denominator. Never describe logical uses as physical retrieval calls."
+  },
+  "reason": "The base protocol's budget vector says three retrieval calls per eligible question while its C-arm definition requires exact reuse of B's retrieved ordered hit list. The physical-call interpretation above gives effect to both requirements without changing the frozen protocol or its decision gates.",
+  "pre_run_review": {
+    "review_status": "approved_for_interpretation_only",
+    "reviewed_at_utc": "2026-12-29T09:50:43Z",
+    "formal_run_authorized": false
+  },
+  "execution_history_at_freeze": {
+    "formal_run_started": false,
+    "physical_test_retrieval_calls": 0,
+    "test_scores_computed": 0,
+    "external_model_calls": 0
+  },
+  "constraints": [
+    "This supplement does not authorize access to the held-out test source or execution of retrieval or scoring.",
+    "The base registration and its canonical digest remain unchanged.",
+    "No other protocol choice, denominator, cost cap, threshold, interval, seed, or stop condition is changed."
+  ]
+}
