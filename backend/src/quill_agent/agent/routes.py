@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -235,13 +235,18 @@ async def decide_approval(
 
 
 @router.get("/model-settings/models")
-async def list_models(
-    base_url: str | None = None,
-    api_key: str | None = None,
-) -> list[str]:
-    """拉上游的模型列表。给了地址与 Key 就用表单里的，否则用已保存的。"""
+async def list_saved_models(request: Request) -> list[str]:
+    """兼容旧客户端的无参数请求，只用已保存的配置。"""
+    return await list_models(request, schemas.TestModelSettings())
+
+
+@router.post("/model-settings/models")
+async def list_models(request: Request, form: schemas.TestModelSettings) -> list[str]:
+    """临时地址与 Key 只从请求体接收，缺省时按同源规则沿用已保存的配置。"""
+    if request.scope.get("query_string"):
+        raise ApiError(ErrorCode.SETTINGS_INVALID, "请通过 POST 请求体提交模型配置")
     try:
-        current = settings.resolve_list_settings(base_url=base_url, api_key=api_key)
+        current = settings.resolve_list_settings(base_url=form.base_url, api_key=form.api_key)
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc
     try:

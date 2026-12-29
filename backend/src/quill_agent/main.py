@@ -574,26 +574,30 @@ def schedule_purge(deleted: FileRow) -> None:
 
 @app.exception_handler(RequestValidationError)
 async def on_input_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """选文和待审偏好可能包含敏感输入，拒绝时不携带请求值。"""
-    if "/mcp/" in request.url.path:
-        return JSONResponse({"detail": "请核对工具参数和授权"}, status_code=422)
-    if request.url.path.endswith(("/arxiv/search", "/arxiv/import")):
-        return JSONResponse(
-            {"detail": "请只提交公开主题词或有效候选编号，并核对本次授权"}, status_code=422
-        )
-    if request.url.path.endswith("/memory/items"):
-        return JSONResponse(
-            {"detail": "请核对项目约定名称、取值和来源，仅支持短术语或单位。"}, status_code=422
-        )
-    if (
+    """设置、选文和待审偏好可能包含敏感输入，拒绝时不携带请求值。"""
+    if request.url.path in {
+        "/api/model-settings",
+        "/api/model-settings/models",
+        "/api/model-settings/test",
+        "/api/retrieval-settings",
+        "/api/retrieval-settings/test",
+    }:
+        detail = "请核对模型配置的字段和格式"
+    elif "/mcp/" in request.url.path:
+        detail = "请核对工具参数和授权"
+    elif request.url.path.endswith(("/arxiv/search", "/arxiv/import")):
+        detail = "请只提交公开主题词或有效候选编号，并核对本次授权"
+    elif request.url.path.endswith("/memory/items"):
+        detail = "请核对项目约定名称、取值和来源，仅支持短术语或单位。"
+    elif (
         request.url.path.endswith("/turns/stream")
         and isinstance(exc.body, dict)
         and "reading_context" in exc.body
     ):
-        return JSONResponse(
-            {"detail": "会话请求参数无效，请核对当前文件、选区和授权"}, status_code=422
-        )
-    return await request_validation_exception_handler(request, exc)
+        detail = "会话请求参数无效，请核对当前文件、选区和授权"
+    else:
+        return await request_validation_exception_handler(request, exc)
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 @app.exception_handler(ApiError)
