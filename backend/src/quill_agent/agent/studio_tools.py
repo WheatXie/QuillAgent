@@ -55,25 +55,30 @@ def definitions(snapshot: reading.Snapshot | None, question: str) -> tuple[ToolD
         return ()
     tools: list[ToolDefinition] = [] if snapshot.payload else [_READ]
     if allowed := reading.actions(question):
-        tools.append(
-            {
-                "type": "function",
-                "function": {
-                    "name": NAME,
-                    "description": "仅在用户明确要求改动时单独调用一次。对当前 PDF 预演批注 annotate、图形 draw、手绘 illustrate 或文稿编辑 edit。宿主按用户原话规划，用户审批前不落笔。含糊指代请先澄清，禁止声称已写入。",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "action": {"type": "string", "enum": allowed},
-                            "page": {"type": "integer", "minimum": 1},
-                        },
-                        "required": ["action"],
-                        "additionalProperties": False,
-                    },
-                },
-            }
-        )
+        tools.append(proposal(allowed))
     return tuple(tools)
+
+
+def proposal(allowed: list[str]) -> ToolDefinition:
+    """只公布本次决策允许的动作。"""
+    return {
+        "type": "function",
+        "function": {
+            "name": NAME,
+            "description": "按用户指定的形状，只在要改的那一处预演 draw 一次，等待审批。"
+            if allowed == ["draw"]
+            else "仅在用户明确要求改动时单独调用一次。对当前 PDF 预演批注 annotate、图形 draw、手绘 illustrate 或文稿编辑 edit。宿主按用户原话规划，用户审批前不落笔。含糊指代请先澄清，禁止声称已写入。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": allowed},
+                    "page": {"type": "integer", "minimum": 1},
+                },
+                "required": ["action"],
+                "additionalProperties": False,
+            },
+        },
+    }
 
 
 def _failure(exc: ApiError) -> str:
@@ -301,6 +306,8 @@ class Session:
 
     def _check_request(self, args: ProposalArgs, question: str) -> Redirect | None:
         narrowed, self.redirected = self.redirected, None
+        if narrowed and args.action != "draw":
+            raise ValueError
         if narrowed and args.page and args.page != narrowed.focus.page:
             raise AmbiguousError
         if args.action not in reading.actions(narrowed.original if narrowed else question):

@@ -14,7 +14,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from quill_agent.agent.trace_store import Factory
 from quill_agent.db.models import RunSteering, TraceRow, utcnow
 from quill_agent.errors import ApiError, ErrorCode
-from quill_agent.model_providers.client import ToolCompletion
 
 LIMIT = 16
 TOTAL_CHARS = 4096
@@ -223,13 +222,13 @@ class Inbox:
             self.applied.append(row.content)
             self._emit(row)
 
-    async def decide(
+    async def decide[T](
         self,
         step: int,
-        call: Callable[[Sequence[str]], Coroutine[Any, Any, ToolCompletion]],
-    ) -> ToolCompletion:
+        call: Callable[[Sequence[str]], Coroutine[Any, Any, T]],
+    ) -> T:
         """在主模型请求副本末尾注入，不改变工具配对或断点的用户消息切分位置。"""
-        request: asyncio.Task[ToolCompletion] | None = None
+        request: asyncio.Task[T] | None = None
         async with self.lock:
             if not self.active or self.stopping:
                 raise asyncio.CancelledError
@@ -237,7 +236,7 @@ class Inbox:
             batch = self.pending
             instructions = [*self.applied, *(row.content for row in batch)]
             if batch:
-                # 先进入 provider，再确认采用。锁内仅等本机事务，后续输入属于下一次决策。
+                # 先进入决策（含宿主澄清），再确认采用。锁内仅等本机事务，后续输入属于下一次决策。
                 request = asyncio.Task(
                     call(instructions), loop=asyncio.get_running_loop(), eager_start=True
                 )

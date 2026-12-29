@@ -1045,8 +1045,10 @@ def _hold_first_decision(
     *,
     allowed: bool,
     initial: ToolCompletion | None = None,
+    next_action: str = "draw",
 ) -> tuple[asyncio.Event, asyncio.Event]:
     first, release = asyncio.Event(), asyncio.Event()
+    intermediate = next_action in {"list_files", "read_annotations"}
 
     async def respond(
         _settings: object,
@@ -1054,6 +1056,7 @@ def _hold_first_decision(
         *,
         tools: Sequence[ToolDefinition] | None = None,
     ) -> ToolCompletion:
+        nonlocal intermediate
         if not first.is_set():
             first.set()
             await release.wait()
@@ -1061,8 +1064,15 @@ def _hold_first_decision(
                 _call("list_files") if allowed else ToolCompletion("完成", "", (), USAGE)
             )
         assert messages[-1]["content"] == update
-        assert ("propose_studio" in str(tools)) is allowed
-        return _call("propose_studio", action="draw")
+        offered = {item["function"]["name"]: item["function"] for item in tools or ()}
+        assert ("propose_studio" in offered) is allowed
+        if allowed:
+            props = offered["propose_studio"]["parameters"]["properties"]
+            assert props["action"]["enum"] == ["draw"]
+        if intermediate:
+            intermediate = False
+            return _call(next_action)
+        return _call("propose_studio", action="annotate" if next_action == "annotate" else "draw")
 
     monkeypatch.setattr(graph, "complete_with_tools", respond)
 
@@ -1090,6 +1100,7 @@ async def _steer_before_decision(
     [
         ("rose", [[0.48, 0.28], [0.72, 0.52]], "preview"),
         ("rose", [[0.5, 0.3], [0.7, 0.5]], "box"),
+        ("rose", [[0.5, 0.3], [0.7, 0.5]], "annotate"),
         ("rose", [[0.12, 0.21], [0.28, 0.39]], "blocked"),
         ("rose", [[0.8, 0.8], [0.9, 0.9]], "blocked"),
         ("rose", [[0.25, 0.28], [0.95, 0.52]], "blocked"),
@@ -1111,6 +1122,11 @@ def test_redirect_only_other_mark(
         _KEEP_BLUE,
         allowed=True,
         initial=ToolCompletion("候选", "", (), USAGE) if expected == "box" else None,
+        next_action={
+            "preview": "list_files",
+            "box": "read_annotations",
+            "annotate": "annotate",
+        }.get(expected, "draw"),
     )
     sent = _mock(monkeypatch, _tool({"op": "draw", "shape": shape, "points": points}))
 
@@ -1133,6 +1149,10 @@ def test_redirect_only_other_mark(
             assert (await api.get(path)).json()[0]["status"] == "applied"
             if expected == "clarify":
                 assert not sent and "请选中" in result
+                nodes = (await api.get(path.removesuffix("/steer"))).json()["nodes"]
+                assert sum(n["kind"] == "model" for n in nodes) == 1
+            elif expected == "annotate":
+                assert not sent and "studio_invalid" in result
             else:
                 assert (
                     len(sent) == 1 and "目标内容" in str(sent[0]) and "保护内容" not in str(sent[0])
