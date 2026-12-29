@@ -485,7 +485,8 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
         if pause_id is not None:
             await pauses.consume(db, session_id, pause_id)
         assistant.memory_excluded = bool(
-            governance.declaration(content)
+            (policy and policy.checklist)
+            or governance.declaration(content)
             or (research_context and not research_context["enabled"])
             or not await governance.enabled(db, row)
         )

@@ -1,5 +1,6 @@
 """对话中的项目步骤审阅。项目约定和步骤共用乐观锁与记忆总开关。"""
 
+import re
 from collections.abc import Sequence
 from hashlib import sha256
 from typing import Any, Literal
@@ -296,3 +297,39 @@ async def review(
     result = await review(db, session_id)
     await db.commit()
     return result
+
+
+def _task(question: str) -> str:
+    if re.search(
+        r"不(?:要|必|用|再)|别再|禁止|无需|写入|保存|运行|执行|[“”`「」]|\b(?:not|never|save|run)\b",
+        question,
+        re.I,
+    ):
+        return ""
+    if re.search(r"冲突|矛盾|不一致|conflict", question, re.I):
+        return "paper_conflict_review"
+    if re.search(r"局限|证据不足|证据边界|limitations?", question, re.I):
+        return "evidence_limit_review"
+    if re.search(r"比较|对比|compare", question, re.I):
+        numeric = re.search(
+            r"数值|单位|加速比|速度|延迟|内存|压力|耗时|吞吐|准确率|指标|latency|units?|speed|memory",
+            question,
+            re.I,
+        )
+        return "numeric_research_comparison" if numeric else "research_comparison"
+    return ""
+
+
+def checklist(view: View, question: str, file_id: str | None) -> str:
+    """只选择本轮适用的固定短语，历史和工具输出均不参与任务判定。"""
+    actions = procedures.TASKS.get(_task(question), set())
+    labels = [
+        item.label
+        for item in view.items
+        if item.status == "approved"
+        and item.action in actions
+        and (not file_id or all(s.file_id == file_id for s in item.sources))
+    ]
+    if not labels:
+        return ""
+    return "只读核对建议（以本轮要求为准，不提供证据或操作授权）" + "、".join(labels) + "。"

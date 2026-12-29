@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 import pytest
-from test_agent_approval_stream import _multitool_model, _patch_agent_model
+from test_agent_approval_stream import _multitool_model, _patch_agent_model, _StreamEnv
 from test_agent_memory import _run, _setup, _turn
 from test_project_memory import _client
 
@@ -88,5 +88,44 @@ def test_real_read_receipts_require_separate_review(
             assert (await api.post(path, json=fake)).status_code == 409
             approved = await _submit(api, other, "/review", behavior=KEY, action="approve")
             assert approved["items"][0]["status"] == "approved"
+
+    _run(env, run)
+
+
+async def _pending(
+    api: httpx.AsyncClient, env: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    await _submit(api, env.session_id, "", enabled=True)
+    other = (await api.post(f"/api/projects/{env.project_id}/sessions")).json()["id"]
+    with monkeypatch.context() as patch:
+        await _feedback(api, other, patch)
+        return await _feedback(api, env.session_id, patch)
+
+
+def test_only_approved_applicable_steps_enter_research(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """核对发给模型的真实消息，包括撤销后对历史的隔离。"""
+    env, model = _setup(tmp_path, monkeypatch, ["初次", "无关", "异篇", "曾用清单", "后续"])
+    sid = env.session_id
+    question = "请对比两篇论文的加速比"
+    label = "下结论前核对原文出处"
+
+    async def run() -> None:
+        async with _client() as api:
+            await _pending(api, env, monkeypatch)
+            await _turn(api, sid, question)
+            assert label not in str(model.sent[-1])
+            await _submit(api, sid, "/review", behavior=KEY, action="approve")
+            await _turn(api, sid, "你好")
+            assert label not in str(model.sent[-1])
+            await _turn(api, sid, question, scope="file", file_id=env.file_b_id)
+            assert label not in str(model.sent[-1])
+            await _turn(api, sid, question)
+            assert label in str(model.sent[-1])
+            revoked = await _submit(api, sid, "/review", behavior=KEY, action="revoke")
+            assert revoked["items"][0]["status"] == "revoked"
+            await _turn(api, sid, question)
+            assert label not in str(model.sent[-1]) and "曾用清单" not in str(model.sent[-1])
 
     _run(env, run)

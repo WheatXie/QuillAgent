@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
-from quill_agent.agent import agreements, terminology
+from quill_agent.agent import agreements, procedure_review, terminology
 from quill_agent.db.models import File, MemoryGate, Message, Project, Session
 
 _LABELS = {
@@ -58,6 +58,7 @@ class Policy:
     revision: int | None = None
     fingerprint: str | None = None
     generation: str = ""
+    checklist: str = ""
 
     @property
     def ids(self) -> tuple[str, ...]:
@@ -66,6 +67,7 @@ class Policy:
 
     def brief(self, local: str) -> str:
         """本轮要求与会话约定优先，项目偏好无证据效力和操作授权。"""
+        local = self.checklist + local
         if not self.accepted:
             return local
         pairs = "，".join(
@@ -110,16 +112,22 @@ async def bind(db: AsyncSession, session: Session, question: str, file_id: str |
         if item.status == "confirmed" and (not request or item.key != request.key)
     )
     project = await db.get(Project, session.project_id)
-    generation = project.procedures["generation"] if project and project.procedures else ""
+    generation = checklist = ""
+    version = current.version
+    if project and project.procedures:
+        view, _, generation = await procedure_review.snapshot(db, current, project, session, gate)
+        version = view.version
+        checklist = procedure_review.checklist(view, question, file_id)
     return Policy(
         True,
-        current.version,
+        version,
         session.memory_epoch,
         accepted,
         proposal,
         file.parse_revision if file else None,
         file.content_hash if file else None,
-        f"{gate.version}:{generation}" if generation else "",
+        generation,
+        checklist,
     )
 
 
