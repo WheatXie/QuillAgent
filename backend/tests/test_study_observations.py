@@ -857,3 +857,42 @@ def test_diagnostics_reject_partial_or_inconsistent_observations() -> None:
     for invalid in (None, True, -1, 0):
         with pytest.raises(ValueError, match="binding"):
             observations.sandbox178({**report, "skipped_after_first": invalid}, hashes=refs)
+
+
+def test_compact_rounds_require_registered_codes_and_unique_pairs() -> None:
+    """能按指针恢复也不能补记直接可见，错臂、重复与伪计数均拒绝。"""
+    scene = {"id": "a", "required": [["x"]] * 3, "decoys": [[], [], ["z"]]}
+    rows = [
+        {
+            "case": "a",
+            "arm": "production",
+            "round": i,
+            "closed_pair_count": i,
+            "request_chars": 8,
+            "remaining_chars": 2,
+            "summary_count": 1,
+            "pointer_count": 1,
+            "restore_count": 1,
+            "read_file_dispatch_count": 0,
+            "direct_codes": [],
+            "direct_count": 0,
+            "decoy_codes": [],
+            "error_type": "none",
+            "error_function": "none",
+        }
+        for i in (1, 2, 3)
+    ]
+    first = observations._compact_arm(rows, scene, "production", 10)[0]
+    assert first["direct_count"] == 0 and first["required"] == first["restore_count"] == 1
+    for patch in (
+        {"case": "b"},
+        {"arm": "raw_messages"},
+        {"round": 2},
+        {"remaining_chars": 3},
+        {"direct_codes": ["x", "x"], "direct_count": 2},
+        {"decoy_codes": ["z"]},
+        {"restore_count": True},
+        {"pointer_count": -1},
+    ):
+        with pytest.raises(ValueError, match="binding"):
+            observations._compact_arm([rows[0] | patch, *rows[1:]], scene, "production", 10)

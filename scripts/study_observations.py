@@ -375,3 +375,109 @@ def sandbox178(review: Record, *, hashes: Record) -> Record:
     counts = _fields(review, "planned skipped_after_first image_lookups subprocess_fallbacks")
     _need(counts["image_lookups"] == 1 and counts["planned"] == counts["skipped_after_first"] + 1)
     return counts
+
+
+def _compact_stop(report: Record) -> Record:
+    """第一个对照在协议检查处停止，生产臂只有未执行标记。"""
+    _need(report["status"] == "raw_ineligible" and _count(report["raw_eligible_scenes"]) == 0)
+    for arm, name, turn, error in (
+        ("raw", "raw_model_view", 1, "protocol_error"),
+        ("production", "production_observe_plus_model_view", 0, "raw_ineligible"),
+    ):
+        for case, rows in report[arm].items():
+            _need(len(rows) == 1)
+            row = rows[0]
+            _need(
+                row["arm"] == name
+                and row["scene_code"] == f"{name}:{case}"
+                and _count(row["round"]) == turn
+                and row["error_class"] == error
+            )
+    return {"protocol_errors": len(report["raw"]), "not_run": len(report["production"])}
+
+
+def _codes(values: list[str]) -> set[str]:
+    _need(isinstance(values, list) and all(isinstance(v, str) and v for v in values))
+    _need(len(set(values)) == len(values))
+    return set(values)
+
+
+def _compact_arm(rows: list[Record], scene: Record, arm: str, budget: int) -> list[Record]:
+    raw = arm == "raw"
+    _need(len(rows) == len(scene["required"]) == 3)
+    if "decoys" in scene:
+        _need(len(scene["decoys"]) == 3)
+    result = []
+    for i, row in enumerate(rows):
+        required = _codes(scene["required"][i])
+        decoys = _codes(scene["decoys"][i] if "decoys" in scene else scene["decoy"])
+        visible, interference = _codes(row["direct_codes"]), _codes(row["decoy_codes"])
+        counts = _fields(
+            row,
+            "request_chars summary_count pointer_count restore_count direct_count "
+            "closed_pair_count read_file_dispatch_count",
+        )
+        _need(
+            row["case"] == scene["id"]
+            and row["arm"] == ("raw_messages" if raw else arm)
+            and row["error_type"] == row["error_function"] == "none"
+            and _count(row["round"]) == i + 1 == counts["closed_pair_count"]
+            and counts["request_chars"] + _count(row["remaining_chars"]) == budget
+            and counts["restore_count"] <= counts["pointer_count"]
+            and counts["direct_count"] == len(visible)
+            and len(required) > 0
+            and required.isdisjoint(decoys)
+            and visible <= required
+            and interference <= decoys
+        )
+        if raw:
+            _need(
+                row["raw_eligible"] is True and visible == required and not counts["summary_count"]
+            )
+        result.append({**counts, "required": len(required), "interference": len(interference)})
+    return result
+
+
+def compact203(sources: Record, *records: Record, hashes: Record) -> Record:
+    """核对匿名登记和原件摘要。逐轮只合计同一批、同一臂的两例。"""
+    _need(len(hashes) == 7 and len(records) == 6)
+    result = {}
+    for i, probe in enumerate(("191", "199", "203")):
+        for file in ("register.json", "results.json"):
+            path = f"eval/runs/folio-20261229/compact203-5f08aaf/{probe}-{file}"
+            _need(path in hashes and hashes[path] == sources[probe][file])
+        reg, report = records[2 * i : 2 * i + 2]
+        scenes = _index(reg["scenes"], "id")
+        budget = _count(report["budget_chars"])
+        rules = reg["paired_constraints"]
+        cap = "max_request_message_chars" if probe == "191" else "request_char_cap"
+        _need(
+            reg["registration_id"] == report["registration"] == f"probe{probe}.v1"
+            and reg["status"] == "frozen-before-run"
+            and reg["checkout"] == report["checkout"] == "5f08aaf"
+            and scenes.keys() == report["raw"].keys() == report["production"].keys()
+            and budget == _count(rules[cap])
+        )
+        if probe == "191":
+            _need(
+                _count(report["scene_count"]) == len(scenes) == 3
+                and _count(report["rounds_per_scene"]) == 3
+                and _count(report["compression_trigger_chars"])
+                == _count(rules["observe_compression_trigger_chars"])
+            )
+            result["stopped"] = _compact_stop(report)
+            continue
+        _need(
+            _count(report["raw_eligible_cases"]) == _count(report["case_count"]) == len(scenes) == 2
+        )
+        trigger = "production_observe_trigger" if probe == "199" else "production_trigger_chars"
+        _need(_count(report["trigger_chars"]) == _count(rules[trigger]))
+        for arm in ("raw", "production"):
+            cases = [_compact_arm(report[arm][k], s, arm, budget) for k, s in scenes.items()]
+            for turn, pair in enumerate(zip(*cases, strict=True), 1):
+                if arm == "production":
+                    folded = probe == "203" and turn >= 2
+                    _need(all(bool(row["summary_count"]) == folded for row in pair))
+                totals = {k: sum(row[k] for row in pair) for k in pair[0]}
+                result.setdefault(f"p{probe}_{turn}", {})[arm] = totals
+    return result

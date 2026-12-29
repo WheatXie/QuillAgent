@@ -1423,4 +1423,46 @@ OBSERVATIONS = {
         ),
         day="2026-12-30",
     ),
+    "compact203-5f08aaf": Experiment(
+        "compact-window-rounds",
+        "runtime",
+        "#191 / #199 / #203",
+        "mechanism_observation",
+        "local_execution",
+        "paired_window_visibility",
+        (
+            "compact203-5f08aaf/sources.json",
+            *(
+                f"compact203-5f08aaf/{probe}-{kind}.json"
+                for probe in ("191", "199", "203")
+                for kind in ("register", "results")
+            ),
+        ),
+        study_observations.compact203,
+        _table(
+            "三轮请求中的压缩与可见标记",
+            "后两批各用两例新合成输入。#199 短请求未触发折叠，#203 从第二轮开始折叠。每轮合计按同预算直投／生产路径（observe 和 model_view）列示。"
+            "未调用模型，标记可见不代表答对。回读仅按指针从本机原消息恢复，另列 read_file 调用。",
+            (
+                {"stopped": "#191 · 首轮停止"},
+                "对照协议错误 {protocol_errors} 例",
+                "生产未执行 {not_run} 例，后续轮次不适用，消耗未知",
+            ),
+            (
+                {
+                    f"p{probe}_{i}": f"#{probe} · 第{turn}轮"
+                    for probe in ("199", "203")
+                    for i, turn in enumerate("一二三", 1)
+                },
+                "请求字符 {raw[request_chars]}／{production[request_chars]}，摘要 {raw[summary_count]}／{production[summary_count]}",
+                (
+                    "指针 {raw[pointer_count]}／{production[pointer_count]}，回读 {raw[restore_count]}／{production[restore_count]}，"
+                    "必需标记可见 {raw[direct_count]}／{production[direct_count]}（各需 {raw[required]}），"
+                    "干扰标记 {raw[interference]}／{production[interference]}，完整配对 {raw[closed_pair_count]}／{production[closed_pair_count]}，"
+                    "read_file {raw[read_file_dispatch_count]}／{production[read_file_dispatch_count]} 次"
+                ),
+            ),
+        ),
+        day="2026-12-30",
+    ),
 }
