@@ -12,10 +12,12 @@ from test_paper_studio import _client
 from test_paper_studio import desk as paper_desk
 
 from quill_agent.db.models import PaperLayer, utcnow
+from quill_agent.errors import ApiError
 from quill_agent.model_providers import client, settings
 from quill_agent.studio import operations as op
 from quill_agent.studio import passages
-from quill_agent.studio.types import Draft, Paragraph
+from quill_agent.studio.research_focus import Focus
+from quill_agent.studio.types import Draft, Origin, Paragraph
 from quill_agent.studio.workspace import Workspace
 
 # 两组 ASGI 测试使用同一份前置环境。
@@ -315,3 +317,55 @@ def test_stale_manual_selection(
                 assert row and row.proposal is None and row.lease is None
 
     asyncio.run(check())
+
+
+def _research_edit(question: str, *texts: str, quote: str = "") -> Workspace:
+    rows = [
+        Paragraph(
+            id=f"p{i}",
+            text=text,
+            origin=Origin(block_id=f"p{i}", page=1, box=(0, i / 10, 1, (i + 1) / 10)),
+        )
+        for i, text in enumerate(texts)
+    ]
+    rows.append(Paragraph(id="elsewhere", text="Elsewhere", origin=Origin(block_id="far", page=2)))
+    rows.append(Paragraph(id="unsourced", text="Unanchored"))
+    focus = Focus(action="edit", question=question, page=1, quote=quote)
+    return Workspace(Draft(blocks=rows), 2, None, focus=focus)
+
+
+def test_research_edit_page_scope() -> None:
+    """只展示指定页的有限段落，选区和单独引句只能交出原句。"""
+    space = _research_edit("逐段润色第1页", "Alpha", "Beta", "Gamma")
+    assert [b["text"] for b in space.context()["blocks"]] == ["Alpha", "Beta", "Gamma"]
+    with pytest.raises(op.RevisionError):
+        space.lookup("Elsewhere")
+    for question, quote in [("逐段润色第1页", "Beta"), ("替换“Beta”为“Alpha”", "")]:
+        space = _research_edit(question, "Alpha", "Private Beta", "Gamma", quote=quote)
+        assert [b["text"] for b in space.context()["blocks"]] == ["Beta"]
+    space = _research_edit("润色第1页的选区", "Alpha", "Beta")
+    space.focus = Focus(action="edit", question="润色选区", page=1, box=(0, 0.11, 1, 0.19))
+    assert [b["text"] for b in space.context()["blocks"]] == ["Beta"]
+
+
+@pytest.mark.parametrize(
+    ("question", "texts"),
+    [
+        ("逐段润色第1页", ["a", "b", "c", "d", "e"]),
+        ("逐段润色第1页", ["a" * 300, "b" * 301]),
+        ("修改第1页和第2页的标题和摘要", ["a", "b"]),
+        ("逐段润色第1至2页", ["a", "b"]),
+        ("逐段润色整篇", ["a", "b"]),
+        ("润色第2页的“Alpha”", ["Alpha"]),
+        ("润色“Alpha”和“Beta”", ["Alpha Alpha", "Beta"]),
+        ("润色“Alpha”和“Beta”", ["Alpha", "Beta", "Beta"]),
+        ("润色“Alpha”和“Elsewhere”", ["Alpha"]),
+        ("润色“Alpha”和“Unanchored”", ["Alpha"]),
+        ("润色“Alpha”和“Missing”", ["Alpha"]),
+        ("润色两处", ["Alpha", "Beta", "Gamma"]),
+    ],
+)
+def test_research_edit_needs_clarification(question: str, texts: list[str]) -> None:
+    """不唯一或超出指定页和总预算时整批停止，不静默改为首段。"""
+    with pytest.raises(ApiError):
+        _research_edit(question, *texts).context()

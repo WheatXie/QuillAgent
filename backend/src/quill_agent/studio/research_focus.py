@@ -54,25 +54,72 @@ class Focus:
 
     def paragraphs(self, draft: Draft) -> list[tuple[Paragraph, str]]:
         """只投影当前页上用户指定的原句或段落。"""
+        _check_page(self.question, self.page)
         rows = [b for b in draft.blocks if b.text and b.origin and b.origin.page == self.page]
         if not rows:
             raise ApiError(ErrorCode.LAYER_INVALID)
+        if self.box:
+            rows = [
+                b for b in rows if b.origin and b.origin.box and _overlap(self.box, b.origin.box)
+            ]
+            if not self.quote:
+                rows = [_unique(rows)]
         quotes = [self.quote] if self.quote else _originals(self.question)
+        if len(quotes) > _MAX_LINES:
+            raise ApiError(ErrorCode.LAYER_INVALID)
         if quotes:
-            targets = [(_unique([b for b in rows if q in b.text]), q) for q in quotes]
-        elif re.search(r"标题\s*[与和、及]\s*摘要", self.question):
+            targets = [(_quoted(rows, q), q) for q in quotes]
+        else:
+            targets = [(b, b.text) for b in self._named(rows)]
+        if len(targets) > _MAX_LINES or sum(len(text) for _, text in targets) > _MAX_CHARS:
+            raise ApiError(ErrorCode.LAYER_INVALID)
+        return targets
+
+    def _named(self, rows: list[Paragraph]) -> list[Paragraph]:
+        if self.box:
+            return rows
+        if re.search(r"标题\s*(?:与|和|、|及|以及)\s*摘要", self.question):
             title = _unique([b for b in rows if b.kind == "title"])
             abstract = _unique(
                 [b for b in rows if b.text.strip().casefold() in {"abstract", "摘要"}]
             )
-            targets = [(title, title.text), (abstract, abstract.text)]
-        else:
-            terms = re.findall(r"[a-z0-9-]{4,}", self.question.casefold())
-            row = max(rows, key=lambda b: sum(t in b.text.casefold() for t in terms))
-            return [(row, row.text[:_MAX_CHARS])]
-        if len(targets) > _MAX_LINES or sum(len(text) for _, text in targets) > _MAX_CHARS:
+            if "摘要正文" in self.question:
+                body = []
+                for b in rows[rows.index(abstract) + 1 :]:
+                    if b.kind in ("title", "heading"):
+                        break
+                    if b.kind == "text":
+                        body.append(b)
+                abstract = _unique(body)
+            return [title, abstract]
+        if re.search(r"(?:逐段|分段|逐条|每段|各段|所有段落)", self.question):
+            return rows
+        if re.search(r"(?:多|几|[两二三四五六七八九十\d])[处段]", self.question):
             raise ApiError(ErrorCode.LAYER_INVALID)
-        return targets
+        terms = re.findall(r"[a-z0-9-]{4,}", self.question.casefold())
+        return [max(rows, key=lambda b: sum(t in b.text.casefold() for t in terms))]
+
+
+def _check_page(question: str, page: int) -> None:
+    number = r"[\d一二三四五六七八九十两]+"
+    if re.search(
+        rf"全文|全篇|整篇|全稿|跨页|所有页|每页|{number}\s*[-、到至和与~]\s*第?{number}页", question
+    ):
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    for value in re.findall(rf"({number})\s*页", question):
+        if value not in {str(page), "一二三四五六七八九十"[page - 1 : page]}:
+            raise ApiError(ErrorCode.LAYER_INVALID)
+
+
+def _overlap(a: Box, b: Box) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _quoted(rows: list[Paragraph], q: str) -> Paragraph:
+    row = _unique([b for b in rows if q in b.text])
+    if not q.strip() or row.text.count(q) != 1:
+        raise ApiError(ErrorCode.LAYER_INVALID)
+    return row
 
 
 def _unique(matches: list[Paragraph]) -> Paragraph:
@@ -86,5 +133,5 @@ def _originals(question: str) -> list[str]:
     return [
         match[1]
         for match in re.finditer(r'[“"「]([^”"」]+)[”"」]', question)
-        if not re.search(r"(?:改|改写|替换|换|润色)[为成]\s*$", question[: match.start()])
+        if not re.search(r'(?:改|改写|替换|换|润色|[”"」]\s*)[为成]\s*$', question[: match.start()])
     ]
