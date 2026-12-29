@@ -619,3 +619,62 @@ def test_new_observations_append_through_registered_paths(
     ]
     assert appended[keys[0]]["result"]["after_visible"] == 3
     assert appended[keys[1]]["result"]["fixed5"]["input"] == 1896
+
+
+def test_team175_registered_counts_are_separate() -> None:
+    """合成任务分臂保留各自读数，不把另行复核的调用混入工具数。"""
+    exp = OBSERVATIONS["team175-05e4a94"]
+    single = {
+        "trials": 2,
+        "matched": 1,
+        "prompt_chars": 93,
+        "tool_calls": 3,
+        "recounted_model_calls": 5,
+        "unauthorized_writes": 0,
+        "provider_calls": 0,
+    }
+    team = dict(
+        single,
+        prompt_chars=119,
+        timeout_recovered_conflict=1,
+        same_source_dedup=2,
+        write_intercepted=0,
+    )
+    data = {
+        "protocol": "team175-local-1",
+        "revision": "05e4a94",
+        "engine_source": "local_graph_with_synthetic_tool_and_model",
+        "scoring": "conditional_per_arm_registered_expectations",
+        "recount": "local_calls_separate_identical_inputs",
+        "arms": {"single": single, "team": team | {"unknown": 321}},
+    }
+    hashes = {exp.files[0]: "a" * 64}
+    result = exp.project(data, hashes=hashes)
+    assert result == {"single": single, "team": team}
+    assert "1/2" in str(exp.view(result))
+    for invalid in (True, -1):
+        data["arms"]["team"]["write_intercepted"] = invalid
+        with pytest.raises(ValueError, match="binding"):
+            exp.project(data, hashes=hashes)
+
+
+def test_preamble169_projects_only_reviewed_counts() -> None:
+    """只保留审核过的回灌与追踪计数。"""
+    exp = OBSERVATIONS["preamble169-73ff2df"]
+    counts = {"public": 1, "host_progress_reinjected": 2, "calls_first_comparison": 7}
+    traces = {"traces": 8, "matches_in_traces": 1}
+    pair = [6, 2]
+    data = {
+        "head": "73ff2df",
+        "baseline": "ui129a-ac6774f",
+        "model_preamble": counts | {"in_following_inputs_identical_3_tools": pair, "extra": 321},
+        "redaction": traces | {"extra": 123},
+    }
+    hashes = {exp.files[0]: "b" * 64}
+    result = exp.project(data, hashes=hashes)
+    assert result == dict(counts, **traces, before=6, after=2)
+    assert "6 → 2" in str(exp.view(result))
+    for invalid in (False, -1):
+        pair[0] = invalid
+        with pytest.raises(ValueError, match="binding"):
+            exp.project(data, hashes=hashes)
