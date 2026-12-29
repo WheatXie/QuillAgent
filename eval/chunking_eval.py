@@ -1473,9 +1473,9 @@ def _write_json(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
-    """将阶段 1 产物落盘为 chunks.json。"""
-    payload = {
+def chunks_artifact_to_dict(artifact: ChunksArtifact) -> dict[str, object]:
+    """将阶段 1 产物序列化为 JSON 兼容结构，不写磁盘。"""
+    return {
         "schema_version": 1,
         "strategy": artifact.strategy,
         "stats": artifact.stats,
@@ -1522,7 +1522,18 @@ def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
             for doc_id, doc_parents in artifact.parents_by_doc.items()
         },
     }
-    _write_json(path, payload)
+
+
+def chunks_artifact_to_bytes(artifact: ChunksArtifact) -> bytes:
+    """返回与旧 chunks.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
+    payload = chunks_artifact_to_dict(artifact)
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
+    """将阶段 1 产物落盘为 chunks.json。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(chunks_artifact_to_bytes(artifact))
 
 
 def load_chunks_artifact(path: Path) -> ChunksArtifact:
@@ -1658,9 +1669,9 @@ def load_retrieved_artifact(path: Path, chunks_artifact: ChunksArtifact) -> Retr
     )
 
 
-def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
-    """将阶段 3 产物落盘为 truncated_context.json。"""
-    payload = {
+def truncated_artifact_to_dict(artifact: TruncatedArtifact) -> dict[str, object]:
+    """将阶段 3 产物序列化为 JSON 兼容结构，不写磁盘。"""
+    return {
         "schema_version": 1,
         "strategy": artifact.strategy,
         "token_budget": artifact.token_budget,
@@ -1692,7 +1703,18 @@ def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
             for q in artifact.questions
         ],
     }
-    _write_json(path, payload)
+
+
+def truncated_artifact_to_bytes(artifact: TruncatedArtifact) -> bytes:
+    """返回与旧 truncated_context.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
+    payload = truncated_artifact_to_dict(artifact)
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
+    """将阶段 3 产物落盘为 truncated_context.json。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(truncated_artifact_to_bytes(artifact))
 
 
 def load_truncated_artifact(path: Path) -> TruncatedArtifact:

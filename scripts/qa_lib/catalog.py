@@ -248,6 +248,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         description="切块/混合/Agent 评测管线全离线单测、数据集语料校验与 QA 统一入口自测",
         backend_tests=(
             "backend/tests/test_chunking_eval.py",
+            "backend/tests/test_chunking_challenge.py",
             "backend/tests/test_hybrid_eval.py",
             "backend/tests/test_agent_eval.py",
             "backend/tests/test_research_goal.py",
