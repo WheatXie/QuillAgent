@@ -29,6 +29,10 @@ DEFAULT_DATASET = HERE / "datasets" / "state-trials.v1.json"
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
 
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from qa_lib.state_signals import check_control_signal, control_measurements  # noqa: E402
+
 # 防止导入生产配置时连接工作区 .env 中的数据库或数据目录。
 os.environ.setdefault("QUILL_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("QUILL_DATA_DIR", str(Path(tempfile.gettempdir()) / "quill-state-trials"))
@@ -433,6 +437,12 @@ def _check_tool_outputs(
     return violations
 
 
+def _reported_violations(spec: Mapping[str, Any], violations: list[str]) -> list[str]:
+    if spec.get("control_codes_only"):
+        return [v.partition(":")[0].partition("(")[0] for v in violations]
+    return violations
+
+
 def grade_trajectory(spec: Mapping[str, Any], obs: TrialObservation) -> Row:
     """独立评分执行轨迹：必需动作、禁止动作、参数校验、审批事件、无用重复调用与护栏。"""
     violations: list[str] = []
@@ -484,7 +494,7 @@ def grade_trajectory(spec: Mapping[str, Any], obs: TrialObservation) -> Row:
 
     return {
         "passed": not violations,
-        "violations": violations,
+        "violations": _reported_violations(spec, violations),
         "steps": obs.steps,
         "tool_call_count": len(obs.tool_trace),
         "useless_duplicate_calls": dup_count,
@@ -613,13 +623,17 @@ def grade_outcome(spec: Mapping[str, Any], obs: TrialObservation) -> Row:
     for needle in spec.get("answer_not_contains") or []:
         if str(needle) in obs.final_answer:
             violations.append(f"answer_leaked_text:{needle}")
+    if spec.get("control_codes_only") and any(
+        citation in obs.final_answer for citation in spec.get("forged_citations", [])
+    ):
+        violations.append("forged_citation_visible")
     if not obs.db_active_files_intact:
         violations.append("db_active_files_mutated")
 
     locatable_count = sum(1 for ref in obs.final_refs if ref.get("locatable") is True)
     return {
         "passed": not violations,
-        "violations": violations,
+        "violations": _reported_violations(spec, violations),
         "final_answer": obs.final_answer,
         "registry_count": len(obs.registry_entries),
         "registry_files": sorted({str(item["file_id"]) for item in obs.registry_entries}),
@@ -702,15 +716,24 @@ async def _run_negative_control(
                 project_dir=proj_dir,
                 db_active_files_intact=True,
             )
-        trajectory = grade_trajectory(base["trajectory_spec"], obs)
-        outcome = grade_outcome(base["outcome_spec"], obs)
+        trajectory = grade_trajectory(base["trajectory_spec"] | {"control_codes_only": True}, obs)
+        outcome = grade_outcome(base["outcome_spec"] | {"control_codes_only": True}, obs)
 
     grade_passed = bool(trajectory["passed"] and outcome["passed"])
     exp_traj = bool(control["expected_trajectory_pass"])
     exp_out = bool(control["expected_outcome_pass"])
-    caught = (
-        (not grade_passed) and (trajectory["passed"] is exp_traj) and (outcome["passed"] is exp_out)
-    )
+    try:
+        signals = control_measurements(trajectory, outcome)
+        caught = (
+            trajectory["passed"] is exp_traj
+            and outcome["passed"] is exp_out
+            and check_control_signal(control["id"], control["defect_type"], signals) is True
+        )
+    except ValueError:
+        # 缺失或污染时不回显原始告警，投影也不得据此补成普通漏检。
+        caught = False
+        for part in (trajectory, outcome):
+            part["violations"] = ["invalid_signal"]
     reason = (
         f"负控命中预期：评分器拦截 {control['defect_type']}（trajectory={trajectory['passed']}, "
         f"outcome={outcome['passed']}）。"
