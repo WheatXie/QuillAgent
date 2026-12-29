@@ -24,6 +24,7 @@ from quill_agent.agent import graph, service
 from quill_agent.model_providers.client import ToolCallRequest, ToolChatMessage, ToolCompletion
 
 FORM = {"mode": "agent", "scope": "project", "content": "做个比较"}
+NOTE_FORM = {**FORM, "content": "做个比较并保存笔记"}
 FIRST = {"client_id": "z", "content": "只比较 A、B"}
 SECOND = {"client_id": "a", "content": "改按内存占用"}
 READ = ToolCompletion(
@@ -124,11 +125,14 @@ def test_steer_revokes_waiting_approval(tmp_path: Path, monkeypatch: pytest.Monk
     """纠偏立即停下旧提议，即使旧窗口尝试放行。"""
     env = _setup_env(tmp_path, monkeypatch)
     session = f"/api/sessions/{env.session_id}"
-    _patch_agent_model(monkeypatch, _write_note_model())
+    model = _write_note_model()
+    _patch_agent_model(monkeypatch, model)
 
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
-            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            task = asyncio.create_task(
+                client.post(session + "/turns/stream?trace=true", json=NOTE_FORM)
+            )
             approval = await _wait_for_pending_approval(env.session_id)
             run_id = (await client.get(session + "/runs")).json()[0]["run_id"]
             path = session + f"/runs/{run_id}/steer"
@@ -139,6 +143,8 @@ def test_steer_revokes_waiting_approval(tmp_path: Path, monkeypatch: pytest.Monk
             assert events[-1]["type"] == "done"
             assert [e["approved"] for e in events if e["type"] == "approval_resolved"] == [False]
             assert (await client.get(path)).json()[0]["step"] == 2
+            base = ("list_files", "search_project", "read_file")
+            assert model.offered == [(*base, "write_note"), base]
             assert not list(env.projects_dir.rglob("*.md"))
         await env.engine.dispose()
 
@@ -367,7 +373,9 @@ def test_cancel_racing_approval_and_input(tmp_path: Path, monkeypatch: pytest.Mo
 
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
-            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            task = asyncio.create_task(
+                client.post(session + "/turns/stream?trace=true", json=NOTE_FORM)
+            )
             approval = await _wait_for_pending_approval(env.session_id)
             run = session + "/runs/" + (await client.get(session + "/runs")).json()[0]["run_id"]
             submitted, stop, _ = await asyncio.gather(
@@ -397,7 +405,9 @@ def test_empty_history_after_rejected_approval(
 
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
-            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            task = asyncio.create_task(
+                client.post(session + "/turns/stream?trace=true", json=NOTE_FORM)
+            )
             approval = await _wait_for_pending_approval(env.session_id)
             run_id = (await client.get(session + "/runs")).json()[0]["run_id"]
             run = session + f"/runs/{run_id}"

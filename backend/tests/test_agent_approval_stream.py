@@ -77,6 +77,7 @@ class _ScriptedModel:
     ) -> None:
         self._steps = list(steps)
         self.call_count = 0
+        self.offered: list[tuple[str, ...]] = []
 
     async def __call__(
         self,
@@ -86,6 +87,7 @@ class _ScriptedModel:
         tools: Sequence[ToolDefinition] | None = None,
     ) -> ToolCompletion:
         """按调用序号返回当前步的离线模型补全。"""
+        self.offered.append(tuple(t["function"]["name"] for t in tools or ()))
         idx = self.call_count
         self.call_count += 1
         step = self._steps[idx] if idx < len(self._steps) else self._steps[-1]
@@ -766,7 +768,7 @@ def test_agent_stream_cancel_cleans_pending_approval_and_provider_error_no_half_
         try:
             gen = service.stream_turn(
                 env.session_id,
-                "测试中断清理",
+                "运行 Python 测试中断清理",
                 scope="project",
                 mode="agent",
             )

@@ -76,7 +76,9 @@ def _pairs(messages: Sequence[ToolChatMessage]) -> tuple[dict[str, int], str]:
     return indices, tail
 
 
-def _pointer(registry: EvidenceRegistry, eid: str, only_file_id: str | None) -> str:
+def _pointer(
+    registry: EvidenceRegistry, eid: str, only_file_id: str | None, *, legacy: bool = False
+) -> str:
     entry = registry.get(eid)
     if not entry or not entry.source_locators or (only_file_id and entry.file_id != only_file_id):
         raise ApiError(ErrorCode.CONTEXT_LOST)
@@ -101,6 +103,12 @@ def _pointer(registry: EvidenceRegistry, eid: str, only_file_id: str | None) -> 
         if not phrase:
             raise ApiError(ErrorCode.CONTEXT_LOST)
         target = f"contains={json.dumps(phrase, ensure_ascii=False)}"
+    if legacy:
+        old_target = target if is_markdown(entry.file_name) else f"page={page}"
+        return (
+            f"回读 read_file file_id={entry.file_id} {old_target} "
+            f"revision={entry.parse_revision} hash={stamp} snapshot={eid}"
+        )
     return (
         f"回读 read_file 入参：file_id={entry.file_id} {target}。"
         f"元数据（非入参）：page={page} revision={entry.parse_revision} hash={stamp} snapshot={eid}"
@@ -164,10 +172,16 @@ class _Projection:
             or item.get("name") not in _EVIDENCE
             or not summary.endswith(COMPRESSED_MARKER)
             or not (item.get("content") or "").startswith(f"[{ids[0]}]")
-            or any(_pointer(self.registry, eid, self.only_file_id) not in lines for eid in ids)
         ):
             raise ApiError(ErrorCode.CONTEXT_LOST)
-        return {**item, "content": summary}
+        for eid in ids:
+            current = _pointer(self.registry, eid, self.only_file_id)
+            if current not in lines:
+                old = _pointer(self.registry, eid, self.only_file_id, legacy=True)
+                if old not in lines:
+                    raise ApiError(ErrorCode.CONTEXT_LOST)
+                lines[lines.index(old)] = current
+        return {**item, "content": "\n".join(lines)}
 
     def summary(self, key: str, body: str, query: str, *, minimal: bool) -> str:
         """指针由登记表构造，正文中的仿造证据抬头不能成为依据。"""

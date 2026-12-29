@@ -16,7 +16,7 @@ from test_agent_approval_stream import (
     _write_note_model,
 )
 from test_run_traces import _client
-from test_steering import DONE, FIRST, FORM, _Provider
+from test_steering import DONE, FIRST, FORM, NOTE_FORM, _Provider
 
 from quill_agent import main
 from quill_agent.agent import replay, service, trace_store
@@ -102,7 +102,7 @@ def test_completed_approval_is_not_a_replayable_card(
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
             task = asyncio.create_task(
-                client.post(session + "/turns/stream?resumable=true", json=FORM)
+                client.post(session + "/turns/stream?resumable=true", json=NOTE_FORM)
             )
             approval = await _wait_for_pending_approval(env.session_id)
             path = session + f"/approvals/{approval}"
@@ -178,7 +178,7 @@ def test_cancel_or_replace_while_awaiting_approval(
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
             task = asyncio.create_task(
-                client.post(session + "/turns/stream?resumable=true", json=FORM)
+                client.post(session + "/turns/stream?resumable=true", json=NOTE_FORM)
             )
             approval = await _wait_for_pending_approval(env.session_id)
             run = (await client.get(session + "/runs")).json()[0]["run_id"]
@@ -331,7 +331,7 @@ def test_deadline_is_not_a_browser_disconnect(
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
             task = asyncio.create_task(
-                client.post(session + "/turns/stream?resumable=true", json=FORM)
+                client.post(session + "/turns/stream?resumable=true", json=NOTE_FORM)
             )
             approval = await _wait_for_pending_approval(env.session_id)
             response = await task
@@ -367,7 +367,8 @@ async def _cut_at(path: str, kind: str) -> str:
 
     transport = httpx.ASGITransport(app=intercept)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        task = asyncio.create_task(client.post(path + "/turns/stream?resumable=true", json=FORM))
+        form = NOTE_FORM if kind == "approval_required" else FORM
+        task = asyncio.create_task(client.post(path + "/turns/stream?resumable=true", json=form))
         await arrived.wait()
         await _disconnect(task)
     return cursor

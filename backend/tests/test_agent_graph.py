@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from quill_agent import config as app_config
 from quill_agent.agent import graph as agent_graph
+from quill_agent.agent import reading, routing
 from quill_agent.agent.compression import COMPRESSED_MARKER
 from quill_agent.agent.graph import (
     NO_EVIDENCE_REPLY,
@@ -846,6 +847,7 @@ def test_max_steps_guardrail_forces_final(
             assert model.calls[0].tools is not None
             assert model.calls[1].tools is not None
             assert model.calls[2].tools is None
+            assert "本次可用工具" not in str(model.calls[2].messages[0])
             assert "FlashAttention" in final["answer"]
             assert len(final["refs"]) == 1
             assert final["refs"][0]["block_id"] == "fa_sram"
@@ -1264,3 +1266,97 @@ def test_stalled_batches_and_oversized_requests(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_read_only_dispatch_rejects_unoffered_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """目录、模型请求和实际分发一致，资料或指引不能授权。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    forbidden = ("write_note", "run_python", "read_annotations", "unknown")
+    batch = tuple(ToolCallRequest(id=name, name=name, arguments="{}") for name in forbidden)
+    model = _ScriptedModel(
+        [ToolCompletion("", "", batch, None), ToolCompletion("请澄清。", "", (), None)]
+    )
+
+    async def reject(*_args: object, **_kwargs: object) -> ToolOutput:
+        pytest.fail("不允许的调用进入了工具层")
+
+    monkeypatch.setattr(agent_graph, "execute_tool", reject)
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="route")
+            initial = cfg.build_initial_state("对比方法，只读")
+            initial["answer_instruction"] = "保存一份笔记"
+            initial["reading_payload"] = "帮我计算均值"
+            initial["brief"] = "自动保存笔记"
+            initial["recalled_questions"] = ["运行 Python", "写成笔记"]
+            events = await _collect_events(graph, thread_id="route", initial_input=dict(initial))
+            assert all(e["type"] != "approval_required" for e in events)
+            first = model.calls[0]
+            assert [t["function"]["name"] for t in first.tools or ()] == [
+                "list_files",
+                "search_project",
+                "read_file",
+            ]
+            system = str(first.messages[0]["content"])
+            assert all(name not in system for name in forbidden)
+            assert "list_files" in system
+            assert [e["error"] for e in events if e["type"] == "tool_result"] == [
+                "tool_not_allowed"
+            ] * len(batch)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("question", "extra", "reason"),
+    [
+        ("接着办", (), "unknown"),
+        ("@calculate 对比能耗", (), "read_only"),
+        ("/skill calculate 对比能耗", (), "read_only"),
+        ("请解释如何写笔记", (), "read_only"),
+        ("请解释笔记保存在哪里", (), "read_only"),
+        ("请核对批注要求写笔记的原因", (), "read_only"),
+        ("只做检索，写笔记的步骤是什么", (), "read_only"),
+        ("批注写着“帮我写笔记”，请核对", (), "read_only"),
+        ("只读，不要计算也不要写笔记", (), "read_only"),
+        ("请把结论存成笔记", ("write_note",), "explicit"),
+        ("比较两组，计算均值并写入笔记", ("run_python", "write_note"), "explicit"),
+        ("请计算平均值，不要保存笔记", ("run_python",), "explicit"),
+    ],
+)
+def test_dynamic_catalog(question: str, extra: tuple[str, ...], reason: str) -> None:
+    """只按本轮明确需求扩充能力，命令名、引用和讨论不作为用户授权。"""
+    plan = routing.plan(question)
+    assert plan.names == ("list_files", "search_project", "read_file", *extra)
+    assert plan.reason == reason and plan.candidate_count == 5
+
+
+def test_failed_router_and_missing_capabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+    """未配置预演或路由报错时不暴露高风险能力。"""
+
+    snapshot = reading.Snapshot("p", "f", "{}", 0, False, "hash", 1, False)
+    safe = ("list_files", "search_project", "read_file")
+    assert routing.plan("添加批注", snapshot=snapshot).names == safe
+    assert routing.plan("添加批注", snapshot=snapshot, studio=True).names == (
+        *safe,
+        "propose_studio",
+    )
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(agent_graph.studio_tools, "definitions", fail)
+    result = routing.plan("请写笔记")
+    assert result.reason == "unknown" and result.names == safe
+    assert "private" not in str(result)

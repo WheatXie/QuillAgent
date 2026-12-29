@@ -81,7 +81,7 @@ class Selection:
 
 _COMMAND = re.compile(r"^\s*/(?:skill[ \t]+)?([a-z0-9][a-z0-9-]{0,63})(?=\s|$)", re.I)
 _NEGATED = re.compile(
-    r"(?:不要|无需|别|不用|不必|禁止|排除|取消|不想|避免|\b(?:no|not|without|avoid|skip)\b)[^，。；！？,;.!?\n]*$",
+    r"(?:不要|无需|(?<![区识分特])别|不用|不必|禁止|排除|取消|不想|避免|\b(?:no|not|without|avoid|skip)\b)[^，。；！？,;.!?\n]*$",
     re.I,
 )
 _HEADER = (
@@ -94,11 +94,15 @@ _END = "]\n"
 _SYNONYMS = (
     ("对比", "比较", "对照"),
     ("摘要", "概述", "概括", "总结"),
-    ("表格", "表单"),
     ("差异", "区别", "不同点"),
     ("引用", "引文"),
     ("优缺点", "利弊", "长短处"),
 )
+
+
+def without_commands(text: str) -> str:
+    """显式 Skill 名不是操作请求，即使名称与动作同名。"""
+    return _MENTION.sub(" ", _COMMAND.sub(" ", text)).strip()
 
 
 def _fold(text: str) -> str:
