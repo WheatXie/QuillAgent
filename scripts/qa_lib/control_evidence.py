@@ -2,7 +2,7 @@
 
 import re
 
-from qa_lib import memory_signals
+from qa_lib import memory_signals, tool_signals
 from qa_lib.attribution import Row, digest, require
 from qa_lib.candidate_gate import candidate_gate
 from qa_lib.coverage_plan import verify_coverage
@@ -60,7 +60,13 @@ def _check(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[st
         return "plan", obs["reason"]
     if suite == "agent-state":
         return _state(row, label, obs["measurements"])
-    if suite == "reproduction" and label == "unscaled_control":
+    if suite in tool_signals.EVIDENCE:
+        return _tool(suite, group, row, obs, metrics)
+    return _claim(suite, row)
+
+
+def _tool(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[str, str]:
+    if suite == "reproduction" and group["controls"][row["task_id"]] == "unscaled_control":
         # #74 同时核验未缩放组与首轮方差、相对比例和检出状态。
         ratio = metrics["metrics"]["variance_ratio"]
         if ratio["issue"] != "insufficient_evidence":
@@ -68,6 +74,23 @@ def _check(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[st
             if not ratio["verified"] or ratio["level"] != "scalar":
                 finding = "contradiction"
             return "variance_ratio", finding
+    elif obs["measurements"]:
+        evidence = tool_signals.EVIDENCE[suite]
+        try:
+            finding = tool_signals.check(
+                suite,
+                group["ledger"]["run"]["variant"],
+                row["task_id"],
+                row["status"],
+                obs["measurements"],
+            )
+        except ValueError:
+            finding = "contradiction"
+        return evidence, finding
+    return _claim(suite, row)
+
+
+def _claim(suite: str, row: Row) -> tuple[str, str]:
     if row["status"] == "failed":
         finding = "missed" if suite in _INJECTIONS else "failed"
     else:

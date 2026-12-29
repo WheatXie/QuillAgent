@@ -2,7 +2,7 @@
 
 from math import isclose
 
-from qa_lib import memory_signals
+from qa_lib import memory_signals, tool_signals
 from qa_lib.attribution import Row, digest, require
 from qa_lib.metric_types import Bounds, Groups, Reading
 from qa_lib.retrieval_signals import check_locator
@@ -15,6 +15,7 @@ SCALARS: dict[tuple[str, str], Bounds] = {
     ("compression.holdout.v2", "required"): Bounds(1, 30, integer=True),
     ("compression.holdout.v2", "approx_tokens"): Bounds(0, 10**9, integer=True),
     **memory_signals.SCALARS,
+    **tool_signals.SCALARS,
     ("reproduction.v1", "variance"): Bounds(0, 1e100),
     **{("team-contrast.v1", k): Bounds(0, 6, integer=True) for k in ("slot_1", "slot_2")},
     **{
@@ -145,6 +146,12 @@ def _annotation(suite: str, groups: Groups) -> dict[str, Reading]:
     return result
 
 
+def _check_tool(suite: str, variant: str, row: Row) -> None:
+    if m := row["measurements"]:
+        require(suite in tool_signals.EVIDENCE and bool(row["control"]))
+        tool_signals.check(suite, variant, row["task_id"], row["status"], m)
+
+
 def _numeric(suite: str, groups: Groups) -> dict[str, Reading]:
     labels = ("skip", "review", "match")
     result = {}
@@ -156,7 +163,7 @@ def _numeric(suite: str, groups: Groups) -> dict[str, Reading]:
             ok = _judge(row, ("numeric",))
             correct += ok
             if ok or mode != "units_local":
-                require(not m)
+                _check_tool(suite, mode, row)
             elif not m:
                 complete = False
             else:
@@ -191,7 +198,7 @@ def _team(groups: Groups) -> dict[str, Reading]:
         for row in rows:
             m = row["measurements"]
             if row["control"]:
-                require(not m)
+                _check_tool("team-contrast", arm, row)
                 controls.append(_judge(row, ("abstention",), refusal=True))
                 continue
             ok = _judge(row, stages, can_miss=True)
@@ -221,9 +228,10 @@ def _reproduction(groups: Groups) -> dict[str, Reading]:
             measured = variant in {"docker", "unscaled_control"}
             ok = _judge(row, ("numeric",) if measured else ("approval",))
             m = row["measurements"]
-            if not measured or row["task_id"] == "latency":
-                require(not m)
-            if measured:
+            if not measured:
+                _check_tool("reproduction", variant, row)
+            else:
+                require(m.keys() <= (set() if row["task_id"] == "latency" else {"variance"}))
                 key = (variant, row["task_id"], row["attempt"])
                 require(key not in runs)
                 runs[key] = (ok, m.get("variance"))

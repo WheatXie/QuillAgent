@@ -296,16 +296,50 @@ def _blocked(response: httpx.Response, code: int) -> int:
     )
     actual = response.json()["code"]
     assert type(actual) is int and actual == code, reject("guard_binding")
-    return code
+    return actual
 
 
-async def _guards(paper: _Paper, first: Record, pid: str, folder: Path) -> dict[str, int]:
+def _response(response: httpx.Response, path: str, code: int) -> dict[str, int]:
+    actual = _blocked(response, code)
+    request = response.request
+    assert request.method == "POST" and request.url.path in {path + "/approve", path + "/repeat"}, (
+        reject("guard_binding")
+    )
+    return {
+        "repeat": int(request.url.path.endswith("/repeat")),
+        "http_status": response.status_code,
+        "service_code": actual,
+    }
+
+
+async def _approval(
+    paper: _Paper, draft: Record, body: dict[str, object], code: int
+) -> dict[str, int]:
+    path = f"{paper.path}/{draft.id}"
+    response = await paper.api.post(path + "/approve", json=body)
+    readings = _response(response, path, code)
+    sent = json.loads(response.request.content)
+    assert sent == body and sent["approved"] is True, reject("guard_binding")
+    # 只读同一草稿，避免将第二次拒绝后的终态套用到第一次审批。
+    after = _report(await paper.api.get(path))
+    assert after.id == draft.id and after.fingerprint == draft.fingerprint, reject("guard_binding")
+    return readings | {
+        "same_fingerprint": int(sent["fingerprint"] == draft.fingerprint),
+        "stale": int(after.stale),
+        "approved": int(after.approved_at is not None),
+        "review": int(after.state == "review" and after.result is None),
+    }
+
+
+async def _guards(
+    paper: _Paper, first: Record, pid: str, folder: Path
+) -> dict[str, dict[str, int]]:
     with checkpoint("wrong_fingerprint"):
         draft = await paper.draft(_sample(scaled=True))
         path = f"{paper.path}/{draft.id}"
         api = paper.api
         bad = {"approved": True, "fingerprint": "0" * 64}
-        wrong = _blocked(await api.post(path + "/approve", json=bad), 40917)
+        wrong = await _approval(paper, draft, bad, 40917)
     with checkpoint("changed_file"):
         copy = folder / _NOTE.name
         source = await asyncio.to_thread(copy.read_bytes)
@@ -313,13 +347,13 @@ async def _guards(paper: _Paper, first: Record, pid: str, folder: Path) -> dict[
         await asyncio.to_thread(copy.write_bytes, source + b"\n\nUpdated revision.\n")
         assert _report(await api.get(path)).stale, reject("stale_flag")
         approval = {"approved": True, "fingerprint": draft.fingerprint}
-        changed = _blocked(await api.post(path + "/approve", json=approval), 40918)
+        changed = await _approval(paper, draft, approval, 40918)
     with checkpoint("repeat_old_revision"):
         parsed = _ok(await api.post(f"/api/files/{paper.fid}/parse"))
         assert parsed["parse_revision"] == 2, reject("revision_binding")
         await _wait(api, pid, paper.fid, 2)
         old = f"{paper.path}/{first.id}"
-        stale = _blocked(await api.post(old + "/repeat"), 40918)
+        stale = _response(await api.post(old + "/repeat"), old, 40918)
     with checkpoint("retention"):
         retained = _report(await api.get(old))
         assert (
@@ -330,6 +364,17 @@ async def _guards(paper: _Paper, first: Record, pid: str, folder: Path) -> dict[
         rows = _ok(await api.get(paper.path))["items"]
         assert len(rows) == 4 and all(row["stale"] for row in rows), reject("retention")
         assert _report(await api.get(path)).approved_at is None, reject("retention")
+        stale.update(
+            stale=int(retained.stale),
+            approved=int(retained.approved_at is not None),
+            retained=int(
+                retained.id == first.id
+                and retained.state == first.state
+                and retained.result == first.result
+                and retained.snapshot == first.snapshot
+            ),
+            history_size=len(rows),
+        )
     return {"wrong_fingerprint": wrong, "changed_file": changed, "repeat_old_revision": stale}
 
 
@@ -352,7 +397,7 @@ async def _suite(api: httpx.AsyncClient, root: Path) -> dict[str, object]:
         )
     sample = await _upload(api, pid, _NOTE, "原始点积")
     first, repeat, control = await _sample_runs(sample)
-    blocked = await _guards(sample, first, pid, folder)
+    guards = await _guards(sample, first, pid, folder)
     with checkpoint("images"):
         assert original.result and first.result and control.result and repeat.result
         assert (
@@ -376,7 +421,8 @@ async def _suite(api: httpx.AsyncClient, root: Path) -> dict[str, object]:
         },
         "repeat_stdout_identical": True,
         "variance_ratio": _value(control) / _value(first),
-        "blocked": blocked,
+        "blocked": {name: m["service_code"] for name, m in guards.items()},
+        "guards": guards,
         "retained_old_result": True,
     }
 
@@ -408,6 +454,7 @@ def _machine(report: dict[str, Any]) -> dict[str, Any]:
         }
     keys = (
         "blocked",
+        "guards",
         "containers",
         "temporary_directory_removed",
         "retained_old_result",

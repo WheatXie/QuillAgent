@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from functools import partial
 
+from qa_lib import tool_signals
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Adapter, Gap, Group, Row
 from qa_lib.evidence_annotation import annotation
@@ -142,7 +143,7 @@ def _replay(data: Row) -> list[Group]:
     for i, (key, target, item) in enumerate(
         zip(keys, labels, data["synthetic_controls"], strict=True), 1
     ):
-        fields(item, "id expected actual values")
+        fields(item, "id expected actual values" + (" audit" if "audit" in item else ""))
         task = f"probe-{i:02d}-" + key.replace("/", ".")
         tasks[task] = 1
         if target == "review":
@@ -150,7 +151,14 @@ def _replay(data: Row) -> list[Group]:
         require(item["id"] == key and item["expected"] == target and item["actual"] in _LABELS)
         n = item["values"]
         require(type(n) is int and n >= 0 and (n == 0) == (item["actual"] == "skip"))
-        rows.append(trial(task, target == item["actual"], "numeric", item))
+        base = {k: item[k] for k in ("id", "expected", "actual", "values")}
+        row = trial(task, target == item["actual"], "numeric", base)
+        if "audit" in item:
+            fields(item["audit"], "probe matched missing")
+            m = item["audit"] | {"checked": n}
+            tool_signals.check("numeric-replay", "probes", task, row["status"], m)
+            row["measurements"] = m
+        rows.append(row)
     return [
         Group(
             "numeric-replay.v1",
