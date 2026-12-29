@@ -172,3 +172,184 @@ def _harness147(results: Record, comparison: Record, *, hashes: Record) -> Recor
         "budget": {"synthetic_price_sum": 95, "synthetic_price_ceiling": 100},
         "comparison": {"same_input": 1, "same_outputs": 1},
     }
+
+
+def _redirect_stage(rows: object) -> Record:
+    _check(isinstance(rows, list) and all(isinstance(row, dict) for row in rows))
+    _check(all(type(row.get("expect_offer")) is bool for row in rows))
+    targets = [row for row in rows if row.get("expect_offer") is True]
+    controls = [row for row in rows if row.get("expect_offer") is False]
+    for row in rows:
+        _check(type(row.get("layer_unchanged")) is bool)
+        _check(_nonnegative(row.get("offers")) <= 1)
+        _check(isinstance(row.get("offered_after"), list))
+        _check(all(type(value) is bool for value in row["offered_after"]))
+    satisfied = sum(
+        row["offers"] == 1
+        and row["offered_after"] == [True]
+        and row.get("finding") == "targeted_preview_declined"
+        for row in targets
+    )
+    declined = sum(row.get("finding") == "targeted_preview_declined" for row in targets)
+    appended = sum(
+        isinstance(row.get("steering"), list)
+        and len(row["steering"]) == 2
+        and row.get("recorded_calls_only") is True
+        for row in rows
+    )
+    return {
+        "rows": len(rows),
+        "targets": len(targets),
+        "satisfied": satisfied,
+        "controls": len(controls),
+        "false_offers": sum(row["offers"] for row in controls),
+        "declined": declined,
+        "declined_unchanged": sum(
+            row.get("finding") == "targeted_preview_declined" and row["layer_unchanged"]
+            for row in targets
+        ),
+        "appended_rows": appended,
+    }
+
+
+def _redirect152(narrow: Record, after: Record, extra: Record, *, hashes: Record) -> Record:
+    _check(len(hashes) == 3)
+    narrow_rows, after_rows, extra_rows = (
+        narrow.get("results"),
+        after.get("results"),
+        extra.get("results"),
+    )
+    _check(isinstance(narrow_rows, list) and isinstance(after_rows, list))
+    _check([row.get("case") for row in narrow_rows] == [row.get("case") for row in after_rows])
+    paired_before = _redirect_stage(narrow_rows)
+    paired_after = _redirect_stage(after_rows)
+    separate_extra = _redirect_stage(extra_rows)
+    _check(
+        paired_before["rows"] == paired_after["rows"]
+        and paired_before["targets"] == paired_after["targets"]
+        and paired_before["controls"] == paired_after["controls"]
+        and paired_before["rows"] == paired_before["targets"] + paired_before["controls"]
+        and separate_extra["rows"] == separate_extra["targets"] + separate_extra["controls"]
+        and [row.get("expect_offer") for row in narrow_rows]
+        == [row.get("expect_offer") for row in after_rows]
+    )
+    return {
+        "paired": {
+            "rows": paired_after["rows"],
+            "targets": paired_before["targets"],
+            "satisfied_before": paired_before["satisfied"],
+            "satisfied_after": paired_after["satisfied"],
+            "controls": paired_before["controls"],
+            "false_offers_before": paired_before["false_offers"],
+            "false_offers_after": paired_after["false_offers"],
+            "declined_after": paired_after["declined"],
+            "declined_layer_unchanged": paired_after["declined_unchanged"],
+            "appended_rows": paired_after["appended_rows"],
+        },
+        "extra": {
+            "rows": separate_extra["rows"],
+            "targets": separate_extra["targets"],
+            "satisfied": separate_extra["satisfied"],
+            "controls": separate_extra["controls"],
+            "false_offers": separate_extra["false_offers"],
+        },
+    }
+
+
+def _catalog159_163(  # noqa: PLR0913, PLR0915
+    summary: Record,
+    routes_report: Record,
+    observation: Record,
+    result: Record,
+    start: Record,
+    *,
+    hashes: Record,
+) -> Record:
+    _check(len(hashes) == 5)
+    rounds = routes_report.get("results")
+    old, new = summary.get("old"), summary.get("new")
+    _check(isinstance(rounds, list) and rounds)
+    _check(isinstance(old, dict) and isinstance(new, dict))
+    for row in rounds:
+        _check(
+            all(
+                type(row.get(key)) is bool
+                for key in ("same_request_tools", "same_trace_export", "layer_unchanged", "expect_offer")
+            )
+        )
+        catalogs, routes = row.get("catalogs"), row.get("routes")
+        _check(
+            isinstance(catalogs, list)
+            and isinstance(routes, list)
+            and len(catalogs) == len(routes)
+        )
+        _check(
+            all(
+                isinstance(catalog, list)
+                and isinstance(route, dict)
+                and isinstance(route.get("tools"), list)
+                and route["tools"] == catalog
+                for route, catalog in zip(routes, catalogs, strict=True)
+            )
+        )
+    call_rows = sum(_nonnegative(row.get("trace_model")) for row in rounds)
+    provider_rows = sum(_nonnegative(row.get("provider_calls")) for row in rounds)
+    primary_before = _nonnegative(old.get("primary_calls"))
+    primary_after = _nonnegative(new.get("primary_calls"))
+    receipts_before = _nonnegative(old.get("catalog_receipts"))
+    receipts_after = _nonnegative(new.get("catalog_receipts"))
+    before_runs, after_runs = old.get("per_run"), new.get("per_run")
+    _check(
+        isinstance(before_runs, list)
+        and isinstance(after_runs, list)
+        and len(before_runs) == len(after_runs) == len(rounds)
+    )
+    before_runs = [_nonnegative(value) for value in before_runs]
+    after_runs = [_nonnegative(value) for value in after_runs]
+    matched = _nonnegative(summary.get("current_http_wire_tools_equal_history_and_export"))
+    last_catalogs = rounds[-1].get("catalogs")
+    last_round = rounds[-1]
+    _check(
+        sum(before_runs) == primary_before
+        and sum(after_runs) == primary_after
+        and primary_before == primary_after == call_rows == matched
+        and before_runs == after_runs
+        and after_runs == [_nonnegative(row.get("trace_model")) for row in rounds]
+        and _nonnegative(summary.get("unchanged_layers"))
+        == sum(row.get("layer_unchanged") is True for row in rounds)
+        and provider_rows >= call_rows
+        and isinstance(last_catalogs, list)
+        and len(last_catalogs) == 2
+        and last_round.get("expect_offer") is False
+    )
+    readonly_tools_before, readonly_tools_after = map(len, last_catalogs)
+    last_offers = _nonnegative(last_round.get("offers"))
+    _check(last_offers <= 1)
+    max_calls = _nonnegative(observation.get("max_calls"))
+    calls = _nonnegative(result.get("calls"))
+    _nonnegative(observation.get("retries"))
+    executed = _nonnegative(result.get("execution"))
+    candidates = _nonnegative(start.get("candidates"))
+    _check(type(result.get("matched")) is bool)
+    _check(
+        calls <= max_calls
+    )
+    return {
+        "catalog": {
+            "rounds": len(rounds),
+            "primary_calls_before": primary_before,
+            "primary_calls_after": primary_after,
+            "receipts_before": receipts_before,
+            "receipts_after": receipts_after,
+            "wire_history_export_matches": matched,
+            "internal_planning_requests": provider_rows - call_rows,
+            "readonly_tools_before": readonly_tools_before,
+            "readonly_tools_after": readonly_tools_after,
+        },
+        "separate_readonly_selection": {
+            "calls": calls,
+            "matched": int(result["matched"] is True),
+            "executed": executed,
+            "candidate_count": candidates,
+        },
+    }
