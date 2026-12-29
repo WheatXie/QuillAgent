@@ -107,6 +107,7 @@ def evaluate(rows: list[Case]) -> dict[str, object]:
     predictions = [_predict(row, coverage) for row in rows]
     return {
         "cases": len(rows),
+        "predictions": {r["id"]: p for r, p in zip(rows, predictions, strict=True)},
         "labels": counts,
         "values": coverage,
         "scores": {

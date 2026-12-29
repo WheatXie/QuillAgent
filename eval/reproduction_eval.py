@@ -5,6 +5,7 @@ backend/.venv/bin/python eval/reproduction_eval.py > /tmp/reproduction.json
 合成分量试验的出处、假设及预定判据见 datasets/scaled-dot-product.v1.md。
 """
 
+import argparse
 import asyncio
 import json
 import math
@@ -356,8 +357,38 @@ async def _run(app: FastAPI, root: Path) -> dict[str, object]:
         return await _suite(api, root)
 
 
+def _machine(report: dict[str, Any]) -> dict[str, Any]:
+    """仅输出复算判据、计划与来源指纹，省去代码、原文、路径和容器输出。"""
+    runs = {}
+    for name, row in report["runs"].items():
+        plan = row["snapshot"]["plan"]
+        runs[name] = {
+            "snapshot": {
+                "plan": {"input_json": plan["input_json"]},
+                "plan_sha256": sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest(),
+                "source_sha256": row["snapshot"]["source"]["file_hash"],
+            },
+            "state": row["state"],
+            "approved": bool(row["approved_at"]),
+            "measured": row["result"]["measured"],
+            "backend": row["result"]["backend"],
+        }
+    keys = (
+        "blocked",
+        "containers",
+        "temporary_directory_removed",
+        "retained_old_result",
+        "repeat_stdout_identical",
+        "variance_ratio",
+    )
+    return {key: report[key] for key in keys} | {"runs": runs}
+
+
 def main() -> None:
     """命令行专用。测试完成后释放数据库和本进程启动的沙箱，输出可复核快照。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", action="store_true", help="只输出逐题核验与原指标所需的机器报告")
+    args = parser.parse_args()
     if not __debug__:
         raise RuntimeError("请勿禁用 Python 验收断言")
     with TemporaryDirectory(prefix="quill-reproduction-") as work:
@@ -373,6 +404,8 @@ def main() -> None:
             report["containers"] = {"started": len(names), "remaining": 0, "forced_cleanup": forced}
     report["temporary_directory_removed"] = not root.exists()
     assert report["temporary_directory_removed"]
+    if args.cases:
+        report = _machine(report)
     print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
 
 

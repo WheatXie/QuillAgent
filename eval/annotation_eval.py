@@ -7,7 +7,8 @@ import argparse
 import json
 import tempfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from hashlib import sha256
 from pathlib import Path
 
 import pymupdf
@@ -109,12 +110,17 @@ def assess(page: passages.Page, item: Case) -> str:
     )
 
 
-def original_lines() -> dict[str, Counter[str]]:
+def original_lines(
+    samples: dict[str, dict[str, str]], fingerprints: dict[str, str]
+) -> dict[str, Counter[str]]:
     """逐页抽首行、1/3、2/3 与末行。已知原句与行号，核对是否仍能定位到本行。"""
     results = {}
     for doc in PAPERS:
         counts: Counter[str] = Counter()
-        with pymupdf.open(paper_path(doc)) as pdf:
+        data = paper_path(doc).read_bytes()
+        fingerprints[doc.alias] = sha256(data).hexdigest()
+        samples[doc.alias] = {}
+        with pymupdf.open(stream=data, filetype="pdf") as pdf:
             for index in range(len(pdf)):
                 raw = pdf[index]
                 raw.set_rotation(0)
@@ -135,10 +141,12 @@ def original_lines() -> dict[str, Counter[str]]:
                     try:
                         hit = passages.locate(page, quote, row.number)
                     except passages.AmbiguousError:
-                        counts["missed"] += 1
+                        mark = "missed"
                     else:
                         ok = hit.text == quote and hit.regions == [box]
-                        counts["exact" if ok else "wrong"] += 1
+                        mark = "exact" if ok else "wrong"
+                    counts[mark] += 1
+                    samples[doc.alias][f"{doc.alias}.p{index + 1}.l{row.number}"] = mark
         results[doc.alias] = counts
     return results
 
@@ -154,17 +162,27 @@ def main() -> None:
         make_sample(path)
         data = paper.Original(path, "")
         by_case = {}
+        all_marks = {}
         for index, item in enumerate(CASES):
             marks = []
             for turn, _ in enumerate(ROTATIONS):
                 result = assess(passages.extract(data, 1 + index * len(ROTATIONS) + turn), item)
                 marks.append(result)
+            all_marks[item.name] = marks
             by_case[item.name] = marks[0] if len(set(marks)) == 1 else "inconsistent"
-    real = original_lines() if args.papers else {}
+    samples: dict[str, dict[str, str]] = {}
+    fingerprints: dict[str, str] = {}
+    real = original_lines(samples, fingerprints) if args.papers else {}
     totals = sum(real.values(), Counter())
     print(
         json.dumps(
             {
+                "cases_sha256": sha256(
+                    json.dumps([asdict(item) for item in CASES], sort_keys=True).encode()
+                ).hexdigest(),
+                "marks": all_marks,
+                "samples": samples,
+                "fingerprints": fingerprints,
                 "independent": len(CASES),
                 "rotations": ROTATIONS,
                 "total_pages": len(CASES) * len(ROTATIONS),

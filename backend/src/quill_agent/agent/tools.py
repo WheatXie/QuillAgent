@@ -23,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quill_agent import schemas
-from quill_agent.agent import retrieval
+from quill_agent.agent import note_citations, retrieval
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.passages import (
     Passage,
@@ -56,6 +56,8 @@ SEARCH_TEXT_LIMIT = 2400
 DEFAULT_READ_END_PAGE = 2
 MAX_NOTE_BYTES = 64 * 1024
 NOTE_WRITE_FAILURES = {
+    "content_too_large": "笔记内容超过 64 KB，未保存。请缩短后重试。",
+    "citation_conflict": "笔记内容与所引证据冲突，未保存。请核对原文、数值和单位。",
     "invalid_citation": "笔记含本轮无法定位的引用，未保存。请核对证据编号。",
     "note_exists": "同名笔记已存在，原文件未改动。如需另存，请换个文件名再申请写入。",
     "note_unavailable": "无法确认笔记已保存。请检查目录权限、可用空间和文件系统的硬链接支持。",
@@ -1073,14 +1075,18 @@ def _write_note_sync(notes_dir: Path, safe_name: str, encoded: bytes) -> None:
             ) from exc
 
 
-def _validate_note_citations(content: str, registry: EvidenceRegistry) -> None:
-    """普通手记无需引用。带编号的研究笔记必须逐个有本轮定位依据。"""
-    for token in re.findall(r"\[([Ee]\d+)\]", content):
-        entry = registry.get(token.upper())
-        if not entry or not entry.source_locators:
-            raise _ToolValidationError(
-                NOTE_WRITE_FAILURES["invalid_citation"], code="invalid_citation"
-            )
+def review_note(content: object, registry: EvidenceRegistry) -> note_citations.NoteReview:
+    """预览和实际写入分别取当前证据，不信任模型提供的核对结果。"""
+    if not isinstance(content, str):
+        return note_citations.NoteReview()
+    if len(content) > MAX_NOTE_BYTES or len(content.encode("utf-8")) > MAX_NOTE_BYTES:
+        return note_citations.NoteReview("content_too_large")
+    evidence = {
+        entry.evidence_id: tuple(loc["quote"] for loc in entry.source_locators)
+        for entry in registry.entries
+    }
+    filenames = {entry.evidence_id: entry.file_name for entry in registry.entries}
+    return note_citations.review(content, evidence, filenames)
 
 
 async def _tool_write_note(
@@ -1092,14 +1098,9 @@ async def _tool_write_note(
     if not isinstance(content, str):
         raise _ToolValidationError("参数 content 必须是字符串。")
 
+    if error := review_note(content, registry).error:
+        raise _ToolValidationError(NOTE_WRITE_FAILURES[error], code=error)
     encoded = content.encode("utf-8")
-    if len(encoded) > MAX_NOTE_BYTES:
-        raise _ToolValidationError(
-            f"笔记内容超过上限（{len(encoded)} > {MAX_NOTE_BYTES} 字节）。",
-            code="content_too_large",
-        )
-
-    _validate_note_citations(content, registry)
     notes_dir = ctx.resolve_projects_dir() / ctx.project_id / "notes"
     try:
         await asyncio.to_thread(_write_note_sync, notes_dir, safe_name, encoded)

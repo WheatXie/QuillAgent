@@ -360,7 +360,12 @@ def _trace(events: list[Row]) -> list[Row]:
         for flag in ("ok", "approved"):
             if isinstance(event.get(flag), bool):
                 item[flag] = event[flag]
-        if event.get("error") in {"invalid_citation", "note_exists", "user_rejected"}:
+        if event.get("error") in {
+            "invalid_citation",
+            "note_exists",
+            "user_rejected",
+            "citation_conflict",
+        }:
             item["error"] = event["error"]
         if kind == "tool_result":
             item["registered"] = len(event.get("evidence_ids", []))
