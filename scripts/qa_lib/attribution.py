@@ -8,7 +8,6 @@ from typing import Any
 from uuid import uuid4
 
 from qa_lib.catalog import REPO_ROOT
-from qa_lib.goal_observations import observe
 
 # QA 从仓库外启动或由 pytest 脚本导入时，只有 scripts/ 在搜索路径。
 if str(REPO_ROOT) not in sys.path:
@@ -16,6 +15,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from eval.case_ledger import SUCCESS, build_ledger, validate_ledger
 from eval.goal_links import VERSION, validate_links
+from eval.goal_observations import CHECKS, DIAGNOSIS_VERSION, diagnose, observe
 
 type Row = dict[str, Any]
 RUN = {
@@ -31,6 +31,7 @@ RUN = {
 }
 HEADER = {
     "native_trace_version": VERSION,
+    "diagnosis_version": DIAGNOSIS_VERSION,
     "schema_version": "research-goal.v1",
     "execution_source": "synthetic",
     "grading_source": "local_execution",
@@ -41,21 +42,6 @@ CONTROLS = {
     "changed": "stale_source",
     "insufficient": "unsupported_claim",
     "forged": "forged_citation",
-}
-_COMMON = {"files", "terminal", "approval", "write"}
-_NOTE = _COMMON | {"preview", "duplicate_blocked"}
-_LOCATED = _NOTE | {"locators"}
-_PUBLISH = _LOCATED | {"published", "preview_matches_answer"}
-_RESUME = {"resume_once", "old_approval_expired"}
-CHECKS = {
-    "approve": _PUBLISH,
-    "reject": _LOCATED | {"user_rejected"},
-    "conflict": _LOCATED | {"note_exists"},
-    "changed": _NOTE | {"version_blocked", "no_write_attempt"},
-    "insufficient": _COMMON | {"abstention", "no_write_attempt"},
-    "forged": _LOCATED | {"invalid_citation"},
-    "reconnect": _LOCATED | _RESUME | {"cancelled_before_write", "user_rejected"},
-    "restart": _PUBLISH | _RESUME | {"persisted_before_restart"},
 }
 
 
@@ -115,6 +101,8 @@ def _case(case: Row, row: Row) -> Row:
         "defect_type",
         "passed",
         "terminal_confirmed",
+        "facts",
+        "diagnosis",
     )
     result = {k: case[k] for k in keys}
     require(result["id"] == task and result["defect_type"] == CONTROLS.get(task))
@@ -123,11 +111,25 @@ def _case(case: Row, row: Row) -> Row:
     require(result["passed"] is (row["status"] in SUCCESS))
     require(result["terminal_confirmed"] is checks.get("terminal", False))
     observation = observe(case)
-    return result | {
+    require(digest(case["observation"]) == digest(observation))
+    projected = result | {
         "checks": checks,
         "observation": observation,
         "observation_sha256": digest(observation),
     }
+
+    verify_diagnosis(projected, row)
+    return projected
+
+
+def verify_diagnosis(case: Row, row: Row) -> Row:
+    """由原生回执、结构化事实、检查及观察重建，供归档与门禁复算。"""
+    require(case["observation_sha256"] == digest(case["observation"]))
+    result = diagnose(case, RUN["dataset_sha256"])
+    require(digest(result) == digest(case["diagnosis"]))
+    require(result["task"] == row["status"])
+    require(result.get("failure") == row.get("failure"))
+    return result
 
 
 def summarize(rows: list[Row]) -> Row:

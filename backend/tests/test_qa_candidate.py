@@ -77,42 +77,67 @@ def test_missing_execution_has_no_invented_failure(tmp_path: Path, *, skipped: b
     assert "sk-mock-do-not-save" not in json.dumps(report)
 
 
-def test_nonzero_keeps_badcase_and_missing_separate(candidate: Path, tmp_path: Path) -> None:
+def _prepare_faults(tmp_path: Path) -> None:
+    work = tmp_path / "eval"
+    (work / "datasets").mkdir(parents=True)
+    fixture = "datasets/research-goal.v1.json"
+    (work / fixture).write_bytes((ROOT / "eval" / fixture).read_bytes())
+    cli = (ROOT / "eval/research_goal.py").read_text()
+    cli = cli.replace(
+        "case = run(root / name, name, data)",
+        """if name == "approve":
+            raise ValueError("sk-mock-body")
+        case = run(root / name, name, data)
+        if name == "forged":
+            case["checks"]["invalid_citation"] = False
+        case["trace"].append({"private": "sk-mock-body"})
+        case["path"] = "/Users/mock-owner" """,
+    )
+    (work / "research_goal.py").write_text(cli)
+
+
+def test_nonzero_keeps_badcase_and_missing_separate(tmp_path: Path) -> None:
     """非零子进程的真实失败保留证据，缺测无归因，三个落盘出口不存正文。"""
-    data = json.loads(candidate.read_text())["steps"][0]["attribution"]
-    for case in data["cases"]:
-        case.update(trace=[{"private": "sk-mock-body"}], path="/Users/mock-owner")
-    cases = {c["id"]: c for c in data["cases"]}
-    cases["forged"]["checks"]["invalid_citation"] = False
-    cases["forged"]["passed"] = False
-    cases["approve"].update(checks={"execution": False}, passed=False, terminal_confirmed=False)
-    rows = {r["task_id"]: r for r in data["ledger"]["rows"]}
-    rows["forged"].update(
-        status="failed",
-        failure={
-            "earliest_stage": "citation",
-            "evidence_sha256": "b" * 64,
-            "unknown_items": ["grading"],
-            "category": "UNKNOWN_PENDING",
-        },
-    )
-    rows["approve"].update(status="missing_unknown", latency_ms=None)
-    data["ledger"]["counts"].update(passed=5, failed=1, missing_unknown=1)
-    data["ledger"]["shares"].update(passed=0.625, failed=0.125, missing_unknown=0.125)
-    data["summary"].update(
-        eligible=7, trials_passed=4, negative_controls_caught=2, all_checks_passed=False
-    )
-    report = _inject(tmp_path, f"print({json.dumps(data)!r}); raise SystemExit(1)")
+    _prepare_faults(tmp_path)
+    plan = build_plan(SelectionRequest(evals=("research-goal",)))
+    step = replace(plan.steps[0], cwd=str(tmp_path))
+    out = tmp_path / "out"
+    code, report = execute_plan(replace(plan, steps=(step,)), out_root=out, relative_paths=True)
+    assert code == 1
     assert report["status"] == "failed"
     goal = report["steps"][0]["attribution"]
     assert goal["summary"]["eligible"] == 7
     assert [r["failure"]["category"] for r in goal["ledger"]["rows"] if "failure" in r] == [
         "UNKNOWN_PENDING"
     ]
-    for path in tmp_path.rglob("*"):
+    assert goal["ledger"]["rows"][0]["status"] == "missing_unknown"
+    artifact = out / report["report_dir"] / "artifacts/1/attribution.json"
+    assert json.loads(artifact.read_text()) == goal
+    code, gate = _cli("gate", str(out / report["summary_json"]))
+    assert code == 1 and gate == report["candidate_gate"]
+    assert gate["controls"]["forged"]["status"] == "missed"
+    assert gate["diagnoses"] == {case["id"]: case["diagnosis"] for case in goal["cases"]}
+    forged = next(case for case in goal["cases"] if case["id"] == "forged")
+    forged["diagnosis"]["failure"]["category"] = "CITATION"
+    copy = out / "altered.json"
+    copy.write_text(json.dumps(report))
+    code, altered = _cli("gate", str(copy))
+    assert code == 1 and "forged.invalid" in altered["quality_failures"]
+    assert "forged" not in altered["diagnoses"]
+    for path in out.rglob("*"):
         if path.is_file():
             assert "sk-mock-body" not in path.read_text()
             assert "/Users/mock-owner" not in path.read_text()
+
+
+def test_fabricated_observation_without_trace_rejected(candidate: Path, tmp_path: Path) -> None:
+    """删掉原始回执，旧归档和自报的观察值均不能补齐。"""
+    data = json.loads(candidate.read_text())["steps"][0]["attribution"]
+    for case in data["cases"]:
+        case["trace"] = []
+    report = _inject(tmp_path, f"print({json.dumps(data)!r})")
+    assert report["steps"][0]["attribution"]["summary"]["eligible"] == 0
+    assert not report["candidate_gate"]["candidate_passed"]
 
 
 def test_inventory_covers_unavailable_suites(candidate: Path) -> None:
@@ -161,8 +186,9 @@ def test_strict_cannot_promote_frozen_only(tmp_path: Path) -> None:
     assert code == 1 and result["status"] == "passed"
     assert not result["candidate_gate"]["candidate_passed"]
     assert not result["candidate_gate"]["run_failures"]
-    assert result["coverage"]["agent-reliability"]["reason"] == "snapshot_only"
-    assert not result["coverage"]["agent-reliability"]["per_case_available"]
+    coverage = result["coverage"]["agent-reliability"]
+    assert coverage["execution_source"] == "frozen_replay"
+    assert coverage["reason"] is None and coverage["per_case_available"]
     summary = tmp_path / result["summary_json"]
     assert _cli("compare", str(summary), "--strict")[1]["gate"]["archive_passed"]
     assert "gate" not in _cli("compare", str(summary))[1]

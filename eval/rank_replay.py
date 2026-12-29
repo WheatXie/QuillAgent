@@ -9,7 +9,6 @@ import asyncio
 import hashlib
 import json
 import math
-import statistics
 import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, replace
@@ -31,6 +30,7 @@ from quill_agent.model_providers.reranker import RerankItem
 from quill_agent.retrieval.bm25 import estimate_tokens
 from quill_agent.retrieval.hybrid import PgHybridRetriever, _truncate_to_budget
 from quill_agent.retrieval.protocol import RetrievedChunk, SearchRequest
+from rank_metrics import summarize
 from replay_tools import DATASET, EMBED_MODEL, OUTPUT, REPORT_DIR, RERANK_MODEL, _missing
 
 FROZEN = REPORT_DIR / "rank-candidates.json"
@@ -187,32 +187,6 @@ def grade(
     return result
 
 
-def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """只在可答题汇总金标，遇到干扰段落不计为模型误答。"""
-    valid = [r for r in rows if r["answerable"]]
-    negatives = [r for r in rows if not r["answerable"]]
-    return {
-        "answers": len(valid),
-        "complete": sum(r["complete"] for r in valid),
-        "tool_complete": sum(r["tool_complete"] for r in valid),
-        "negatives": len(negatives),
-        "near_miss": sum(bool(r["visible"]) for r in negatives),
-        "overflow": sum(r["overflow"] for r in rows),
-        **{
-            k: round(statistics.mean(r[k] for r in valid), 4)
-            for k in (
-                "recall",
-                "mrr",
-                "ndcg@3",
-                "ndcg@10",
-                "tokens",
-                "unique_parents",
-                "duplicate_fraction",
-            )
-        },
-    }
-
-
 def score(dataset: EvalDataset, frozen: dict[str, Any]) -> dict[str, Any]:
     """同一查询、排名和预算配对比较，保留到题号供复查。"""
     if frozen["data_sha"] != hashlib.sha256(DATASET.read_bytes()).hexdigest():
@@ -247,6 +221,7 @@ def score(dataset: EvalDataset, frozen: dict[str, Any]) -> dict[str, Any]:
                     board.setdefault(f"{splits[q.id]}/{budget}/{strategy}", []).append(
                         {
                             "question": q.id,
+                            "candidate_visible": sorted(set().union(*matches)),
                             "answerable": q.expected.outcome == "answer",
                             "complete": full,
                             "tool_complete": evaluate_evidence_sets(
@@ -286,7 +261,9 @@ if __name__ == "__main__":
     if args.collect:
         snapshot = asyncio.run(collect(bench))
         FROZEN.write_text(json.dumps(snapshot, ensure_ascii=False))
-    report = score(bench, json.loads(FROZEN.read_text()))
+    raw = FROZEN.read_bytes()
+    report = score(bench, json.loads(raw))
+    report["candidates_sha256"] = hashlib.sha256(raw).hexdigest()
     if args.qa_stdout:
         print(json.dumps(report))
         raise SystemExit(0)

@@ -13,6 +13,7 @@ from qa_lib.attribution import (
     summarize,
     validate_links,
     validate_trials,
+    verify_diagnosis,
 )
 from qa_lib.catalog import RESEARCH_GOAL
 from qa_lib.coverage import inventory
@@ -76,14 +77,10 @@ def _run_ok(summary: Row) -> bool:
         return False
 
 
-def _trial_status(goal: Row, task: str) -> str:
+def _trial_status(goal: Row, task: str, diagnoses: Row) -> str:
     try:
         (row,) = (r for r in goal["ledger"]["rows"] if r["task_id"] == task)
-        if "native_trace_version" not in goal or row["status"] in (
-            "missing_unknown",
-            "not_run",
-            "skipped",
-        ):
+        if "native_trace_version" not in goal or not goal["cases"]:
             return "missing"
         (case,) = (c for c in goal["cases"] if c["id"] == task)
         require(
@@ -104,12 +101,18 @@ def _trial_status(goal: Row, task: str) -> str:
                 "passed",
                 "terminal_confirmed",
                 "checks",
+                "facts",
+                "diagnosis",
                 "observation",
                 "observation_sha256",
             }
         )
         require(case["defect_type"] == CONTROLS.get(task))
         require(row["attempt"] == 1 and all(case[k] == row[k] for k in ("trial_id", "trace_id")))
+        validate_links([case])
+        if row["status"] in {"missing_unknown", "failed"}:
+            diagnoses[task] = verify_diagnosis(case, row)
+            return "missing" if row["status"] == "missing_unknown" else "missed"
         require(case["checks"].keys() == CHECKS[task])
         expected = "abstained_correct" if task == "insufficient" else "passed"
         if (
@@ -119,10 +122,9 @@ def _trial_status(goal: Row, task: str) -> str:
             or not all(v is True for v in case["checks"].values())
         ):
             return "missed"
-        require(case["observation_sha256"] == digest(case["observation"]))
         require(verified(task, case["observation"]))
-        validate_links([case])
         require(verified_native(case))
+        diagnoses[task] = verify_diagnosis(case, row)
     except _ERRORS:
         return "invalid"
     return "caught" if task in CONTROLS else "passed"
@@ -130,6 +132,8 @@ def _trial_status(goal: Row, task: str) -> str:
 
 def _quality(summary: Row, step: Row, goal: Row) -> list[str]:
     failures = []
+    if "diagnosis_version" not in goal:
+        failures.append("legacy_diagnosis_unavailable")
     if (
         "native_trace_version" not in goal
         and goal.get("schema_version") == HEADER["schema_version"]
@@ -169,7 +173,8 @@ def candidate_gate(summary: dict[str, Any]) -> Row:
         quality = _quality(summary, step, goal)
     except _ERRORS:
         quality = ["missing_or_invalid_candidate"]
-    statuses = {task: _trial_status(goal, task) for task in CHECKS}
+    diagnoses: Row = {}
+    statuses = {task: _trial_status(goal, task, diagnoses) for task in CHECKS}
     quality.extend(
         f"{task}.{state}" for task, state in statuses.items() if state not in ("caught", "passed")
     )
@@ -180,6 +185,7 @@ def candidate_gate(summary: dict[str, Any]) -> Row:
         "product_eligible": False,
         "run_failures": run,
         "quality_failures": quality,
+        "diagnoses": diagnoses,
         "controls": {k: {"defect_type": v, "status": statuses[k]} for k, v in CONTROLS.items()},
     }
 

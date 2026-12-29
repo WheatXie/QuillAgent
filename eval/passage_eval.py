@@ -4,7 +4,7 @@ import argparse
 import json
 from dataclasses import replace
 
-from chunking_eval import match_evidence_in_text
+from chunking_eval import input_fingerprints, match_evidence_in_text
 from quill_agent.agent.passages import (
     PAGE_TARGET,
     READ_FILE_CHAR_LIMIT,
@@ -93,7 +93,7 @@ def main(*, qa_stdout: bool = False) -> None:
             for key in ("old", "first", "any_window", "together", "formula")
         },
     }
-    report = {"summary": summary, "rows": rows}
+    report = {"summary": summary, "rows": rows, **input_fingerprints(DATASET, DEFAULT_RUNS_DIR)}
     if qa_stdout:
         print(json.dumps(report))
         return

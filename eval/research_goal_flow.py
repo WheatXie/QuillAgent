@@ -72,6 +72,38 @@ def _script(data: Row, name: str) -> list[Row]:
     ]
 
 
+def _draft_support(data: Row, name: str) -> str:
+    """按脚本读取顺序独立核对合成原句的相邻编号。"""
+    script = _script(data, name)
+    if len(script) < 3:
+        return "absent"
+    reads = script[0]["tool_calls"]
+    refs = {call["arguments"]["file_id"]: f"[E{i}]" for i, call in enumerate(reads, 1)}
+    lines = script[1]["tool_calls"][0]["arguments"]["content"].splitlines()
+    if len(lines) != 2:
+        return "unknown"
+    return _alignment(lines, [refs[key] for key in ("alpha", "beta")], data["claims"])
+
+
+def _alignment(lines: list[str], expected: list[str], claims: list[str]) -> str:
+    if all(
+        line == claim + ref
+        for line, claim, ref in zip(lines, claims, reversed(expected), strict=True)
+    ):
+        return "locator"
+    if all(line == claim + ref for line, claim, ref in zip(lines, claims, expected, strict=True)):
+        return "supported"
+    # 仅量值变化，条件、单位、编号任一变化则不套用此结论。
+    if all(
+        re.sub(r"\d+(?= 人| 轮)", "#", line) == re.sub(r"\d+(?= 人| 轮)", "#", claim + ref)
+        for line, claim, ref in zip(lines, claims, expected, strict=True)
+    ):
+        return "numeric"
+    if any(ref not in expected for ref in re.findall(r"\[E[0-9]+\]", "\n".join(lines))):
+        return "citation"
+    return "unknown"
+
+
 def _locations(root: Path, data: Row, message: Message) -> dict[str, str]:
     """金标只指定主张和对应文件，取实际紧邻编号查落点。"""
     refs = message.refs
@@ -231,6 +263,29 @@ class _Trial:
             and repeat[0].get("message") == ApiError(ErrorCode.RESUME_EXPIRED).message
         )
 
+    def _binding(self) -> str:
+        requests = [e for e in self.events if e["type"] == "approval_required"]
+        decisions = [e for e in self.events if e["type"] == "approval_resolved"]
+        calls = [e for e in self.events if e["type"] == "tool_call" and e["name"] == "write_note"]
+        if not requests and not decisions and not calls:
+            return "absent"
+        if not requests or len(decisions) != 1:
+            return "incomplete"
+        request, decision = requests[-1], decisions[0]
+        bound = (
+            request["approval_id"] == decision["approval_id"]
+            and request["call_id"] == decision["call_id"]
+            and self.events.index(request) < self.events.index(decision)
+            and all(
+                decision["approved"]
+                and call["call_id"] == request["call_id"]
+                and call["arguments"] == request["arguments"]
+                and self.events.index(decision) < self.events.index(call)
+                for call in calls
+            )
+        )
+        return "bound" if bound else "mismatch"
+
     def _approvals(self) -> bool:
         required = [e for e in self.events if e["type"] == "approval_required"]
         resolved = [e for e in self.events if e["type"] == "approval_resolved"]
@@ -351,6 +406,11 @@ class _Trial:
         actual = self._disk()
         return {
             "id": self.name,
+            "facts": {
+                "draft_support": _draft_support(self.data, self.name),
+                "binding": self._binding(),
+                "target_absent": not self.note.exists() and not self.note.is_symlink(),
+            },
             "defect_type": self.data["cases"][self.name],
             "checks": self.checks,
             "citations": self.citations,
