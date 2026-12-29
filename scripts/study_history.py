@@ -1,4 +1,6 @@
-"""校验问题节点与已锁定证据。默认从 stdin 读 JSON，--verify 只核本机归档。"""
+"""默认读 stdin 节点 JSON。--registered 离线构建全部节点，--check 从 stdin 核对产物，
+--verify 核本机原件，--append 输出仅追加新登记的快照和摘要。
+"""
 
 import argparse
 import hashlib
@@ -10,10 +12,26 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from scripts.study_evidence import DIGEST, EXPERIMENTS, display
+else:
+    from study_evidence import DIGEST, EXPERIMENTS, display
+
 Record = dict[str, Any]
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = Path(__file__).with_suffix(".json")
-DIGEST = "930ad38d1f0e17bf54882007b9ae98fa7a12eecb49ec87c23b620ed728a28628"
+NODES = SNAPSHOT.parent / "study_nodes"
+REVIEW = SNAPSHOT.parent / "study_reader" / "review-copy.json"
+BINDINGS = {
+    "crop-loss": "h47-convex",
+    "wrong-citation": "archive-26",
+    "compiler-fault": "archive-32",
+    "tool-checks": "archive-31",
+    "control-audit": "qa-controls-43b64e1",
+    "language-test": "long-evidence09-85ed39d",
+    "memory-learning": None,
+    **{exp.node: key for key, exp in EXPERIMENTS.items()},
+}
 TOPICS = {"backend", "retrieval", "runtime", "memory", "contract", "evaluation"}
 TEXT = {"problem", "decision", "reason"}
 OBSERVED = {"verification", "failure", "retest", "conclusion"}
@@ -32,9 +50,9 @@ PROOF_KEYS = {
 }
 DENY = re.compile(
     r"前端|视觉布局|页面布局|入口教学|界面设计|\b(?:frontend|css|jsx|react|vue|ui)\b"
-    r"|\d\s*(?:%|[/／]\s*\d|题|次|道|个样本)|\[\s*\d+\s*,\s*\d+\s*\)"
+    r"|\d\s*(?:%|[/／]\s*\d|题|次|道|组|个样本|→|->)|\[\s*\d+\s*,\s*\d+\s*\)"
     r"|(?<![未不非])(?<!无法)(?<!不能)(?:已准入|通过准入|准入通过|允许上线|获准上线)"
-    r"|(?:通过|失败|缺测|命中|检出|漏检|提升|下降|耗时|题次|分母)\s*[:=]?\s*\d"
+    r"|(?:通过|失败|缺测|命中|检出|漏检|泄漏|得分|提升|下降|耗时|题次|分母)\s*[:=]?\s*\d"
     r"|(?:原文|题目|答案|回答|prompt|answer|question)\s*:"
     r"|[\\]|://|\.\./|(?:^|[^\w<])/\w|/(?:Users|home|tmp|private|var)/"
     r"|\.env\b|\.pdf\b|sk-[a-z\d_-]{12,}|(?:api[_ -]?key|bearer|原始回答|原始题目)",
@@ -47,12 +65,39 @@ def _require(valid: object, code: str) -> None:
         raise ValueError(code)
 
 
-def _read(path: Path, digest: str, code: str) -> bytes:
+def _local(path: Path) -> bytes:
     _require(not path.is_symlink() and path.resolve() == path, "path")
     _require(path.is_file(), "missing")
-    raw = path.read_bytes()
+    return path.read_bytes()
+
+
+def _read(path: Path, digest: str, code: str) -> bytes:
+    raw = _local(path)
     _require(hashlib.sha256(raw).hexdigest() == digest, code)
     return raw
+
+
+def _registration(key: str) -> tuple[Record, list[str]]:
+    exp = EXPERIMENTS[key]
+    paths = [f"eval/runs/{exp.batch}/{name}" for name in exp.files]
+    _require(
+        paths
+        and len(paths) == len(set(paths))
+        and all(
+            re.fullmatch(r"eval/runs/folio-[0-9]{8}/[a-zA-Z0-9_/-]+\.json", path) for path in paths
+        ),
+        "path",
+    )
+    return {
+        "tags": [exp.ticket, key],
+        "date": exp.day,
+        "version": key.rsplit("-", 1)[1],
+        "topics": [exp.topic],
+        "kind": exp.kind,
+        "execution_source": exp.execution,
+        "grading_source": exp.grading,
+        "intent": "history_only",
+    }, paths
 
 
 def snapshot() -> Record:
@@ -64,7 +109,10 @@ def snapshot() -> Record:
             item["version"] and date.fromisoformat(item["date"]) and set(item["topics"]) <= TOPICS,
             "source",
         )
-        if item["kind"] == "archive_note":
+        if key in EXPERIMENTS:
+            metadata, paths = _registration(key)
+            _require(list(item["refs"]) == paths and metadata.items() <= item.items(), "binding")
+        elif item["kind"] == "archive_note":
             (name,) = item["refs"]
             _require(
                 re.fullmatch(r"docs/specs/folio-20261229/experiments/[0-9]+-[a-z0-9-]+\.md", name),
@@ -156,18 +204,51 @@ PROJECT = {
 }
 
 
-def verify(key: str, proof: Record) -> None:
-    """只核对锁定来源的字节及白名单投影，无需读取题目或回答。"""
-    refs = snapshot()[key]["refs"]
-    _require(proof["refs"] == refs, "refs")
-    inputs = [_read(ROOT / name, digest, "digest") for name, digest in refs.items()]
-    if key not in PROJECT:
-        _require(proof["result"] is None, "archive")
-        return
-    sources = [json.loads(raw) for raw in inputs]
+def _project(key: str, refs: Record, inputs: list[bytes]) -> Record:
+    sources = [json.loads(raw, object_pairs_hook=_unique) for raw in inputs]
+    if key in EXPERIMENTS:
+        return EXPERIMENTS[key].project(*sources, hashes=refs)
     if key == "qa-controls-43b64e1":
         _require(sources[1]["source_sha256"] == next(iter(refs.values())), "summary")
-    _require(PROJECT[key](*sources) == proof["result"], "result")
+    return PROJECT[key](*sources)
+
+
+def append_snapshot() -> str:
+    """仅对新增登记读取脱敏原件。输出到临时文件，审阅后再更新快照和锁。"""
+    records = snapshot()
+    for key in EXPERIMENTS:
+        if key in records:
+            continue
+        metadata, paths = _registration(key)
+        inputs = [_local(ROOT / name) for name in paths]
+        refs = {
+            name: hashlib.sha256(raw).hexdigest() for name, raw in zip(paths, inputs, strict=True)
+        }
+        records[key] = {
+            **metadata,
+            "refs": refs,
+            "result": _project(key, refs, inputs),
+        }
+    return json.dumps(records, ensure_ascii=False, indent=2) + "\n"
+
+
+def _same(a: object, b: object) -> bool:
+    return json.dumps(a, sort_keys=True, allow_nan=False) == json.dumps(
+        b, sort_keys=True, allow_nan=False
+    )
+
+
+def verify(key: str, proof: Record) -> None:
+    """只核对锁定来源的字节及白名单投影，无需读取题目或回答。"""
+    locked = snapshot()[key]
+    refs = locked["refs"]
+    _require(proof["refs"] == refs, "refs")
+    inputs = [_read(ROOT / name, digest, "digest") for name, digest in refs.items()]
+    _require(_same(locked, proof), "result")
+    if key not in PROJECT and key not in EXPERIMENTS:
+        _require(proof["result"] is None, "archive")
+        return
+    _require(_same(_project(key, refs, inputs), proof["result"]), "result")
 
 
 def _text(value: Any) -> None:
@@ -181,6 +262,7 @@ def _text(value: Any) -> None:
 
 def _status(node: Record, evidence: Record) -> str:
     ref = node["evidence"]
+    _require(BINDINGS.get(node["id"], ref) == ref, "binding")
     if ref is None:
         _require(all(node[field] is None for field in OBSERVED), "not_run")
         _require(
@@ -238,6 +320,7 @@ def build(nodes: list[Record]) -> str:
     used = {node["evidence"] for node in ordered}
     payload = {
         "schema": 1,
+        "display": {k: display(k, v) for k, v in evidence.items() if k in used},
         "nodes": ordered,
         "evidence": {k: v for k, v in evidence.items() if k in used},
     }
@@ -252,15 +335,72 @@ def _unique(pairs: list[tuple[str, Any]]) -> Record:
     return obj
 
 
+def build_registered() -> str:
+    """按文件名追加节点，已登记的节点和证据不可缺失。"""
+    nodes = []
+    for path in sorted(NODES.glob("*.json")):
+        batch = json.loads(_local(path), object_pairs_hook=_unique)
+        _require(isinstance(batch, list) and batch, "nodes")
+        nodes.extend(batch)
+    payload = build(nodes)
+    _require(all(n["evidence"] == BINDINGS.get(n["id"]) for n in nodes), "binding")
+    _require(BINDINGS.keys() <= {n["id"] for n in nodes}, "missing")
+    _require({n["evidence"] for n in nodes} - {None} == snapshot().keys(), "missing")
+    return payload
+
+
+def validate(payload: Record) -> None:
+    """以登记源离线重建，对比每一个字段和数据类型。"""
+    _require(_same(payload, json.loads(build_registered())), "payload")
+
+
+def review_copy(nodes: list[Record]) -> Record:
+    """核对题解与节点一一对应，沿用正文禁写规则。"""
+    copy = json.loads(_local(REVIEW), object_pairs_hook=_unique)
+    ids = {n["id"] for n in nodes}
+    _require(
+        copy.keys() == {"titles", "quiz", "glossary"}
+        and copy["titles"].keys() == ids == copy["quiz"].keys(),
+        "copy",
+    )
+    for title in copy["titles"].values():
+        _text(title)
+    for row in copy["quiz"].values():
+        _require(row.keys() == {"question", "answer"}, "quiz")
+        _text(row["question"])
+        _text(row["answer"])
+    for item in copy["glossary"]:
+        _require(item.keys() == {"term", "definition"}, "glossary")
+        _text(item["term"])
+        _text(item["definition"])
+    return copy
+
+
 def main() -> None:
     """只输出受控短码，缺本机报告时返回失败。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", action="store_true")
-    if not parser.parse_args().verify:
+    group = parser.add_mutually_exclusive_group()
+    for flag in ("--verify", "--registered", "--check", "--append"):
+        group.add_argument(flag, action="store_true")
+    args = parser.parse_args()
+    if args.append:
+        contents = append_snapshot()
+        print(hashlib.sha256(contents.encode()).hexdigest(), file=sys.stderr)
+        print(contents, end="")
+        return
+    if args.check:
+        validate(json.load(sys.stdin, object_pairs_hook=_unique))
+        return
+    if args.registered:
+        print(build_registered())
+        return
+    if not args.verify:
         print(build(json.load(sys.stdin, object_pairs_hook=_unique)))
         return
     failed = False
-    for key, proof in snapshot().items():
+    records = snapshot()
+    _require(EXPERIMENTS.keys() <= records.keys(), "missing")
+    for key, proof in records.items():
         try:
             verify(key, proof)
             print(key, "ok")
@@ -273,5 +413,5 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError, RecursionError, KeyError, TypeError, IndexError):
         sys.exit("invalid_input")

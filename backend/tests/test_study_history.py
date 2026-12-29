@@ -73,6 +73,8 @@ def test_graph_and_safe_json() -> None:
         {"problem": "UI 动效"},
         {"reason": "原文：私有内容"},
         {"reason": "负控失败 292"},
+        {"verification": "得分从 614→716"},
+        {"reason": "泄漏 16 组"},
         {
             "evidence": None,
             "verification": None,
@@ -165,3 +167,157 @@ def test_archive_identity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     path.write_bytes(b"changed")
     with pytest.raises(ValueError, match="digest"):
         history.verify("archive-26", proof)
+
+
+def test_registered_offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """断开所有原件，完整恢复读数；未知分母、费用和未执行均不填零。"""
+    monkeypatch.setattr(history, "ROOT", tmp_path)
+    data = json.loads(history.build_registered())
+    history.validate(data)
+    assert len(data["nodes"]) >= 11
+    assert data["display"].keys() == history.snapshot().keys() == data["evidence"].keys()
+    for key, view in data["display"].items():
+        assert view["label"] and view["scope"]
+        assert all(row["label"] and row["value"] and row["note"] for row in view["readings"])
+        assert all(row["label"] and row["unit"] and row["value"] >= 0 for row in view["series"])
+        if key.startswith("archive-"):
+            assert view["series"] == view["readings"] == []
+    assert next(n for n in data["nodes"] if n["id"] == "memory-learning")["status"] == "not_run"
+    pilot = data["evidence"]["pilot35-a94cdb3"]["result"]
+    assert pilot["cost"] is pilot["usage"] is None
+    assert pilot["unique_cases"] == pilot["trials"] == 12
+    assert pilot["metrics"]["controls"] == {"hits": 4, "eligible": 4}
+    assert pilot["attempt"] == 1 and pilot["retries"] == 0
+    assert not any(
+        k in json.dumps(pilot) for k in ("suggestion", "note_sha256", "prompt", '"cases"')
+    )
+
+
+def test_paired_denominators() -> None:
+    """保留两臂退步、合成检查的分母与历史包独立结论。"""
+    data = json.loads(history.build_registered())
+    evidence = data["evidence"]
+    parent = evidence["parent64-1c8b21e"]["result"]
+    assert parent["trials_paired"] == 2593
+    assert parent["eligible"] == 2027
+    assert parent["paired"] == {"losses_1800": 114, "ties": 1697, "wins_1800": 216}
+    assert parent["eligible_transitions"]["strict->window"] == 109
+    assert parent["diagnostic_group_delta"]["negative"] == 25
+    assert [r["value"] for r in data["display"]["parent64-1c8b21e"]["series"]] == [614, 716]
+    route = evidence["route-privacy-df19645"]["result"]
+    assert [route[k]["leak_sse"] for k in ("before", "after")] == [16, 0]
+    assert all(route[k]["public"] == route[k]["cases"] == 24 for k in ("before", "after"))
+    assert route["approval"]["cleared"] == route["approval"]["cases"] == 4
+    runs = evidence["acceptance-a94cdb3"]["result"]["history"]
+    assert len(runs) == 4
+    assert all(
+        r["execution"] and r["coverage"] and not r["quality"] and not r["product"] for r in runs
+    )
+    assert all(r["failures"] == 5689 and r["regressed"] for r in runs)
+
+
+def test_reject_rebinding() -> None:
+    """同日同主题换绑、档案对调或把待测改作已测也必须拦截。"""
+    for key, evidence in [
+        ("wrong-citation", "archive-32"),
+        ("isolated-agent", "acceptance-a94cdb3"),
+        ("parent-budget", "h47-convex"),
+        ("memory-learning", "archive-31"),
+    ]:
+        with pytest.raises(ValueError, match="binding"):
+            history.build([_node(key, evidence=evidence)])
+
+
+def test_reject_payload_drift() -> None:
+    """离线读者拿到的展示、来源、节点均须与锁定版逐项相符。"""
+    source = history.build_registered()
+    for mutate in [
+        lambda data: data["nodes"].pop(),
+        lambda data: data["evidence"].pop("archive-31"),
+        lambda data: data["display"]["pilot35-a94cdb3"]["readings"].pop(),
+        lambda data: data["display"]["parent64-1c8b21e"]["series"][0].update(value=716),
+        lambda data: data["evidence"]["route-privacy-df19645"]["result"]["after"].update(
+            leak_sse=False
+        ),
+        lambda data: data["evidence"]["pilot35-a94cdb3"].update(grading_source="human"),
+    ]:
+        data = json.loads(source)
+        mutate(data)
+        with pytest.raises(ValueError):
+            history.validate(data)
+
+
+def test_review_copy_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """所有节点均有题解，不能少题或从题解绕开手抄成绩检查。"""
+    nodes = json.loads(history.build_registered())["nodes"]
+    copy = history.review_copy(nodes)
+    path = tmp_path / "review.json"
+    monkeypatch.setattr(history, "REVIEW", path)
+    copy["quiz"]["public-events"]["answer"] = "通过 24/24"
+    path.write_text(json.dumps(copy))
+    with pytest.raises(ValueError, match="text"):
+        history.review_copy(nodes)
+    del copy["quiz"]["public-events"]
+    path.write_text(json.dumps(copy))
+    with pytest.raises(ValueError, match="copy"):
+        history.review_copy(nodes)
+
+
+def test_append_and_recheck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同协议追加只读取新登记，拒绝缺件、错版、旧登记路径漂移。"""
+    records = history.snapshot()
+    monkeypatch.setattr(history, "ROOT", tmp_path)
+    assert json.loads(history.append_snapshot()) == records
+    key = "acceptance-abcdef0"
+    exp = history.EXPERIMENTS["acceptance-a94cdb3"]._replace(
+        node="new-result", files=(f"{key}.json",), day="2026-12-30"
+    )
+    monkeypatch.setitem(history.EXPERIMENTS, key, exp)
+    with pytest.raises(ValueError, match="missing"):
+        history.append_snapshot()
+    path = tmp_path / "eval/runs/folio-20261229" / exp.files[0]
+    path.parent.mkdir(parents=True)
+    data = records["acceptance-a94cdb3"]["result"]
+    hashes = dict.fromkeys((r["run_id"] for r in data["history"]), "0" * 64)
+    path.write_text(json.dumps(data | {"code": "abcdef0", "hashes": hashes, "extra": "omit-me"}))
+    output = history.append_snapshot()
+    assert "omit-me" not in output
+    assert json.loads(output) == records | {key: json.loads(output)[key]}
+    assert json.loads(output)[key]["result"] == data
+    path.write_text(json.dumps(data | {"code": "misbind", "hashes": hashes}))
+    with pytest.raises(ValueError, match="binding"):
+        history.append_snapshot()
+    monkeypatch.setitem(history.EXPERIMENTS, "acceptance-a94cdb3", exp)
+    with pytest.raises(ValueError, match="binding"):
+        history.snapshot()
+
+
+def test_append_node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """按约定追加未测研究问题，原有读数保持不变；移除登记文件则失败。"""
+    original = json.loads(history.build_registered())
+    late = _node("new-node", evidence=None, verification=None, conclusion=None, failure=None)
+    for file in history.NODES.glob("*.json"):
+        (tmp_path / file.name).write_bytes(file.read_bytes())
+    monkeypatch.setattr(history, "NODES", tmp_path)
+    (tmp_path / "99-next.json").write_text(json.dumps([late]))
+    new = json.loads(history.build_registered())
+    assert new.pop("nodes") == [*original.pop("nodes"), late | {"status": "not_run"}]
+    assert new == original
+    extra = tmp_path / "99-next.json"
+    extra.write_text(json.dumps([_node("new-name", evidence="acceptance-a94cdb3")]))
+    with pytest.raises(ValueError, match="binding"):
+        history.build_registered()
+    extra.write_text(json.dumps([late]))
+    (tmp_path / "02-evaluation.json").unlink()
+    with pytest.raises(ValueError, match="missing"):
+        history.build_registered()
+
+
+def test_acceptance_not_run() -> None:
+    """历史包版本使用提交前缀，缺失执行状态不作失败或通过。"""
+    key = "acceptance-a94cdb3"
+    record = history.snapshot()[key]
+    record["result"]["history"][0]["execution"] = None
+    rows = history.display(key, record)["readings"]
+    assert [r["label"] for r in rows] == ["1573cec", "6f23efb", "e2a12d3", "43b64e1"]
+    assert rows[0]["value"] == "未测 / 通过 / 阻断 / 阻断"
