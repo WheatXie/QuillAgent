@@ -344,6 +344,8 @@ export interface AiChatProps {
   onActivityChange?: (activity: AiChatActivity) => void;
   /** 新提问创建时取一份上下文，随回合保存，重试沿用，不跟随当前页面变化 */
   captureMeta?: () => unknown;
+  /** 非空时阻止新提问发送，并在尝试发送后提示用户 */
+  sendBlockReason?: string;
   /** 断点只传给这次生成。编辑或重新提问时不复用已经消耗掉的进度编号。 */
   pausedContent?: ReactNode;
   /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
@@ -1289,7 +1291,7 @@ function Composer({
               <button
                 type="button"
                 className={styles.missingModelDismiss}
-                aria-label="关闭追加提示"
+                aria-label="关闭提示"
                 onClick={onDismissSteeringNotice}
               >
                 <X size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -2532,6 +2534,7 @@ export function AiChat({
   onApprovalDecision,
   onActivityChange,
   captureMeta,
+  sendBlockReason,
   pausedContent,
   chatId,
   composerScope,
@@ -2651,8 +2654,11 @@ export function AiChat({
   const [steeringSending, setSteeringSending] = useState(false);
   const steeringInFlightRef = useRef(false);
   const [steeringNotice, setSteeringNotice] = useState<string | null>(null);
+  const [blockedChatId, setBlockedChatId] = useState<string | null>(null);
   const [missingModelRequested, setMissingModelRequested] = useState(false);
   const showMissingModel = missingModelRequested && !hasSendableModel;
+  const composerNotice =
+    steeringNotice ?? (blockedChatId === activeId && sendBlockReason ? sendBlockReason : null);
   const onStudioAppliedRef = useRef(onStudioApplied);
   useEffect(() => {
     onStudioAppliedRef.current = onStudioApplied;
@@ -3923,9 +3929,19 @@ export function AiChat({
     source?: { meta: unknown; retryId?: string; resumeId?: string },
   ) {
     const prompt = text.trim();
-    if (!prompt || !prepareTurn(silent, source ? undefined : prompt)) return false;
+    if (!prompt) return false;
+    if (!source && sendBlockReason) {
+      if (!silent) {
+        if (!(draftsRef.current[activeRef.current] ?? "").trim()) setInput(prompt);
+        setSteeringNotice(null);
+        setBlockedChatId(activeRef.current);
+      }
+      return false;
+    }
+    if (!prepareTurn(silent, source ? undefined : prompt)) return false;
     if (missingModelRequested) setMissingModelRequested(false);
     setSteeringNotice(null);
+    setBlockedChatId(null);
 
     const chatId = activeRef.current;
     const turnId = source?.retryId ?? nextId("turn");
@@ -4535,8 +4551,11 @@ export function AiChat({
             cancelling={cancelling}
             reconnecting={reconnecting}
             steeringSending={steeringSending}
-            steeringNotice={steeringNotice}
-            onDismissSteeringNotice={() => setSteeringNotice(null)}
+            steeringNotice={composerNotice}
+            onDismissSteeringNotice={() => {
+              setSteeringNotice(null);
+              setBlockedChatId(null);
+            }}
             visualPrompt={!busy && evaluateVisualPrompt ? evaluateVisualPrompt(input) : null}
             onAuthorizeVisualOnce={onAuthorizeVisualOnce}
             waitingApproval={waitingApproval}
@@ -4572,6 +4591,7 @@ export function AiChat({
             onChange={(value) => {
               preview?.stop();
               if (steeringNotice) setSteeringNotice(null);
+              if (blockedChatId) setBlockedChatId(null);
               setInput(value);
             }}
             onSubmit={() => send(input)}

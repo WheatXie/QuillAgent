@@ -795,6 +795,11 @@ export function SessionsPanel({
               }}
               composerScope={composerScope}
               composerBanner={composerBanner}
+              sendBlockReason={
+                chatMode === "agent" && chatScope === "file" && !currentFileId
+                  ? "打开一篇论文，或切换到全项目后再发送。"
+                  : undefined
+              }
               slashItems={slashItems}
               onSlashSelect={handleSlashSelect}
               onSlashMenuOpenChange={handleSlashMenuOpenChange}
