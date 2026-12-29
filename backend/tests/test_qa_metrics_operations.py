@@ -1,5 +1,6 @@
 """状态、记忆和操作只认题次，不从汇总补分。"""
 
+import json
 import sys
 from pathlib import Path
 
@@ -8,9 +9,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from qa_lib.attachments import read_attachments  # noqa: E402
 from qa_lib.attribution import Row, digest  # noqa: E402
+from qa_lib.metric_evidence import verify_metrics  # noqa: E402
 from qa_lib.metric_types import Reading  # noqa: E402
 from qa_lib.metrics_operations import recompute  # noqa: E402
+from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 
 def trial(
@@ -213,3 +217,49 @@ def test_compression_counts_measurement_only_tokens_and_checks_raw_cause() -> No
     rows[0].update(failure("context"))
     with pytest.raises(ValueError):
         recompute("compression-paired", groups)
+
+
+def test_frozen_replay_verifies_movable_evidence_and_rejects_replaced_values(
+    tmp_path: Path,
+) -> None:
+    """完整冻结附件按逐题复算，双改同值、删组、非法观测都不能放行。"""
+    suite = "compression-paired"
+    code, report = execute_plan(build_plan(SelectionRequest(evals=(suite,))), out_root=tmp_path)
+    assert code == 0
+    root = Path(report["report_dir"])
+    path = root / "summary.json"
+    summary, details = read_attachments(path)
+    result = verify_metrics(summary, details)["suites"][suite]
+    assert result["verified"]
+    assert {m["source"] for m in result["metrics"].values()} == {"frozen_replay"}
+    for group in details[suite]["groups"]:
+        group["ledger"]["rows"].reverse()
+    assert verify_metrics(summary, details)["suites"][suite] == result
+    target = next(
+        g for g in details[suite]["groups"] if g["ledger"]["run"]["variant"] == "208dbaa_default"
+    )
+    m = target["observations"][0]["measurements"]
+    amount = m.pop("approx_tokens")
+    missing = verify_metrics(summary, details)["suites"][suite]["metrics"]
+    assert {key for key, row in missing.items() if row["issue"] == "insufficient_evidence"} == {
+        "est",
+        "density",
+    }
+    for invalid in (True, -1, 10**12, "private-canary"):
+        m["approx_tokens"] = invalid
+        rejected = verify_metrics(summary, details)["suites"][suite]
+        assert rejected["issues"] == ["invalid_plan"] and "private-canary" not in json.dumps(
+            rejected
+        )
+    m["approx_tokens"] = amount
+    details[suite]["groups"].pop()
+    assert verify_metrics(summary, details)["suites"][suite]["issues"] == ["invalid_plan"]
+    step = summary["steps"][0]
+    for metric in step["metrics"]:
+        metric["value"] = int(metric["value"] == 0)
+    path.write_text(json.dumps(summary))
+    (root / "artifacts/1/metrics.json").write_text(
+        json.dumps({"name": step["name"], "metrics": step["metrics"]})
+    )
+    bad = verify_metrics(*read_attachments(path))["suites"][suite]
+    assert all(row["issue"] == "metric_mismatch" for row in bad["metrics"].values())
