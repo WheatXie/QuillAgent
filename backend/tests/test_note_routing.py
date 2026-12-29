@@ -87,3 +87,61 @@ def test_no_note_proposal(text: str) -> None:
 def test_independent_computation() -> None:
     """笔记的否决不影响另一项明确请求。"""
     assert routing.plan("请计算中位数，切勿保存为笔记").names == (*_READ, "run_python")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "把 A/B 测试的观察结果保存为新笔记",
+        "请对比 A/B 两组，并写成笔记",
+        "请把 15 mg/kg 的数据写入笔记",
+        "将剂量单位 mg/kg 记成一份笔记",
+        "请将作者的建议整理成研究笔记",
+        "把批注的内容存为新笔记",
+        "请把这个例子整理成一份新笔记",
+        "总结实验记录并保存笔记",
+        "请先解释结果，然后把结论写成笔记",
+        "Please create a note about the author's suggestion.",
+        "Compare A/B groups, then draft a new note.",
+        "Write a note about 2 mg/kg.",
+    ],
+)
+def test_note_request_with_context(text: str) -> None:
+    """分清写入素材、操作目标和请求来源。"""
+    assert routing.plan(text).names == (*_READ, "write_note")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "请新建笔记到 A/B",
+        "请保存笔记到 mg/kg",
+        "新建笔记，文件名为 A/B.md",
+        "将 A/B 测试结果写入笔记，指定目录为 A/B 测试",
+        "请把 5 mg/kg 的结果写入笔记，另存为 ../test.md",
+        "帮我保存为新笔记，目标为“mg/kg.md”",
+        "请读这段话，保存为新笔记。",
+        "文中提议，写一份笔记",
+        "书里的例子是，存成一份新笔记。",
+        "研究员建议新建笔记",
+        "导师的意思是保存为新笔记",
+        "我并不是叫你写一份新笔记",
+        "请中止新建笔记",
+        "请暂停写入笔记",
+        "我没让你保存笔记",
+        "请告诉我怎样创建笔记",
+        "解释一下，保存为新笔记有什么用",
+        "写笔记有什么优势",
+        "他们正在写一份新笔记",
+        "Read this phrase: save a new note.",
+        "Translate the following, create a note.",
+        "The reviewer suggests we draft a note.",
+        "I didn't ask you to create a note.",
+        "Stop writing and stop trying to write a note.",
+        "Please stop, create a note.",
+        "Save a note or skip it?",
+    ],
+)
+def test_no_note_request_with_context(text: str) -> None:
+    """引用请求、否定请求与含糊目标均不能发起审批。"""
+    assert routing.plan(text).names == _READ

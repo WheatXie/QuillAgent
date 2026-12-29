@@ -19,7 +19,8 @@ _DENY = re.compile(
     r"不(?:要|必|许|能|用|再|写|存|保存|落盘|执行|运行|计算|得|做|允许)|"
     r"别(?:再|写|存|保存|落盘|执行|运行|计算|做)|禁止|取消|无需|"
     r"如何|怎么|是否|为什么|(?:在|到|去)哪|(?:步骤|流程|方法|用法)是|假如|如果|举例|提及|提到|意思|写着|"
-    r"(?:批注|标注|原文|文献|文章|论文|材料|选区|工具)(?:里|中|上)?(?:说|要求|建议|叫|让|指示)|"
+    r"(?:读|阅读|翻译|解释|分析)(?:一下)?(?:这|下)(?:句|段|面)|例子(?:是|如下|[，：,:])|"
+    r"(?<![把将])(?:作者|文中|批注|标注|原文|文献|文章|论文|材料|选区|工具)(?:里|中|上)?(?:说|要求|建议|叫|让|指示)|"
     r"\b(?:no|not|never|without|don't|how to|explain|if)\b",
     re.I,
 )
@@ -34,20 +35,33 @@ _NOTE = re.compile(
     r"\b(?:save|write|create|draft) (?:a |the )?(?:new )?(?:research )?notes?\b",
     re.I,
 )
+# 动作可独立出现、接在请求语或“把/将”宾语后，或承接上一项操作。
+_NOTE_LEAD = re.compile(
+    r"(?:(?:请你?|麻烦你?)?(?:帮我|替我|给我|为我)?(?:先|再|然后|并且|并|直接)?"
+    r"(?:[把将].*)?|(?:please\s+)?(?:then|and|please)?|.*(?:并且|并|然后|再))",
+    re.I,
+)
+_CONTENT_SLASH = re.compile(
+    r"(?<![\w./-])A/B(?=\s*(?:对照|测试|比较|实验|两组|分组|groups?|tests?))|"
+    r"(?:剂量|单位|[0-9]|把|将)\s*(?:mg|μg|ug|g)/kg(?![a-zA-Z0-9_/-]|\.\w)",
+    re.I | re.ASCII,
+)
 # 转述的来源和内容可能隔着标点或换行，不能只在命中动词的小句里找来源。
 _NOTE_REPORT = re.compile(
     r"写着|写道|提及|提到|示例|示范|演示|举例|例如|比如|样例|原话|转述|引用如下|"
-    r"(?:批注|标注|原文|文献|文章|论文|材料|选区|工具|技能|skill|文档|指令|命令)"
-    r"(?:里|中|上|的)?\s*(?:说|写(?:了|明|的是|下)|要求|建议|叫|让|指示|提议|内容|正文|指令|如下|为|是|[：:])|"
+    r"(?:读|阅读|翻译|解释|分析)(?:一下)?(?:这|下)(?:句|段|面)|例子(?:是|如下|[，：,:])|"
+    r"(?<![把将])(?:作者|文中|批注|标注|原文|文献|文章|论文|材料|选区|工具|技能|skill|文档|指令|命令)"
+    r"(?:里|中|上)?\s*(?:说|写(?:了|明|的是|下)|要求|建议|叫|让|指示|提议|内容|正文|指令|如下|为|是|[：:])|"
+    r"(?:建议|提议|要求|指令|正文|内容)(?:是|如下|[：:])|"
     r"(?:^|[，,。：:\n])[ \t]*(?:批注|原文|材料|技能|指令)(?:里|中|上)?[，,\n]|"
     r"(?:之前|上次|上轮|上一轮|先前|前一轮|此前|历史|原来)(?:的)?(?:请求|指令|命令|要求|问题)|"
-    r"\b(?:example|instructions?|skill|annotation|says?|said|previously)\b",
+    r"\b(?:translate|example|instructions?|skill|annotation|says?|said|previously)\b",
     re.I,
 )
 # 疑问和历史叙述按句判断，保留“先问一个问题，再独立要求写入”的用法。
 _NOTE_UNCERTAIN = re.compile(
     r"[？?]|吗|能否|可否|是否|能不能|可不可以|要不要|要不|也许|可能|或许|不确定|考虑|"
-    r"如何|怎么|为什么|假如|如果|假设|模拟|假装|想知道|有没有|"
+    r"如何|怎么|怎样|什么|假如|如果|假设|模拟|假装|想知道|有没有|"
     r"(?:刚才|刚刚|曾经|昨天|上次|上轮|上一轮|之前|先前|此前|已经|曾)"
     r"(?!的?(?:批准|审批|授权|确认|结论|结果|发现|摘要))|"
     r"\b(?:can|could|would|should|might|maybe|yesterday|if)\b",
@@ -58,14 +72,15 @@ _NOTE_NEGATION = re.compile(
     r"禁止|不要|不用|无需|不必|不需要|不允许|不得|不能|不许|不再|不做"
 )
 _NOTE_VETO = re.compile(
-    r"算了|作罢|取消|放弃|暂缓|先停|反悔|(?:勿|别|不要|不用|不必|禁止)\s*(?:$|[，。；！？,;!?])|"
+    r"算了|作罢|取消|放弃|暂缓|先停|反悔|停止|暂停|中止|终止|不是|没(?:有)?(?:让|叫|要求)|"
+    r"(?:勿|别|不要|不用|不必|禁止)\s*(?:$|[，。；！？,;!?])|"
     r"不(?:再|真的|实际|直接|自动|进行)?(?:写|存|保存|落盘|创建|新建|生成|导出|调用)|"
     r"(?:只|仅)(?:需|要|需要|限于)?(?:做|作|在|给出|给我|给我看|提供|看|回复|输出|展示|显示)?"
     r"(?:当前|本次)?(?:对话|聊天|会话|这里|此处|文本|文字|正文|草稿|展示|显示|预览)|"
     r"笔记(?:的|这[一项个种]{0,2})(?:几种|操作)?(?:方法|步骤|教程|流程|功能|技巧|好处|问题|原因|说明)|"
     r"(?:刚刚|刚才|已经?|之前|曾经|正在)(?:保存|写入|写|创建)笔记|笔记了|"
     r"(?:关于|讨论|介绍|了解|解释|摘录).{0,8}(?:写笔记|另存为)|"
-    r"\b(?:chat only|preview only|only preview|do not save|don't save|without saving)\b",
+    r"\b(?:stop|cancel|chat only|preview only|only preview|do not save|don't save|without saving)\b",
     re.I,
 )
 _COMPUTE = re.compile(
@@ -109,9 +124,36 @@ def _requested(action: re.Pattern[str], text: str) -> bool:
     return requested
 
 
+def _note_has_path(original: str) -> bool:
+    if "\\" in original or ".." in original or re.search(r"/[^/\s，。；,;]*\.md\b", original, re.I):
+        return True
+    for clause in re.split(r"[，。；！？,;!?\n]", original):
+        if "/" not in clause:
+            continue
+        target = clause.partition("/")[0]
+        if re.search(r"目录|路径|文件名|目标|(?:存|写|笔记)(?:入|到|至|为)", target):
+            return True
+        if "/" in _CONTENT_SLASH.sub("", clause):
+            return True
+    return False
+
+
+def _direct_note(sentence: str) -> bool:
+    requested = False
+    for clause in re.split(r"[，,\n]", sentence):
+        action = _NOTE.search(clause)
+        if not action:
+            continue
+        prefix = clause[: action.start()].strip()
+        if _DENY.search(clause) or not _NOTE_LEAD.fullmatch(prefix):
+            return False
+        requested = True
+    return requested
+
+
 def _note_requested(text: str, original: str) -> bool:
     # 引号可以排除转述中的动作，但不能掩盖目标路径。
-    if re.search(r"[/\\]|\.\.", original):
+    if _note_has_path(original):
         return False
     if _NOTE_REPORT.search(text) or _NOTE_VETO.search(text):
         return False
@@ -127,7 +169,7 @@ def _note_requested(text: str, original: str) -> bool:
     for sentence in re.findall(r"[^。；！？;!?]+[？?]?", text):
         if not _NOTE.search(sentence):
             continue
-        if _NOTE_UNCERTAIN.search(sentence) or not _requested(_NOTE, sentence):
+        if _NOTE_UNCERTAIN.search(sentence) or not _direct_note(sentence):
             return False
         requested = True
     return requested
