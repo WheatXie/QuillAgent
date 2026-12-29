@@ -35,8 +35,66 @@ _LOCKS = {
 }
 
 
+type Readings = dict[str, dict[tuple[str, int], Row]]
+
+
+def _paper_clusters(rows: Row) -> dict[str, int]:
+    """抽样顺序锁为字典序。以共享文献的连通分量首题编号代替文献 ID。"""
+    require(list(rows) == sorted(rows))
+    owners: dict[str, list[str]] = {}
+    for task, row in rows.items():
+        for doc in row[0]:
+            owners.setdefault(doc, []).append(task)
+    clusters: dict[str, int] = {}
+    for index, task in enumerate(rows):
+        if task in clusters:
+            continue
+        queue = [task]
+        clusters[task] = index
+        for current in queue:
+            for doc in rows[current][0]:
+                for other in owners[doc]:
+                    if other not in clusters:
+                        clusters[other] = index
+                        queue.append(other)
+    return clusters
+
+
+def _scifact_readings(snapshot: Row) -> Readings:
+    rows = snapshot["rows"]
+    clusters = _paper_clusters(rows)
+    result = {}
+    for system in ("rrf", "convex"):
+        pos = snapshot["systems"].index(system) + 1
+        measurements = {}
+        for task, row in rows.items():
+            ranks = row[pos]
+            values = {"recall_at_40": sum(bool(r) for r in ranks) / len(ranks)}
+            if system == "rrf":
+                values["paper_cluster"] = clusters[task]
+            measurements[task, 1] = values
+        result["scifact." + system] = measurements
+    return result
+
+
+def _industry_readings(gold: dict[str, set[str]], cases: list[Row]) -> Readings:
+    strict, ranking = {}, {}
+    for case in cases:
+        task = case["id"]
+        expected = gold[task]
+        strict[task, 1] = {k: int(case[k]) for k in ("correct", "supported")} if expected else {}
+        if expected:
+            ranking[task, 1] = {
+                "gold_count": len(expected),
+                "top3_mask": sum(
+                    1 << i for i, doc in enumerate(case["top3"]["rrf"]) if doc in expected
+                ),
+            }
+    return {"industry.strict": strict, "industry.original.rrf": ranking}
+
+
 def _archive(suite: str) -> tuple[Row, set[str]]:
-    abstentions: set[str] = set()
+    archive = {}
     for filename in EVAL_BY_ID[suite].required_files:
         path = REPO_ROOT / filename
         if path.is_symlink() or path.resolve() != path:
@@ -44,26 +102,38 @@ def _archive(suite: str) -> tuple[Row, set[str]]:
         raw = path.read_bytes()
         if sha256(raw).hexdigest() != _LOCKS[filename]:
             raise Gap("fingerprint_mismatch")
-        # 题型由锁定协议决定，不能根据作答方是否实际拒答来分组。
-        if filename == "eval/datasets/research-benchmark.v2.json":
-            abstentions = {
-                q["id"][:3]
-                for q in json.loads(raw)["questions"]
-                if q["expected"]["outcome"] == "abstain" and not q["expected"].get("evidence_sets")
-            }
-        elif filename == "eval/datasets/industry.v1.json":
-            abstentions = {
-                q["id"]
-                for q in json.loads(raw)["questions"]
-                if q["type"] == "abstain" and not q["evidence"]
-            }
+        archive[filename] = raw
+    abstentions: set[str] = set()
+    readings: Readings = {}
+    # 题型由锁定协议决定，不能根据作答方是否实际拒答来分组。
+    if suite == "agent-reliability":
+        questions = json.loads(archive["eval/datasets/research-benchmark.v2.json"])["questions"]
+        abstentions = {
+            q["id"][:3]
+            for q in questions
+            if q["expected"]["outcome"] == "abstain" and not q["expected"].get("evidence_sets")
+        }
+        runs = json.loads(archive["eval/baselines/agent-reliability.v1.json"])["runs"]
+        readings["reliability.208dbaa"] = {
+            (r["task_id"], r["trial"]): {key: r[key] for key in ("calls", "failed_calls")}
+            for r in runs["208dbaa"]
+        }
+    elif suite == "industry":
+        questions = json.loads(archive["eval/datasets/industry.v1.json"])["questions"]
+        gold = {q["id"]: {p["id"] for p in q["evidence"]} for q in questions}
+        abstentions = {q["id"] for q in questions if q["type"] == "abstain" and not q["evidence"]}
+        readings = _industry_readings(
+            gold, json.loads(archive["eval/baselines/industry.v1.json"])["cases"]
+        )
+    elif suite == "rag-scifact":
+        readings = _scifact_readings(json.loads(archive["eval/baselines/rag-scifact.json"]))
 
     # 历史脚本使用 eval/ 下的平级导入，避免将其搜索路径留给后续命令。
     original = sys.path.copy()
     try:
         sys.path.insert(0, str(REPO_ROOT / "eval"))
         history = importlib.import_module("historical_cases")
-        return history.build_frozen(suite), abstentions
+        return history.build_frozen(suite) | {"readings": readings}, abstentions
     finally:
         sys.path[:] = original
 
@@ -80,6 +150,11 @@ def _group(name: str, archive: Row, abstentions: set[str]) -> Group:
         scores = archive["ndcg_by_task"][name]
         for row in rows:
             row["measurements"] = {"ndcg_at_10": scores[row["task_id"]]}
+    if name in archive["readings"]:
+        for row in rows:
+            row.setdefault("measurements", {}).update(
+                archive["readings"][name][row["task_id"], row["attempt"]]
+            )
     attempts = 3 if run["dataset"] == "agent-reliability-v1" else 1
     tasks = dict.fromkeys((r["task_id"] for r in rows), attempts)
     controls = {task: "no_evidence" for task in tasks if task in abstentions}
