@@ -1,0 +1,97 @@
+{
+  "schema": "folio-citation-probe.v1",
+  "observed_at": "2026-12-29T07:37:37.216703+00:00",
+  "commit": "f0fee07f1b582103121d6765b09a0ba69856379c",
+  "branch": "swapped_valid_refs",
+  "input_sha256": "25338c3dcf729698cbe3c9ba65f6a4e75433f3fcb227ed331e74264ba7841ab0",
+  "src_sha256": "0fea12d24ab95c77cc6d0ccd98a12a9fffab67674ae18e871dbd0dcd76c4f8be",
+  "trial_id": "101bb8beb9ed1edded0e910aa80ac601c6215d61856bb236f0f582599ea7e4aa",
+  "checks": {
+    "files": true,
+    "terminal": true,
+    "locators": false,
+    "preview_matches_answer": true,
+    "approval": false,
+    "published": false,
+    "write": false
+  },
+  "note_sha256": null,
+  "status": "failed",
+  "failure": {
+    "earliest_stage": "locator",
+    "unknown_items": [
+      "tool",
+      "grading"
+    ],
+    "evidence_sha256": "10cc3b5ea333eb821f9b8529725aa2c2eb383115653892d1bb13f23b863a709c",
+    "category": "UNKNOWN_PENDING"
+  },
+  "report_sha256": "b525b0e5426e568ba8ccd59a1e3dbfadc14962359ff74c604c348dcd470f6318",
+  "rc": 1,
+  "executed": "synthetic",
+  "grading": "local_execution",
+  "link": {
+    "id": "approve",
+    "trial_id": "101bb8beb9ed1edded0e910aa80ac601c6215d61856bb236f0f582599ea7e4aa",
+    "trace_id": "ef3b9ed1bcdd",
+    "native_runs": [
+      {
+        "run_id": "ef3b9ed1bcdd",
+        "stream": {
+          "run_id": "ef3b9ed1bcdd",
+          "event_count": 24
+        },
+        "history": {
+          "run_id": "ef3b9ed1bcdd",
+          "event_count": 24
+        },
+        "detail": {
+          "run_id": "ef3b9ed1bcdd",
+          "event_count": 24
+        },
+        "export": {
+          "run_id": "ef3b9ed1bcdd",
+          "event_count": 24
+        },
+        "span_count": 12,
+        "status": "completed",
+        "terminal_confirmed": true,
+        "stream_complete": true,
+        "last_event": "done",
+        "read_count": 2,
+        "approval": null,
+        "write": "skipped",
+        "write_calls": 0
+      }
+    ],
+    "native_sha256": "ec81769e9bc3f08aaee2ad3230b2620ee2872ad5b5c5a662394c455db0c3f1cb",
+    "native_status": "verified",
+    "negative_control": false,
+    "defect_type": null,
+    "passed": false,
+    "terminal_confirmed": true,
+    "checks": {
+      "files": true,
+      "terminal": true,
+      "locators": false,
+      "preview_matches_answer": true,
+      "approval": false,
+      "published": false,
+      "write": false
+    },
+    "observation": {
+      "signals": [
+        "read",
+        "hit",
+        "read",
+        "hit",
+        "citation_conflict",
+        "done"
+      ],
+      "citations": {},
+      "last_event": "done",
+      "note_sha256": null
+    },
+    "observation_sha256": "b7424410c3936f2d773f96881e3ff708a77123513d95a528f6646137baf6b1d1"
+  }
+}

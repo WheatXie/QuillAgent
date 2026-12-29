@@ -1,0 +1,33 @@
+{
+  "schema": "folio-citation-probe.v1",
+  "observed_at": "2026-12-29T07:03:11.001345+00:00",
+  "commit": "c1f2babbbf324ab923c0ca4753c39559605baef1",
+  "branch": "swapped_valid_refs",
+  "input_sha256": "25338c3dcf729698cbe3c9ba65f6a4e75433f3fcb227ed331e74264ba7841ab0",
+  "src_sha256": "1a7a9f2d5df8b1008f5ebd675c2656a31203dc498e04680bb0b0c591c7dfb21a",
+  "trial_id": "ada56280206906cca204f6627f7ea0672501b22c028895a58a07ae40aaf2792f",
+  "checks": {
+    "files": true,
+    "terminal": true,
+    "locators": false,
+    "preview_matches_answer": true,
+    "approval": false,
+    "published": false,
+    "write": false
+  },
+  "note_sha256": null,
+  "status": "failed",
+  "failure": {
+    "earliest_stage": "locator",
+    "unknown_items": [
+      "tool",
+      "grading"
+    ],
+    "evidence_sha256": "d6367d397978bfb121233581ce6621ac5dcaf29f472f24fa682e1be48f1c0f6e",
+    "category": "UNKNOWN_PENDING"
+  },
+  "report_sha256": "413635fa4d837ad4172ffc146ff2a819e0d9288649e1c6620a36f7e8ee148e74",
+  "rc": 1,
+  "executed": "synthetic",
+  "grading": "local_execution"
+}

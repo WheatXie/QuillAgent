@@ -1,0 +1,39 @@
+{
+  "schema": "folio-intake-pair.v1",
+  "observed_at": "2026-12-29T07:45:39.796288+00:00",
+  "input_fingerprints": [
+    "3e8f9479515f6d1c6b95b2f6a8bbcf619d1cfee19ac27806778f4d786d2a0869",
+    "4767f656484921799b9cbf584c7da69a4f5db7f441fabeb597a7e92ba48b9cf5",
+    "7013175d90272b94cdafa87777fc7779758817db1482d141d556502f07f51eb2",
+    "a0c3a02f4a371faccf19ce52885867a90bea5e0b1d8d917e99d85e410628f1c1",
+    "b22f8ec6391660fbe809efce48705a514981a8d21236b3335ba6a07d2d277d61"
+  ],
+  "pdfs_sha256": "2091ea4ed34de3414dde028f0a1c3de8e7348665b1044ff5c962b680bea3d306",
+  "pdf_count": 24,
+  "observations": [
+    {
+      "commit": "db5fe885646d901665ff27788cfedc2dff9dd0a5",
+      "source_sha256": "a88d0257879c9bf9ddcaf01e0723ac7b5cf73808acbc7a1bfe09246aeee69dfe",
+      "history": false,
+      "outcome": "rejected_alias_title"
+    },
+    {
+      "commit": "db5fe885646d901665ff27788cfedc2dff9dd0a5",
+      "source_sha256": "a88d0257879c9bf9ddcaf01e0723ac7b5cf73808acbc7a1bfe09246aeee69dfe",
+      "history": true,
+      "outcome": "rejected_alias_title"
+    },
+    {
+      "commit": "1573cec40d037b7f9b6c7e143d43cb1110996172",
+      "source_sha256": "6d42868eabcc2feda7c9dc69f1e317635ec0b70192cc750f1d52848a0f10682b",
+      "history": false,
+      "outcome": "passed"
+    },
+    {
+      "commit": "1573cec40d037b7f9b6c7e143d43cb1110996172",
+      "source_sha256": "6d42868eabcc2feda7c9dc69f1e317635ec0b70192cc750f1d52848a0f10682b",
+      "history": true,
+      "outcome": "passed"
+    }
+  ]
+}
