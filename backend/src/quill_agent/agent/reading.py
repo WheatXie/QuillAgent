@@ -16,7 +16,7 @@ from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.markdown_source import is_markdown
 from quill_agent.pdf_io import verified_hash
 from quill_agent.studio import source, store
-from quill_agent.studio.types import Annotation, Notes
+from quill_agent.studio.types import PAIR_SIZE, Annotation, Notes
 
 MAX_CHARS = 6000
 INSTRUCTION = (
@@ -43,6 +43,17 @@ _EXPLAIN = re.compile(
     r"(?:please )?(?:explain|summari[sz]e|compare|describe) (?:my |these |the )?"
     r"(?:annotations?|highlights?|markings?|circled areas?)[?.!]*",
     re.I,
+)
+# 只匹配整句的标记比较。对象、页码和关系均来自用户提问，不从标记正文推断。
+_PAIR = re.compile(
+    r"(?:能否|能|可以)?请?(?:帮我)?(?:(?P<verb>比较|对比|看看|看一看)|解释|解读|说明)?(?:一下)?"
+    r"(?:我的?|刚才|刚刚)?"
+    r"(?:在?(?:第?(?P<page>[0-9]{1,6}|[一二三四五六七八九十])页|(?P<current>本页|当前页))上?的?)?"
+    rf"(?:我的?)?(?P<drawn>{_ACTION})?[这那]?[两二2][处条个段]"
+    r"(?P<kind>批注|标注|标记|高亮|方框|矩形框|框|圆圈|圈|箭头)?"
+    r"(?:之间)?(?:[,，、]?(?:告诉我|说说|说明一下)?(?:它们|两者|二者)?"
+    r"(?:之间)?(?:有什么|是什么|有何|有什么样的|的)?(?P<relation>关系|联系|区别|差异|不同|异同)(?:是什么)?)?"
+    r"(?:吗|呢|吧)?[。？！?!]*"
 )
 _REFERENCE = re.compile(
     rf"批注|(?:我|刚|刚才|之前){_ACTION}|(?:我|本页|已有|这|那|当前页)的?{_QUANTITY}{_MARK}|"
@@ -75,6 +86,13 @@ _ANNOTATE = re.compile(
 )
 
 
+def _explanation(question: str) -> re.Match[str] | None:
+    pair = _PAIR.fullmatch(re.sub(r"\s+", "", question))
+    if pair and (pair["verb"] or pair["relation"]) and (pair["kind"] or pair["drawn"]):
+        return pair
+    return _EXPLAIN.fullmatch(question.strip())
+
+
 def actions(question: str) -> list[str]:
     """粗分预演能力，宿主只接受与用户明确要求相符的工具。"""
     if re.search(r"不要|不必|别改|只读|无需修改|不修改|do not", question, re.I) or asks_about_marks(
@@ -93,7 +111,7 @@ def actions(question: str) -> list[str]:
 def asks_about_marks(question: str) -> bool:
     """模型自行取回标记后，仍仅允许对标记本身作无论文引文的解读。"""
     return bool(
-        _EXPLAIN.fullmatch(question.strip())
+        _explanation(question)
         or re.fullmatch(
             r"(?:请|帮我)?(?:看看|解释|对比|比较|解读)(?:一下)?(?:[左右上下][边侧方])?"
             r"(?:[这那])?(?:[一二两三几0-9]+)?(?:笔|处圈画|个圈|个框|条线)[。？?]*",
@@ -187,7 +205,7 @@ def _project(file_id: str, notes: Notes, view: schemas.ReadingContext) -> tuple[
 
 
 async def _read_notes(
-    db: AsyncSession, file: File, view: schemas.ReadingContext
+    db: AsyncSession, file: File, view: schemas.ReadingContext, requested_page: int | None = None
 ) -> tuple[Notes, str, int | None]:
     """同时核对磁盘版本、图层版本及页码。"""
     try:
@@ -201,7 +219,11 @@ async def _read_notes(
         path = await source.pdf_path(db, file)
         digest = await asyncio.to_thread(verified_hash, path, file.content_hash)
         notes, version = Notes(), None
-        pages = (await source.snapshot(file))["page_count"] if view.selection or view.page else 0
+        pages = (
+            (await source.snapshot(file))["page_count"]
+            if view.selection or view.page or requested_page
+            else 0
+        )
     else:
         notes = store.checked(row.payload)
         store.validate(notes, "notes", row.page_count)
@@ -209,11 +231,56 @@ async def _read_notes(
         digest, version, pages = row.source_hash, row.version, row.page_count
     if view.source_hash and view.source_hash != digest:
         raise ApiError(ErrorCode.LAYER_CHANGED)
-    if (view.page and pages and view.page > pages) or (
-        view.selection and view.selection.page > pages
+    if any(
+        page is not None and not 1 <= page <= pages
+        for page in (view.page, view.selection.page if view.selection else None, requested_page)
     ):
         raise ApiError(ErrorCode.LAYER_INVALID, "页码超出原件，请重新划选")
     return notes, digest, version
+
+
+def _comparison_page(pair: re.Match[str], view: schemas.ReadingContext) -> int | None:
+    if pair["current"]:
+        if not view.page:
+            raise ApiError(ErrorCode.LAYER_INVALID, "请指定要比较的页码")
+        return view.page
+    page = pair["page"]
+    if not page:
+        if view.selected_ids:
+            return None
+        return view.selection.page if view.selection else view.page
+    return int(page) if page.isdecimal() else "一二三四五六七八九十".index(page) + 1
+
+
+def _comparison(
+    notes: Notes, view: schemas.ReadingContext, pair: re.Match[str], page: int | None
+) -> tuple[Notes, schemas.ReadingContext]:
+    # 在投影截断之前核对，不能从三处以上擅取前两处，也不能用其他页补齐。
+    items = _ordered(notes, view)[: len(view.selected_ids)] if view.selected_ids else notes.items
+    if not items:
+        raise ApiError(ErrorCode.LAYER_MISSING, "暂无批注，请先标记需要比较的两处")
+    shapes = {
+        "框": "box",
+        "方框": "box",
+        "矩形框": "box",
+        "圆圈": "ellipse",
+        "圈": "ellipse",
+        "高亮": "highlight",
+        "箭头": "arrow",
+    }
+    kind = shapes.get(pair["kind"])
+    matches = [m for m in items if (not page or m.page == page) and (not kind or m.kind == kind)]
+    pages = {item.page for item in matches}
+    if (
+        len(matches) != PAIR_SIZE
+        or (view.selected_ids and len(items) != len(matches))
+        or (not view.selected_ids and len(pages) > 1)
+    ):
+        raise ApiError(
+            ErrorCode.LAYER_INVALID, "无法确定你说的两处，请核对页码并选中对应的两个标记"
+        )
+    page = matches[0].page if len(pages) == 1 else None
+    return Notes(items=matches), view.model_copy(update={"page": page, "selection": None})
 
 
 async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -> Snapshot | None:
@@ -232,7 +299,7 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
     view = form.reading_context or schemas.ReadingContext()
     question = form.content.strip()
     visual = vision.plan(question, view)
-    explaining = _EXPLAIN.fullmatch(question)
+    explaining = _explanation(question)
     creating = actions(question)
     if not (
         visual
@@ -259,7 +326,11 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
             page=view.page,
             pdf=not is_markdown(file.name),
         )
-    notes, digest, version = await _read_notes(db, file, view)
+    pair = explaining if explaining and explaining.re is _PAIR else None
+    page = _comparison_page(pair, view) if pair else None
+    notes, digest, version = await _read_notes(db, file, view, page)
+    if pair:
+        notes, view = _comparison(notes, view, pair, page)
     # 独立绘图或改稿只核验图层版本，不能把同页无关批注交给主模型。
     related = (
         view.selected_ids
