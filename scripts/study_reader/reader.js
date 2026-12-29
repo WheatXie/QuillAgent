@@ -55,16 +55,6 @@
     history_only: "仅作历史复盘，不作上线依据"
   };
 
-  var FALLBACK_TITLES = {
-    "crop-loss": "窗口裁剪为什么会把答案切丢",
-    "wrong-citation": "引用编号合法，为何错引仍写入笔记",
-    "compiler-fault": "公式渲染故障为何不能直接记零",
-    "tool-checks": "无模型条件下如何核验规则与拦截",
-    "control-audit": "步骤全部跑完，为何不能合并报总通过率",
-    "language-test": "融合检索在独立确认集上领先词法对照吗",
-    "memory-learning": "跨会话沉淀可复用步骤能否减少下次纠正"
-  };
-
   var WINDOW_LABELS = {
     full: "原窗",
     prefix: "靠前裁剪",
@@ -397,10 +387,7 @@
     if (typeof payload.titles[node.id] === "string" && payload.titles[node.id].trim()) {
       return payload.titles[node.id].trim();
     }
-    if (FALLBACK_TITLES[node.id]) {
-      return FALLBACK_TITLES[node.id];
-    }
-    return firstSentence(node.problem, 26) || node.id;
+    return topicLabel(node.topic) + " · 第 " + (payload.nodes.indexOf(node) + 1) + " 节";
   }
 
   function buildNodeIndexes() {
@@ -485,6 +472,7 @@
         title: resolveNodeTitle(n),
         groupKey: "topic:" + (n.topic || "other"),
         groupLabel: topicLabel(n.topic),
+        number: i + 1,
         status: n.status || (n.evidence ? "observed" : "not_run")
       });
     }
@@ -496,6 +484,7 @@
         title: a.title,
         groupKey: "article:" + a.group,
         groupLabel: a.group,
+        number: readingOrder.length + 1,
         status: "article"
       });
     }
@@ -619,61 +608,22 @@
 
   function renderFilterStrip() {
     clearEl(els.filterStrip);
-    var groups = [];
-    var seen = new Set();
-    for (var i = 0; i < readingOrder.length; i++) {
-      var item = readingOrder[i];
-      if (!seen.has(item.groupKey)) {
-        seen.add(item.groupKey);
-        groups.push({ key: item.groupKey, label: item.groupLabel });
-      }
-    }
-    if (groups.length <= 1) {
-      els.filterStrip.hidden = true;
-      return;
-    }
-    els.filterStrip.hidden = false;
-
-    var allBtn = el("button", {
-      type: "button",
-      className: "filter-chip",
-      "aria-pressed": state.topicFilter === "all" ? "true" : "false",
-      text: "全部"
+    var groups = new Map();
+    readingOrder.forEach(function (item) {
+      groups.set(item.groupKey, item.groupLabel);
     });
-    allBtn.addEventListener("click", function () {
-      state.topicFilter = "all";
-      renderFilterStrip();
-      renderSidebarList();
+    els.filterStrip.appendChild(el("option", { value: "all", text: "全部章节" }));
+    groups.forEach(function (label, key) {
+      els.filterStrip.appendChild(el("option", { value: key, text: label }));
     });
-    els.filterStrip.appendChild(allBtn);
-
-    for (var g = 0; g < groups.length; g++) {
-      (function (grp) {
-        var btn = el("button", {
-          type: "button",
-          className: "filter-chip",
-          "aria-pressed": state.topicFilter === grp.key ? "true" : "false",
-          text: grp.label
-        });
-        btn.addEventListener("click", function () {
-          state.topicFilter = state.topicFilter === grp.key ? "all" : grp.key;
-          renderFilterStrip();
-          renderSidebarList();
-        });
-        els.filterStrip.appendChild(btn);
-      })(groups[g]);
-    }
+    els.filterStrip.value = state.topicFilter;
+    els.filterStrip.disabled = groups.size <= 1;
   }
 
-  function makeReadIcon(isRead) {
-    if (isRead) {
-      return svgEl("svg", { viewBox: "0 0 16 16", width: 13, height: 13, "aria-hidden": "true" }, [
-        svgEl("circle", { cx: 8, cy: 8, r: 6.5, fill: "none", stroke: "currentColor", "stroke-width": 1.4 }),
-        svgEl("path", { d: "M5.2 8.2l2 2 3.8-4", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" })
-      ]);
-    }
-    return svgEl("svg", { viewBox: "0 0 16 16", width: 13, height: 13, "aria-hidden": "true" }, [
-      svgEl("circle", { cx: 8, cy: 8, r: 3.2, fill: "none", stroke: "currentColor", "stroke-width": 1.3 })
+  function makeReadIcon() {
+    return svgEl("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" }, [
+      svgEl("circle", { cx: 8, cy: 8, r: 6.5, fill: "none", stroke: "currentColor", "stroke-width": 1.3 }),
+      svgEl("path", { d: "M5.2 8.2l2 2 3.8-4", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" })
     ]);
   }
 
@@ -709,7 +659,7 @@
         state.unreadOnly = false;
         els.btnUnreadFilter.setAttribute("aria-pressed", "false");
         renderFilterStrip();
-        renderSidebarList();
+        renderSearchResults();
       });
       emptyWrap.appendChild(resetBtn);
       els.tocNav.appendChild(emptyWrap);
@@ -728,8 +678,8 @@
           "aria-controls": listId
         }, [
           el("span", { className: "toc-group-left" }, [
-            makeChevronIcon(),
-            el("span", { text: group.label })
+            el("span", { text: group.label }),
+            makeChevronIcon()
           ]),
           el("span", { className: "toc-group-count", text: String(group.items.length) })
         ]);
@@ -760,7 +710,7 @@
             el("span", {
               className: "toc-status-dot",
               "aria-label": isRead ? "已读" : "未读"
-            }, [makeReadIcon(isRead)]),
+            }, [isRead ? makeReadIcon() : String(item.number).padStart(2, "0")]),
             el("span", { className: "toc-link-body" }, [
               el("span", { className: "toc-link-title", text: item.title }),
               item.status === "not_run" ? el("span", { className: "toc-link-tag", text: "未测" }) : null
@@ -1049,8 +999,7 @@
           if (entry.item.type === "article" && entry.matchEl) {
             navigateToArticleMatch(entry.targetId, entry.item.id, entry.matchEl, entry.blockIndex);
           } else {
-            state.pendingMatch = null;
-            navigateToId(entry.targetId);
+            navigateToSearchHit(entry.targetId, lowerQ);
             if (wasDrawer && els.mainContent) {
               try {
                 els.mainContent.focus({ preventScroll: true });
@@ -1065,22 +1014,11 @@
     }
   }
 
-  function renderSidebarList() {
-    if (state.searchQuery.trim()) {
-      renderSearchResults();
-    } else {
-      els.searchStatus.hidden = true;
-      els.searchResults.hidden = true;
-      els.tocNav.hidden = false;
-      renderTOC();
-    }
-  }
-
   function clearSearch(focusInput) {
     state.searchQuery = "";
     els.searchInput.value = "";
     els.searchClear.hidden = true;
-    renderSidebarList();
+    renderSearchResults();
     if (focusInput) {
       els.searchInput.focus();
     }
@@ -1134,7 +1072,7 @@
       width: width,
       height: height,
       viewBox: "0 0 " + width + " " + height,
-      role: "img",
+      role: "group",
       "aria-label": "演进脉络图，共 " + nodes.length + " 节"
     });
 
@@ -1148,7 +1086,7 @@
         markerHeight: 6,
         orient: "auto"
       }, [
-        svgEl("path", { d: "M0 1L7 4L0 7z", fill: "#8c877a" })
+        svgEl("path", { d: "M0 1L7 4L0 7z", fill: "#94a3b8" })
       ]),
       svgEl("marker", {
         id: "dag-arrow-active",
@@ -1159,7 +1097,7 @@
         markerHeight: 6,
         orient: "auto"
       }, [
-        svgEl("path", { d: "M0 1L7 4L0 7z", fill: "#135d56" })
+        svgEl("path", { d: "M0 1L7 4L0 7z", fill: "#2b5de3" })
       ])
     ]);
     svg.appendChild(defs);
@@ -1183,7 +1121,7 @@
         svg.appendChild(svgEl("path", {
           d: "M" + x1 + " " + y1 + " C" + mx + " " + y1 + " " + mx + " " + y2 + " " + x2 + " " + y2,
           fill: "none",
-          stroke: isRelated ? "#135d56" : "#a8a295",
+          stroke: isRelated ? "#2b5de3" : "#adb9cf",
           "stroke-width": isRelated ? 1.8 : 1.2,
           "stroke-dasharray": isUntested ? "4 3" : null,
           "marker-end": isRelated ? "url(#dag-arrow-active)" : "url(#dag-arrow-line)"
@@ -1213,9 +1151,9 @@
         y: info.y,
         width: boxW,
         height: boxH,
-        rx: 3,
-        fill: isCurrent ? "#e6f0ee" : (isUntested ? "#f7ece5" : "#fcfbf8"),
-        stroke: isCurrent ? "#135d56" : (isUntested ? "#c9967a" : "#bdb7a8"),
+        rx: 8,
+        fill: isCurrent ? "#eef3ff" : (isUntested ? "#fffaf1" : "#fff"),
+        stroke: isCurrent ? "#2b5de3" : (isUntested ? "#bd8556" : "#cfd7e6"),
         "stroke-width": isCurrent ? 1.8 : 1.1,
         "stroke-dasharray": isUntested && !isCurrent ? "4 2.5" : null
       }));
@@ -1223,7 +1161,7 @@
       link.appendChild(svgEl("text", {
         x: info.x + 10,
         y: info.y + 18,
-        fill: isCurrent ? "#0d4540" : "#1a201e",
+        fill: isCurrent ? "#184ac2" : "#1d2a40",
         "font-size": 12,
         "font-weight": isCurrent ? 700 : 500,
         text: shortLabel
@@ -1232,7 +1170,7 @@
       link.appendChild(svgEl("text", {
         x: info.x + 10,
         y: info.y + 34,
-        fill: isUntested ? "#9c4a1e" : "#646e6a",
+        fill: isUntested ? "#944c12" : "#58677e",
         "font-size": 10.5,
         text: topicLabel(info.node.topic) + (isUntested ? " · 未测" : "")
       }));
@@ -1244,9 +1182,9 @@
   }
 
   function renderCausalSection(node) {
-    var box = el("section", { className: "causal-box", "aria-label": "这一步的前后" });
+    var box = el("section", { className: "causal-box", "aria-label": "演进脉络" });
     var head = el("div", { className: "causal-head" }, [
-      el("span", { className: "causal-kicker", text: "这一步的前后" })
+      el("span", { className: "causal-kicker", text: "演进脉络" })
     ]);
 
     var dagPanel = el("div", { className: "dag-panel", hidden: !state.dagExpanded });
@@ -1277,46 +1215,25 @@
     var parents = Array.isArray(node.parents) ? node.parents.filter(function (pid) { return nodesById.has(pid); }) : [];
     var children = (childrenById.get(node.id) || []).filter(function (cid) { return nodesById.has(cid); });
 
-    if (parents.length === 0 && children.length === 0) {
-      box.appendChild(el("p", { className: "lineage-empty-inline", text: "独立章节，暂无前后关联。" }));
-    } else {
-      var flow = el("div", {
-        className: "lineage-flow" + ((parents.length === 0 || children.length === 0) ? " lineage-flow-single" : "")
+    var flow = el("div", { className: "lineage-flow" });
+    function addLinks(ids, label) {
+      if (!ids.length) return;
+      var column = el("div", { className: "lineage-col" }, [
+        el("span", { className: "lineage-col-label", text: label })
+      ]);
+      ids.forEach(function (id) {
+        var related = nodesById.get(id);
+        column.appendChild(el("a", {
+          className: "lineage-node",
+          href: "#" + encodeAnchorId(id),
+          text: resolveNodeTitle(related) + (related.status === "not_run" ? "（未测）" : "")
+        }));
       });
-
-      if (parents.length > 0) {
-        var parentCol = el("div", { className: "lineage-col" }, [
-          el("span", { className: "lineage-col-label", text: "前一步" })
-        ]);
-        for (var p = 0; p < parents.length; p++) {
-          var pn = nodesById.get(parents[p]);
-          parentCol.appendChild(el("a", {
-            className: "lineage-node",
-            href: "#" + encodeAnchorId(pn.id),
-            text: resolveNodeTitle(pn)
-          }));
-        }
-        flow.appendChild(parentCol);
-      }
-
-      if (children.length > 0) {
-        var childCol = el("div", { className: "lineage-col" }, [
-          el("span", { className: "lineage-col-label", text: "后续相关" })
-        ]);
-        for (var c = 0; c < children.length; c++) {
-          var cn = nodesById.get(children[c]);
-          var label = resolveNodeTitle(cn) + (cn.status === "not_run" ? "（未测）" : "");
-          childCol.appendChild(el("a", {
-            className: "lineage-node" + (cn.status === "not_run" ? " lineage-node-untested" : ""),
-            href: "#" + encodeAnchorId(cn.id),
-            text: label
-          }));
-        }
-        flow.appendChild(childCol);
-      }
-
-      box.appendChild(flow);
+      flow.appendChild(column);
     }
+    addLinks(parents, "前一步");
+    addLinks(children, "后续相关");
+    if (flow.childNodes.length) box.appendChild(flow);
 
     if (state.dagExpanded && payload.nodes.length > 1) {
       populateDagPanel(dagPanel, node.id);
@@ -1427,6 +1344,7 @@
     if (!isPlainObject(result) || !Array.isArray(result.target) || result.target.length < 3 || !isPlainObject(result.windows)) {
       return null;
     }
+    if (result.target[1] == null || result.target[2] == null) return null;
     var pageRef = String(result.target[0]);
     var tStart = Number(result.target[1]);
     var tEnd = Number(result.target[2]);
@@ -1440,7 +1358,7 @@
     for (var i = 0; i < winKeys.length; i++) {
       var k = winKeys[i];
       var pair = result.windows[k];
-      if (!Array.isArray(pair) || pair.length < 2) continue;
+      if (!Array.isArray(pair) || pair[0] == null || pair[1] == null) continue;
       var ws = Number(pair[0]);
       var we = Number(pair[1]);
       if (!Number.isFinite(ws) || !Number.isFinite(we) || we < ws) continue;
@@ -1457,186 +1375,75 @@
     }
     if (!winEntries.length) return null;
 
-    var span = Math.max(1, maxCoord - minCoord);
-    var svgW = 640;
-    var labelW = 148;
-    var rightPad = 148;
-    var plotX = labelW;
-    var plotW = svgW - labelW - rightPad;
-    var topAxisY = 34;
-    var rowH = 34;
-    var svgH = topAxisY + winEntries.length * rowH + 24;
-
-    function xOf(val) {
-      return plotX + ((val - minCoord) / span) * plotW;
-    }
-
-    var tX1 = xOf(tStart);
-    var tX2 = xOf(tEnd);
-
-    var svg = svgEl("svg", {
-      class: "interval-svg",
-      width: svgW,
-      height: svgH,
-      viewBox: "0 0 " + svgW + " " + svgH,
-      role: "img",
-      "aria-label": "半开区间保留对照图：目标 " + pageRef + " [" + tStart + "," + tEnd + ")，共比较 " + winEntries.length + " 个窗口"
-    });
-
-    /* Target vertical highlight band */
-    svg.appendChild(svgEl("rect", {
-      x: tX1,
-      y: topAxisY - 6,
-      width: Math.max(2, tX2 - tX1),
-      height: winEntries.length * rowH + 10,
-      fill: "#e6f0ee",
-      stroke: "#135d56",
-      "stroke-width": 1,
-      "stroke-dasharray": "3 2"
-    }));
-
-    /* Axis line */
-    svg.appendChild(svgEl("line", {
-      x1: plotX,
-      y1: topAxisY - 6,
-      x2: plotX + plotW,
-      y2: topAxisY - 6,
-      stroke: "#c4beb0",
-      "stroke-width": 1
-    }));
-
-    /* Axis labels: min, target range, max */
-    svg.appendChild(svgEl("text", {
-      x: plotX,
-      y: 16,
-      fill: "#646e6a",
-      "font-size": 11,
-      "font-family": "ui-monospace, Menlo, Consolas, monospace",
-      text: String(minCoord)
-    }));
-    svg.appendChild(svgEl("text", {
-      x: (tX1 + tX2) / 2,
-      y: 16,
-      "text-anchor": "middle",
-      fill: "#0d4540",
-      "font-size": 11,
-      "font-weight": 600,
-      "font-family": "ui-monospace, Menlo, Consolas, monospace",
-      text: "目标 " + pageRef + " [" + tStart + "," + tEnd + ")"
-    }));
-    svg.appendChild(svgEl("text", {
-      x: plotX + plotW,
-      y: 16,
-      "text-anchor": "end",
-      fill: "#646e6a",
-      "font-size": 11,
-      "font-family": "ui-monospace, Menlo, Consolas, monospace",
-      text: String(maxCoord)
-    }));
-
-    /* Window rows */
-    for (var r = 0; r < winEntries.length; r++) {
-      var w = winEntries[r];
-      var yMid = topAxisY + r * rowH + rowH / 2;
-      var barY = yMid - 8;
-      var bx1 = xOf(w.start);
-      var bx2 = xOf(w.end);
-      var isFull = w.key === "full";
-      var barFill = isFull ? "#d7dfd9" : (w.contained ? "#135d56" : "#b86335");
-      var barStroke = isFull ? "#52615c" : (w.contained ? "#0d4540" : "#8c3d15");
-
-      /* Track guide */
-      svg.appendChild(svgEl("line", {
-        x1: plotX,
-        y1: yMid,
-        x2: plotX + plotW,
-        y2: yMid,
-        stroke: "#eae6dc",
-        "stroke-width": 1
-      }));
-
-      /* Window label */
-      svg.appendChild(svgEl("text", {
-        x: labelW - 10,
-        y: yMid + 4,
-        "text-anchor": "end",
-        fill: "#1a201e",
-        "font-size": 12,
-        "font-weight": isFull || w.contained ? 600 : 400,
-        text: w.label
-      }));
-
-      /* Window bar */
-      svg.appendChild(svgEl("rect", {
-        x: bx1,
-        y: barY,
-        width: Math.max(2, bx2 - bx1),
-        height: 16,
-        rx: 2,
-        fill: barFill,
-        stroke: barStroke,
-        "stroke-width": 1
-      }));
-
-      /* Right coordinate & containment status */
-      var statusText = w.contained ? "完整保留" : "未留齐";
-      svg.appendChild(svgEl("text", {
-        x: plotX + plotW + 10,
-        y: yMid + 4,
-        fill: w.contained ? "#135d56" : "#9c4a1e",
-        "font-size": 11.5,
-        "font-family": "ui-monospace, Menlo, Consolas, monospace",
-        text: "[" + w.start + "," + w.end + ") " + statusText
-      }));
-    }
-
     var plate = el("div", { className: "evidence-plate" }, [
       el("div", { className: "plate-head" }, [
-        el("h4", { className: "plate-title", text: "窗口半开区间保留对照" }),
+        el("h2", { className: "plate-title", text: "窗口半开区间保留对照" }),
         el("span", { className: "plate-scope", text: "目标位置 " + pageRef + " [" + tStart + "," + tEnd + ")" })
-      ]),
-      el("div", { className: "scroll-frame" }, [svg])
+      ])
     ]);
+    var controls = el("div", {
+      className: "interval-controls",
+      role: "group",
+      "aria-label": "查看单个窗口坐标核对"
+    });
+    var readout = el("div", { className: "interval-readout", "aria-live": "polite" });
+    function describeWindow(w) {
+      var detail = w.label + "：区间 [" + w.start + "," + w.end + ")，对照目标 [" + tStart + "," + tEnd + ")。";
+      if (w.contained) {
+        return detail + "起点不晚于目标起点且终点不早于目标终点，目标区间完整保留。";
+      }
+      var reasons = [];
+      if (w.start > tStart) reasons.push("左端起点 " + w.start + " 晚于目标起点 " + tStart);
+      if (w.end < tEnd) reasons.push("右端终点 " + w.end + " 早于目标终点 " + tEnd);
+      return detail + "未完整包住目标（" + reasons.join("，") + "）。";
+    }
 
+    // Only the plot scales. Its labels and exact coordinates stay at reading size.
+    var span = maxCoord - minCoord;
+    function scale(distance) {
+      return 100 * distance / span + "%";
+    }
+    var axis = el("div", { className: "interval-axis", "aria-hidden": "true" }, [
+      el("span", { text: minCoord }), el("span", { text: maxCoord })
+    ]);
+    plate.appendChild(axis);
+    winEntries.forEach(function (w, index) {
+      var plot = svgEl("svg", {
+        class: "interval-svg", width: "100%", height: 36, "aria-hidden": "true"
+      }, [
+        svgEl("rect", { x: 0, y: 13, width: "100%", height: 10, rx: 4, fill: "#e4eaf4" }),
+        svgEl("rect", {
+          x: scale(w.start - minCoord), y: 13, width: scale(w.end - w.start),
+          height: 10, rx: 4, fill: w.contained ? "#3869ed" : "#8595af"
+        }),
+        svgEl("rect", {
+          x: scale(tStart - minCoord), y: 0, width: scale(tEnd - tStart),
+          height: 36, fill: "#2a55c6", "fill-opacity": 0.13,
+          stroke: "#234ebb", "stroke-dasharray": "3 3"
+        })
+      ]);
+      var row = el(interactive ? "button" : "div", {
+        type: interactive ? "button" : null,
+        className: "interval-chip",
+        "aria-pressed": interactive ? String(index === 0) : null
+      }, [
+        el("span", { text: w.shortLabel }),
+        plot,
+        el("span", { className: "window-range", text: "[" + w.start + "," + w.end + ")" }),
+        el("span", { className: w.contained ? "retained" : null, text: w.contained ? "完整保留" : "未留齐" })
+      ]);
+      if (interactive) {
+        row.addEventListener("click", function () {
+          controls.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
+          row.setAttribute("aria-pressed", "true");
+          readout.textContent = describeWindow(w);
+        });
+      }
+      controls.appendChild(row);
+    });
+    plate.appendChild(controls);
     if (interactive) {
-      var controls = el("div", { className: "interval-controls", role: "group", "aria-label": "查看单个窗口坐标核对" });
-      var readout = el("div", { className: "interval-readout" });
-
-      function describeWindow(w) {
-        var detail = w.label + "：区间 [" + w.start + "," + w.end + ")，对照目标 [" + tStart + "," + tEnd + ")。";
-        if (w.contained) {
-          detail += "起点不晚于目标起点且终点不早于目标终点，目标区间完整保留。";
-        } else {
-          var reasons = [];
-          if (w.start > tStart) reasons.push("左端起点 " + w.start + " 晚于目标起点 " + tStart);
-          if (w.end < tEnd) reasons.push("右端终点 " + w.end + " 早于目标终点 " + tEnd);
-          detail += "未完整包住目标（" + reasons.join("，") + "）。";
-        }
-        return detail;
-      }
-
-      var activeIdx = 0;
-      var chipBtns = [];
-      for (var c = 0; c < winEntries.length; c++) {
-        (function (idx, item) {
-          var chip = el("button", {
-            type: "button",
-            className: "interval-chip",
-            "aria-pressed": idx === activeIdx ? "true" : "false",
-            text: item.shortLabel
-          });
-          chip.addEventListener("click", function () {
-            for (var b = 0; b < chipBtns.length; b++) {
-              chipBtns[b].setAttribute("aria-pressed", b === idx ? "true" : "false");
-            }
-            readout.textContent = describeWindow(item);
-          });
-          chipBtns.push(chip);
-          controls.appendChild(chip);
-        })(c, winEntries[c]);
-      }
       readout.textContent = describeWindow(winEntries[0]);
-      plate.appendChild(controls);
       plate.appendChild(readout);
     }
 
@@ -1647,86 +1454,26 @@
     return plate;
   }
 
-  function estimateLabelWidth(text) {
-    var s = String(text || "");
-    var units = 0;
-    for (var i = 0; i < s.length; i++) {
-      units += s.charCodeAt(i) > 255 ? 12.2 : 7;
-    }
-    return Math.ceil(units) + 18;
-  }
-
-  function buildRawBarsSvg(entries, captionLabel) {
-    if (!entries.length) return null;
-    var maxVal = 0;
-    var labelW = 136;
-    for (var i = 0; i < entries.length; i++) {
-      if (entries[i].value > maxVal) maxVal = entries[i].value;
-      var est = estimateLabelWidth(entries[i].label);
-      if (est > labelW) labelW = est;
-    }
-    if (labelW > 210) labelW = 210;
-    if (maxVal <= 0) maxVal = 1;
-
-    var svgW = 580;
-    var rightW = 96;
-    var barMaxW = Math.max(180, svgW - labelW - rightW);
-    svgW = labelW + barMaxW + rightW;
-    var rowH = 28;
-    var padY = 10;
-    var svgH = padY * 2 + entries.length * rowH;
-
-    var svg = svgEl("svg", {
-      class: "bars-svg",
-      width: svgW,
-      height: svgH,
-      viewBox: "0 0 " + svgW + " " + svgH,
-      role: "img",
-      "aria-label": captionLabel
+  function buildRawBars(entries, captionLabel) {
+    var maxValue = entries.reduce(function (max, entry) {
+      return Math.max(max, entry.value);
+    }, 0) || 1;
+    var bars = el("div", { className: "raw-bars", role: "group", "aria-label": captionLabel });
+    entries.forEach(function (item) {
+      var value = formatNumber(item.value) + (item.unit ? " " + item.unit : "");
+      bars.appendChild(el("div", { className: "bar-row" }, [
+        el("span", { text: item.label }),
+        svgEl("svg", { class: "bars-svg", width: "100%", height: 10, "aria-hidden": "true" }, [
+          svgEl("rect", { width: "100%", height: 10, rx: 4, fill: "#e4eaf4" }),
+          svgEl("rect", {
+            width: Math.max(0, item.value / maxValue) * 100 + "%",
+            height: 10, rx: 4, fill: item.tone === "ochre" ? "#ac632b" : "#3869ed"
+          })
+        ]),
+        el("span", { className: "bar-value", text: value })
+      ]));
     });
-
-    for (var r = 0; r < entries.length; r++) {
-      var item = entries[r];
-      var y = padY + r * rowH;
-      var w = Math.max(item.value > 0 ? 3 : 0, (item.value / maxVal) * barMaxW);
-      var fill = item.tone === "ochre" ? "#b86335" : "#135d56";
-
-      svg.appendChild(svgEl("text", {
-        x: labelW - 10,
-        y: y + 17,
-        "text-anchor": "end",
-        fill: "#1a201e",
-        "font-size": 12,
-        text: item.label
-      }));
-      svg.appendChild(svgEl("rect", {
-        x: labelW,
-        y: y + 5,
-        width: barMaxW,
-        height: 14,
-        rx: 2,
-        fill: "#efece4"
-      }));
-      if (w > 0) {
-        svg.appendChild(svgEl("rect", {
-          x: labelW,
-          y: y + 5,
-          width: w,
-          height: 14,
-          rx: 2,
-          fill: fill
-        }));
-      }
-      svg.appendChild(svgEl("text", {
-        x: labelW + barMaxW + 10,
-        y: y + 17,
-        fill: "#1a201e",
-        "font-size": 12,
-        "font-family": "ui-monospace, Menlo, Consolas, monospace",
-        text: formatNumber(item.value) + (item.unit ? " " + item.unit : "")
-      }));
-    }
-    return svg;
+    return bars;
   }
 
   function buildKVTable(obj, labelDict) {
@@ -1751,12 +1498,12 @@
     return table;
   }
 
-  function renderAuditPlate(result) {
+  function renderAuditPlate(result, interactive) {
     if (!isPlainObject(result) || !isPlainObject(result.by_finding)) return null;
     var plate = el("div", { className: "evidence-plate" });
 
     var headChildren = [
-      el("h4", { className: "plate-title", text: "审计与负控明细" })
+      el("h2", { className: "plate-title", text: "审计与负控明细" })
     ];
     if (typeof result.blocked === "boolean") {
       headChildren.push(el("span", {
@@ -1769,28 +1516,24 @@
     var grid = el("div", { className: "audit-grid" });
     if (isPlainObject(result.steps)) {
       grid.appendChild(el("div", null, [
-        el("h5", { className: "audit-subtable-title", text: "步骤执行" }),
+        el("h3", { className: "audit-subtable-title", text: "步骤执行" }),
         el("div", { className: "scroll-frame" }, [buildKVTable(result.steps, STEP_LABELS)])
       ]));
     }
     if (isPlainObject(result.coverage)) {
       grid.appendChild(el("div", null, [
-        el("h5", { className: "audit-subtable-title", text: "覆盖统计" }),
+        el("h3", { className: "audit-subtable-title", text: "覆盖统计" }),
         el("div", { className: "scroll-frame" }, [buildKVTable(result.coverage, COVERAGE_LABELS)])
       ]));
     }
-    if (grid.childNodes.length) {
-      plate.appendChild(grid);
-    }
-
-    plate.appendChild(el("h5", { className: "audit-subtable-title", text: "负控发现分布" }));
+    plate.appendChild(el("h3", { className: "audit-subtable-title", text: "负控发现分布" }));
     var findingKeys = Object.keys(result.by_finding);
     var barEntries = [];
     for (var i = 0; i < findingKeys.length; i++) {
       var fk = findingKeys[i];
       var fv = Number(result.by_finding[fk]);
-      if (Number.isFinite(fv)) {
-        var tone = (fk === "failed" || fk === "unverified" || fk === "missing_result" || fk === "detected") ? "ochre" : "teal";
+      if (result.by_finding[fk] != null && Number.isFinite(fv)) {
+        var tone = (fk === "failed" || fk === "unverified" || fk === "missing_result" || fk === "detected") ? "ochre" : "blue";
         barEntries.push({
           label: FINDING_LABELS[fk] || fk,
           value: fv,
@@ -1800,12 +1543,14 @@
       }
     }
     if (barEntries.length) {
-      var svg = buildRawBarsSvg(barEntries, "负控发现原始题次分布图");
-      if (svg) {
-        plate.appendChild(el("div", { className: "scroll-frame" }, [svg]));
-      }
+      plate.appendChild(buildRawBars(barEntries, "负控发现原始题次分布图"));
     }
-    plate.appendChild(el("div", { className: "scroll-frame" }, [buildKVTable(result.by_finding, FINDING_LABELS)]));
+    var tables = interactive ? el("details", { className: "audit-tables" }, [
+      el("summary", { text: "步骤、覆盖与负控原始计数" })
+    ]) : plate;
+    if (grid.childNodes.length) tables.appendChild(grid);
+    tables.appendChild(el("div", { className: "scroll-frame" }, [buildKVTable(result.by_finding, FINDING_LABELS)]));
+    if (interactive) plate.appendChild(tables);
     plate.appendChild(el("p", {
       className: "plate-note",
       text: "各项按原始口径分别计数，不合并计算总通过率。"
@@ -1822,7 +1567,7 @@
 
     var plate = el("div", { className: "evidence-plate" }, [
       el("div", { className: "plate-head" }, [
-        el("h4", { className: "plate-title", text: "独立确认集对照" }),
+        el("h2", { className: "plate-title", text: "独立确认集对照" }),
         el("span", { className: "plate-scope", text: "原始分项计数" })
       ])
     ]);
@@ -1895,7 +1640,7 @@
 
     var plate = el("div", { className: "evidence-plate" }, [
       el("div", { className: "plate-head" }, [
-        el("h4", { className: "plate-title", text: disp.label || "实测读数" }),
+        el("h2", { className: "plate-title", text: disp.label || "实测读数" }),
         disp.scope ? el("span", { className: "plate-scope", text: disp.scope }) : null
       ])
     ]);
@@ -1921,19 +1666,16 @@
         var pt = disp.series[s];
         if (!isPlainObject(pt)) continue;
         var num = Number(pt.value);
-        if (!Number.isFinite(num)) continue;
+        if (pt.value == null || pt.value === "" || !Number.isFinite(num)) continue;
         entries.push({
           label: formatReadingLabel(pt.label),
           value: num,
           unit: pt.unit ? String(pt.unit) : "",
-          tone: "teal"
+          tone: "blue"
         });
       }
       if (entries.length) {
-        var svg = buildRawBarsSvg(entries, disp.label || "实测读数对比图");
-        if (svg) {
-          plate.appendChild(el("div", { className: "scroll-frame" }, [svg]));
-        }
+        plate.appendChild(buildRawBars(entries, disp.label || "实测读数对比图"));
       }
     }
 
@@ -1950,11 +1692,6 @@
     var ev = payload.evidence[evidenceKey];
     var disp = payload.display[evidenceKey];
 
-    if (isPlainObject(disp)) {
-      var dispPlate = renderDisplayPlate(disp);
-      if (dispPlate) container.appendChild(dispPlate);
-    }
-
     if (isPlainObject(ev) && isPlainObject(ev.result)) {
       var res = ev.result;
       if (Array.isArray(res.target) && isPlainObject(res.windows)) {
@@ -1962,13 +1699,17 @@
         if (intervalPlate) container.appendChild(intervalPlate);
       }
       if (isPlainObject(res.by_finding)) {
-        var auditPlate = renderAuditPlate(res);
+        var auditPlate = renderAuditPlate(res, interactive);
         if (auditPlate) container.appendChild(auditPlate);
       }
       if (isPlainObject(res.full_corpus)) {
         var holdoutPlate = renderHoldoutPlate(res);
         if (holdoutPlate) container.appendChild(holdoutPlate);
       }
+    }
+    if (isPlainObject(disp)) {
+      var dispPlate = renderDisplayPlate(disp);
+      if (dispPlate) container.appendChild(dispPlate);
     }
     return container;
   }
@@ -2154,378 +1895,177 @@
 
   /* ---------- Main Node View & Evidence Rail ---------- */
 
-  function renderChapterActions(id, status) {
+  function renderChapterActions(id) {
     var isRead = state.readSet.has(id);
     var feedback = el("span", { className: "action-feedback", "aria-live": "polite" });
 
+    var readLabel = el("span", { text: isRead ? "已读" : "标记已读" });
     var readBtn = el("button", {
       type: "button",
       className: "action-btn",
-      "aria-pressed": isRead ? "true" : "false",
-      text: isRead ? "已读" : "标记已读"
-    });
+      "aria-pressed": String(isRead)
+    }, [makeReadIcon(), readLabel]);
     readBtn.addEventListener("click", function () {
-      if (state.readSet.has(id)) {
-        state.readSet.delete(id);
-        readBtn.setAttribute("aria-pressed", "false");
-        readBtn.textContent = "标记已读";
-        announce("已取消已读标记");
-      } else {
-        state.readSet.add(id);
-        readBtn.setAttribute("aria-pressed", "true");
-        readBtn.textContent = "已读";
-        announce("已标记本节为已读");
-      }
+      var next = !state.readSet.has(id);
+      if (next) state.readSet.add(id);
+      else state.readSet.delete(id);
+      readBtn.setAttribute("aria-pressed", String(next));
+      readLabel.textContent = next ? "已读" : "标记已读";
+      announce(next ? "已标记本节为已读" : "已取消已读标记");
       persistState();
       updateProgressUI();
-      renderSidebarList();
+      renderSearchResults();
     });
 
     var copyBtn = el("button", {
       type: "button",
-      className: "action-btn action-btn-subtle",
-      text: "复制锚点"
-    });
+      className: "action-btn",
+      title: "复制锚点",
+      "aria-label": "复制锚点"
+    }, [
+      svgEl("svg", { viewBox: "0 0 20 20", width: 17, height: 17, "aria-hidden": "true" }, [
+        svgEl("path", {
+          d: "M8 12l4-4M7 8l-3 3a3.54 3.54 0 0 0 5 5l3-3M8 7l3-3a3.54 3.54 0 0 1 5 5l-3 3",
+          fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round"
+        })
+      ])
+    ]);
     copyBtn.addEventListener("click", function () {
       copyAnchor(id, feedback);
     });
+    return el("div", { className: "chapter-actions" }, [readBtn, copyBtn, feedback]);
+  }
 
-    var row = el("div", { className: "chapter-actions" }, [readBtn, copyBtn]);
-
-    if (status !== "article") {
-      var jumpEv = el("button", {
-        type: "button",
-        className: "action-btn action-btn-subtle btn-jump-evidence",
-        text: "查看来源"
-      });
-      jumpEv.addEventListener("click", function () {
-        els.evidenceRail.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-      });
-      row.appendChild(jumpEv);
-    }
-
-    row.appendChild(feedback);
-    return row;
+  function chapterHeader(id, title, group, status, date) {
+    return el("header", { className: "chapter-header" }, [
+      el("div", { className: "chapter-meta-row" }, [
+        el("span", { className: "chapter-topic", text: group }),
+        el("span", { className: status === "not_run" ? "badge-not-run" : null, text: STATUS_LABELS[status] || status }),
+        date ? el("time", { className: "meta-date", text: date }) : null,
+        renderChapterActions(id)
+      ]),
+      el("h1", { className: "chapter-title", text: title })
+    ]);
   }
 
   function renderNodeView(node) {
-    clearEl(els.nodeView);
-
+    var view = els.nodeView;
+    clearEl(view);
     var status = node.status || (node.evidence ? "observed" : "not_run");
-    var statusBadgeClass = status === "not_run"
-      ? "badge badge-not-run"
-      : (status === "archived" ? "badge badge-archived" : "badge badge-observed");
+    view.appendChild(chapterHeader(node.id, resolveNodeTitle(node), topicLabel(node.topic), status, node.date));
+    if (node.problem) view.appendChild(el("p", { className: "chapter-lead", text: node.problem }));
 
-    var header = el("header", { className: "chapter-header" }, [
-      el("div", { className: "chapter-meta-row" }, [
-        el("span", { className: "badge badge-topic", text: topicLabel(node.topic) }),
-        el("span", { className: statusBadgeClass, text: STATUS_LABELS[status] || status }),
-        node.date ? el("span", { className: "meta-date", text: node.date }) : null
-      ]),
-      el("h1", { className: "chapter-title", text: resolveNodeTitle(node) }),
-      renderChapterActions(node.id, status)
-    ]);
-    els.nodeView.appendChild(header);
-
-    /* Related chapters & full map */
-    els.nodeView.appendChild(renderCausalSection(node));
-
-    /* 1. Problem & Pain Point */
-    if (node.problem) {
-      els.nodeView.appendChild(el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "遇到的问题" }),
-        el("p", { className: "prose-para", text: node.problem })
-      ]));
+    var measured = status !== "not_run" && node.evidence;
+    if (measured) {
+      view.appendChild(renderEvidencePlates(node.evidence, true));
+      renderEvidenceRailForNode(node);
     }
 
-    /* 2. Candidate Options */
-    if (Array.isArray(node.options) && node.options.length > 0) {
+    if (Array.isArray(node.options) && node.options.length) {
       var list = el("ol", { className: "options-list" });
-      for (var i = 0; i < node.options.length; i++) {
-        list.appendChild(el("li", { className: "options-item" }, [
-          el("span", { className: "options-num", text: String(i + 1).padStart(2, "0") }),
-          el("span", { text: node.options[i] })
-        ]));
-      }
-      els.nodeView.appendChild(el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "候选方案" }),
-        list
+      if (node.options.some(hasLeadingNumber)) list.classList.add("options-plain");
+      node.options.forEach(function (option) {
+        list.appendChild(el("li", { text: option }));
+      });
+      view.appendChild(el("section", { className: "note-section" }, [
+        el("h2", { text: "候选方案" }), list
       ]));
     }
 
-    /* 3. Decision & Rationale */
-    if (node.decision || node.reason) {
-      var decSec = el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "方案与理由" })
+    function addSection(title, paragraphs, style) {
+      var lines = paragraphs.filter(Boolean);
+      if (!lines.length) return;
+      var section = el("section", { className: style || "note-section" }, [
+        el("h2", { text: title })
       ]);
-      if (node.decision) {
-        decSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "最终选定" }),
-          el("p", { className: "prose-para", text: node.decision })
-        ]));
-      }
-      if (node.reason) {
-        decSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "选择理由" }),
-          el("p", { className: "prose-para", text: node.reason })
-        ]));
-      }
-      els.nodeView.appendChild(decSec);
+      lines.forEach(function (line) {
+        section.appendChild(el("p", { className: "prose-para", text: line }));
+      });
+      view.appendChild(section);
     }
 
-    /* 4. Verification, Failure, Retest & Conclusion OR Untested Boundary */
-    if (status === "not_run" || !node.evidence) {
-      els.nodeView.appendChild(el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "验证状态" }),
-        el("div", { className: "untested-notice" }, [
-          el("p", { className: "untested-notice-title", text: "尚未实测" }),
-          el("p", { text: "当前已完成对照方案设计，尚未执行实测，暂不记录结果与结论。" })
-        ])
-      ]));
+    addSection("方案与理由", [node.decision, node.reason]);
+    if (!measured) {
+      addSection("尚未实测", ["尚未执行实测，暂不记录结果与结论。"], "untested-notice");
     } else {
-      var verSec = el("section", { className: "note-section" }, [
-        el("h2", { className: "section-heading", text: "验证与复测" })
-      ]);
-
-      if (node.verification) {
-        verSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "验证方式" }),
-          el("p", { className: "prose-para", text: node.verification })
-        ]));
-      }
-
-      /* Dynamic charts & tables for this node's evidence */
-      verSec.appendChild(renderEvidencePlates(node.evidence, true));
-
-      if (node.failure) {
-        verSec.appendChild(el("div", { className: "failure-callout" }, [
-          el("h3", { className: "sub-label", text: "失败现象" }),
-          el("p", { className: "prose-para", text: node.failure })
-        ]));
-      }
-
-      if (node.retest) {
-        verSec.appendChild(el("div", { className: "sub-block" }, [
-          el("h3", { className: "sub-label", text: "复测情况" }),
-          el("p", { className: "prose-para", text: node.retest })
-        ]));
-      }
-
-      if (node.conclusion) {
-        verSec.appendChild(el("div", { className: "conclusion-callout" }, [
-          el("h3", { className: "sub-label", text: "结论与边界" }),
-          el("p", { className: "prose-para", text: node.conclusion })
-        ]));
-      }
-
-      els.nodeView.appendChild(verSec);
+      addSection("失败现象", [node.failure]);
+      addSection("复测情况", [node.retest]);
+      addSection("结论与边界", [node.conclusion], "conclusion-callout");
     }
+    var quiz = renderQuizSection(node);
+    if (quiz) view.appendChild(quiz);
+    if (payload.nodes.length > 1) view.appendChild(renderCausalSection(node));
+  }
 
-    /* 5. Self-Test Recall */
-    var quizEl = renderQuizSection(node);
-    if (quizEl) {
-      els.nodeView.appendChild(quizEl);
-    }
+  function attachDetails(parent, title) {
+    var details = els.evidenceRail;
+    clearEl(details);
+    details.open = false;
+    details.hidden = false;
+    details.appendChild(el("summary", { text: title }));
+    parent.appendChild(details);
+    return details;
   }
 
   function renderEvidenceRailForNode(node) {
-    clearEl(els.evidenceRail);
-    els.evidenceRail.hidden = false;
-
-    var evKey = node.evidence;
-    var ev = evKey ? payload.evidence[evKey] : null;
-    var disp = evKey ? payload.display[evKey] : null;
-
-    var srcSec = el("section", { className: "rail-section" }, [
-      el("h2", { className: "rail-title", text: "来源与口径" })
-    ]);
-
-    if (!ev) {
-      srcSec.appendChild(el("div", { className: "boundary-pill", text: "尚未实测，暂无对应记录" }));
-      srcSec.appendChild(el("p", {
-        className: "rail-empty",
-        text: "完成独立验证后再补充来源与版本记录。"
+    var ev = payload.evidence[node.evidence];
+    if (!ev && !node.verification) return;
+    if (ev) {
+      els.nodeView.appendChild(el("p", {
+        className: "boundary-note",
+        text: INTENT_LABELS[ev.intent] || INTENT_LABELS.history_only
       }));
-    } else {
-      srcSec.appendChild(el("div", {
-        className: "boundary-pill",
-        text: INTENT_LABELS[ev.intent] || "仅作历史复盘，不作上线依据"
-      }));
-
-      var dl = el("dl", { className: "rail-dl" });
-      function addRow(label, value, isMono) {
-        if (value === null || value === undefined || value === "") return;
-        dl.appendChild(el("div", { className: "rail-row" }, [
-          el("dt", { className: "rail-dt", text: label }),
-          el("dd", { className: "rail-dd" + (isMono ? " meta-val-mono" : ""), text: String(value) })
-        ]));
-      }
-
-      addRow("记录类型", KIND_LABELS[ev.kind] || ev.kind, false);
-      addRow("版本指纹", ev.version, true);
-      addRow("记录日期", ev.date, true);
-      if (ev.execution_source) {
-        addRow("执行来源", EXEC_LABELS[ev.execution_source] || GRADING_LABELS[ev.execution_source] || ev.execution_source, false);
-      }
-      if (ev.grading_source) {
-        addRow("判定来源", GRADING_LABELS[ev.grading_source] || EXEC_LABELS[ev.grading_source] || ev.grading_source, false);
-      }
-      if (Array.isArray(ev.tags) && ev.tags.length > 0) {
-        addRow("来源标签", ev.tags.join(" · "), true);
-      }
-      srcSec.appendChild(dl);
-
-      if (ev.result === null && !isPlainObject(disp)) {
-        srcSec.appendChild(el("p", {
-          className: "rail-empty",
-          text: "本条为归档复盘，不含结构化读数。"
-        }));
-      }
-
-      /* Ref Drawer */
-      if (isPlainObject(ev.refs)) {
-        var refKeys = Object.keys(ev.refs);
-        if (refKeys.length > 0) {
-          var details = el("details", { className: "refs-details" }, [
-            el("summary", { text: "来源文件与校验指纹（" + refKeys.length + "）" })
-          ]);
-          var ul = el("ul", { className: "refs-list" });
-          for (var r = 0; r < refKeys.length; r++) {
-            var rk = refKeys[r];
-            var hash = String(ev.refs[rk] || "");
-            ul.appendChild(el("li", { className: "refs-item" }, [
-              el("span", { className: "ref-path", text: rk }),
-              hash ? el("span", { className: "ref-hash", text: "SHA-256: " + hash.slice(0, 16) + "…", title: hash }) : null
-            ]));
-          }
-          details.appendChild(ul);
-          srcSec.appendChild(details);
-        }
-      }
     }
-    els.evidenceRail.appendChild(srcSec);
-
-    /* Quick Readings Snapshot in Rail (exact raw values only) */
-    var quickReadings = [];
-    if (isPlainObject(disp) && Array.isArray(disp.readings)) {
-      for (var d = 0; d < disp.readings.length; d++) {
-        var dr = disp.readings[d];
-        if (isPlainObject(dr)) {
-          quickReadings.push({
-            k: formatReadingLabel(dr.label),
-            v: formatNumber(dr.value) + (dr.unit ? " " + String(dr.unit) : "")
-          });
-        }
-      }
-    } else if (ev && isPlainObject(ev.result)) {
-      var res = ev.result;
-      if (Array.isArray(res.target) && res.target.length >= 3) {
-        quickReadings.push({ k: "目标位置", v: String(res.target[0]) });
-        quickReadings.push({ k: "目标区间", v: "[" + res.target[1] + "," + res.target[2] + ")" });
-        if (isPlainObject(res.windows)) {
-          quickReadings.push({ k: "对照窗口数", v: String(Object.keys(res.windows).length) });
-        }
-      }
-      if (res.registered_unique_cases !== undefined) {
-        quickReadings.push({ k: "预登记独立题", v: formatNumber(res.registered_unique_cases) });
-      }
-      if (res.completed_trials !== undefined) {
-        quickReadings.push({ k: "已完成题次", v: formatNumber(res.completed_trials) });
-      }
-      if (isPlainObject(res.coverage)) {
-        if (res.coverage.total_trials !== undefined) {
-          quickReadings.push({ k: "总覆盖题次", v: formatNumber(res.coverage.total_trials) });
-        }
-        if (res.coverage.negative_controls !== undefined) {
-          quickReadings.push({ k: "负控题次", v: formatNumber(res.coverage.negative_controls) });
-        }
-        if (res.coverage.unknown_judgment !== undefined) {
-          quickReadings.push({ k: "判定未知", v: formatNumber(res.coverage.unknown_judgment) });
-        }
-        if (res.coverage.missing_result !== undefined) {
-          quickReadings.push({ k: "结果缺失", v: formatNumber(res.coverage.missing_result) });
-        }
-      }
+    var details = attachDetails(els.nodeView, "验证方式与来源");
+    if (node.verification) details.appendChild(el("p", { text: node.verification }));
+    if (!ev) return;
+    if (ev.result === null && !isPlainObject(payload.display[node.evidence])) {
+      details.appendChild(el("p", { text: "本条为归档复盘，不含结构化读数。" }));
     }
 
-    if (quickReadings.length > 0) {
-      var rdSec = el("section", { className: "rail-section" }, [
-        el("h2", { className: "rail-title", text: "关键读数" })
+    var dl = el("dl", { className: "rail-dl" });
+    function addRow(label, value, mono) {
+      if (value === null || value === undefined || value === "") return;
+      dl.appendChild(el("dt", { text: label }));
+      dl.appendChild(el("dd", { className: mono ? "meta-val-mono" : null, text: value }));
+    }
+
+    addRow("记录类型", KIND_LABELS[ev.kind] || ev.kind);
+    addRow("版本指纹", ev.version, true);
+    addRow("记录日期", ev.date, true);
+    addRow("执行来源", EXEC_LABELS[ev.execution_source] || GRADING_LABELS[ev.execution_source] || ev.execution_source);
+    addRow("判定来源", GRADING_LABELS[ev.grading_source] || EXEC_LABELS[ev.grading_source] || ev.grading_source);
+    if (Array.isArray(ev.tags)) addRow("来源标签", ev.tags.join(" · "), true);
+    details.appendChild(dl);
+    if (isPlainObject(ev.refs) && Object.keys(ev.refs).length) {
+      var paths = Object.keys(ev.refs);
+      var refs = el("details", { className: "refs-details" }, [
+        el("summary", { text: "来源文件与校验指纹（" + paths.length + "）" })
       ]);
-      var rList = el("ul", { className: "rail-readings" });
-      for (var q = 0; q < quickReadings.length; q++) {
-        rList.appendChild(el("li", { className: "rail-reading-item" }, [
-          el("span", { className: "rail-reading-key", text: quickReadings[q].k }),
-          el("span", { className: "rail-reading-val", text: quickReadings[q].v })
+      paths.forEach(function (path) {
+        refs.appendChild(el("p", { className: "meta-val-mono" }, [
+          path,
+          ev.refs[path] ? el("span", { className: "ref-hash", text: "SHA-256: " + ev.refs[path] }) : null
         ]));
-      }
-      rdSec.appendChild(rList);
-      els.evidenceRail.appendChild(rdSec);
-    }
-
-    /* Related Chapters */
-    var parents = Array.isArray(node.parents) ? node.parents.filter(function (pid) { return nodesById.has(pid); }) : [];
-    var children = (childrenById.get(node.id) || []).filter(function (cid) { return nodesById.has(cid); });
-
-    if (parents.length > 0 || children.length > 0) {
-      var linkSec = el("section", { className: "rail-section" }, [
-        el("h2", { className: "rail-title", text: "相关章节" })
-      ]);
-      var ulLinks = el("ul", { className: "rail-links" });
-      for (var p = 0; p < parents.length; p++) {
-        var pn = nodesById.get(parents[p]);
-        ulLinks.appendChild(el("li", null, [
-          el("a", { className: "rail-link", href: "#" + encodeAnchorId(pn.id) }, [
-            el("span", { className: "rail-link-sub", text: "前一步" }),
-            resolveNodeTitle(pn)
-          ])
-        ]));
-      }
-      for (var c = 0; c < children.length; c++) {
-        var cn = nodesById.get(children[c]);
-        ulLinks.appendChild(el("li", null, [
-          el("a", { className: "rail-link", href: "#" + encodeAnchorId(cn.id) }, [
-            el("span", { className: "rail-link-sub", text: cn.status === "not_run" ? "后续 · 未测" : "后续" }),
-            resolveNodeTitle(cn)
-          ])
-        ]));
-      }
-      linkSec.appendChild(ulLinks);
-      els.evidenceRail.appendChild(linkSec);
+      });
+      details.appendChild(refs);
     }
   }
 
   function renderArticleHeaderAndRail(article) {
     clearEl(els.articleHeaderBar);
     els.articleHeaderBar.hidden = false;
-    els.articleHeaderBar.appendChild(el("div", { className: "chapter-meta-row" }, [
-      el("span", { className: "badge badge-topic", text: article.group }),
-      el("span", { className: "badge badge-archived", text: "归档专题" })
-    ]));
-    els.articleHeaderBar.appendChild(el("h1", { className: "chapter-title", text: article.title }));
-    els.articleHeaderBar.appendChild(renderChapterActions(article.slug, "article"));
-
-    clearEl(els.evidenceRail);
+    els.articleHeaderBar.appendChild(chapterHeader(article.slug, article.title, article.group, "归档专题"));
     var headings = article.el.querySelectorAll("h2[id], h3[id]");
-    var sec = el("section", { className: "rail-section" }, [
-      el("h2", { className: "rail-title", text: "本篇索引" })
-    ]);
-    if (headings.length === 0) {
-      sec.appendChild(el("p", { className: "rail-empty", text: "本篇保留原始归档排版，未拆分小节索引。" }));
-    } else {
-      var list = el("ul", { className: "rail-links" });
-      for (var i = 0; i < headings.length; i++) {
-        var h = headings[i];
-        var hid = h.getAttribute("id");
-        if (!hid) continue;
-        list.appendChild(el("li", null, [
-          el("a", { className: "rail-link", href: "#" + encodeAnchorId(hid), text: (h.textContent || "").trim() })
-        ]));
-      }
-      sec.appendChild(list);
-    }
-    els.evidenceRail.appendChild(sec);
-    els.evidenceRail.hidden = false;
+    if (!headings.length) return;
+    var index = attachDetails(els.articleHeaderBar, "本篇索引");
+    headings.forEach(function (heading) {
+      index.appendChild(el("a", {
+        className: "rail-link",
+        href: "#" + encodeAnchorId(heading.id),
+        text: heading.textContent.trim()
+      }));
+    });
   }
 
   function renderPager(activeId) {
@@ -2622,9 +2162,9 @@
     }
   }
 
-  function locateArticleMatch(art, matchEl, shouldFocus) {
-    if (!art || !matchEl || !art.el.contains(matchEl)) return false;
-    openAncestorDetails(matchEl, art.el);
+  function locateMatch(root, matchEl, shouldFocus) {
+    if (!root || !matchEl || !root.contains(matchEl)) return false;
+    openAncestorDetails(matchEl, root);
     var behavior = prefersReducedMotion() ? "auto" : "smooth";
     matchEl.scrollIntoView({ behavior: behavior, block: "center" });
     matchEl.classList.add("anchor-flash");
@@ -2650,6 +2190,16 @@
 
   function scrollToTargetPosition(target, matchInfo) {
     var behavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (target.type === "node" && matchInfo && matchInfo.nodeQuery) {
+      var blocks = els.nodeView.querySelectorAll(
+        "h1, .chapter-topic, .chapter-lead, .note-section p, .options-list li, .conclusion-callout p, " +
+        ".plate-title, .plate-scope, .metric-item, .bar-row, .plate-note, .evidence-rail p, .rail-dl dd"
+      );
+      var hit = Array.from(blocks).find(function (block) {
+        return normalizeText(block.textContent).toLowerCase().includes(matchInfo.nodeQuery);
+      });
+      if (locateMatch(els.nodeView, hit, true)) return;
+    }
     if (target.type === "article") {
       var art = articlesBySlug.get(target.id);
       if (art && matchInfo && matchInfo.articleSlug === art.slug) {
@@ -2658,7 +2208,7 @@
           var cands = getArticleCandidateBlocks(art.el);
           matchedEl = cands[matchInfo.blockIndex] || null;
         }
-        if (matchedEl && locateArticleMatch(art, matchedEl, Boolean(matchInfo.focusMatch))) {
+        if (matchedEl && locateMatch(art.el, matchedEl, Boolean(matchInfo.focusMatch))) {
           return;
         }
       }
@@ -2690,6 +2240,7 @@
     persistState();
 
     if (!sameChapter) {
+      els.evidenceRail.hidden = true;
       if (target.type === "node") {
         var node = nodesById.get(target.id);
         if (!node) return;
@@ -2700,7 +2251,6 @@
         }
         els.nodeView.hidden = false;
         renderNodeView(node);
-        renderEvidenceRailForNode(node);
         els.topbarContext.textContent = resolveNodeTitle(node);
       } else {
         var art = articlesBySlug.get(target.id);
@@ -2722,7 +2272,9 @@
         }
       }
       renderPager(target.id);
-      renderSidebarList();
+      renderSearchResults();
+      var current = !els.tocNav.hidden && els.tocNav.querySelector('[aria-current="page"]');
+      if (current) current.scrollIntoView({ block: "nearest" });
     }
 
     if (shouldScroll) {
@@ -2773,14 +2325,17 @@
     return false;
   }
 
-  function navigateToId(rawId) {
+  function navigateToSearchHit(rawId, query) {
     var target = resolveTarget(rawId);
     if (!target) return;
+    var info = { targetHash: rawId, nodeQuery: query };
     var encoded = encodeAnchorId(rawId);
     var currentHash = safeDecodeHash(window.location.hash);
     if (currentHash === rawId) {
-      activateTarget(target, true, null);
+      state.pendingMatch = null;
+      activateTarget(target, true, info);
     } else {
+      state.pendingMatch = info;
       window.location.hash = "#" + encoded;
     }
   }
@@ -2828,7 +2383,6 @@
     setElementInert(els.skipLink, isInert);
     setElementInert(els.topbar, isInert);
     setElementInert(els.mainContent, isInert);
-    setElementInert(els.evidenceRail, isInert);
   }
 
   function setGlossaryBackgroundInert(isInert) {
@@ -3310,22 +2864,27 @@
     els.searchInput.addEventListener("compositionend", function () {
       state.isComposing = false;
       state.searchQuery = els.searchInput.value;
-      renderSidebarList();
+      renderSearchResults();
     });
     els.searchInput.addEventListener("input", function () {
       if (state.isComposing) return;
       state.searchQuery = els.searchInput.value;
-      renderSidebarList();
+      renderSearchResults();
     });
     els.searchClear.addEventListener("click", function () {
       clearSearch(true);
+    });
+
+    els.filterStrip.addEventListener("change", function () {
+      state.topicFilter = els.filterStrip.value;
+      renderSearchResults();
     });
 
     /* Unread filter */
     els.btnUnreadFilter.addEventListener("click", function () {
       state.unreadOnly = !state.unreadOnly;
       els.btnUnreadFilter.setAttribute("aria-pressed", state.unreadOnly ? "true" : "false");
-      renderSidebarList();
+      renderSearchResults();
     });
 
     /* Inline two-step reset read progress (no window.confirm) */
@@ -3347,12 +2906,12 @@
       state.readSet.clear();
       persistState();
       updateProgressUI();
-      renderSidebarList();
+      renderSearchResults();
       if (state.active) {
-        var activeBtn = document.querySelector(".chapter-actions .action-btn[aria-pressed]");
+        var activeBtn = (els.nodeView.hidden ? els.articleHeaderBar : els.nodeView).querySelector(".action-btn[aria-pressed]");
         if (activeBtn) {
           activeBtn.setAttribute("aria-pressed", "false");
-          activeBtn.textContent = "标记已读";
+          activeBtn.querySelector("span").textContent = "标记已读";
         }
       }
       announce("已清空全部已读标记");
