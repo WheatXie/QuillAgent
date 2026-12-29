@@ -186,14 +186,25 @@ def run(split: str, live: bool) -> list[dict[str, Any]]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blind", action="store_true")
-    parser.add_argument("--live", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--live", action="store_true")
+    mode.add_argument("--qa-stdout", action="store_true")
     options = parser.parse_args()
     if options.live and not options.blind:
         parser.error("仅为封存的合成盲测做单次模型对照")
-    OUTPUT.mkdir(exist_ok=True, parents=True)
+    if not options.qa_stdout:
+        OUTPUT.mkdir(exist_ok=True, parents=True)
     suite = "blind" if options.blind else "dev"
     rows = [r for s in SPLITS if (s == "blind") == options.blind for r in run(s, options.live)]
     summary = table(rows)
+    out = {"size": len(rows), "results": summary, "rows": rows}
+    if "llm_or_local" in summary:
+        valid = [r for r in rows if not r["llm_error"]]
+        out["llm_returned"] = len(valid)
+        out["returned_only"] = table(valid) if valid else {}
+    if options.qa_stdout:
+        print(json.dumps(out))
+        raise SystemExit(0)
     for p, v in summary.items():
         print(
             p,
@@ -206,10 +217,6 @@ if __name__ == "__main__":
             f"{v['false_alarms']}/{v['negative']}",
             v["pair"],
         )
-    out = {"size": len(rows), "results": summary, "rows": rows}
-    if "llm_or_local" in summary:
-        valid = [r for r in rows if not r["llm_error"]]
-        print(f"模型返回有效结果 {len(valid)}/{len(rows)}，其余场景回到本地判断")
-        out["llm_returned"] = len(valid)
-        out["returned_only"] = table(valid) if valid else {}
+    if "llm_returned" in out:
+        print(f"模型返回有效结果 {out['llm_returned']}/{len(rows)}，其余场景回到本地判断")
     (OUTPUT / f"memory-arena-{suite}.json").write_text(json.dumps(out, indent=2) + "\n")

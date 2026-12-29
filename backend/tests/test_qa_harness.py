@@ -375,7 +375,7 @@ def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
 
     sb = EVAL_BY_ID["search-bench"]
     assert "--label" in sb.args and sb.args[sb.args.index("--label") + 1] == "after"
-    assert sb.output_file == "search-after.json"
+    assert all(spec.output_kind == "stdout_json" for spec in OFFLINE_EVALS)
     assert "--rounds" in sb.args and sb.args[sb.args.index("--rounds") + 1] == "3"
     assert "--pairs" in sb.args and sb.args[sb.args.index("--pairs") + 1] == "0"
 

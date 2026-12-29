@@ -276,14 +276,20 @@ def score(dataset: EvalDataset, frozen: dict[str, Any]) -> dict[str, Any]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--collect", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--collect", action="store_true")
+    mode.add_argument("--qa-stdout", action="store_true")
     args = parser.parse_args()
     bench = parse_dataset(json.loads(DATASET.read_text()))
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+    if not args.qa_stdout:
+        OUTPUT.mkdir(parents=True, exist_ok=True)
     if args.collect:
         snapshot = asyncio.run(collect(bench))
         FROZEN.write_text(json.dumps(snapshot, ensure_ascii=False))
     report = score(bench, json.loads(FROZEN.read_text()))
+    if args.qa_stdout:
+        print(json.dumps(report))
+        raise SystemExit(0)
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(REPORT, report["missing_rerank"])
     for group, summary in report["results"]["rrf_rerank"].items():

@@ -173,10 +173,14 @@ if __name__ == "__main__":
         choices=("before", "narrow", "after", "cache-only", "paired", "base-paired"),
         default="after",
     )
+    parser.add_argument("--qa-stdout", action="store_true")
     args = parser.parse_args()
     if args.rounds < 1 or args.pairs < 0:
         parser.error("轮次需为正数，配对次数不能为负")
     report = asyncio.run(benchmark(args.rounds, args.pairs))
+    if args.qa_stdout:
+        print(json.dumps(report))
+        raise SystemExit(0)
     OUTPUT.mkdir(exist_ok=True, parents=True)
     (OUTPUT / f"search-{args.label}.json").write_text(
         json.dumps(report, indent=2), encoding="utf-8"
