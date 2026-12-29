@@ -279,7 +279,7 @@ export type SlashItemAction =
   | { kind: "open-timeline" }
   | { kind: "insert-skill"; name: string }
   | { kind: "open-skill-settings" }
-  | { kind: "prefill"; prefix: string };
+  | { kind: "prefill"; prefix: string; keepMode?: boolean };
 
 export interface SlashCommandItem {
   id: string;
@@ -296,6 +296,10 @@ export interface SlashCommandItem {
 }
 
 export type ProjectSkillsStatus = "idle" | "loading" | "ready" | "error";
+
+export function isSlashItemDisabled(item: SlashCommandItem): boolean {
+  return !item.available && item.action.kind === "prefill";
+}
 
 export interface SlashCatalogContext {
   scope: ChatScope;
@@ -536,6 +540,42 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
       action: { kind: "prefill", prefix: "请帮我修改润色以下内容：" },
     },
   );
+
+  const paperPrompts = [
+    {
+      key: "contributions",
+      label: "提炼核心贡献",
+      prompt: "这篇论文的核心贡献是什么？",
+      keywords: ["contribution", "核心贡献", "贡献", "提炼核心贡献"],
+    },
+    {
+      key: "method",
+      label: "拆解研究方法",
+      prompt: "把它的方法拆成几步讲清楚。",
+      keywords: ["methodology", "方法拆解", "研究方法", "拆解研究方法"],
+    },
+    {
+      key: "limits",
+      label: "分析研究局限",
+      prompt: "它有哪些局限和失败模式？",
+      keywords: ["limitations", "局限", "失败模式", "分析研究局限"],
+    },
+  ] as const;
+
+  for (const entry of paperPrompts) {
+    items.push({
+      id: `action-${entry.key}`,
+      command: `/${entry.key}`,
+      label: entry.label,
+      description: entry.prompt,
+      keywords: [entry.key, ...entry.keywords, "提问"],
+      group: "action",
+      icon: "paper",
+      available: hasPaper,
+      badge: !hasPaper ? "需打开论文" : undefined,
+      action: { kind: "prefill", prefix: entry.prompt, keepMode: true },
+    });
+  }
 
   return items;
 }

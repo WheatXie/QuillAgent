@@ -132,6 +132,7 @@ import {
   resolveChatModel,
   resolveSlashKeyAction,
   selectedChatModel,
+  isSlashItemDisabled,
   updateDraftText,
   type SlashCommandItem,
   type SlashTrigger,
@@ -1178,6 +1179,7 @@ function Composer({
   }
 
   function selectSlashItem(item: SlashCommandItem) {
+    if (isSlashItemDisabled(item)) return;
     const result = onSlashSelect?.(item, { value, trigger });
     setManualOpen(false);
     setDismissedToken(null);
@@ -4478,30 +4480,32 @@ export function AiChat({
                         />
                       ))}
                     </div>
-                  ) : (
+                  ) : greeting || suggestions.length > 0 ? (
                     <div className={styles.empty}>
                       {greeting ? <h2 className={styles.greeting}>{greeting}</h2> : null}
-                      <ul className={styles.suggestions} aria-label="快捷提问">
-                        {suggestions.map((suggestion) => {
-                          const Icon = suggestion.icon && SUGGESTION_ICONS[suggestion.icon];
-                          return (
-                            <li key={suggestion.label}>
-                              <button
-                                type="button"
-                                className={styles.suggestion}
-                                onClick={() => send(suggestion.prompt ?? suggestion.label)}
-                              >
-                                {Icon ? (
-                                  <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
-                                ) : null}
-                                {suggestion.label}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
+                      {suggestions.length > 0 ? (
+                        <ul className={styles.suggestions} aria-label="快捷提问">
+                          {suggestions.map((suggestion) => {
+                            const Icon = suggestion.icon && SUGGESTION_ICONS[suggestion.icon];
+                            return (
+                              <li key={suggestion.label}>
+                                <button
+                                  type="button"
+                                  className={styles.suggestion}
+                                  onClick={() => send(suggestion.prompt ?? suggestion.label)}
+                                >
+                                  {Icon ? (
+                                    <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                                  ) : null}
+                                  {suggestion.label}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : null}
                     </div>
-                  )}
+                  ) : null}
                 </ChatPane>
               </AnimatePresence>
             </div>

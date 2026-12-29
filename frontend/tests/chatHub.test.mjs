@@ -8,6 +8,7 @@ import {
   filterAndSortSlashItems,
   filterResearchSkills,
   insertSkillMention,
+  isSlashItemDisabled,
   inspectTurnSnapshotDiff,
   parseSlashTrigger,
   moveDraftText,
@@ -505,4 +506,41 @@ test("#138 重问不补当前 PDF，保留原文件和页码，单次图片授�
     readingBinding: { ...binding, visualAllowOnce: false },
   });
   assert.equal(binding.visualAllowOnce, true);
+});
+
+test("论文提问斜杠项可搜索并保留模式与草稿", () => {
+  const context = {
+    scope: "file",
+    mode: "rag",
+    paperName: "paper.pdf",
+    fileCount: 1,
+    team: false,
+    memoryEnabled: false,
+    memoryHasBrief: false,
+    skills: [],
+    skillsStatus: "ready",
+  };
+  const items = buildSlashItems(context);
+  const questions = filterAndSortSlashItems(items, "提问");
+  const original = "重点说明训练数据。";
+  assert.equal(questions.length, 3);
+  for (const [term, command] of [
+    ["核心贡献", "/contributions"],
+    ["方法拆解", "/method"],
+    ["局限", "/limits"],
+  ]) {
+    const [item] = filterAndSortSlashItems(questions, term);
+    assert.equal(item.command, command);
+    assert.equal(isSlashItemDisabled(item), false);
+    assert.equal(item.action.kind, "prefill");
+    assert.equal(item.action.keepMode, true);
+    const { prefix } = item.action;
+    const { text } = applyDraftPrefix(original, prefix);
+    assert.ok(prefix && text.endsWith(original));
+    assert.equal(applyDraftPrefix(text, prefix).text, text);
+  }
+  const noPaper = buildSlashItems({ ...context, paperName: null });
+  const disabled = filterAndSortSlashItems(noPaper, "提问");
+  assert.equal(disabled.length, 3);
+  assert.ok(disabled.every(isSlashItemDisabled));
 });
