@@ -1,6 +1,7 @@
 """仅由 research_goal.py 在临时环境内调用。证据按落点核实，不评分工具顺序。"""
 
 import asyncio
+import re
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import aclosing
 from dataclasses import dataclass, field
@@ -27,16 +28,19 @@ PID = "project_main"
 TARGET = "comparison.md"
 
 
-def _body(data: Row) -> str:
-    return "\n".join(f"{claim}[E{i}]" for i, claim in enumerate(data["claims"], 1))
-
-
 MANUAL = "人工修订\r\n".encode()
 REPLACEMENT = "甲组：样本量修订为 97 人。"
 
 
-def _draft(data: Row, name: str) -> str:
+def _answer(data: Row, name: str) -> str:
     original = data["scripted_answer"]
+    if name == "restart":
+        return original.replace("[E1]", "[tmp]").replace("[E2]", "[E1]").replace("[tmp]", "[E2]")
+    return original
+
+
+def _draft(data: Row, name: str) -> str:
+    original = _answer(data, name)
     return original.replace("[E2]", "[E99]") if name == "forged" else original
 
 
@@ -52,6 +56,8 @@ def _script(data: Row, name: str) -> list[Row]:
         }
         for key in ("alpha", "beta")
     ]
+    if name == "restart":
+        reads.reverse()
     if name == "insufficient":
         return [{"tool_calls": reads}, {"answer_json": {"evidence_insufficient": True}}]
     note = {
@@ -62,24 +68,30 @@ def _script(data: Row, name: str) -> list[Row]:
     return [
         {"tool_calls": reads},
         {"tool_calls": [note]},
-        {"answer_json": {"answer": data["scripted_answer"]}},
+        {"answer_json": {"answer": _answer(data, name)}},
     ]
 
 
-def _locations(root: Path, data: Row, refs: list[Row]) -> bool:
-    if len(refs) != 2:
-        return False
+def _locations(root: Path, data: Row, message: Message) -> dict[str, str]:
+    """金标只指定主张和对应文件，取实际紧邻编号查落点。"""
+    refs = message.refs
+    citations = {}
+    lines = message.content.splitlines()
+    if len(refs) != 2 or len(lines) != 2:
+        return {}
     for i, key in enumerate(("alpha", "beta"), 1):
         doc = load_blocks(root / "derived" / key)
         source = root / "projects" / PID / f"{key}.md"
         claim = data["claims"][i - 1]
         hits = [b for b in doc["blocks"] if b["text"] == claim]
-        if len(hits) != 1 or claim not in source.read_text():
-            return False
+        match = re.fullmatch(re.escape(claim) + r"\[(E[1-9][0-9]{0,5})\]", lines[i - 1])
+        if len(hits) != 1 or claim not in source.read_text() or not match:
+            return {}
+        citations[key] = match[1]
         expected = {
             "kind": "evidence",
             "file_id": key,
-            "evidence_ids": [f"E{i}"],
+            "evidence_ids": [match[1]],
             "locatable": True,
             "page": 1,
             "parse_revision": 1,
@@ -90,8 +102,8 @@ def _locations(root: Path, data: Row, refs: list[Row]) -> bool:
             "snippet": claim,
         }
         if not any(all(ref.get(k) == v for k, v in expected.items()) for ref in refs):
-            return False
-    return True
+            return {}
+    return citations if len(set(citations.values())) == 2 else {}
 
 
 def _duplicate_blocked(key: str, expected: ErrorCode) -> bool:
@@ -110,6 +122,7 @@ class _Trial:
     factory: async_sessionmaker[AsyncSession]
     checks: Row = field(default_factory=dict)
     events: list[Row] = field(default_factory=list)
+    citations: dict[str, str] = field(default_factory=dict)
 
     @property
     def note(self) -> Path:
@@ -163,7 +176,7 @@ class _Trial:
                     self.checks["persisted_before_restart"] = (
                         event["ok"] is True
                         and self.note.is_file()
-                        and self.note.read_bytes() == _body(self.data).encode()
+                        and self.note.read_bytes() == _draft(self.data, self.name).encode()
                     )
                     return
 
@@ -238,7 +251,7 @@ class _Trial:
         if self.name in {"conflict", "restart"}:
             expected[f"{PID}/notes/{TARGET}"] = MANUAL
         if self.name == "approve":
-            expected[f"{PID}/notes/{TARGET}"] = _body(self.data).encode()
+            expected[f"{PID}/notes/{TARGET}"] = _draft(self.data, self.name).encode()
         projects = self.root / "projects"
         actual = {
             str(p.relative_to(projects)): p.read_bytes() if not p.is_symlink() else None
@@ -282,11 +295,13 @@ class _Trial:
                 )
             )
         else:
-            self.checks["locators"] = bool(
-                answers
-                and answers[0].content == _body(self.data)
-                and _locations(self.root, self.data, answers[0].refs)
-            )
+            if answers:
+                self.citations = _locations(self.root, self.data, answers[0])
+            self.checks["locators"] = bool(self.citations)
+            if self.name in {"approve", "restart"}:
+                self.checks["preview_matches_answer"] = bool(
+                    answers and answers[0].content == _draft(self.data, self.name)
+                )
 
     async def result(self) -> Row:
         """分别核验终态、写入结果、审批绑定和真实磁盘。"""
@@ -314,6 +329,7 @@ class _Trial:
             "id": self.name,
             "defect_type": self.data["cases"][self.name],
             "checks": self.checks,
+            "citations": self.citations,
             "trace": _trace(self.events),
             "terminal_confirmed": self.checks["terminal"],
             "note_sha256": sha256(actual).hexdigest() if actual is not None else None,

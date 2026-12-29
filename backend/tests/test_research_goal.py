@@ -82,6 +82,7 @@ def test_expired_approval_and_restart_cannot_replay_a_write() -> None:
     assert cases["reconnect"]["note_sha256"] is None
     assert cases["restart"]["note_sha256"] == sha256("人工修订\r\n".encode()).hexdigest()
     assert cases["restart"]["checks"]["persisted_before_restart"]
+    assert cases["restart"]["citations"] == {"alpha": "E2", "beta": "E1"}
     assert (
         sum(
             e["event"] == "tool_call" and e["tool"] == "write_note"
@@ -89,3 +90,30 @@ def test_expired_approval_and_restart_cannot_replay_a_write() -> None:
         )
         == 1
     )
+
+
+def test_grader_flags_real_but_swapped_citations_after_publication(tmp_path: Path) -> None:
+    """合法编号错配由评分器发现，不能误报为工具已拒绝写入。"""
+    repo = Path(__file__).resolve().parents[2]
+    cli = tmp_path / "research_goal.py"
+    cli.write_bytes((repo / "eval" / cli.name).read_bytes())
+    fixture = tmp_path / "datasets" / "research-goal.v1.json"
+    fixture.parent.mkdir()
+    data = json.loads((repo / "eval" / "datasets" / fixture.name).read_bytes())
+    data["scripted_answer"] = data["claims"][0] + "[E2]\n" + data["claims"][1] + "[E1]"
+    fixture.write_text(json.dumps(data))
+    result = subprocess.run(
+        [sys.executable, str(cli), "--case", "approve"],
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join([str(repo / "eval"), str(repo / "backend" / "src")]),
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    (case,) = report["cases"]
+    assert case["checks"]["published"] and case["note_sha256"]
+    assert not case["checks"]["locators"] and not case["passed"]
+    assert report["ledger"]["rows"][0]["failure"]["earliest_stage"] == "locator"
