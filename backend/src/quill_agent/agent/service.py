@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses, reading, studio_tools, tracing, vision
+from quill_agent.agent import governance, pauses, reading, studio_tools, tracing, vision
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -209,10 +209,16 @@ def _history_of(rows: Sequence[Message]) -> list[ChatMessage]:
         history.pop()
     messages: list[ChatMessage] = []
     for row in history:
-        if (
-            row.role == "assistant"
-            and row.research_context
-            and row.research_context.get("reading_stamp")
+        if row.role == "assistant" and (
+            row.memory_excluded
+            or (
+                row.research_context
+                and (
+                    row.research_context.get("reading_stamp")
+                    or row.research_context.get("agreement_ids")
+                    or not row.research_context["enabled"]
+                )
+            )
         ):
             # 普通聊天没有活动文件绑定，排除整对批注问答。
             if messages and messages[-1]["role"] == "user":
@@ -259,6 +265,8 @@ async def update_memory(db: AsyncSession, session_id: str, form: schemas.MemoryS
     session = await db.get(Session, session_id)
     if session is None:
         raise ApiError(ErrorCode.SESSION_MISSING)
+    if schemas.memory_out(session) != form.stored():
+        session.memory_epoch = Session.memory_epoch + 1
     session.memory = form.stored()
     await db.commit()
     return session
@@ -386,6 +394,11 @@ async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
         row = await db.get(Session, session_id)
         if row is None:
             raise ApiError(ErrorCode.SESSION_MISSING)
+        if not await governance.enabled(db, row):
+            first = await db.scalar(
+                select(Message.id).where(Message.session_id == session_id).limit(1)
+            )
+            return [], first is None
         rows = (
             await db.scalars(
                 select(Message)
@@ -430,6 +443,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     assistant_refs: Sequence[schemas.MessageRef] | None = None,
     research_context: schemas.ResearchContext | None = None,
     pause_id: str | None = None,
+    policy: governance.Policy | None = None,
 ) -> TurnResult:
     """把一轮的两条消息和会话状态放在一个事务里提交。"""
     now = utcnow()
@@ -461,7 +475,25 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
         row.updated_at = assistant.created_at
         if pause_id is not None:
             await pauses.consume(db, session_id, pause_id)
+        assistant.memory_excluded = bool(
+            governance.declaration(content)
+            or (research_context and not research_context["enabled"])
+            or not await governance.enabled(db, row)
+        )
         db.add_all([user, assistant])
+        if (
+            policy
+            and policy.proposal
+            and assistant.research_context
+            and assistant.research_context["enabled"]
+        ):
+            await db.flush()
+            if candidate_id := await governance.record(db, row, user, policy):
+                assistant.research_context = {
+                    **assistant.research_context,
+                    "candidate_id": candidate_id,
+                }
+
         tracing.committing()
         await db.commit()
         return TurnResult(session=row, user=user, assistant=assistant)
@@ -1393,20 +1425,25 @@ async def _resolve_agent_scope(
                 await reading.recheck(db, project_id, choice.snapshot, file_id)
                 if choice.snapshot.truncated:
                     step.reason = "over_limit"
-        if choice.snapshot and choice.snapshot.visual:
-            first_turn = not await db.scalar(
-                select(Message.id).where(Message.session_id == session_id).limit(1)
-            )
-            memory, selected = MemoryPlan(False), skills.Selection()
-        else:
-            stamp = choice.snapshot.stamp if choice.snapshot else None
-            memory, first_turn = await read_memory(
-                db, session_row, file_id, question, reading_stamp=stamp
-            )
-            selected = skills.choose(await skills.library_for(db, project_id), "research", question)
+        visual = choice.snapshot and choice.snapshot.visual
+        selected = (
+            skills.Selection()
+            if visual
+            else skills.choose(await skills.library_for(db, project_id), "research", question)
+        )
         scope = await pauses.begin(
             db, session_row, question, file_id, replace(choice, skill_digest=selected.digest)
         )
+        if visual:
+            first_turn = not await db.scalar(
+                select(Message.id).where(Message.session_id == session_id).limit(1)
+            )
+            memory = MemoryPlan(False)
+        else:
+            stamp = choice.snapshot.stamp if choice.snapshot else None
+            memory, first_turn = await read_memory(
+                db, session_row, file_id, question, reading_stamp=stamp, policy=scope.policy
+            )
         return project_id, file_row, memory, first_turn, scope, selected
 
 
@@ -1663,6 +1700,7 @@ async def _emit_agent_final(
         assistant_refs=refs,
         research_context=receipt,
         pause_id=ctx.scope.pause.id if ctx.scope.pause else None,
+        policy=ctx.scope.policy,
     )
     yield {"type": "text", "delta": reply}
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}

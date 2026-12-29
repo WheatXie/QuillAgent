@@ -527,7 +527,11 @@ def schedule_purge(deleted: FileRow) -> None:
 
 @app.exception_handler(RequestValidationError)
 async def on_input_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """流式会话的跨字段校验可能回显整段选文，拒绝时不携带请求值。"""
+    """选文和待审偏好可能包含敏感输入，拒绝时不携带请求值。"""
+    if request.url.path.endswith("/memory/items"):
+        return JSONResponse(
+            {"detail": "请核对项目约定名称、取值和来源，仅支持短术语或单位。"}, status_code=422
+        )
     if (
         request.url.path.endswith("/turns/stream")
         and isinstance(exc.body, dict)

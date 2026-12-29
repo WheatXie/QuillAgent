@@ -289,6 +289,8 @@ class ResearchContext(TypedDict):
     reading_chars: NotRequired[int]
     reading_truncated: NotRequired[bool]
     reading_stamp: NotRequired[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]]
+    agreement_ids: NotRequired[list[str]]
+    candidate_id: NotRequired[str]
     resumed_steps: NotRequired[int]
     skills: NotRequired[list[str]]
     skipped_skills: NotRequired[list[str]]

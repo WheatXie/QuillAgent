@@ -11,6 +11,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
+from quill_agent.agent import governance
 from quill_agent.agent.reading import Snapshot, recheck
 from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
@@ -57,6 +58,7 @@ class RunScope:
     file_id: str | None
     question: str
     stamp: str
+    policy: governance.Policy
     pause: ResearchPause | None = None
     snapshot: Snapshot | None = None
 
@@ -69,12 +71,14 @@ def _resumable(task: ResearchPause, stamp: str) -> bool:
     )
 
 
-async def _stamp(
+async def _stamp(  # noqa: PLR0913  文件范围、阅读选择与记忆版本分别冻结
     db: AsyncSession,
     session: Session,
     file_id: str | None,
     skill_digest: str,
     snapshot: Snapshot | None = None,
+    *,
+    policy: governance.Policy | None = None,
 ) -> str:
     """单篇只核对这篇。全项目对全部活跃来源取版本指纹，换文献后要求重查。"""
     query = (
@@ -96,7 +100,12 @@ async def _stamp(
         .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(1)
     )
+    policy = policy or await governance.bind(db, session, "", None)
     scope = [session.project_id, schemas.memory_out(session), last_id, sources]
+    # 迁移前未改过任何开关、没有项目约定的会话仍沿用原断点戳。
+    baseline = sha256(f"0:{session.project_id}:0".encode()).hexdigest()
+    if policy.version != baseline or session.memory_epoch:
+        scope.extend((policy.version, session.memory_epoch))
     if skill_digest:
         scope.append(skill_digest)
     return sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
@@ -110,9 +119,14 @@ async def begin(
     choice: Continuation,
 ) -> RunScope:
     """新回合先放入问题。继续时轮换 id，过期的第二次点击没有机会提交答案。"""
-    stamp = await _stamp(db, session, file_id, choice.skill_digest, choice.snapshot)
-    scope = RunScope(session.id, file_id, question, stamp, snapshot=choice.snapshot)
-    if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
+    policy = await governance.bind(
+        db, session, question, choice.snapshot.file_id if choice.snapshot else file_id
+    )
+    stamp = await _stamp(db, session, file_id, choice.skill_digest, choice.snapshot, policy=policy)
+    scope = RunScope(session.id, file_id, question, stamp, policy, snapshot=choice.snapshot)
+    if not policy.enabled:
+        if choice.resume_id:
+            raise ApiError(ErrorCode.RESUME_EXPIRED)
         return scope
     if choice.resume_id:
         row = await db.get(ResearchPause, choice.resume_id)
@@ -267,11 +281,12 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
     result: list[schemas.PausedResearch] = []
     stamps: dict[tuple[str | None, str], str] = {}
     library = await skills.library_for(db, session.project_id)
+    policy = await governance.bind(db, session, "", None)
     for row in rows:
         digest = skills.choose(library, "research", row.question).digest
         key = (row.file_id, digest)
         if key not in stamps:
-            stamps[key] = await _stamp(db, session, row.file_id, digest)
+            stamps[key] = await _stamp(db, session, row.file_id, digest, policy=policy)
         step = row.payload.get("step", {})
         result.append(
             {
@@ -282,7 +297,7 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
                 "steps": step.get("step_count", 0),
                 "evidence": len(step.get("evidence_registry", {}).get("entries", [])),
                 "limited": bool(row.payload.get("limited")),
-                "resumable": _resumable(row, stamps[key]),
+                "resumable": policy.enabled and _resumable(row, stamps[key]),
                 "updated_at": schemas.iso(row.updated_at),
             }
         )

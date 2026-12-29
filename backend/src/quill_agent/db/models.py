@@ -43,6 +43,8 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    memory_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    memory_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # 界面上显示的项目名，用户可改，磁盘目录名不跟着变
     name: Mapped[str] = mapped_column(String(200))
     # 磁盘目录的绝对路径，创建项目时按 DATA_DIR/projects/<id> 生成
@@ -207,6 +209,7 @@ class Session(Base):
     )
     # 会话标题，首轮对话后自动生成，用户可改
     title: Mapped[str] = mapped_column(String(200))
+    memory_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     memory: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # 最后一条消息的时间，列表按它倒序
@@ -235,6 +238,7 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text)
     # 这条消息引用了什么：文件 id、文字块 id、标注 id 组成的数组
     refs: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    memory_excluded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     research_context: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -372,3 +376,31 @@ class RunSteering(Base):
     step: Mapped[int | None] = mapped_column(Integer)
     applied_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MemoryGate(Base):
+    """全局开关仅有一条记录，由迁移初始化。"""
+
+    __tablename__ = "memory_gate"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enabled: Mapped[bool]
+    version: Mapped[int]
+
+
+class Agreement(Base):
+    """结构化候选，只保存枚举与来源指针，不复制用户原话。"""
+
+    __tablename__ = "project_agreements"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(String(32))
+    value: Mapped[str] = mapped_column(String(32))
+    confirmed: Mapped[bool] = mapped_column(default=False)
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
+    message_id: Mapped[str | None] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"))
+    file_id: Mapped[str | None] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"))
+    file_revision: Mapped[int | None]
+    file_hash: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

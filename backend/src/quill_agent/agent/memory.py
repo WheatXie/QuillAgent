@@ -4,7 +4,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Literal
 
@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
+from quill_agent.agent import governance
 from quill_agent.agent.retrieval import extract_terms
 from quill_agent.db.models import File, Message, Session
 
@@ -88,6 +89,7 @@ class MemoryPlan:
     selection: Literal["model", "fallback"] | None = None
     selection_ms: int = 0
     selection_tokens: int | None = None
+    agreement_ids: tuple[str, ...] = ()
 
     def messages(self) -> list[dict[str, str]]:
         """近期问答保持一来一回，禁止孤立地重放一条答案。"""
@@ -111,6 +113,8 @@ class MemoryPlan:
             "steps": 0,
             "total_tokens": None,
         }
+        if self.agreement_ids:
+            receipt["agreement_ids"] = list(self.agreement_ids)
         if self.selection:
             receipt["selection"] = self.selection
             receipt["selection_ms"] = self.selection_ms
@@ -268,15 +272,17 @@ def _in_scope(
     return True
 
 
-async def read_memory(
+async def read_memory(  # noqa: PLR0913  旧接口保留独立阅读戳，研究轮复用已冻结的项目授权
     db: AsyncSession,
     session: Session,
     file_id: str | None,
     question: str,
     *,
     reading_stamp: str | None = None,
+    policy: governance.Policy | None = None,
 ) -> tuple[MemoryPlan, bool]:
     """只从该会话已提交的历史读取，软删、换版、其他文献的旧结论不带入。"""
+    policy = policy or await governance.bind(db, session, question, file_id)
     settings = schemas.memory_out(session)
     query = (
         select(Message)
@@ -284,7 +290,7 @@ async def read_memory(
         .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(HISTORY_ROUNDS * 2)
     )
-    if not settings["enabled"]:
+    if not policy.enabled:
         first = await db.scalar(query.with_only_columns(Message.id).limit(1)) is None
         return MemoryPlan(False), first
     rows = (await db.scalars(query)).all()
@@ -293,14 +299,16 @@ async def read_memory(
     )
     if file_id is not None:
         versions = versions.where(File.id == file_id)
-    if not rows:
-        return plan_memory(question, [], settings), True
     revisions = dict((await db.execute(versions)).all())
     turns = [
         PastTurn(user.id, user.content, answer.content)
         for answer, user in pairwise(rows)
         if answer.role == "assistant"
         and user.role == "user"
+        and not answer.memory_excluded
+        and not governance.declaration(user.content)
+        and set((answer.research_context or {}).get("agreement_ids", [])).issubset(policy.ids)
         and _in_scope(user, answer, file_id, revisions, reading_stamp)
     ]
-    return plan_memory(question, turns, settings), False
+    plan = plan_memory(question, turns, settings)
+    return replace(plan, brief=policy.brief(plan.brief), agreement_ids=policy.ids), not rows

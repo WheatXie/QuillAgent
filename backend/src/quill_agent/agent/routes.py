@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
-from . import replay, service, steering, trace_store, tracing
+from . import agreements, replay, service, steering, trace_store, tracing
 from .public_events import public_events
 
 router = APIRouter(prefix="/api")
@@ -386,3 +386,58 @@ async def test_retrieval_settings(
             else None
         ),
     }
+
+
+@router.get("/memory")
+async def memory_gate(db: SessionDep) -> agreements.Gate:
+    """读取本机全局记忆开关。"""
+    return await agreements.gate(db)
+
+
+@router.put("/memory")
+async def set_memory_gate(form: agreements.Gate, db: SessionDep) -> agreements.Gate:
+    """设置本机全局记忆开关。"""
+    return await agreements.switch_global(db, form)
+
+
+@router.get("/projects/{project_id}/memory")
+async def project_memory(project_id: str, db: SessionDep) -> agreements.View:
+    """查看项目约定与待审变更。"""
+    return await agreements.view(db, project_id)
+
+
+@router.put("/projects/{project_id}/memory")
+async def switch_project_memory(
+    project_id: str, form: agreements.Switch, db: SessionDep
+) -> agreements.View:
+    """开关项目记忆，保留已有约定。"""
+    return await agreements.change(db, project_id, form)
+
+
+@router.post("/projects/{project_id}/memory/items")
+async def add_agreement(project_id: str, form: agreements.Add, db: SessionDep) -> agreements.View:
+    """提出待审约定。"""
+    return await agreements.change(db, project_id, form)
+
+
+@router.post("/projects/{project_id}/memory/items/{item_id}/confirm")
+async def confirm_agreement(
+    project_id: str, item_id: str, form: agreements.Revision, db: SessionDep
+) -> agreements.View:
+    """保留此项并遗忘同键其他候选和旧值。"""
+    return await agreements.change(
+        db, project_id, agreements.Review(version=form.version, item_id=item_id, action="confirm")
+    )
+
+
+@router.delete("/projects/{project_id}/memory/items/{item_id}")
+async def forget_agreement(
+    project_id: str,
+    item_id: str,
+    version: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")],
+    db: SessionDep,
+) -> agreements.View:
+    """遗忘指定条目，原始会话由用户独立管理。"""
+    return await agreements.change(
+        db, project_id, agreements.Review(version=version, item_id=item_id, action="forget")
+    )

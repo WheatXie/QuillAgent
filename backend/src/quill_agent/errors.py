@@ -56,6 +56,8 @@ class ErrorCode(IntEnum):
     RUN_SETTLING = 40945
     CONTEXT_LOST = 40946
     CONTEXT_FULL = 40947
+    MEMORY_CONFLICT = 40948
+    MEMORY_DISABLED = 40949
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -101,6 +103,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CONTEXT_LOST: "工具记录或原文定位已失效，无法核对证据。请检查文献版本并重新发起研究。",
     ErrorCode.CONTEXT_FULL: "保留研究要求、数值和来源后仍超出上下文预算。请缩小文献范围或拆分问题。",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
+    ErrorCode.MEMORY_CONFLICT: "约定或来源已变化，请重新载入后审阅",
+    ErrorCode.MEMORY_DISABLED: "记忆已关闭，无法新增或确认项目约定",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
