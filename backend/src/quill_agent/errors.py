@@ -52,6 +52,8 @@ class ErrorCode(IntEnum):
     STEERING_CLOSED = 40941
     STEERING_CONFLICT = 40942
     STEERING_LIMIT = 40943
+    STREAM_LIMIT = 40944
+    RUN_SETTLING = 40945
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -92,6 +94,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.STEERING_CLOSED: "本轮已无法接收追加指令，请保留文字",
     ErrorCode.STEERING_CONFLICT: "同一提交标识已用于其他指令，请保留文字",
     ErrorCode.STEERING_LIMIT: "本轮追加指令已达上限，请保留文字",
+    ErrorCode.STREAM_LIMIT: "可续接的运行或订阅过多，请稍后重试",
+    ErrorCode.RUN_SETTLING: "回答正在提交，请等待最终结果",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",

@@ -36,7 +36,7 @@ from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
-from quill_agent.db.models import Message, Project, Session, new_id, utcnow
+from quill_agent.db.models import Message, Project, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.markdown_source import is_markdown, paragraph_label
 from quill_agent.model_providers.client import (
@@ -166,7 +166,7 @@ def submit_approval_decision(
     future = _PENDING_APPROVALS.get((session_id, approval_id))
     if future is None:
         raise ApiError(ErrorCode.APPROVAL_MISSING)
-    if future.done():
+    if future.done() or (isinstance(future, _Approval) and future.inbox and future.inbox.stopping):
         raise ApiError(ErrorCode.APPROVAL_RESOLVED)
     future.set_result(approved)
     return {"ok": True, "approval_id": approval_id, "approved": approved}
@@ -461,6 +461,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
         if pause_id is not None:
             await pauses.consume(db, session_id, pause_id)
         db.add_all([user, assistant])
+        tracing.committing()
         await db.commit()
         return TurnResult(session=row, user=user, assistant=assistant)
 
@@ -1502,11 +1503,40 @@ def _log_agent_usage(session_id: str, raw_usage: object) -> None:
         _log_usage(session_id, usage)
 
 
+class _Approval(asyncio.Future[bool]):
+    def __init__(self, scope: pauses.RunScope) -> None:
+        super().__init__()
+        self.scope = scope
+        self.inbox = tracing.current_inbox()
+
+
+async def approval_available(session_id: str, approval_id: str, run_id: str | None = None) -> bool:
+    """只读检查当前挂起请求。完成、停用或轮换后的旧记录没有审批能力。"""
+    future = _PENDING_APPROVALS.get((session_id, approval_id))
+    if future is None and run_id is None:
+        raise ApiError(ErrorCode.APPROVAL_MISSING)
+    if future is None or future.done():
+        return False
+    if not isinstance(future, _Approval):
+        return run_id is None
+    if run_id and (not future.inbox or future.inbox.run_id != run_id):
+        return False
+    async with SessionFactory() as db:
+        await pauses.check_action(db, future.scope)
+        if task := future.scope.pause:
+            current = await db.get(ResearchPause, task.id)
+            if not current or current.session_id != session_id or current.stamp != task.stamp:
+                raise ApiError(ErrorCode.RESUME_EXPIRED)
+    if future.inbox and not await future.inbox.allow_action():
+        return False
+    return not future.done()
+
+
 @contextmanager
-def _pending_approval(session_id: str, approval_id: str) -> Iterator[asyncio.Future[bool]]:
+def _pending_approval(scope: pauses.RunScope, approval_id: str) -> Iterator[asyncio.Future[bool]]:
     """登记待人工审批 Future，并在恢复或客户端取消断开时立即清理。"""
-    key = (session_id, approval_id)
-    future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+    key = (scope.session_id, approval_id)
+    future = _Approval(scope)
     _PENDING_APPROVALS[key] = future
     if inbox := tracing.current_inbox():
         inbox.watch_approval(future)
@@ -1524,7 +1554,7 @@ async def _emit_agent_final(
     ctx: _AgentRunContext,
     final_event: Mapping[str, Any],
 ) -> AsyncGenerator[dict[str, object]]:
-    """处理研究 Agent final 事件：记用量、发 text、原子落库并输出 done。"""
+    """处理研究 Agent final 事件：先原子落库，再发 text 和 done。"""
     _log_agent_usage(session_id, final_event.get("usage"))
     reply = str(final_event.get("answer", ""))
     refs = cast(list[schemas.MessageRef], list(final_event.get("refs") or []))
@@ -1547,7 +1577,6 @@ async def _emit_agent_final(
     receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
     if receipt["total_tokens"] is not None:
         receipt["total_tokens"] += receipt.get("selection_tokens", 0)
-    yield {"type": "text", "delta": reply}
     result = await _write_turn(
         session_id,
         content,
@@ -1558,6 +1587,7 @@ async def _emit_agent_final(
         research_context=receipt,
         pause_id=ctx.scope.pause.id if ctx.scope.pause else None,
     )
+    yield {"type": "text", "delta": reply}
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
 
@@ -1571,7 +1601,6 @@ class _SegmentResult:
 
 
 async def _run_agent_segment(
-    session_id: str,
     ctx: _AgentRunContext,
     *,
     initial_input: Mapping[str, Any] | None,
@@ -1597,7 +1626,7 @@ async def _run_agent_segment(
                 if ev_type in _PASSTHROUGH_AGENT_EVENTS:
                     yield event
                 elif ev_type == "approval_required":
-                    with _pending_approval(session_id, str(event.get("approval_id", ""))) as future:
+                    with _pending_approval(ctx.scope, str(event.get("approval_id", ""))) as future:
                         async with tracing.span("approval", str(event.get("tool", ""))) as step:
                             yield event
                             approved = await future
@@ -1625,7 +1654,6 @@ async def _drive_agent_loop(
         outcome = _SegmentResult()
         async with aclosing(
             _run_agent_segment(
-                session_id,
                 ctx,
                 initial_input=initial_input,
                 resume_decision=resume_decision,
