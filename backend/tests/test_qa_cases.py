@@ -78,7 +78,11 @@ def test_qasper_frozen_replay_projects_two_complete_variant_groups() -> None:
             row["trial_id"] for row in group["ledger"]["rows"]
         ]
         assert all(obs["reason"] == "excluded" for obs in group["observations"] if obs["reason"])
-        assert all(row["failure"]["earliest_stage"] == "retrieval" for row in group["ledger"]["rows"] if row["status"] == "failed")
+        assert all(
+            row["failure"]["earliest_stage"] == "retrieval"
+            for row in group["ledger"]["rows"]
+            if row["status"] == "failed"
+        )
 
 
 def test_qasper_adapter_refuses_missing_and_mismatched_snapshot(
