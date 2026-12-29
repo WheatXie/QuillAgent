@@ -302,3 +302,76 @@ def content89(report: Record, audit: Record, *, hashes: Record) -> Record:
         )
         result[dim] = {"distinct": observed["distinct"], "pending": observed["pending"]}
     return result
+
+
+def _fields(row: Record, names: str) -> Record:
+    return {name: _count(row.get(name)) for name in names.split()}
+
+
+def memory192(setup: Record, report: Record, *, hashes: Record) -> Record:
+    """导入失败的首次尝试没有读数。后续只取正控通过的同版观察。"""
+    _need(
+        len(hashes) == 2
+        and setup["status"] == "not_observed"
+        and setup["failure_stage"] == "runner_import_before_qualification"
+        and all(setup[k] is None for k in ("qualification", "agreements", "procedure"))
+        and report["status"] == "observed"
+        and setup["code_revision"][:7] == report["code_revision"] == "5f08aaf"
+        and setup["source_sha256"] == report["source_sha256"]
+    )
+    q, a, p = report["qualification"], report["agreements"], report["procedure"]
+    _need(all(_count(q[k]) == 1 for k in ("bound", "injected", "passed")))
+    _need(a["alias_binding"] is None)
+    items = _count(a["conflicting_items"])
+    flags = _fields(
+        a, "hidden_during_conflict corrected_visible old_removed_on_correction forgotten_removed"
+    ) | _fields(
+        p,
+        "approved_status advice_injected advice_after_revision stale_after_revision "
+        "propagation_invalidation direct_deletion",
+    )
+    _need(items >= 2 and max(flags.values()) <= 1)
+    return {"qualified": q["passed"], "conflicts": items, **flags}
+
+
+def diagnostic181(summary: Record, *, hashes: Record) -> Record:
+    """两种解析器分别核对同四行的逐行归类与总数。"""
+    _need(
+        len(hashes) == 1
+        and summary["registration"] == "diagnostic181.v1"
+        and summary["status"] == "complete"
+    )
+    cells = {(r["engine"], r["variant"]): r for r in summary["results"]}
+    _need(len(cells) == len(summary["results"]) == 4)
+    categories = (
+        "literal_exact spacing_only whitespace_and_punctuation other_difference missing_row"
+    )
+    row_ids = {r["id"] for r in summary["results"][0]["rows"]}
+    result = {}
+    for engine, variant in product(("fast_parse", "mineru_basic"), ("vector_text", "raster_scan")):
+        _need((engine, variant) in cells)
+        cell = cells[engine, variant]
+        rows = _index(cell["rows"], "id")
+        _need(cell["status"] == "scored" and len(rows) == 4)
+        _need(row_ids == rows.keys())
+        counts = _fields(cell["counts"], categories)
+        actual = Counter(row["category"] for row in rows.values())
+        _need(Counter(counts) == actual and sum(_count(v) for v in cell["counts"].values()) == 4)
+        result[f"{engine}_{variant}"] = counts
+    return result
+
+
+def sandbox178(review: Record, *, hashes: Record) -> Record:
+    """缺镜像时只观察停止与备用路径，不把未执行项列为失败。"""
+    first = review["observation"]
+    _need(
+        len(hashes) == 1
+        and review["version"] == "05e4a94"
+        and review["mode"] == "docker"
+        and review["source"] == "offline_image_lookup_replaced_by_none"
+        and first["outcome"] == "environment_missing"
+        and first["error_code"] == "sandbox_unavailable"
+    )
+    counts = _fields(review, "planned skipped_after_first image_lookups subprocess_fallbacks")
+    _need(counts["image_lookups"] == 1 and counts["planned"] == counts["skipped_after_first"] + 1)
+    return counts
