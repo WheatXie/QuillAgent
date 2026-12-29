@@ -1404,24 +1404,68 @@
   padding: 0 2px;
 }
 
-.missingModelNotice {
+.missingModelNotice,
+.steeringNoticeBar,
+.visualPromptBar,
+.runBanner,
+.verifyBox {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
   border-radius: 8px;
-  background: color-mix(in oklab, var(--warning) 13%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-  font-size: 11px;
-  line-height: 1.4;
+  background: color-mix(in oklab, var(--surface-muted) 65%, var(--surface));
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
-.missingModelText {
-  flex: 1 1 140px;
+.steeringNoticeBar {
+  flex-wrap: nowrap;
+}
+
+.runBanner[data-tone="danger"] {
+  border-color: color-mix(in oklab, var(--danger) 28%, var(--border));
+  background: color-mix(in oklab, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+}
+
+.verifyBox {
+  gap: 6px 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: var(--text-xs);
+}
+
+.missingModelText,
+.steeringNoticeText,
+.visualPromptText,
+.runBanner > span,
+.runBannerText,
+.verifyBody {
+  flex: 1 1 108px;
   min-width: 0;
+  padding-block: 2px;
+  overflow-wrap: anywhere;
+}
+
+.runBanner > svg,
+.verifyIcon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.verifyTitle {
+  margin: 0 0 2px;
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.verifyText {
+  margin: 0;
 }
 
 .missingModelActions {
@@ -1429,15 +1473,19 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
 }
 
-.missingModelAction {
+.missingModelAction,
+.visualPromptAction,
+.runBannerBtn,
+.missingModelDismiss {
   display: inline-flex;
   height: 22px;
+  flex: none;
   align-items: center;
+  justify-content: center;
   padding: 0 8px;
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--foreground);
@@ -1446,19 +1494,39 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .missingModelDismiss {
-  display: grid;
   width: 22px;
-  height: 22px;
-  place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   color: inherit;
-  cursor: pointer;
+}
+
+:global(:root[data-theme="dark"]) .missingModelAction,
+:global(:root[data-theme="dark"]) .visualPromptAction,
+:global(:root[data-theme="dark"]) .runBannerBtn {
+  background: var(--surface-inset);
+}
+
+.missingModelAction:focus-visible,
+.visualPromptAction:focus-visible,
+.runBannerBtn:focus-visible,
+.missingModelDismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .missingModelAction:hover,
+  .visualPromptAction:hover,
+  .runBannerBtn:hover,
+  .missingModelDismiss:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
 }
 
 .slashBtn {
@@ -1666,173 +1734,4 @@
 .stopCompactBtn:disabled {
   opacity: 0.65;
   cursor: default;
-}
-
-.steeringNoticeBar {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--warning) 12%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.steeringNoticeText {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* 同一选区二次请求局部图但未授权时的非阻塞授权入口提示 */
-.visualPromptBar {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--accent-subtle) 75%, var(--surface));
-  color: var(--foreground);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.visualPromptText {
-  flex: 1 1 140px;
-  min-width: 0;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.visualPromptAction {
-  display: inline-flex;
-  height: 22px;
-  flex: none;
-  align-items: center;
-  padding: 0 8px;
-  border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--accent-strong);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-:global(:root[data-theme="dark"]) .visualPromptAction {
-  background: var(--surface-inset);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .visualPromptAction:hover {
-    background: var(--accent-subtle);
-  }
-}
-
-/* 断线重连 / 正在停止 / 停止失败的行内横幅 */
-.runBanner {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 9px;
-  border-radius: 9px;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-
-.runBanner[data-tone="warning"] {
-  background: color-mix(in oklab, var(--warning) 12%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-}
-
-.runBanner[data-tone="danger"] {
-  background: color-mix(in oklab, var(--danger) 10%, var(--surface));
-  color: var(--danger);
-}
-
-.runBannerText {
-  flex: 1 1 120px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.runBannerBtn {
-  display: inline-flex;
-  height: 22px;
-  flex: none;
-  align-items: center;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-:global(:root[data-theme="dark"]) .runBannerBtn {
-  background: var(--surface-inset);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .runBannerBtn:hover {
-    background: var(--surface-hover);
-  }
-}
-
-/* 续接失效 / 待核对提示卡（不提供自动重发，仅引导只读核对） */
-.verifyBox {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid color-mix(in oklab, var(--warning) 32%, var(--border));
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--warning) 8%, var(--surface));
-  font-size: var(--text-xs);
-  line-height: 1.45;
-}
-
-.verifyIcon {
-  flex: none;
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-}
-
-.verifyBody {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 140px;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.verifyTitle {
-  margin: 0;
-  color: var(--foreground);
-  font-weight: 550;
-}
-
-.verifyText {
-  margin: 0;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
 }
