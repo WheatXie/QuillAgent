@@ -117,8 +117,9 @@ def test_build_refuses_clobber_and_verifies_both_source_and_delivery(tmp_path: P
     archive.rebuild(root, out)
     archive.rebuild(root, out, check=True)
     assert (out.stat().st_mode & 0o777) == 0o700
-    assert {f.name for f in out.iterdir()} == {"articles.html", "ledger.json"}
+    assert {f.name for f in out.iterdir()} == {"articles.html", "ledger.json", "edits.json"}
     assert all((f.stat().st_mode & 0o777) == 0o600 for f in out.iterdir())
+    _check_edits(root, out)
     with pytest.raises(FileExistsError):
         archive.rebuild(root, out)
     (out / "articles.html").write_text("tamper")
@@ -181,3 +182,123 @@ def test_fixed_baseline_cannot_pass_with_a_token_chapter_only() -> None:
     html, ledger = archive.project({"guide": '<article id="m01"><h1>空章</h1></article>'})
     with pytest.raises(ValueError, match="baseline"):
         archive.verify_baseline(html, ledger)
+
+
+def test_table_boundaries_preserve_metrics_without_synthesizing_addresses() -> None:
+    """跨单元格的指标与小数应分隔，行内标签拆开的隐私仍被隔离。"""
+    html, _ = archive.project(
+        {
+            "qa": "<h1>表</h1><table><tr><td>score@6</td><td>0.85</td>"
+            "<td>local@<b>invalid.test</b></td></tr></table>"
+        }
+    )
+    plain = archive.Parser("")
+    plain.feed(html)
+    assert "score@6 0.85" in plain.stack[0].plain()
+    assert "invalid.test" not in html
+
+
+def test_frontend_filter_keeps_independent_contracts_and_diagram() -> None:
+    """隔离教学句子，保留引用、同一段中的后台事实和完整图。"""
+    html, ledger = archive.project(
+        {
+            "guide": '<article id="m01"><h1>研究</h1>'
+            "<p>前端实现采用 React。后台按版本核验引用。点击按钮。写入前校验签名。</p>"
+            '<li>点击右上角。<b id="keeper">持久化后再返回。</b></li>'
+            "<p>鼠标事件进入后端证据索引。</p><svg><text>点击</text></svg></article>"
+        }
+    )
+    assert "React" not in html and "点击按钮" not in html and "点击右上角" not in html
+    assert "核验引用" in html and "校验签名" in html and 'id="keeper"' in html
+    assert "持久化" in html and "证据索引" in html and "<text>点击</text></svg>" in html
+    assert sum(row["reason"] == "frontend" for row in ledger["excluded"]) == 3
+
+
+def test_editorial_queue_is_anonymous_and_updates_title_in_both_places() -> None:
+    """仅公开枚举及不可逆锚点，题目、标题和样本分流。"""
+    pages = {
+        "guide": '<article id="m01"><h1>synthetic-title RAG？</h1>'
+        "<h2><span>1</span> OCR</h2><details><summary>synthetic-test？</summary>"
+        "<p>synthetic-body</p></details></article>"
+    }
+    html, ledger = archive.project(pages)
+    queue = ledger["edits"]
+    assert [r["role"] for r in queue] == ["title", "heading", "summary"]
+    assert queue[0]["question"] and queue[-1]["question"]
+    assert "synthetic" not in json.dumps(queue) and "RAG" in queue[0]["topics"]
+    edits = [{key: queue[0][key] for key in ("article", "seq", "anchor")} | {"text": "A & B"}]
+    new, after = archive.project(pages, edits=edits)
+    assert 'data-title="A &amp; B"' in new and "<h1>A &amp; B</h1>" in new
+    assert "synthetic-title" not in new and "synthetic-test" in new
+    assert after["edits"] == queue and html != new
+
+
+def test_reject_stale_misbound_or_non_text_edits() -> None:
+    """旧版本、重复绑定、标记注入、路径、错篇和不可编辑的结构统一拒绝。"""
+    pages = {"guide": '<article id="m01"><h1>甲</h1><p>记录</p><h2><code>OCR</code></h2></article>'}
+    _, ledger = archive.project(pages)
+    title, code = ledger["edits"]
+
+    def change(row: dict) -> dict:
+        return {k: row[k] for k in ("article", "anchor", "seq")} | {"text": "乙"}
+
+    edit = change(title)
+    for patch in [
+        {"article": "A002"},
+        {"seq": True},
+        {"anchor": "0" * 64},
+        {"text": "<img>"},
+        {"text": "a@b.invalid"},
+        {"text": "runs/x.md"},
+        {"text": "点击按钮"},
+        {"text": "  "},
+        {"text": None},
+        {"extra": 1},
+    ]:
+        with pytest.raises(ValueError, match="edit"):
+            archive.project(pages, edits=[edit | patch])
+    with pytest.raises(ValueError, match="edit"):
+        archive.project(pages, edits=[edit, edit])
+    with pytest.raises(ValueError, match="edit"):
+        archive.project(pages, edits=[change(code)])
+    with pytest.raises(ValueError, match="edit"):
+        archive.project({"guide": pages["guide"] + " "}, edits=[edit])
+
+
+def _check_edits(root: Path, out: Path) -> None:
+    queue = json.loads((out / "edits.json").read_text())
+    assert len(queue) == 7 and "样例" not in str(queue)
+    edited = out.with_name("edited")
+    changes = out.with_name("changes.json")
+    edit = {k: queue[0][k] for k in ("article", "seq", "anchor")} | {"text": "RAG"}
+    changes.write_text(json.dumps([edit]))
+    changes.chmod(0o600)
+    archive.rebuild(root, edited, edits=changes)
+    archive.rebuild(root, edited, check=True, edits=changes)
+    assert 'data-title="RAG"' in (edited / "articles.html").read_text()
+    with pytest.raises(ValueError, match="mismatch"):
+        archive.rebuild(root, edited, check=True)
+    changes.chmod(0o644)
+    with pytest.raises(ValueError, match="edit"):
+        archive.rebuild(root, edited, check=True, edits=changes)
+
+
+def test_mixed_cell_keeps_backend_code_and_does_not_create_empty_items() -> None:
+    """混排索引按条目隔离，避免留下空链接与空列表项。"""
+    html, _ = archive.project(
+        {
+            "agent": "<h1>索引</h1>"
+            "<table><tr><td><code>frontend/ui.tsx</code> <code>storage</code></td></tr></table>"
+            "<ul><li><a>点击按钮。</a></li><li>保留</li></ul>"
+        }
+    )
+    assert "storage" in html and "frontend" not in html
+    assert html.count("<li>") == 1 and "<a>" not in html
+
+
+def test_omitted_screenshots_leave_no_editable_captions() -> None:
+    """已隔离的示意图不提供无法落地的编辑入口。"""
+    _, ledger = archive.project(
+        {"agent": "<h1>主题</h1><figure><img><figcaption>点击？</figcaption></figure>"}
+    )
+    assert len(ledger["edits"]) == 1

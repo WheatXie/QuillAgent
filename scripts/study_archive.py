@@ -15,8 +15,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 if __package__:
+    from scripts import study_edits
     from scripts import study_policy as policy
 else:
+    import study_edits
     import study_policy as policy
 
 PAGES = {
@@ -185,21 +187,9 @@ def _rag(node: Node) -> str:
 
 
 def _review(node: Node) -> bool:
-    return node.tag in {
-        "p",
-        "li",
-        "h1",
-        "h2",
-        "h3",
-        "summary",
-        "pre",
-        "td",
-        "dd",
-        "blockquote",
-        "svg",
-        "small",
-        "figcaption",
-    } and bool(policy.REVIEW.search(node.plain()))
+    return node.tag in study_edits.BODY | study_edits.HEADINGS | {"summary"} and bool(
+        policy.REVIEW.search(node.plain())
+    )
 
 
 def _counts(html: str) -> Record:
@@ -325,7 +315,20 @@ class Projection:
                 + "".join(self.render(page, c) for c in node.children if c.tag == "table")
                 + "</details>"
             )
-        return None
+        policy.split_teaching(
+            node,
+            lambda part: self.excluded.append(
+                {"page": page, "seq": node.seq, "part": part, "reason": "frontend"}
+            ),
+        )
+        empty = (
+            tag in {"p", "li", "dd", "a", "ul", "ol"}
+            and not node.plain()
+            and not any(
+                "id" in c.attrs or c.tag in {"svg", "img", "i", "table"} for c in node.walk()
+            )
+        )
+        return "" if empty else None
 
     def filtered(self, page: str, node: Node) -> str | None:
         """按最小阅读单元决定去向。"""
@@ -355,8 +358,9 @@ class Projection:
         content = "".join(self.render(page, c) for c in node.children)
         if tag not in TAGS | policy.SVG:
             return content
-        if tag == "article":
-            tag = "section"
+        if tag in {"td", "th", "caption"} and "@" in content:
+            content += " "
+        tag = "section" if tag == "article" else tag
         target = self.ids.get((page, node.seq))
         attrs = f' id="{target}"' if target else ""
         attrs += policy.attributes(tag, node.attrs)
@@ -419,10 +423,16 @@ class Projection:
         return f'<article data-study-article="{slug}" id="{slug}" data-title="{escape(title)}" data-group="{group}" hidden>{body}</article>'
 
 
-def project(pages: dict[str, str]) -> tuple[str, Record]:
+def project(pages: dict[str, str], *, edits: list[Record] | None = None) -> tuple[str, Record]:
     """在内存中生成片段和去向清单，供合成测试与离线重建共用。"""
     bundle = Projection()
     parts = [part for key in PAGES if key in pages for part in bundle.load(key, pages[key])]
+    editor = study_edits.Editor(edits if edits is not None else [])
+    digests = {k: hashlib.sha256(v.encode()).hexdigest() for k, v in pages.items()}
+    for index, (page, node, _) in enumerate(parts, 1):
+        editor.prepare(index, node, digests[page])
+    if editor.pending:
+        raise ValueError("edit")
     html = "\n".join(bundle.article(*part) for part in parts)
     ids = set(re.findall(' id="([^"]+)"', html))
     for key, row in list(bundle.anchors.items()):
@@ -432,6 +442,7 @@ def project(pages: dict[str, str]) -> tuple[str, Record]:
             del bundle.anchors[key]
     duplicates = [rows for rows in bundle.paragraphs.values() if len(rows) > 1]
     return html, {
+        "edits": editor.queue,
         "shell": bundle.shell,
         "duplicates": duplicates,
         "anchors": bundle.anchors,
@@ -500,9 +511,16 @@ def verify_baseline(html: str, ledger: Record) -> None:
         raise ValueError("baseline")
 
 
-def _files(root: Path, baseline: bool) -> dict[str, bytes]:
+def _files(root: Path, baseline: bool, edits: Path | None) -> dict[str, bytes]:
     pages = _sources(root)
-    html, ledger = project(pages)
+    if edits is not None and (edits.stat().st_mode & 0o777 != 0o600 or edits.is_relative_to(root)):
+        raise ValueError("edit")
+    changes = [] if edits is None else json.loads(_read(edits))
+    if not isinstance(changes, list):
+        raise ValueError("edit")
+    html, ledger = project(pages, edits=changes)
+    queue = ledger.pop("edits")
+    ledger["applied"] = [{k: v for k, v in row.items() if k != "text"} for row in changes]
     _validate(html, ledger)
     if baseline:
         verify_baseline(html, ledger)
@@ -514,6 +532,7 @@ def _files(root: Path, baseline: bool) -> dict[str, bytes]:
     ledger["html_sha256"] = hashlib.sha256(html.encode()).hexdigest()
     return {
         "articles.html": html.encode(),
+        "edits.json": json.dumps(queue, ensure_ascii=False, indent=2).encode(),
         "ledger.json": json.dumps(ledger, ensure_ascii=False, indent=2).encode(),
     }
 
@@ -527,7 +546,14 @@ def _check(folder: Path, files: dict[str, bytes]) -> None:
             raise ValueError("mismatch")
 
 
-def rebuild(root: Path, folder: Path, *, check: bool = False, baseline: bool = False) -> None:
+def rebuild(
+    root: Path,
+    folder: Path,
+    *,
+    check: bool = False,
+    baseline: bool = False,
+    edits: Path | None = None,
+) -> None:
     """从清单中的七页复建。核验时只读，比对每个字节和本地权限。"""
     if (
         folder.resolve() != folder
@@ -535,7 +561,7 @@ def rebuild(root: Path, folder: Path, *, check: bool = False, baseline: bool = F
         or folder.is_relative_to(Path(__file__).resolve().parents[1])
     ):
         raise ValueError("path")
-    files = _files(root, baseline)
+    files = _files(root, baseline, edits)
     if not check:
         folder.mkdir(mode=0o700)
         for name, data in files.items():
@@ -551,12 +577,15 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--build", type=Path)
     mode.add_argument("--check", type=Path)
+    parser.add_argument("--edits", type=Path)
     args = parser.parse_args()
     folder = args.build or args.check
     if folder.parent != Path("/private/tmp/folio-20261229") or folder.parent.stat().st_mode & 0o077:
         sys.exit("private_workspace_required")
     root = Path.home() / ".local/share/folio/backups/20261229-study-6e4ca82"
-    rebuild(root, folder, check=args.check is not None, baseline=True)
+    if args.edits and args.edits.parent != folder.parent:
+        sys.exit("private_workspace_required")
+    rebuild(root, folder, check=args.check is not None, baseline=True, edits=args.edits)
 
 
 if __name__ == "__main__":

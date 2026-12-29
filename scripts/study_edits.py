@@ -1,0 +1,279 @@
+"""本机编辑清单只含受控分类，盖写仅允许替换可见的纯文字。"""
+
+import hashlib
+import re
+from collections import Counter
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from scripts.study_archive import Node
+
+if __package__:
+    from scripts import study_policy as policy
+else:
+    import study_policy as policy
+
+TOPICS = [
+    "RAG",
+    "Trace",
+    "Agent",
+    "Runtime",
+    "DAG",
+    "OCR",
+    "PDF",
+    "MinerU",
+    "SSE",
+    "SQL",
+    "SQLite",
+    "FTS5",
+    "BM25",
+    "HNSW",
+    "Embedding",
+    "Rerank",
+    "Recall",
+    "Precision",
+    "MRR",
+    "nDCG",
+    "TopK",
+    "Token",
+    "API",
+    "JSON",
+    "Schema",
+    "公式",
+    "表格",
+    "图片",
+    "版面",
+    "解析",
+    "分块",
+    "切块",
+    "父块",
+    "子块",
+    "段落",
+    "页码",
+    "坐标",
+    "锚点",
+    "引用",
+    "证据",
+    "核验",
+    "向量",
+    "关键词",
+    "全文检索",
+    "混合检索",
+    "检索",
+    "重排",
+    "召回",
+    "排序",
+    "索引",
+    "语义",
+    "相似度",
+    "去重",
+    "路由",
+    "规划",
+    "调度",
+    "工具调用",
+    "工具",
+    "并发",
+    "事务",
+    "写入",
+    "锁",
+    "幂等",
+    "重试",
+    "恢复",
+    "回滚",
+    "超时",
+    "取消",
+    "记忆",
+    "项目记忆",
+    "会话",
+    "摘要",
+    "上下文",
+    "压缩",
+    "提示词",
+    "追问",
+    "意图",
+    "改写",
+    "生成",
+    "拒答",
+    "幻觉",
+    "文献",
+    "论文",
+    "文档",
+    "文件",
+    "上传",
+    "导入",
+    "笔记",
+    "批注",
+    "选区",
+    "定位",
+    "版本",
+    "哈希",
+    "指纹",
+    "快照",
+    "冻结",
+    "权限",
+    "隔离",
+    "持久化",
+    "缓存",
+    "存储",
+    "数据库",
+    "接口",
+    "契约",
+    "事件",
+    "流式",
+    "输出",
+    "日志",
+    "回放",
+    "评测",
+    "指标",
+    "评审",
+    "裁判",
+    "对照",
+    "基线",
+    "分数",
+    "成本",
+    "延迟",
+    "预算",
+    "失败",
+    "回归",
+    "复算",
+    "行业",
+]
+QUESTION = re.compile(
+    r"[?？]|(?:^|[\s：:])(?:如何|为什么|怎么|怎样|是否|能否|哪些|什么|谁|何时|"
+    r"where|why|how|what|which|question|prompt)(?=[\s：:？?]|$)",
+    re.I,
+)
+HEADINGS = {"h1", "h2", "h3", "h4"}
+BODY = {"p", "li", "dd", "dt", "blockquote", "pre", "small", "td", "th", "figcaption", "svg"}
+INLINE = {"", "b", "strong", "i", "span", "small", "em", "u", "br"}
+Row = dict[str, Any]
+
+
+def topics(value: str) -> list[str]:
+    """仅按固定词表给编辑提供主题线索。"""
+    lower = value.lower()
+    labels = [term for term in TOPICS if term.lower() in lower]
+    if "引用" in labels and "核验" in labels:
+        labels.append("引用核验")
+    return labels
+
+
+def check(change: Row) -> None:
+    """仅允许无标记、无敏感字段的纯文字。"""
+    if not isinstance(change, dict) or set(change) != {"article", "seq", "anchor", "text"}:
+        raise ValueError("edit")
+    text = change["text"]
+    if (
+        not isinstance(change["article"], str)
+        or not re.fullmatch(r"A[0-9]{3}", change["article"])
+        or type(change["seq"]) is not int
+        or not isinstance(change["anchor"], str)
+        or not re.fullmatch(r"[0-9a-f]{64}", change["anchor"])
+        or not isinstance(text, str)
+        or not 0 < len(text.strip()) <= 4096
+        or not text.isprintable()
+        or re.search(r"[<>]|(?:^|[\s（(])(?:/|~|[a-zA-Z]:)|\bwww\.", text)
+        or policy.reason(text)
+        or policy.RESOURCE.search(text)
+        or policy.ACTION.search(text)
+    ):
+        raise ValueError("edit")
+
+
+def visible(root: "Node") -> list["Node"]:
+    """排除整幅截图，子节点不提供编辑入口。"""
+    ignored = {
+        c.seq
+        for figure in root.walk()
+        if figure.tag == "figure" and any(n.tag == "img" for n in figure.walk())
+        for c in figure.walk()
+    }
+    return [
+        n for n in root.walk() if n.seq not in ignored and n.tag in BODY | HEADINGS | {"summary"}
+    ]
+
+
+def context(nodes: list["Node"]) -> dict[int, list[str]]:
+    """以正文高频专业词辅助辨认短标题，不输出正文及样本。"""
+    result = {}
+    counts = Counter()
+    for node in reversed(nodes):
+        if node.tag in {"p", "li", "dd"} and not policy.reason(node.plain()):
+            counts.update(topics(node.plain()))
+        if node.tag in HEADINGS | {"summary"}:
+            result[node.seq] = [label for label, _ in counts.most_common(8)]
+            if node.tag == "h2":
+                counts.clear()
+    return result
+
+
+def classify(node: "Node", title: "Node") -> tuple[str, list[str]]:
+    """按文档结构区分篇名、节名和折叠提问。"""
+    role = {"summary": "summary", "svg": "diagram"}.get(node.tag, "body")
+    if node.tag in HEADINGS:
+        role = "title" if node is title else "heading"
+    reasons = [role] if role in {"title", "heading", "summary"} else []
+    raw = node.plain()
+    if QUESTION.search(raw):
+        reasons.append("question")
+    if policy.FRONTEND.search(raw):
+        reasons.append("filter")
+    if policy.REVIEW.search(raw):
+        reasons.append("mixed")
+    return role, reasons
+
+
+class Editor:
+    """源页指纹、篇号和原始元素序号共同约束每次编辑。"""
+
+    def __init__(self, changes: list[Row]):
+        self.queue: list[Row] = []
+        self.pending = {}
+        if not isinstance(changes, list):
+            raise ValueError("edit")
+        for change in changes:
+            check(change)
+            key = change["article"], change["seq"], change["anchor"]
+            if key in self.pending:
+                raise ValueError("edit")
+            self.pending[key] = change["text"]
+
+    def prepare(self, index: int, root: "Node", digest: str) -> None:
+        """在内容过滤前建立清单，跳过已经隔离的样本、控件及私有材料。"""
+        article = f"A{index:03}"
+        title = next(c for c in root.walk() if c.tag in {"h1", "h2"})
+        nodes = visible(root)
+        nearby = context(nodes)
+        for node in nodes:
+            tag = node.tag
+            raw = node.plain()
+            if not raw or policy.reason(raw) == "private":
+                continue
+            role, reasons = classify(node, title)
+            if not reasons:
+                continue
+            binding = f"{digest}/{article}/{node.seq}/{tag}"
+            anchor = hashlib.sha256(binding.encode()).hexdigest()
+            editable = tag not in {"svg", "pre"} and all(
+                c.tag in INLINE and "id" not in c.attrs for c in node.walk() if c is not node
+            )
+            self.queue.append(
+                {
+                    "article": article,
+                    "seq": node.seq,
+                    "anchor": anchor,
+                    "role": role,
+                    "tag": tag,
+                    "question": "question" in reasons,
+                    "reasons": reasons,
+                    "topics": topics(raw),
+                    "context": nearby.get(node.seq, []),
+                    "editable": editable,
+                    "chars": len(raw),
+                }
+            )
+            replacement = self.pending.pop((article, node.seq, anchor), None)
+            if replacement is not None:
+                if not editable:
+                    raise ValueError("edit")
+                node.children = [type(node)("", {}, node.seq, text=replacement)]
