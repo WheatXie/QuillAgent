@@ -2,6 +2,7 @@
 
 import re
 
+from qa_lib import memory_signals
 from qa_lib.attribution import Row, digest, require
 from qa_lib.candidate_gate import candidate_gate
 from qa_lib.coverage_plan import verify_coverage
@@ -33,28 +34,31 @@ def _comparison(suite: str, run: Row) -> str:
     return "current"
 
 
-def _memory(run: Row, row: Row, m: Row) -> tuple[str, str]:
+def _memory(group: Row, row: Row, m: Row) -> tuple[str, str]:
+    run = group["ledger"]["run"]
     key = run["dataset"], run["variant"]
-    if (
-        key not in {("memory.check.v1", "memory"), ("memory.blind_40.v1", "208dbaa")}
-        or m.keys() != {"targets", "picked", "hits"}
-        or m["hits"] != 0
-        or m["targets"] != 0
-        or row["status"] != ("passed" if not m["picked"] else "failed")
-    ):
-        return "memory_counts", "contradiction"
-    return "memory_counts", "satisfied" if not m["picked"] else "failed"
+    task = row["task_id"]
+    try:
+        require(group["controls"][task] == "irrelevant_recall")
+        size = memory_signals.candidate_sizes(run["dataset"], group["controls"])[task]
+        evidence = memory_signals.check_selection(key, row["status"], m, size)
+    except ValueError:
+        return (
+            "memory_counts" if key in memory_signals.LEGACY else "memory_selection",
+            "contradiction",
+        )
+    return evidence, "satisfied" if not m["picked"] else "failed"
 
 
 def _check(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[str, str]:
     label = group["controls"][row["task_id"]]
+    if suite.startswith("memory-") and obs["measurements"]:
+        return _memory(group, row, obs["measurements"])
     if obs["reason"] is not None:
         require(obs["reason"] in {"excluded", "missing_result"})
         return "plan", obs["reason"]
     if suite == "agent-state":
         return _state(row, label, obs["measurements"])
-    if suite.startswith("memory-") and obs["measurements"]:
-        return _memory(group["ledger"]["run"], row, obs["measurements"])
     if suite == "reproduction" and label == "unscaled_control":
         # #74 同时核验未缩放组与首轮方差、相对比例和检出状态。
         ratio = metrics["metrics"]["variance_ratio"]

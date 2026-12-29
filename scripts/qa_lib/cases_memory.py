@@ -8,6 +8,7 @@ from typing import Any
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Adapter, Gap, Group, Row
 from qa_lib.catalog import REPO_ROOT
+from qa_lib.memory_signals import LEGACY
 
 # isort: split
 from eval.memory_metrics import POLICIES, summary, table
@@ -89,7 +90,8 @@ def _group(
                     else "excluded",
                 }
             )
-        elif sorted(row[policy]) == row["expected"]:
+            continue
+        if sorted(row[policy]) == row["expected"]:
             trials.append({"task_id": cid, "status": "passed"})
         else:
             trials.append(
@@ -102,13 +104,15 @@ def _group(
                     },
                 }
             )
-        if (dataset, policy) in {("memory.check.v1", "memory"), ("memory.blind_40.v1", "208dbaa")}:
+        if not row["expected"] or (dataset, policy) in LEGACY:
             expected, picked = set(row["expected"]), set(row[policy])
             trials[-1]["measurements"] = {
                 "targets": len(expected),
                 "picked": len(picked),
                 "hits": len(expected & picked),
             }
+            if not expected:
+                trials[-1]["measurements"]["candidates"] = row["candidates"]
     return Group(
         dataset,
         digest({s: SPLITS[s] for s in splits}),
@@ -119,6 +123,11 @@ def _group(
         trials,
         {r["id"]: "irrelevant_recall" for r in rows if not r["expected"]},
     )
+
+
+def _with_sizes(cases: list[Row], rows: list[Row]) -> list[Row]:
+    sizes = {c["id"]: len(c["older"]) for c in cases}
+    return [r | {"candidates": sizes[r["id"]]} for r in rows]
 
 
 def _check(data: Row) -> list[Group]:
@@ -132,11 +141,13 @@ def _check(data: Row) -> list[Group]:
     )
     rows = data["details"]
     require(type(data["questions"]) is int and data["questions"] == len(rows) == 20)
-    for case, row in zip(_cases(("check",)), rows, strict=True):
+    cases = _cases(("check",))
+    for case, row in zip(cases, rows, strict=True):
         require(row.keys() == {"id", "expected", *CHECK})
         _validate(case, row, CHECK)
     for policy in CHECK:
         require(digest(summary(rows, policy)) == digest(data[policy]))
+    rows = _with_sizes(cases, rows)
     return [_group("memory.check.v1", ("check",), rows, p) for p in CHECK]
 
 
@@ -179,6 +190,7 @@ def _paired(data: Row) -> list[Group]:
             include_by_kind=splits == BLIND,
         )
         require(digest(expected) == digest(suite))
+        rows = _with_sizes(cases, rows)
         groups.extend(_group("memory." + key + ".v1", splits, rows, p) for p in PAIRED)
     return groups
 
@@ -199,7 +211,9 @@ def _scores(name: str) -> Row:
     return verified(DATA / "memory-scores" / name, SCORES[name])
 
 
-def _validate_arena(splits: tuple[str, ...], rows: list[Row], *, blind: bool) -> set[int]:
+def _validate_arena(
+    splits: tuple[str, ...], rows: list[Row], *, blind: bool
+) -> tuple[set[int], list[Row]]:
     old = _scores("local-99b4a65.json")
     vectors = {s: _scores(f"semantic-{s}-scores.json")["scores"] for s in splits}
     frozen = _scores("choice-blind.json") if blind else {}
@@ -209,11 +223,12 @@ def _validate_arena(splits: tuple[str, ...], rows: list[Row], *, blind: bool) ->
         if run.get("error")
         for i in range(run["offset"], run["offset"] + frozen["batch"])
     }
-    for idx, (case, r) in enumerate(zip(_cases(splits), rows, strict=True)):
+    cases = _cases(splits)
+    for idx, (case, r) in enumerate(zip(cases, rows, strict=True)):
         cid, split = case["id"], case["split"]
         extra = {"llm_error", "llm_or_local"} if blind else set()
         require(r.keys() == {"id", "expected", "split", "fallback", *POLICIES, *extra})
-        _validate(case, r, tuple(POLICIES))
+        _validate(case, r, (*POLICIES, "llm_or_local") if blind else tuple(POLICIES))
         require(r["split"] == split and r["previous"] == old[split]["predictions"][cid])
         scores = vectors[split][cid]
         top = sorted(
@@ -228,7 +243,7 @@ def _validate_arena(splits: tuple[str, ...], rows: list[Row], *, blind: bool) ->
             require(r["llm_error"] is (idx in failed))
             actual = r["memory"] if idx in failed else frozen["predictions"][cid]
             require(digest(r["llm_or_local"]) == digest(actual))
-    return failed
+    return failed, _with_sizes(cases, rows)
 
 
 def _arena(data: Row, *, blind: bool) -> list[Group]:
@@ -240,7 +255,7 @@ def _arena(data: Row, *, blind: bool) -> list[Group]:
     require(data.keys() == {"size", "results", "rows", *extras})
     rows = data["rows"]
     require(type(data["size"]) is int and data["size"] == len(rows))
-    failed = _validate_arena(splits, rows, blind=blind)
+    failed, rows = _validate_arena(splits, rows, blind=blind)
     require(digest(data["results"]) == digest(table(rows)))
 
     def groups_for(dataset: str, policies: list[str], excluded: set[str]) -> list[Group]:
