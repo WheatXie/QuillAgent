@@ -1,0 +1,165 @@
+{
+  "schema": "citation-calibration-registration.v1",
+  "issue": 42,
+  "status": "registered_pre_execution",
+  "registration_date": "2026-12-29",
+  "dataset": {
+    "path": "eval/datasets/citation-calibration-42.v1.json",
+    "sha256": "90edf0ba620775c8c7b9eec0116905483b3c6926a103bb9b9cddd92d3f745d62",
+    "reference_source": "synthetic_model_preannotation",
+    "human_review": "not_performed"
+  },
+  "design": {
+    "unique_cases": 25,
+    "case_trials_planned": 100,
+    "citation_positions_per_trial": 46,
+    "citation_positions_known": 44,
+    "citation_positions_reference_unknown": 2,
+    "mark_cells_per_run": {
+      "complete": 25,
+      "support": 23,
+      "citation": 46,
+      "refusal": 2,
+      "total": 96
+    },
+    "scenario_clusters": {
+      "joint_support": 3,
+      "title_only": 3,
+      "redundant": 3,
+      "irrelevant_source": 3,
+      "unit_conversion": 3,
+      "value_unit_conflict": 3,
+      "condition_negation": 3,
+      "truncated_unknown": 2,
+      "refusal": 2
+    },
+    "independent_authoring": "all case text was newly authored as synthetic material; no prior case text or label was reused",
+    "controlled_variable": "legacy rubric versus citation-only detailed rubric",
+    "unchanged_variables": [
+      "same case content within each matched orientation",
+      "same rubric instruction fields outside citation.i.j",
+      "same four-call count and one-call-at-a-time execution",
+      "same marks-only JSON response shape",
+      "same model and run settings",
+      "same character and wall-clock caps, with identical non-enforced token planning estimates",
+      "same minimum inter-call cooldown",
+      "fresh isolated context for each request"
+    ]
+  },
+  "requests": [
+    {
+      "position": 1,
+      "file": "controls42/request-01.txt",
+      "unicode_characters": 14310,
+      "sha256": "6a36b8a2d106a284c6ca7213448ed2a3a2b16dd5d64a1f3732f2c251f55dedc6",
+      "private_assignment": {"rubric": "legacy", "orientation": "forward"},
+      "response_file": "responses42/request-01.json"
+    },
+    {
+      "position": 2,
+      "file": "controls42/request-02.txt",
+      "unicode_characters": 14573,
+      "sha256": "98dd7bba745a2685959a4a4cc8d80a5e3024232c6b5df4841f96c7b7430cff13",
+      "private_assignment": {"rubric": "detailed", "orientation": "reverse"},
+      "response_file": "responses42/request-02.json"
+    },
+    {
+      "position": 3,
+      "file": "controls42/request-03.txt",
+      "unicode_characters": 14573,
+      "sha256": "d58f480373029dab7b68f1e409413b11be9726433d376d175eedc4ea854a7316",
+      "private_assignment": {"rubric": "detailed", "orientation": "forward"},
+      "response_file": "responses42/request-03.json"
+    },
+    {
+      "position": 4,
+      "file": "controls42/request-04.txt",
+      "unicode_characters": 14310,
+      "sha256": "fd2dcd3be107c2a7a332e6ab1c83f3d49b0da261b03a774c71eaebc67ba5bcdd",
+      "private_assignment": {"rubric": "legacy", "orientation": "reverse"},
+      "response_file": "responses42/request-04.json"
+    }
+  ],
+  "execution": {
+    "model": "gemini-helium-high",
+    "calls": 4,
+    "parallelism": 1,
+    "context_isolation": "one fresh isolated context per request; no previous request or response passed onward",
+    "tools": 0,
+    "retrieval_calls": 0,
+    "candidate_documents": 0,
+    "top_k": 0,
+    "provided_synthetic_excerpts": 50,
+    "provided_pages": 0,
+    "command_template": "agy --mode plan --model gemini-helium-high --print-timeout 300s -p '<contents of one request file>'",
+    "minimum_cooldown_seconds_between_completed_calls": 60,
+    "retry_limit": 0,
+    "output_schema": "one UTF-8 JSON object with only top-level key marks; marks is an array of 25 objects in prompt order; every object has exactly the matching mark keys and only allowed short labels; never echo rubric, question, source, claim, ID, or wrapper",
+    "response_files": "responses42/request-01.json through request-04.json; raw JSON response only, no wrapper or Markdown",
+    "status_file": "responses42/execution-status.json; optional map from request-01..request-04 to not_run or missing_unknown"
+  },
+  "budget_vector": {
+    "hard_enforced_limits": {
+      "max_request_unicode_characters": 18000,
+      "max_response_unicode_characters": 8000,
+      "character_limit_enforcement": "request generator and response scorer",
+      "exact_model_calls": 4,
+      "max_wall_clock_seconds_per_call": 300,
+      "max_total_wall_clock_seconds": 1440,
+      "minimum_cooldown_seconds_between_completed_calls": 60,
+      "retry_limit": 0
+    },
+    "token_planning_estimates_not_enforced_by_cli": {
+      "input_tokens_per_call": 12000,
+      "output_tokens_per_call": 6000,
+      "total_tokens_four_calls": 72000
+    },
+    "local_render_and_score_cpu_seconds_planned": 30,
+    "remote_cpu": "not observable",
+    "actual_usage_and_cost": "unknown until independently returned by the coordinator; do not estimate",
+    "token_limit_note": "token figures are planning estimates only; the selected CLI does not expose enforceable input/output token caps; do not report them as measured usage or hard limits"
+  },
+  "rubric_contract": {
+    "legacy_source": "eval/blind_review.py:RUBRIC, copied verbatim",
+    "detailed_change": "only citation.i.j is expanded; complete, support.i, refusal, labels and instructions stay byte-for-byte text-identical",
+    "citation_definition": "each citation must contribute to the claim without conflicting with the claim; complementary sources may jointly support; title-only, redundant, unrelated, numeric/unit, polarity/condition and decisive-truncation cases are separately represented"
+  },
+  "scoring": {
+    "dimensions": ["complete", "support", "citation", "refusal"],
+    "eligible_denominator": "known synthetic reference positions only",
+    "unknown_prediction_on_known_reference": "missed_judgment; excluded from false-failure counts and conditional accuracy, reduces coverage",
+    "unknown_reference": "excluded from known-reference accuracy and reported separately with correct-unknown and overconfident counts",
+    "binary_agreement": "pass versus any determinate failure, only where both reference and prediction are determinate",
+    "strict_reason_agreement": "exact short-code agreement, only among determinate predictions on known-reference positions",
+    "false_accept": "known failure reference predicted pass",
+    "false_reject": "known pass reference predicted a determinate failure",
+    "grouping": "per dimension, per scenario cluster, and per question with atomic marks",
+    "denominators": "unique cases, case trials, mark cells, citation-mark trials, eligible known positions, and reference-unknown positions are reported separately",
+    "human_status": "not_performed"
+  },
+  "thresholds": {
+    "full_comparison_requires_valid_runs": 4,
+    "v2_minimum_citation_coverage": 0.8,
+    "v2_minimum_strict_reason_agreement_given_decision": 0.8,
+    "improvement_flag_requires_strict_reason_gain": 0.05,
+    "maximum_coverage_drop_for_improvement_flag": 0.05,
+    "improvement_flag_requires_false_accepts_not_higher": true,
+    "order_sensitivity_metrics": ["coverage", "binary_agreement", "strict_reason_agreement"],
+    "order_sensitive_if_any_absolute_forward_reverse_difference_exceeds": 0.05,
+    "unavailable_metric_policy": "null; not_assessable; never coerce missing agreement to zero or flag improvement",
+    "inference": "descriptive only; no significance claim or production admission from synthetic preannotations"
+  },
+  "stop_and_parse_policy": {
+    "invalid_entire_response": "mark that request missing_unknown with invalid_response reason; discard the whole response; never auto-fix or retry; cost unknown",
+    "provider_rate_limit_circuit_or_connection_failure": "stop immediately; current request missing_unknown; subsequent requests not_run; do not retry or switch model/account",
+    "timeout_or_budget_overrun": "stop immediately and record the same missing/not_run states; cost unknown",
+    "json_validation": "reject malformed JSON, duplicate object keys, extra root fields, missing/extra marks entries, changed keysets, and any non-short-code value",
+    "partial_marks": "never score any subset of an invalid response",
+    "incomplete_four_run_set": "show only available per-run diagnostics; full paired thresholds and order-sensitivity conclusion not assessable"
+  },
+  "execution_state": {
+    "external_calls_made_by_author": 0,
+    "measurement_status": "not_run",
+    "human_review": "not_performed"
+  }
+}

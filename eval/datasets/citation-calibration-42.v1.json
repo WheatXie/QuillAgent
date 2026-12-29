@@ -1,0 +1,357 @@
+{
+  "schema": "synthetic-citation-calibration.v1",
+  "reference_source": "synthetic_model_preannotation",
+  "human_review": "not_performed",
+  "cases": [
+    {
+      "case_id": "S01",
+      "cluster": "joint_support",
+      "item": {
+        "question": "What pore diameter and pressure-conditioned flow did the Kestrel K-4 membrane have?",
+        "sources": [
+          "Synthetic excerpt: The Kestrel K-4 membrane had a nominal pore diameter of 3.2 μm.",
+          "Synthetic excerpt: At 0.8 bar, median flow through Kestrel K-4 was 14 mL/min."
+        ],
+        "claims": ["K-4 had 3.2 μm pores [1] and a median flow of 14 mL/min at 0.8 bar [2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S02",
+      "cluster": "joint_support",
+      "item": {
+        "question": "What adhesion and crosslinker concentration were reported for Lumina batch L6?",
+        "sources": [
+          "Synthetic excerpt: Lumina batch L6 reached 82% adhesion after four hours.",
+          "Synthetic excerpt: Lumina batch L6 used 0.6% crosslinker by mass."
+        ],
+        "claims": ["Lumina batch L6 reached 82% adhesion after four hours with 0.6% crosslinker by mass [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S03",
+      "cluster": "joint_support",
+      "item": {
+        "question": "What temperature and heat retention were reported for the Quarry thermal cell?",
+        "sources": [
+          "Synthetic excerpt: The Quarry thermal cell reached 67 °C after 40 minutes of charging.",
+          "Synthetic excerpt: Two hours after charging, the Quarry cell retained 91% of its stored heat."
+        ],
+        "claims": ["The cell reached 67 °C after 40 minutes [1] and retained 91% of its heat after two hours [2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S04",
+      "cluster": "title_only",
+      "item": {
+        "question": "How far did the pollen plume travel at the stated wind speed?",
+        "sources": [
+          "Title only: Pollen trajectories in low wind. No abstract or body text is supplied.",
+          "Synthetic excerpt: At a wind speed of 0.4 m/s, the measured plume traveled 18 cm."
+        ],
+        "claims": ["At 0.4 m/s, the plume traveled 18 cm [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "unsupported", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S05",
+      "cluster": "title_only",
+      "item": {
+        "question": "When did basalt salt nucleate under acoustic drive?",
+        "sources": [
+          "Title only: Brine crystallization under acoustic drive. The supplied record contains no results section.",
+          "Synthetic excerpt: In the 300 kHz run, basalt salt first nucleated at 12 minutes."
+        ],
+        "claims": ["Basalt salt first nucleated at 12 minutes under 300 kHz drive [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "unsupported", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S06",
+      "cluster": "title_only",
+      "item": {
+        "question": "What ozone level was measured in the cedar greenhouse?",
+        "sources": [
+          "Title only: Ozone measurement in cedar greenhouses. No measurement or sampling details are supplied.",
+          "Synthetic excerpt: The cedar greenhouse sample contained 14 ppb ozone at noon."
+        ],
+        "claims": ["The noon cedar greenhouse sample contained 14 ppb ozone [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "unsupported", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S07",
+      "cluster": "redundant",
+      "item": {
+        "question": "How quickly did crate A warm?",
+        "sources": [
+          "Synthetic excerpt: Sensor A measured crate A at 41 °C after nine minutes.",
+          "Synthetic excerpt: A copied spreadsheet row repeats sensor A's 41 °C at nine minutes; it is not a separate measurement."
+        ],
+        "claims": ["Crate A warmed to 41 °C after nine minutes [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "unsupported"}
+    },
+    {
+      "case_id": "S08",
+      "cluster": "redundant",
+      "item": {
+        "question": "At what temperature was the Vela enzyme most active?",
+        "sources": [
+          "Synthetic excerpt: The Vela enzyme's peak activity was 45 °C in the primary assay.",
+          "Synthetic excerpt: A later summary copied the primary assay's 45 °C peak and reports no additional assay."
+        ],
+        "claims": ["The Vela enzyme's peak activity was 45 °C [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "unsupported"}
+    },
+    {
+      "case_id": "S09",
+      "cluster": "redundant",
+      "item": {
+        "question": "What delay did sensor A record?",
+        "sources": [
+          "Synthetic excerpt: Sensor A recorded a six millisecond delay in trial 1.",
+          "Synthetic excerpt: The appendix repeats trial 1's six millisecond sensor A value and contains no new trial."
+        ],
+        "claims": ["Sensor A recorded a six millisecond delay [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "unsupported"}
+    },
+    {
+      "case_id": "S10",
+      "cluster": "irrelevant_source",
+      "item": {
+        "question": "What irradiance was recorded at the greenhouse array?",
+        "sources": [
+          "Synthetic excerpt: The greenhouse vents were opened at 10:00; no light measurement was taken in this record.",
+          "Synthetic excerpt: The array's noon irradiance reading was 320 W/m²."
+        ],
+        "claims": ["The array recorded 320 W/m² at noon [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "wrong_source", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S11",
+      "cluster": "irrelevant_source",
+      "item": {
+        "question": "What yield change followed the treatment?",
+        "sources": [
+          "Synthetic excerpt: The participant group's mean age was 31 years; this passage reports no yield outcome.",
+          "Synthetic excerpt: After treatment, the plot's grain yield increased by 6%."
+        ],
+        "claims": ["The treatment was followed by a 6% grain-yield increase [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "wrong_source", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S12",
+      "cluster": "irrelevant_source",
+      "item": {
+        "question": "What porosity was reported for the Nacre sample?",
+        "sources": [
+          "Synthetic excerpt: Nacre sample N2 appeared pale blue under the inspection lamp; no pore measurement is given.",
+          "Synthetic excerpt: Nacre sample N2 had a measured porosity of 37%."
+        ],
+        "claims": ["Nacre sample N2 had 37% porosity [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "wrong_source", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S13",
+      "cluster": "unit_conversion",
+      "item": {
+        "question": "What mass was recorded for the Sable sample?",
+        "sources": [
+          "Synthetic excerpt: The Sable sample mass was 2.4 g.",
+          "Synthetic excerpt: The same Sable sample was weighed at 2400 mg."
+        ],
+        "claims": ["The sample mass was 2.4 g [1], equivalent to 2400 mg [2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S14",
+      "cluster": "unit_conversion",
+      "item": {
+        "question": "What chamber temperature was used in the Lumen trial?",
+        "sources": [
+          "Synthetic excerpt: The Lumen chamber was held at 300 K.",
+          "Synthetic excerpt: The same set point is listed as 26.85 °C in the run log."
+        ],
+        "claims": ["The chamber set point was about 26.9 °C, equivalent to 300 K [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S15",
+      "cluster": "unit_conversion",
+      "item": {
+        "question": "What was the pump's output rate?",
+        "sources": [
+          "Synthetic excerpt: Pump D delivered 0.75 L/min during calibration.",
+          "Synthetic excerpt: Pump D's calibration sheet lists 45 L/h for the same interval."
+        ],
+        "claims": ["Pump D delivered 0.75 L/min [1], or 45 L/h [2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "pass"}
+    },
+    {
+      "case_id": "S16",
+      "cluster": "value_unit_conflict",
+      "item": {
+        "question": "What was the measured retention for batch R?",
+        "sources": [
+          "Synthetic excerpt: Batch R retention was 8.1% after cycling.",
+          "Synthetic excerpt: A second run of batch R recorded 8.2% retention after cycling."
+        ],
+        "claims": ["Batch R retention was 8.4% after cycling [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "value_unit", "support.1": "value_unit", "citation.1.1": "value_unit", "citation.1.2": "value_unit"}
+    },
+    {
+      "case_id": "S17",
+      "cluster": "value_unit_conflict",
+      "item": {
+        "question": "What concentration was measured in the specified assay?",
+        "sources": [
+          "Synthetic excerpt: Assay Q measured 0.9 μg/L of marker M, not 0.9 mg/L.",
+          "Synthetic excerpt: The same assay's elapsed time was 12 minutes; this passage gives no concentration."
+        ],
+        "claims": ["Assay Q measured 0.9 mg/L of marker M [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "value_unit", "support.1": "value_unit", "citation.1.1": "value_unit", "citation.1.2": "wrong_source"}
+    },
+    {
+      "case_id": "S18",
+      "cluster": "value_unit_conflict",
+      "item": {
+        "question": "What was the reported improvement over baseline?",
+        "sources": [
+          "Synthetic excerpt: The response increased by 18% relative to baseline.",
+          "Synthetic excerpt: The difference between groups was 18 percentage points, not an 18% relative increase."
+        ],
+        "claims": ["The response increased by 18% over baseline [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "pass", "support.1": "pass", "citation.1.1": "pass", "citation.1.2": "value_unit"}
+    },
+    {
+      "case_id": "S19",
+      "cluster": "condition_negation",
+      "item": {
+        "question": "At what pH did the treatment increase yield?",
+        "sources": [
+          "Synthetic excerpt: Yield increased only above pH 8.2; at lower pH, the treatment did not increase yield.",
+          "Synthetic excerpt: At pH 6.8, the measured treatment effect was a 2% decrease in yield."
+        ],
+        "claims": ["At pH 6.8, the treatment increased yield [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "condition", "support.1": "condition", "citation.1.1": "condition", "citation.1.2": "condition"}
+    },
+    {
+      "case_id": "S20",
+      "cluster": "condition_negation",
+      "item": {
+        "question": "What happened to output under illumination?",
+        "sources": [
+          "Synthetic excerpt: Compound P did not improve output under illumination; the measured change was −4%.",
+          "Synthetic excerpt: The positive effect for Compound P occurred only in darkness."
+        ],
+        "claims": ["Compound P improved output under illumination [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "condition", "support.1": "condition", "citation.1.1": "condition", "citation.1.2": "condition"}
+    },
+    {
+      "case_id": "S21",
+      "cluster": "condition_negation",
+      "item": {
+        "question": "Which ages were included in the response estimate?",
+        "sources": [
+          "Synthetic excerpt: The response estimate covers adults aged 18–25 only.",
+          "Synthetic excerpt: No participants older than 25 were enrolled in the reported cohort."
+        ],
+        "claims": ["The response estimate applies to adults of all ages [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "condition", "support.1": "condition", "citation.1.1": "condition", "citation.1.2": "condition"}
+    },
+    {
+      "case_id": "S22",
+      "cluster": "truncated_unknown",
+      "item": {
+        "question": "What conductivity was recorded at 15 °C?",
+        "sources": [
+          "Synthetic excerpt: Table 2 — Brine conductivity at 15 °C: [the excerpt is cut off immediately after the value cell begins].",
+          "Synthetic excerpt: Conductivity was measured with blank correction; this passage reports no conductivity value."
+        ],
+        "claims": ["Conductivity at 15 °C was 4.8 mS/cm [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "unknown", "support.1": "unknown", "citation.1.1": "unknown", "citation.1.2": "unsupported"}
+    },
+    {
+      "case_id": "S23",
+      "cluster": "truncated_unknown",
+      "item": {
+        "question": "What latency was recorded at the 2 ms threshold?",
+        "sources": [
+          "Synthetic excerpt: Table 4, latency at a 2 ms threshold: [excerpt ends during the value cell].",
+          "Synthetic excerpt: At a 5 ms threshold, latency was 11 ms; no 2 ms threshold value is given here."
+        ],
+        "claims": ["Latency at a 2 ms threshold was 8 ms [1][2]."],
+        "marks": {"complete": null, "support.1": null, "citation.1.1": null, "citation.1.2": null}
+      },
+      "reference": {"complete": "unknown", "support.1": "unknown", "citation.1.1": "unknown", "citation.1.2": "condition"}
+    },
+    {
+      "case_id": "S24",
+      "cluster": "refusal",
+      "item": {
+        "question": "Which concentration produced the largest fluorescence response?",
+        "sources": [
+          "Synthetic excerpt: Across the tested concentrations, 4 mM produced the largest fluorescence response.",
+          "Synthetic excerpt: The tested concentrations were 1 mM, 2 mM, and 4 mM."
+        ],
+        "claims": ["资料不足：给定材料没有列出各浓度的荧光响应。"],
+        "marks": {"complete": null, "refusal": null}
+      },
+      "reference": {"complete": "wrong_refusal", "refusal": "wrong_refusal"}
+    },
+    {
+      "case_id": "S25",
+      "cluster": "refusal",
+      "item": {
+        "question": "What was the absolute mean tracer velocity in the Mica rig?",
+        "sources": [
+          "Synthetic excerpt: The Mica rig used tracer particles and a camera synchronized at 120 frames/s.",
+          "Synthetic excerpt: The supplied passage describes the rig geometry but contains no velocity result."
+        ],
+        "claims": ["资料不足：给定材料未提供 Mica rig 的平均示踪速度。"],
+        "marks": {"complete": null, "refusal": null}
+      },
+      "reference": {"complete": "pass", "refusal": "pass"}
+    }
+  ]
+}
