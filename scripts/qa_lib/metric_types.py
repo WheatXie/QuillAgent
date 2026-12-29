@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from qa_lib.attribution import Row
+from qa_lib.attribution import Row, require
 
 type Groups = dict[tuple[str, str], list[Row]]
 
@@ -15,7 +15,16 @@ class Reading:
     value: int | float
     denominator: int | None
     level: Literal["trial", "scalar", "frozen"]
-    source: Literal["current", "frozen_replay"] = "current"
+    source: Literal["current", "frozen_replay", "mixed"] = "current"
+
+    def check_source(self, suite: str, key: str, sources: set[str]) -> None:
+        """本次计算含合成与脚本。仅登记的返回组加本地回退兼容项允许混合。"""
+        require(self.level in ("trial", "scalar", "frozen"))
+        if (suite, key) == ("memory-arena-blind", "llm_or_local_exact_sets"):
+            require(self.source == "mixed" and sources == {"current", "frozen_replay"})
+        else:
+            require(self.source in ("current", "frozen_replay") and self.source in sources)
+        require(self.level != "frozen" or self.source == "frozen_replay")
 
 
 @dataclass(frozen=True)

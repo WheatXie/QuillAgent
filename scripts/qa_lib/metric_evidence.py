@@ -98,9 +98,8 @@ def _suite(name: str, step: Row, detail: Row, complete: bool) -> Row:
             "frozen_replay" if g["ledger"]["run"]["source"] == "frozen_replay" else "current"
             for g in detail["groups"]
         }
-        for reading in readings.values():
-            require(reading.level in ("trial", "scalar", "frozen") and reading.source in sources)
-            require(reading.level != "frozen" or reading.source == "frozen_replay")
+        for key, reading in readings.items():
+            reading.check_source(name, key, sources)
         return _result(name, None, actual, readings)
     except _INVALID:
         return _result(name, "invalid_evidence", {}, {})

@@ -15,6 +15,7 @@ from qa_lib.case_projection import Group, project_group  # noqa: E402
 from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
 from qa_lib.coverage import inventory  # noqa: E402
 from qa_lib.metric_evidence import verify_metrics  # noqa: E402
+from qa_lib.metric_types import Reading  # noqa: E402
 
 
 def test_registry_matches_strict_view_even_without_results() -> None:
@@ -178,3 +179,24 @@ def test_observations_keep_v1_identity_and_range(value: object) -> None:
     assert "invalid_plan" in verify_metrics(summary, details)["issues"]
     measures.update(latency_ms=1, UNREGISTERED=1)
     assert "invalid_plan" in verify_metrics(summary, details)["issues"]
+
+
+def test_mixed_requires_registered_metric_and_both_sources() -> None:
+    """返回组与回退组合计的兼容项不能标作纯本地或纯冻结。"""
+    name, key = "memory-arena-blind", "llm_or_local_exact_sets"
+    both = {"current", "frozen_replay"}
+    reading = Reading(36, 40, "trial", "mixed")
+    reading.check_source(name, key, both)
+    for source in both:
+        with pytest.raises(ValueError):
+            reading.check_source(name, key, {source})
+    with pytest.raises(ValueError):
+        reading.check_source(name, "memory_exact_sets", both)
+    with pytest.raises(ValueError):
+        reading.check_source("memory-arena", key, both)
+    with pytest.raises(ValueError):
+        Reading(36, 40, "trial").check_source(name, key, both)
+    with pytest.raises(ValueError):
+        Reading(36, 40, "trial", "frozen_replay").check_source(name, key, both)
+    with pytest.raises(ValueError):
+        Reading(36, 40, "frozen", "mixed").check_source(name, key, both)
