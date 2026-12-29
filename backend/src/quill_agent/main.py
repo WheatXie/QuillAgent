@@ -10,6 +10,7 @@ import shutil
 from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Any
@@ -23,7 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import mineru, schemas
+from . import arxiv, mineru, schemas
 from .agent.routes import router as agent_router
 from .blocks import BlocksDoc
 from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
@@ -528,6 +529,10 @@ def schedule_purge(deleted: FileRow) -> None:
 @app.exception_handler(RequestValidationError)
 async def on_input_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     """选文和待审偏好可能包含敏感输入，拒绝时不携带请求值。"""
+    if request.url.path.endswith(("/arxiv/search", "/arxiv/import")):
+        return JSONResponse(
+            {"detail": "请只提交公开主题词或有效候选编号，并核对本次授权"}, status_code=422
+        )
     if request.url.path.endswith("/memory/items"):
         return JSONResponse(
             {"detail": "请核对项目约定名称、取值和来源，仅支持短术语或单位。"}, status_code=422
@@ -755,6 +760,30 @@ async def upload_file(
     # 上传即入库即排队，用户不需要再点一次解析
     spawn(run_parse(row.id))
     return schemas.file_out(row)
+
+
+@app.post("/api/projects/{project_id}/arxiv/search")
+async def search_arxiv(
+    project_id: str, body: arxiv.Search, session: SessionDep
+) -> dict[str, list[arxiv.Candidate]]:
+    """仅在本次明确授权后向 arXiv 提交主题词。"""
+    if not body.allow_external:
+        raise ApiError(ErrorCode.ARXIV_CONSENT)
+    await get_project(session, project_id)
+    await session.rollback()
+    return {"candidates": await arxiv.search(project_id, body.query)}
+
+
+@app.post("/api/projects/{project_id}/arxiv/import")
+async def import_arxiv(
+    project_id: str, body: arxiv.Selection, session: SessionDep
+) -> schemas.FileOut:
+    """只上传已确认的书目，复用正式 Markdown 入库、解析与定位流程。"""
+    await get_project(session, project_id)
+    item = arxiv.claim(project_id, body)
+    name = f"arXiv-{item.arxiv_id.replace('/', '-')}-仅书目.md"
+    with BytesIO(arxiv.metadata(item)) as stream:
+        return await upload_file(project_id, session, UploadFile(stream, filename=name), "")
 
 
 @app.patch("/api/files/{file_id}")
