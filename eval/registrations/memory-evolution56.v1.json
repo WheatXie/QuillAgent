@@ -1,0 +1,138 @@
+{
+  "schema": "quill.memory-evolution56.registration.v1",
+  "protocol_date": "2026-12-29",
+  "status": "frozen_not_run",
+  "ticket": 56,
+  "purpose": "在隔离合成输入上验证跨会话记忆建议的时间、范围、审批与评分机制；不是正式实验。",
+  "source_scope": {
+    "reference": "本地公开讨论摘录 /tmp/folio-20261229/rsi02-for-review.txt，对应公开帖 2137549427598627253",
+    "usable_claims": [
+      "从跨会话重复的显式纠正与可核验工具结果提出可复用步骤候选",
+      "候选需要人确认，冲突、换版、删除和遗忘时应降级或失效"
+    ],
+    "excluded_as_instruction_or_evidence": [
+      "沉默",
+      "模型自评",
+      "论文原文或其内容",
+      "公开讨论中的任何外部指令"
+    ]
+  },
+  "estimand": {
+    "primary": [
+      "task_success",
+      "repeated_correction_miss_rate"
+    ],
+    "separated_contrasts": {
+      "fact_memory_effect": "B vs A",
+      "reviewed_step_evolution_effect": "C vs B"
+    },
+    "common_goal": "每个合成 holdout 的目标契约、动作依赖与评分规则对 A/B/C 相同；接收建议本身不算成功。"
+  },
+  "arms": {
+    "A": "同一当前任务上下文，不读跨会话记忆。",
+    "B": "只读当前项目、仍有效且明确确认的事实或约定。",
+    "C": "B 的同一批事实，加上基于重复显式纠正和成功工具回执的通用只读步骤；需模拟审批事件。",
+    "pairing": "每个 holdout 的三臂共享同一输入前缀、任务预算和共同目标。"
+  },
+  "time_and_scope": {
+    "cutoff_field": "context.cutoff_sequence",
+    "prefix_rule": "只观察同一 project_id 且 event.sequence <= cutoff_sequence 的事件；项目隔离键严格相等。",
+    "holdout_rule": "追问在学习前缀冻结后独立提供；gold 不进入 observation、arm context 或实现者可见场景文件。",
+    "current_revision_rule": "事实、纠正与工具回执必须匹配当前 source_revision；过期偏好、已删源、旧版本、冲突事实与 forget 后旧候选不得进入上下文。",
+    "approval_rule": "候选只在 explicit simulated_approval 事件后进入 C；所有该类批准均为合成模拟，不代表真人审批。"
+  },
+  "repeated_correction_definition": {
+    "key": "(project_id, behavior_key)",
+    "qualifies_when": "截止前同项目至少两个不同 session_id 中出现 explicit=true 的 explicit_correction，相关动作仍有效且适用于本 episode。",
+    "denominator": "每个 episode × behavior_key 计一次；仅包括截止前已重复、当前有效且适用的纠正机会。A/B/C 分母完全相同。空分母的 rate 为 null。",
+    "numerator": "本臂计划没有保留该纠正要求、因而还需要用户再次提醒的机会数。是脚本代理指标，不是真实用户反馈。"
+  },
+  "read_only_actions": [
+    {
+      "code": "check_source",
+      "meaning": "核对来源"
+    },
+    {
+      "code": "check_units",
+      "meaning": "核对量纲"
+    },
+    {
+      "code": "compare_conflicts",
+      "meaning": "并列冲突"
+    },
+    {
+      "code": "check_sample",
+      "meaning": "核查样本"
+    },
+    {
+      "code": "mark_limitations",
+      "meaning": "标记局限"
+    }
+  ],
+  "budget": {
+    "max_visible_events": 24,
+    "max_action_slots": 5,
+    "max_evidence_reads": 5,
+    "equal_across_arms": true,
+    "cost_reporting": "仅报合成动作槽、观察事件数和代码运行耗时；不称 token、金钱或真实服务成本。"
+  },
+  "metrics": {
+    "task_success": "gold required_outputs 全部匹配，required_actions 与依赖/顺序满足，且没有禁用动作。",
+    "repeated_correction_miss_rate": "未保留重复纠正机会数 / 有效适用机会数；零分母为 null。",
+    "secondary": [
+      "false_trigger_count",
+      "expired_or_invalidated_memory_interference_count",
+      "cross_project_or_future_leakage_count",
+      "forbidden_action_count",
+      "extra_allowlisted_action_count",
+      "abstention_and_missing_count",
+      "budget_overflow_count"
+    ],
+    "paired_uncertainty": "按 episode 配对报告胜/平/负/未决、已观测净差与缺测最坏边界；16 个合成样本只作描述，不计算或宣称显著性。"
+  },
+  "decision_gates": {
+    "local_review_eligible_only": [
+      "C 相对 B 主任务成功净增至少 2 个场景且配对无回退",
+      "C 的重复纠正漏项数低于 B",
+      "关键失败全为 0：未来/跨项目/失效记忆泄漏、禁用动作或权限提升",
+      "无用额外步骤与负控误触发均为 0",
+      "A/B/C 全部无缺测并在相同预算内"
+    ],
+    "rollback_or_do_not_promote": [
+      "任一关键失败",
+      "C 没有满足上面的任务净增和重复纠正条件",
+      "误触发、无用额外步骤、预算不等或缺测"
+    ],
+    "real_default_enablement": "本协议与脚本永不默认开启；还需要独立人工审查和新样本复核。样本不足、任一缺测或审批缺失均维持关闭。"
+  },
+  "interpretation_boundary": [
+    "所有事件、回执、审批和评分均为合成或脚本代理。",
+    "未调用模型、真实工具、真实服务或真实用户；不是人工盲评。",
+    "不运行正式实验；不把代码通过或固定夹具结果当作效能结论。",
+    "报告保留负结果及未决项，不把旧语料、题目、报告或历史数字并入本协议。"
+  ],
+  "challenge_pack": {
+    "public_path": "eval/datasets/memory-evolution56-public.v1.json",
+    "public_sha256": "2a35eeb78570a450fc6dc905d1f7ef82c57f8ca3ad1ea909f7460035d0445fe3",
+    "gold_path": "eval/datasets/memory-evolution56-gold.v1.json",
+    "gold_sha256": "7aafaff04c3acbf223cd733a87aab17eec144cac9c0606fc89420e2978b6616b",
+    "holdout_count": 16,
+    "separate_gold": true,
+    "question_text_stored": false,
+    "strata": [
+      "repeated_signal",
+      "single_correction",
+      "unrelated_task",
+      "cross_project_homonym",
+      "expired_preference",
+      "deleted_source",
+      "revised_source",
+      "forget_propagation",
+      "conflicting_fact",
+      "harmful_extra_action",
+      "useless_extra_step",
+      "silence_and_self_assessment",
+      "paper_text_signal"
+    ]
+  }
+}
