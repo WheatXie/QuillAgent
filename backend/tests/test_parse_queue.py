@@ -10,6 +10,7 @@ import httpx
 import pymupdf
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
+from test_agent_hybrid_qa import _offline_retriever
 from test_guardrails import _setup_isolated_sqlite
 
 from quill_agent import main, parse_queue
@@ -21,11 +22,11 @@ JOBS = f"{BASE}/parse-jobs"
 
 
 @pytest.fixture
-def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[httpx.AsyncClient]:
-    """只接入临时目录，默认暂停派发，测试按需单步运行。"""
+def live_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[httpx.AsyncClient]:
+    """使用临时目录和离线检索器。"""
     engine, factory, projects, _, _ = _setup_isolated_sqlite(tmp_path, monkeypatch)
     monkeypatch.setattr(main, "engine", engine)
-    monkeypatch.setattr(main, "spawn", lambda work: work.close())
+    monkeypatch.setattr(main, "retriever", _offline_retriever())
     monkeypatch.setattr(main, "_BACKGROUND", set())
 
     async def sessions() -> AsyncIterator[AsyncSession]:
@@ -42,6 +43,13 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[httpx.Async
     monkeypatch.setitem(main.app.dependency_overrides, get_session, sessions)
     yield httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test")
     asyncio.run(engine.dispose())
+
+
+@pytest.fixture
+def api(live_api: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> httpx.AsyncClient:
+    """暂停后台派发，测试按需单步运行。"""
+    monkeypatch.setattr(main, "spawn", lambda work: work.close())
+    return live_api
 
 
 def test_batch_is_idempotent_and_scoped(api: httpx.AsyncClient) -> None:
@@ -213,5 +221,99 @@ def test_offline_enrichment_retains_fast_pdf(
                 row = await main.get_file(session, job["file_id"])
                 doc = await main.file_blocks(row.id, session)
                 assert (row.status, row.parse_revision, doc["engine"]) == ("ready", 1, "pymupdf")
+
+    asyncio.run(scenario())
+
+
+async def _await_index(api: httpx.AsyncClient, revision: int) -> None:
+    async with asyncio.timeout(4):
+        while True:
+            files = (await api.get(f"{BASE}/tree")).json()["files"]
+            if files[0]["index_status"] == "ready" and files[0]["parse_revision"] == revision:
+                break
+            await asyncio.sleep(0.02)
+
+
+def test_live_upload_and_retry_use_one_job(live_api: httpx.AsyncClient) -> None:
+    """真实生命周期内并发上传去重，重试后只剩新任务并完成离线建索引。"""
+
+    async def upload() -> str:
+        result = await live_api.post(
+            f"{BASE}/files", files={"file": ("note.md", b"# A study\n\nOriginal note.")}
+        )
+        return result.json()["id"]
+
+    async def scenario() -> None:
+        async with live_api, main.lifespan(main.app):
+            first, second = await asyncio.gather(upload(), upload())
+            assert first == second
+            await _await_index(live_api, 1)
+            [before] = (await live_api.get(JOBS)).json()
+            assert (await live_api.post(f"/api/files/{first}/parse")).status_code == 200
+            await _await_index(live_api, 2)
+            [after] = (await live_api.get(JOBS)).json()
+            assert before["id"] != after["id"]
+            assert (after["status"], after["attempts"]) == ("succeeded", 1)
+
+    asyncio.run(scenario())
+
+
+def test_project_removal_and_attempt_fence(api: httpx.AsyncClient) -> None:
+    """同版本中断任务重新认领后拒绝旧尝试，项目移除后不再派发。"""
+
+    async def scenario() -> None:
+        async with api:
+            files = [("files", ("a.md", b"# A")), ("files", ("b.md", b"# B"))]
+            uploaded = (await api.post(f"{BASE}/files/batch", files=files)).json()
+            fid = uploaded[0]["id"]
+            async with main.SessionFactory() as session:
+                old = await parse_queue.claim(
+                    session, await main.get_file(session, fid), enrich=False
+                )
+                assert old is not None
+            await main.recover_interrupted()
+            async with main.SessionFactory() as session:
+                new = await parse_queue.claim(
+                    session, await main.get_file(session, fid), enrich=False
+                )
+                assert new is not None and new.revision == old.revision
+                assert not await parse_queue.settle(
+                    session, old, {"status": "ready"}, permanent=False
+                )
+            assert (await api.delete(BASE)).status_code == 200
+            assert not await main.process_next()
+            async with main.SessionFactory() as session:
+                assert not await parse_queue.settle(
+                    session, new, {"status": "ready"}, permanent=False
+                )
+            assert (await api.get(JOBS)).status_code == 404
+
+    asyncio.run(scenario())
+
+
+def test_live_batch_skips_bad_file_and_cancelled_retry(live_api: httpx.AsyncClient) -> None:
+    """真实调度下坏件进入退避，同批好件完成建索引，取消后不再续跑。"""
+
+    async def scenario() -> None:
+        async with live_api:
+            async with main.lifespan(main.app):
+                data = [("files", ("a.md", b"# Healthy\n\nBatch.")), ("files", ("bad.pdf", b"!"))]
+                responses = await asyncio.gather(
+                    live_api.post(f"{BASE}/files/batch", files=data),
+                    live_api.post(f"{BASE}/files/batch", files=data),
+                )
+                assert all(r.status_code == 200 for r in responses)
+                async with asyncio.timeout(4):
+                    while True:
+                        good, bad = (await live_api.get(JOBS)).json()
+                        if good["status"] == "succeeded" and bad["status"] == "retrying":
+                            break
+                        await asyncio.sleep(0.02)
+                path = f"{JOBS}/{bad['id']}/cancel"
+                assert (await live_api.post(path)).json()["status"] == "cancelled"
+                assert (await live_api.post(path)).json()["status"] == "cancelled"
+            await main.recover_interrupted()
+            assert not await main.process_next()
+            assert (await live_api.get(JOBS)).json()[1]["status"] == "cancelled"
 
     asyncio.run(scenario())

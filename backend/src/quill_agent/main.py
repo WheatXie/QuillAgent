@@ -326,7 +326,7 @@ def _dispatch(file_id: str, *, enrich: bool = False) -> None:
 
 async def process_next() -> bool:
     """处理一件到期任务，解析时不持有上传锁。"""
-    async with _UPLOAD_LOCK, SessionFactory() as session:
+    async with _WORKER.upload_lock, SessionFactory() as session:
         job = await parse_queue.next_job(session)
     if job is None:
         return False
@@ -774,11 +774,8 @@ async def upload_file(
     dir_id: Annotated[str, Form()] = "",
 ) -> schemas.FileOut:
     """上传一份 PDF 或 Markdown，落盘后用原名登记，随后自动排队解析。"""
-    async with _UPLOAD_LOCK:
+    async with _WORKER.upload_lock:
         return await register_upload(project_id, session, file, dir_id)
-
-
-_UPLOAD_LOCK = asyncio.Lock()
 
 
 @app.post("/api/projects/{project_id}/files/batch")
@@ -792,7 +789,7 @@ async def upload_batch(
     """逐件提交，返回与输入一一对应的文件或拒收原因。"""
     await get_project(session, project_id)
     results: list[schemas.FileOut | dict[str, str | int]] = []
-    async with _UPLOAD_LOCK:
+    async with _WORKER.upload_lock:
         for file in files:
             try:
                 results.append(await register_upload(project_id, session, file, dir_id, priority))

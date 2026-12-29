@@ -295,6 +295,7 @@ class Worker:
 
     def __init__(self) -> None:
         self.wake: asyncio.Event | None = None
+        self.upload_lock = asyncio.Lock()
         self.stopping = False
 
     async def _loop(self, run: Callable[[], Awaitable[bool]], wake: asyncio.Event) -> None:
@@ -311,6 +312,7 @@ class Worker:
     @asynccontextmanager
     async def start(self, run: Callable[[], Awaitable[bool]]) -> AsyncIterator[None]:
         """退出时只等待当前解析结束，其余工作留在库里。"""
+        self.upload_lock = asyncio.Lock()
         self.stopping = False
         self.wake = asyncio.Event()
         task = asyncio.create_task(self._loop(run, self.wake))
