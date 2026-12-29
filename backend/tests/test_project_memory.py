@@ -6,13 +6,15 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import create_engine, delete, select, update
 from test_agent_approval_stream import _parse_sse_text, _setup_env
 from test_agent_memory import _run, _setup, _turn, _update_file
 from test_research_pauses import QUESTION, _pause
 from test_steering import DONE, _Provider
 
 from quill_agent.db import engine as db_engine
-from quill_agent.db.models import Project, new_id, utcnow
+from quill_agent.db.base import Base
+from quill_agent.db.models import MemoryGate, Project, new_id, utcnow
 from quill_agent.main import app
 
 
@@ -411,3 +413,21 @@ def test_custom_units_are_manual_only(tmp_path: Path, monkeypatch: pytest.Monkey
                 assert "syntheticExample" not in response.text
 
     _run(env, run)
+
+
+def test_create_all_seeds_only_a_new_memory_gate() -> None:
+    """直接建库与迁移默认值一致，重复建库不重启已禁用或缺失的开关。"""
+    engine = create_engine("sqlite://")
+    query = select(MemoryGate.id, MemoryGate.enabled, MemoryGate.version)
+    with engine.begin() as connection:
+        Base.metadata.create_all(connection)
+        assert connection.execute(query).all() == [(1, True, 0)]
+        connection.execute(
+            update(MemoryGate).where(MemoryGate.id == 1).values(enabled=False, version=2)
+        )
+        Base.metadata.create_all(connection)
+        assert connection.execute(query).all() == [(1, False, 2)]
+        connection.execute(delete(MemoryGate).where(MemoryGate.id == 1))
+        Base.metadata.create_all(connection)
+        assert connection.execute(query).all() == []
+    engine.dispose()
