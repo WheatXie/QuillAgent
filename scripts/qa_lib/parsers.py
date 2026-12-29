@@ -7,6 +7,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from qa_lib.attribution import unique_fields
+
 PYTEST_COUNT_RE = re.compile(
     r"(\d+)\s+(passed|failed|skipped|errors?|xfailed|xpassed)",
     re.IGNORECASE,
@@ -110,7 +112,13 @@ def _parse_memory_check(data: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         _metric("memory_exact_sets", "memory 整组全对", int(mem["exact_sets"]), "题", q),
         _metric("memory_false_alarms", "无关题误带", int(mem["false_alarms"]), "题", neg),
-        _metric("memory_recall", "正例召回率", round(float(mem["recall"]) * 100, 2), "%", None),
+        _metric(
+            "memory_recall",
+            "正例召回率",
+            round(float(mem["recall"]) * 100, 2),
+            "%",
+            mem.get("expected"),
+        ),
     ]
 
 
@@ -258,6 +266,7 @@ def _parse_rank_replay(data: dict[str, Any]) -> list[dict[str, Any]]:
             "holdout/1800 均题估算",
             round(float(cur["tokens"]), 1),
             "approx_tokens",
+            ans,
         ),
     ]
 
@@ -313,8 +322,8 @@ def _parse_chunking(data: dict[str, Any]) -> list[dict[str, Any]]:
         _metric(
             "strategy_d_satisfied", "策略 D 完整找齐", int(strat_d["satisfied_count"]), "题", ans
         ),
-        _metric("strategy_d_mrr", "策略 D MRR", round(float(strat_d["mrr"]), 4), "score"),
-        _metric("strategy_d_ndcg", "策略 D NDCG", round(float(strat_d["ndcg"]), 4), "score"),
+        _metric("strategy_d_mrr", "策略 D MRR", round(float(strat_d["mrr"]), 4), "score", ans),
+        _metric("strategy_d_ndcg", "策略 D NDCG", round(float(strat_d["ndcg"]), 4), "score", ans),
     ]
 
 
@@ -322,9 +331,27 @@ def _parse_reproduction(data: dict[str, Any]) -> list[dict[str, Any]]:
     ratio = data.get("variance_ratio")
     containers = data.get("containers", {})
     items: list[dict[str, Any]] = []
-    if isinstance(ratio, (int, float)):
+    if isinstance(ratio, (int, float)) and not isinstance(ratio, bool):
+        plans = [
+            json.loads(
+                data["runs"][name]["snapshot"]["plan"]["input_json"],
+                object_pairs_hook=unique_fields,
+            )
+            for name in ("scaled", "unscaled_control")
+        ]
+        expected = {"dimension": 64, "pairs": 4096, "levels": [-1, 1]}
+        if any(
+            json.dumps(p, sort_keys=True) != json.dumps(expected, sort_keys=True) for p in plans
+        ):
+            return []
         items.append(
-            _metric("variance_ratio", "未缩放/缩放方差比", round(float(ratio), 4), "ratio")
+            _metric(
+                "variance_ratio",
+                "未缩放/缩放方差比",
+                ratio,
+                "ratio",
+                plans[0]["pairs"],
+            )
         )
     if isinstance(containers, dict) and "started" in containers:
         items.append(

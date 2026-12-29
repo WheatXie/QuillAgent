@@ -136,7 +136,8 @@ def test_coverage(archive: ModuleType) -> None:
     result = archive.build_archive()
     assert result["intent"] == "historical_replay"
     coverage = result["coverage"]
-    assert len(coverage) == 28
+    assert len(coverage) == 29
+    assert len(coverage.keys() - {"qasper-evidence-v1"}) == 28
     state = coverage["agent-state-v1"]
     assert state["granularity"] == "aggregate_only"
     assert state["runs"] == []
@@ -194,3 +195,25 @@ def test_lookup() -> None:
     assert [2945, 3395] in clips["H32.convex.center"]["ranges"]
     assert [3170, 3620] in clips["H32.convex.semantic"]["ranges"]
     assert "HCRide" not in json.dumps(clips)
+
+
+def test_qasper_archive(archive: ModuleType) -> None:
+    """历史基线关联两套冻结题次，排除题保留在覆盖分区。"""
+    result = archive.build_archive()
+    entry = result["coverage"]["qasper-evidence-v1"]
+    assert entry["granularity"] == "per_trial"
+    assert entry["historical_source"] == "local_execution"
+    assert entry["historical_metrics"]["recall_delta"]["current"] == 0.013399
+    assert entry["runs"] == ["qasper.body", "qasper.section_context"]
+    for name in entry["runs"]:
+        ledger = result["ledgers"][name]
+        run = ledger["run"]
+        assert run["run_id"] == name
+        assert run["dataset"] == "qasper-dev-v0.3"
+        assert run["comparability_key"] == entry["comparability_key"]
+        assert run["version"] == "0.3.0"
+        assert run["source"] == "frozen_replay"
+        assert ledger["total_trials"] == 1005
+        assert ledger["counts"]["skipped"] == 117
+        assert result["summaries"][name]["eligible"] == 888
+        assert result["summaries"][name]["grading_source"] == "local_execution"
