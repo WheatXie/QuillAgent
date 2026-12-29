@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
 from quill_agent.agent import terminology
-from quill_agent.db.models import Agreement, File, MemoryGate, Project
+from quill_agent.db.models import Agreement, File, MemoryGate, Project, new_id
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.studio.types import Record
 
@@ -294,6 +294,11 @@ async def change(db: AsyncSession, project_id: str, form: Add | Switch | Review)
         db.add(await candidate(db, project_id, form))
     elif isinstance(form, Review):
         await _review(db, project_id, current, form)
+    elif not enabled:
+        # 关闭项目记忆使旧工具回执及审批失效。保留指针供重新打开后审阅和遗忘。
+        project = await db.get_one(Project, project_id)
+        if project.procedures:
+            project.procedures = {**project.procedures, "generation": new_id()}
     await db.flush()
     result = await view(db, project_id)
     await db.commit()

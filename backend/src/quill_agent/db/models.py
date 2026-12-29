@@ -46,6 +46,7 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    procedures: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     memory_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     memory_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # 界面上显示的项目名，用户可改，磁盘目录名不跟着变
@@ -242,6 +243,7 @@ class Message(Base):
     # 这条消息引用了什么：文件 id、文字块 id、标注 id 组成的数组
     refs: Mapped[list[Any]] = mapped_column(JSON, default=list)
     memory_excluded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    procedure_receipt: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     research_context: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
