@@ -27,9 +27,20 @@ from qa_lib.catalog import (
     PAID_PREVIEWS,
     REPO_ROOT,
 )
+from qa_lib.recurrence import review_probes, trace_cases
 from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan, preview_plan
 
-SUBCOMMANDS = ("assessment", "attachments", "gate", "list", "plan", "run", "history", "compare")
+SUBCOMMANDS = (
+    "badcases",
+    "assessment",
+    "attachments",
+    "gate",
+    "list",
+    "plan",
+    "run",
+    "history",
+    "compare",
+)
 
 
 def _print_json(data: Any) -> None:
@@ -48,6 +59,7 @@ def _format_catalog_text() -> str:
         "  ./scripts/qa run --full                        全量逻辑回归（自动覆盖新增测试文件）",
         "  ./scripts/qa run --eval memory-check           运行白名单离线质量评测（0 新增模型 token）",
         "  ./scripts/qa run --eval research-goal --strict  脚本演练与候选门禁",
+        "  ./scripts/qa badcases [--case <id>]             查看失败历史，可按时间顺序重复 --summary",
         "  ./scripts/qa attachments <summary.json>         只读核验所选子集的附件一致性",
         "  ./scripts/qa assessment [--summary <path>]      查看 21 项矩阵并分离清单与质量状态",
         "  ./scripts/qa gate <summary.json>                复核候选报告",
@@ -159,6 +171,18 @@ class _PrivateParser(argparse.ArgumentParser):
         super().error("参数错误，请使用 --help 核对选项与取值类型")
 
 
+def _badcase_args(p_cases: argparse.ArgumentParser) -> None:
+    p_cases.add_argument(
+        "--summary",
+        type=Path,
+        action="append",
+        help="按时间先后重复传入 summary.json，缺省复核固定探针",
+    )
+    p_cases.add_argument("--case", help="案例索引，缺省列出失败案例")
+    p_cases.add_argument("--at", type=int, help="回到第几次观察，从 1 开始")
+    p_cases.add_argument("--json", action="store_true")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = _PrivateParser(prog="./scripts/qa", description="QuillAgent 统一评测与回归入口")
     sub = parser.add_subparsers(dest="command")
@@ -172,6 +196,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_run = sub.add_parser("run", help="按模块/离线评测/全量执行隔离回归")
     _add_selection_args(p_run)
     p_run.add_argument("--strict", action="store_true", help="要求 research-goal 候选门禁通过")
+
+    _badcase_args(sub.add_parser("badcases", help="按匿名案例复算失败历史"))
 
     p_attach = sub.add_parser("attachments", help="只读核验所选子集的附件一致性")
     p_attach.add_argument("summary_path", type=Path)
@@ -460,6 +486,46 @@ def _handle_history(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_badcases(args: argparse.Namespace) -> int:
+    try:
+        if args.summary:
+            if args.at is not None and not 1 <= args.at <= len(args.summary):
+                raise ValueError("invalid_position")
+            packages = [read_attachments(p) for p in args.summary[: args.at]]
+            result = trace_cases(packages, case=args.case)
+        else:
+            result = review_probes(args.case, args.at)
+        if args.json or args.case is not None:
+            _print_json(result)
+        else:
+            print("案例 / 套件 / 策略 / 最近一次变化")
+            for row in result["cases"]:
+                print(row["case"], row["suite"], row["variant"], row["transition"])
+    except (ValueError, OSError) as exc:
+        code = str(exc)
+        return _emit_error(
+            code
+            if code
+            in {
+                "unknown_case",
+                "invalid_position",
+                "probe_mismatch",
+                "missing_identity",
+                "invalid_order",
+                "duplicate_case",
+                "duplicate_run",
+                "unregistered_group",
+                "missing_attachment",
+                "legacy_missing",
+                "empty_selection",
+                "unsafe_path",
+            }
+            else "invalid_evidence",
+            as_json=args.json,
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """命令行主函数。"""
     raw = list(sys.argv[1:] if argv is None else argv)
@@ -471,6 +537,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = _build_parser().parse_args(raw)
     handlers = {
+        "badcases": lambda: _handle_badcases(args),
         "assessment": lambda: _handle_assessment(args),
         "list": lambda: _handle_list(bool(args.json)),
         "plan": lambda: _handle_plan_or_run(args, is_plan=True),
