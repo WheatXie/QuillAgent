@@ -295,19 +295,28 @@ def _chunk_trial(q: Row, r: Row) -> Row:
     require(ids == sorted(set(ids)) and set(ids) <= target)
     idx = next((i for i, g in enumerate(sets) if set(g) <= set(ids)), None)
     require(digest(idx) == digest(r["matched_set_index"]) and r["satisfied"] is (idx is not None))
-    require(type(r["overflow_first"]) is bool and (r["overflow_first"] or r["used_tokens"] <= 1500))
+    _check_window(r, ids, sets)
+    if idx is not None:
+        require(r["badcase_bucket"] is None and r["badcase_detail"] == {})
+        return {"task_id": task, "status": "passed"}
+    return _chunk_failure(task, r, sets, target, ids)
+
+
+def _check_window(r: Row, ids: list[str], sets: list[list[str]]) -> None:
+    require(r["overflow_first"] is (r["used_tokens"] > 1500))
+    require(not r["overflow_first"] or r["truncated_count"] == 1)
+    require(not ids or (r["truncated_count"] > 0 and r["used_tokens"] > 0))
     for axis in ("page", "line"):
         hits, total = r[f"locator_{axis}_hits"], r[f"locator_{axis}_total"]
         require(type(hits) is type(total) is int and 0 <= hits <= total)
     for k in ("evidence_recall", "mrr", "ndcg", "evidence_density"):
         _number(r[k])
+        require(r[k] <= 1)
     rank = r["first_hit_rank"]
-    require((type(rank) is int and 1 <= rank <= 50) if ids else rank is None)
+    require((type(rank) is int and 1 <= rank <= r["retrieved_count"]) if ids else rank is None)
     require(r["evidence_recall"] == _recall(sets, ids) and r["mrr"] == (1 / rank if rank else 0))
-    if idx is not None:
-        require(r["badcase_bucket"] is None and r["badcase_detail"] == {})
-        return {"task_id": task, "status": "passed"}
-    return _chunk_failure(task, r, sets, target, ids)
+    require(bool(ids) == bool(r["ndcg"]) == bool(r["locator_page_total"]))
+    require(not ids or r["truncated_count"] > 1 or rank == 1)
 
 
 def _chunk_failure(
@@ -320,9 +329,9 @@ def _chunk_failure(
     require(bool(witness) and witness == sorted(set(witness)) and set(witness) <= target)
     # 上游未找齐须有缺证依据，预算窗丢失须先证明候选仍有一整组。
     if stage == "context":
-        require(_recall(sets, witness) == 1)
+        require(set(ids) <= set(witness) and _recall(sets, witness) == 1)
     else:
-        require(_recall(sets, list(target - set(witness))) < 1)
+        require(set(ids).isdisjoint(witness) and _recall(sets, list(target - set(witness))) < 1)
     return _grade(task, False, stage, [task, ids, detail, r["used_tokens"]])
 
 

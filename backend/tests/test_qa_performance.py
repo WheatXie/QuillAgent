@@ -106,7 +106,20 @@ def test_chunking_window_and_unjudged_abstention() -> None:
     assert rows["q09"]["status"] == "passed"
     _reject(suite, data | {"parent_target_chars": 1800}, "fingerprint_mismatch")
     _reject(suite, data | {"token_budget": True})
-    row = data["strategies"]["D"]["answer_questions"][6]
+    answers = data["strategies"]["D"]["answer_questions"]
+    for index, mutation in (
+        (6, {"overflow_first": True}),
+        (6, {"overflow_first": True, "used_tokens": 1501, "truncated_count": 2}),
+        (8, {"used_tokens": 0, "truncated_count": 0}),
+        (8, {"retrieved_count": 0, "truncated_count": 0}),
+        (8, {"ndcg": 1.5}),
+        (8, {"evidence_density": 2}),
+    ):
+        original = answers[index]
+        answers[index] = original | mutation
+        _reject(suite, data)
+        answers[index] = original
+    row = answers[6]
     row["badcase_bucket"] = "召回漏检"
     _reject(suite, data)
 
