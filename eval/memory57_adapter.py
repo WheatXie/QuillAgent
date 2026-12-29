@@ -11,6 +11,7 @@ import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from types import SimpleNamespace
 from typing import Literal
 
 from quill_agent.agent import agreements, governance, procedure_review, procedures
@@ -107,12 +108,6 @@ def _visible_signals(
     return tuple(visible), rejected, excluded_project, excluded_future
 
 
-def _task_for_action(action: str) -> str | None:
-    return next(
-        (name for name, actions in procedures.TASKS.items() if action in actions), None
-    )
-
-
 def _review_items(
     snapshot: Snapshot, signals: Sequence[ProductSignal]
 ) -> tuple[tuple[procedure_review.Item, ...], dict[str, int], dict[str, str], int]:
@@ -120,62 +115,42 @@ def _review_items(
     for signal in signals:
         by_behavior[signal.event.behavior].append(signal)
 
+    ledger = procedure_review.Ledger(
+        generation="memory57-snapshot",
+        signals=[
+            procedure_review.Observation(
+                at=row.event.at,
+                message_id=row.event.source_id,
+                signal=row.event.signal,
+                behavior=row.event.behavior,
+            )
+            for row in signals
+        ],
+        decisions=dict(snapshot.approvals),
+    )
+    project = SimpleNamespace(
+        id=snapshot.project_id,
+        # procedure_review._item passes project.memory_version + 1 to derive.
+        memory_version=snapshot.cutoff,
+    )
     items: list[procedure_review.Item] = []
     step_source_counts: dict[str, int] = {}
     step_source_hashes: dict[str, str] = {}
     approval_mismatches = 0
     for behavior, group in by_behavior.items():
-        action = procedures.ACTIONS.get(behavior)
-        if not action:
-            continue
-        task = _task_for_action(action)
-        if not task:
-            continue
-        events = [row.event for row in group]
+        if behavior not in procedures.ACTIONS:
+            raise ValueError("snapshot contains an unknown product behavior")
         sources = [
             row.source for row in group if row.source is not None and _source_matches(row)
         ]
-        stale = len(sources) != len(group)
-        derived = (
-            procedures.derive(
-                events,
-                project_id=snapshot.project_id,
-                # procedures.derive has an exclusive cutoff; snapshot.cutoff is inclusive.
-                cutoff=snapshot.cutoff + 1,
-                task=task,
-            )
-            if not stale
-            else []
-        )
-        conflict = any(row.event.signal == "conflict" for row in group)
-        candidate = next((step for step in derived if step.behavior == behavior), None)
-        is_candidate = candidate is not None
-        status: Literal["observing", "pending", "approved", "conflict", "stale"] = (
-            "stale"
-            if stale
-            else "conflict"
-            if conflict
-            else "pending"
-            if is_candidate
-            else "observing"
-        )
-        item = procedure_review.Item(
-            behavior=behavior,
-            action=action,
-            label=procedure_review.LABELS[action],
-            status=status,
-            sources=sources,
-        )
-        if is_candidate:
-            assert candidate is not None
-            step_source_counts[behavior] = len(candidate.sources)
+        item = procedure_review._item(project, behavior, ledger, sources)
+        if item.status in ("pending", "approved", "rejected", "revoked"):
+            step_source_counts[behavior] = len(item.sources)
             step_source_hashes[behavior] = hashlib.sha256(
-                "\n".join(sorted(candidate.sources)).encode("utf-8")
+                "\n".join(sorted(source.message_id for source in item.sources)).encode("utf-8")
             ).hexdigest()
             decision = snapshot.approvals.get(behavior)
-            if not conflict and decision and decision.stamp == procedure_review._stamp(item):
-                item.status = decision.status
-            elif not conflict and decision is not None:
+            if decision is not None and item.status == "pending":
                 approval_mismatches += 1
         items.append(item)
     return tuple(items), step_source_counts, step_source_hashes, approval_mismatches
@@ -222,9 +197,10 @@ def _fingerprint(
 def prepare_arms(snapshot: Snapshot) -> PreparedArms:
     """Build A/B/C through product prompt mechanisms, with equal input budgets.
 
-    C calls the production proposal function, validates the product approval
-    stamp, and calls the production applicability filter. This function only
-    prepares prompt additions; it never generates or grades a model answer.
+    C calls the product review item builder (which calls procedures.derive),
+    validates the product consent stamp, and calls the applicability filter.
+    This function only prepares prompt additions; it never generates or grades
+    a model answer.
     """
     visible, rejected, excluded_project, excluded_future = _visible_signals(snapshot)
     active = snapshot.agreements.active and snapshot.session_memory_enabled
