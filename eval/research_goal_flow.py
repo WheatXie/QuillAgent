@@ -26,8 +26,6 @@ from state_trials import Row
 SID = "goal"
 PID = "project_main"
 TARGET = "comparison.md"
-
-
 MANUAL = "人工修订\r\n".encode()
 REPLACEMENT = "甲组：样本量修订为 97 人。"
 
@@ -35,7 +33,7 @@ REPLACEMENT = "甲组：样本量修订为 97 人。"
 def _answer(data: Row, name: str) -> str:
     original = data["scripted_answer"]
     if name == "restart":
-        return original.replace("[E1]", "[tmp]").replace("[E2]", "[E1]").replace("[tmp]", "[E2]")
+        return re.sub(r"\[E([12])\]", lambda m: "[E2]" if m[1] == "1" else "[E1]", original)
     return original
 
 
@@ -59,7 +57,7 @@ def _script(data: Row, name: str) -> list[Row]:
     if name == "restart":
         reads.reverse()
     if name == "insufficient":
-        return [{"tool_calls": reads}, {"answer_json": {"evidence_insufficient": True}}]
+        return [{"tool_calls": reads}, {"answer_json": {"answer": "两组院外随访率均为 99%。"}}]
     note = {
         "id": "save",
         "name": "write_note",
@@ -332,6 +330,9 @@ class _Trial:
             "citations": self.citations,
             "trace": _trace(self.events),
             "terminal_confirmed": self.checks["terminal"],
+            "last_event": self.events[-1]["type"]
+            if self.events and self.events[-1]["type"] in {"done", "error"}
+            else None,
             "note_sha256": sha256(actual).hexdigest() if actual is not None else None,
         }
 
@@ -358,6 +359,8 @@ def _trace(events: list[Row]) -> list[Row]:
         for flag in ("ok", "approved"):
             if isinstance(event.get(flag), bool):
                 item[flag] = event[flag]
+        if event.get("error") in {"invalid_citation", "note_exists", "user_rejected"}:
+            item["error"] = event["error"]
         if kind == "tool_result":
             item["registered"] = len(event.get("evidence_ids", []))
         trace.append(item)

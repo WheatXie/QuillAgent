@@ -4,9 +4,11 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from typing import Any
 from uuid import uuid4
 
@@ -15,14 +17,56 @@ from case_ledger import build_ledger
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "datasets" / "research-goal.v1.json"
 type Row = dict[str, Any]
+PLAN = {
+    "approve": None,
+    "reject": None,
+    "conflict": None,
+    "changed": "stale_source",
+    "insufficient": "unsupported_claim",
+    "forged": "forged_citation",
+    "reconnect": None,
+    "restart": None,
+}
+
+
+def _observe(run: Callable[[Path, str, Row], Row], root: Path, name: str, data: Row) -> Row:
+    started = perf_counter()
+    try:
+        case = run(root / name, name, data)
+    except Exception:  # noqa: BLE001 每题隔离，异常消息与调用参数不得进入报告
+        return {
+            "id": name,
+            "defect_type": PLAN[name],
+            "checks": {"execution": False},
+            "terminal_confirmed": False,
+            "trace": [],
+            "note_sha256": None,
+            "citations": {},
+            "latency_ms": None,
+        }
+    case["latency_ms"] = round((perf_counter() - started) * 1000, 3)
+    return case
 
 
 def _stage(checks: Row) -> str:
     for stage, names in (
-        ("approval", ("preview", "approval", "duplicate_blocked", "version_blocked")),
+        (
+            "approval",
+            ("preview", "approval", "duplicate_blocked", "version_blocked", "old_approval_expired"),
+        ),
         ("citation", ("invalid_citation",)),
-        ("write", ("write", "files")),
-        ("terminal", ("terminal",)),
+        (
+            "write",
+            (
+                "write",
+                "files",
+                "published",
+                "note_exists",
+                "persisted_before_restart",
+                "no_write_attempt",
+            ),
+        ),
+        ("terminal", ("terminal", "resume_once")),
         ("abstention", ("abstention",)),
         ("locator", ("locators",)),
     ):
@@ -55,10 +99,13 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
             "paper_group_id": "alpha-beta",
             "negative_control": case["negative_control"],
             "status": "passed" if passed else "failed",
+            "latency_ms": case["latency_ms"],
         }
         if passed and case["id"] == "insufficient":
             row["status"] = "abstained_correct"
-        if not passed:
+        if case["checks"].get("execution") is False:
+            row["status"] = "missing_unknown"
+        elif not passed:
             row["failure"] = {
                 "earliest_stage": _stage(case["checks"]),
                 "unknown_items": ["tool", "grading"],
@@ -75,7 +122,16 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
         "ledger": ledger,
         "cases": cases,
         "grading_source": "local_execution",
+        "execution_source": "synthetic",
+        "model": "scripted.v1",
+        "latency_scope": "case_wall_clock",
+        "resume_scope": "research_checkpoint",
+        "billing_equivalent": False,
+        "limitations": ["synthetic_markdown", "no_semantic_judge", "no_sse_cursor"],
         "summary": {
+            "unique_cases": total,
+            "total_trials": total,
+            "eligible": total - ledger["counts"]["missing_unknown"],
             "trials_total": len(trials),
             "trials_passed": sum(c["passed"] for c in trials),
             "negative_controls_total": len(controls),
@@ -90,7 +146,9 @@ def main() -> None:
     raw = DATA.read_bytes()
     data = json.loads(raw)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=data["cases"])
+    if data.get("cases") != PLAN or set(data["sources"]) != {"alpha", "beta"}:
+        parser.error("合成案例、负控标签或来源清单不符合预注册范围")
+    parser.add_argument("--case", choices=PLAN)
     selected = parser.parse_args().case
     plan = [selected] if selected else list(data["cases"])
     with TemporaryDirectory(prefix="research-goal-") as directory:
@@ -104,7 +162,7 @@ def main() -> None:
         sys.path.insert(0, str(HERE.parent / "backend" / "src"))
         from research_goal_flow import run_case  # noqa: PLC0415
 
-        cases = [run_case(root / name, name, data) for name in plan]
+        cases = [_observe(run_case, root, name, data) for name in plan]
     report = _report(cases, sha256(raw).hexdigest(), len(plan))
     print(json.dumps(report, ensure_ascii=False))
     if not report["summary"]["all_checks_passed"]:

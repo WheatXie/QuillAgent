@@ -7,6 +7,9 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from quill_agent.agent.tools import EvidenceRegistry, ToolContext, execute_tool
 
@@ -55,10 +58,18 @@ def test_approved_comparison_is_bound_to_both_original_passages(tmp_path: Path) 
     assert "样本量" not in json.dumps(report, ensure_ascii=False)
 
 
-def test_decline_conflict_source_change_and_controls_never_publish_a_new_note() -> None:
-    """换版和假引用必须实际触发拦截，同名冲突保留审批期间出现的人工文件。"""
+@pytest.fixture(scope="module")
+def full_report() -> dict[str, Any]:
+    """同一轮验收结果同时用于核对审批、负控和重启。"""
     cli = Path(__file__).resolve().parents[2] / "eval" / "research_goal.py"
-    report = json.loads(subprocess.check_output([sys.executable, str(cli)]))
+    return json.loads(subprocess.check_output([sys.executable, str(cli)]))
+
+
+def test_decline_conflict_source_change_and_controls_never_publish_a_new_note(
+    full_report: dict[str, Any],
+) -> None:
+    """换版和假引用必须实际触发拦截，同名冲突保留审批期间出现的人工文件。"""
+    report = full_report
     cases = {case["id"]: case for case in report["cases"]}
     for name in ("reject", "changed", "insufficient", "forged"):
         assert cases[name]["note_sha256"] is None and cases[name]["terminal_confirmed"]
@@ -70,10 +81,9 @@ def test_decline_conflict_source_change_and_controls_never_publish_a_new_note() 
     assert report["summary"]["negative_controls_caught"] == 3
 
 
-def test_expired_approval_and_restart_cannot_replay_a_write() -> None:
+def test_expired_approval_and_restart_cannot_replay_a_write(full_report: dict[str, Any]) -> None:
     """授权前断开需重新确认，写入后进程切换保留人工改稿和已登记证据。"""
-    cli = Path(__file__).resolve().parents[2] / "eval" / "research_goal.py"
-    report = json.loads(subprocess.check_output([sys.executable, str(cli)]))
+    report = full_report
     cases = {case["id"]: case for case in report["cases"]}
     for name in ("reconnect", "restart"):
         assert cases[name]["checks"]["old_approval_expired"]
@@ -92,17 +102,19 @@ def test_expired_approval_and_restart_cannot_replay_a_write() -> None:
     )
 
 
-def test_grader_flags_real_but_swapped_citations_after_publication(tmp_path: Path) -> None:
-    """合法编号错配由评分器发现，不能误报为工具已拒绝写入。"""
+def _fault(tmp_path: Path, *, invalid_source: bool) -> subprocess.CompletedProcess[bytes]:
     repo = Path(__file__).resolve().parents[2]
     cli = tmp_path / "research_goal.py"
     cli.write_bytes((repo / "eval" / cli.name).read_bytes())
     fixture = tmp_path / "datasets" / "research-goal.v1.json"
     fixture.parent.mkdir()
     data = json.loads((repo / "eval" / "datasets" / fixture.name).read_bytes())
-    data["scripted_answer"] = data["claims"][0] + "[E2]\n" + data["claims"][1] + "[E1]"
+    if invalid_source:
+        data["sources"]["alpha"] = "\x00DO_NOT_LOG"
+    else:
+        data["scripted_answer"] = data["claims"][0] + "[E2]\n" + data["claims"][1] + "[E1]"
     fixture.write_text(json.dumps(data))
-    result = subprocess.run(
+    return subprocess.run(
         [sys.executable, str(cli), "--case", "approve"],
         env={
             **os.environ,
@@ -111,9 +123,24 @@ def test_grader_flags_real_but_swapped_citations_after_publication(tmp_path: Pat
         capture_output=True,
         check=False,
     )
+
+
+def test_grader_flags_real_but_swapped_citations_after_publication(tmp_path: Path) -> None:
+    """合法编号错配由评分器发现，不能误报为工具已拒绝写入。"""
+    result = _fault(tmp_path, invalid_source=False)
     assert result.returncode == 1
     report = json.loads(result.stdout)
     (case,) = report["cases"]
     assert case["checks"]["published"] and case["note_sha256"]
     assert not case["checks"]["locators"] and not case["passed"]
     assert report["ledger"]["rows"][0]["failure"]["earliest_stage"] == "locator"
+
+
+def test_unparseable_source_keeps_the_missing_trial_and_omits_payload(tmp_path: Path) -> None:
+    """运行时缺测仍保留计划分母，不回显异常或原始材料。"""
+    result = _fault(tmp_path, invalid_source=True)
+    assert result.returncode == 1
+    assert b"DO_NOT_LOG" not in result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report["ledger"]["counts"]["missing_unknown"] == 1
+    assert not report["cases"][0]["terminal_confirmed"]
