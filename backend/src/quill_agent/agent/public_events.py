@@ -8,6 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from quill_agent import schemas
 from quill_agent.agent import studio_preview, studio_tools
+from quill_agent.agent.graph import VISION_REPLY
 from quill_agent.agent.tools import NOTE_WRITE_FAILURES
 from quill_agent.errors import MESSAGES
 
@@ -177,24 +178,122 @@ def _tool(event: Event, call_id: str) -> Event:
     }
 
 
-async def public_events(source: AsyncGenerator[Event]) -> AsyncGenerator[Event]:
+_MAX_PAGE = 100_000
+_ACTIVITY_FAILURES = {
+    "tool_not_allowed": "本轮未授权此工具，未执行",
+    "forbidden_file": "文件不在本轮可读范围内",
+    "invalid_arguments": "工具参数不符合要求",
+    "invalid_cursor": "阅读位置已失效，请重新定位",
+    "stale_revision": "文件版本已变化，请重新读取",
+    "not_parsed": "文件尚未解析完成",
+    "corrupted_blocks": "解析结果无法读取，请重新解析",
+    "timeout": "工具请求已超时",
+}
+
+
+def _activity_result(event: Event, projected: Event) -> None:
+    if projected["name"] == studio_tools.NAME and projected["ok"] is True:
+        receipt = _receipt(event)
+        if not receipt or len(set(receipt.accepted_steps)) != len(receipt.accepted_steps):
+            projected.update(
+                ok=False, error="tool_error", summary="无法确认预演的采纳结果，请核对工作副本"
+            )
+    elif projected["ok"] is False and (code := str(event.get("error"))) in _ACTIVITY_FAILURES:
+        projected.update(error=code, summary=_ACTIVITY_FAILURES[code])
+
+
+def _pages(arguments: object) -> dict[str, int]:
+    if not isinstance(arguments, dict):
+        return {}
+    pages: dict[str, int] = {}
+    for field in ("page_start", "page_end"):
+        if field in arguments:
+            value = arguments[field]
+            if type(value) is not int or not 1 <= value <= _MAX_PAGE:
+                return {}
+            pages[field] = value
+    return pages if pages.get("page_start", 1) <= pages.get("page_end", _MAX_PAGE) else {}
+
+
+def _finding(event: Event, projected: Event) -> str | None:
+    if projected["name"] == "list_files":
+        count = event.get("file_count")
+        if type(count) is int and count >= 0:
+            return f"这次列出了 {count} 篇文献" if count else "本次范围内没有文献"
+    if projected["name"] == "search_project":
+        ids = projected["evidence_ids"]
+        if isinstance(ids, list) and ids == event.get("evidence_ids"):
+            return f"这次检索返回 {len(ids)} 条候选" if ids else "这次检索没有返回候选段落"
+    return None
+
+
+class _Activity:
+    """只衔接相邻的已核验结果与实际开始的下一项。"""
+
+    current: tuple[object, object] | None = None
+    finding: tuple[object, str] | None = None
+
+    crop_seen: bool = False
+
+    def accept_crop(self, event: Event) -> bool:
+        if self.crop_seen or event.get("proof") is not VISION_REPLY:
+            return False
+        self.crop_seen = True
+        return True
+
+    def observe(self, event: Event, projected: Event) -> Event | None:
+        previous, self.finding = self.finding, None
+        key = projected.get("name"), projected.get("call_id")
+        active, self.current = self.current, None
+        if projected["type"] == "tool_result":
+            _activity_result(event, projected)
+            if active == key and projected["ok"] is True and (fact := _finding(event, projected)):
+                self.finding = key[0], fact
+        if projected["type"] != "tool_call":
+            return None
+        self.current = key
+        if key[0] == "read_file":
+            projected.update(_pages(event.get("arguments")))
+        action = {"search_project": "检索相关段落", "read_file": "核对原文"}.get(str(key[0]))
+        if previous and action and previous[0] != key[0]:
+            return {
+                "type": "progress",
+                "call_id": projected["call_id"],
+                "message": f"{previous[1]}，接下来{action}。",
+            }
+        return None
+
+
+def _terminal(event: Event, activity: bool) -> list[Event]:
+    if event["type"] == "error":
+        message = str(event.get("message"))
+        if message not in _ERRORS:
+            message = "回答未完成，请检查模型设置与网络连接后重试"
+        return [{"type": "error", "message": message}]
+    turn = _TURN.validate_python(event, strict=True)
+    done: Event = {"type": "done", **turn}
+    # 研究图仅提交一次整段终答，活动流以已提交回执为准。
+    if activity:
+        return [{"type": "text", "delta": turn["assistant"]["content"]}, done]
+    return [done]
+
+
+async def public_events(
+    source: AsyncGenerator[Event], *, activity: bool = False
+) -> AsyncGenerator[Event]:
     """连接内重编上游 call_id。审批关联号由宿主生成，必须原样返回。"""
     ids: dict[str, str] = {}
+    timeline = _Activity() if activity else None
     async with aclosing(source):
         async for event in source:
             kind = event.get("type")
-            if kind == "text" and isinstance(event.get("delta"), str):
+            if kind == "vision_reply" and timeline and timeline.accept_crop(event):
+                yield {"type": "crop_response"}
+            elif not activity and kind == "text" and isinstance(event.get("delta"), str):
                 yield {"type": "text", "delta": event["delta"]}
-            elif kind == "done":
-                yield {"type": "done", **_TURN.validate_python(event, strict=True)}
-            elif kind == "error":
-                message = str(event.get("message"))
-                yield {
-                    "type": "error",
-                    "message": message
-                    if message in _ERRORS
-                    else "回答未完成，请检查模型设置与网络连接后重试",
-                }
+            elif kind in ("done", "error"):
+                for frame in _terminal(event, activity):
+                    yield frame
             elif kind in ("tool_call", "tool_result", "approval_required", "approval_resolved"):
                 call_id = ids.setdefault(str(event.get("call_id")), f"call_{len(ids) + 1}")
                 projected = (
@@ -202,6 +301,8 @@ async def public_events(source: AsyncGenerator[Event]) -> AsyncGenerator[Event]:
                     if kind in ("tool_call", "tool_result")
                     else _approval(event, call_id)
                 )
+                if timeline and (progress := timeline.observe(event, projected)):
+                    yield progress
                 yield projected
                 if projected["type"] == "error":
                     return

@@ -101,6 +101,7 @@ async def create_stream_turn(
     form: schemas.StreamTurn,
     trace: bool = False,
     resumable: bool = False,
+    activity: bool = False,
 ) -> StreamingResponse:
     """跑一轮流式对话，按 SSE 推公开进展、正文和终态。
 
@@ -132,15 +133,16 @@ async def create_stream_turn(
         mode=turn_mode,
         snapshot=snapshot,
     )
+    projected = public_events(source, activity=activity and mode == "agent")
     if resumable:
         run_id, stream = tracing.tracked_stream(
-            service.SessionFactory, session_id, mode, public_events(source), replay.RUN_TIMEOUT
+            service.SessionFactory, session_id, mode, projected, replay.RUN_TIMEOUT
         )
         return replay.start(session_id, run_id, stream)
 
     async def events() -> AsyncIterator[bytes]:
         async with aclosing(
-            tracing.observe(service.SessionFactory, session_id, mode, public_events(source), trace)
+            tracing.observe(service.SessionFactory, session_id, mode, projected, trace)
         ) as stream:
             async for event in stream:
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()

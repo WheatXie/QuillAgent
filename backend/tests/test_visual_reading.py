@@ -97,8 +97,12 @@ def _paper(desk: _StreamEnv) -> dict[str, Any]:
     }
 
 
+@pytest.mark.parametrize("activity", [False, True])
 def test_visual_only_in_first_model_view(
-    desk: _StreamEnv, requests_seen: list[dict[str, Any]], caplog: pytest.LogCaptureFixture
+    activity: bool,
+    desk: _StreamEnv,
+    requests_seen: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """检查实际 HTTP 请求、每个像素及用户可见持久记录。"""
 
@@ -106,8 +110,13 @@ def test_visual_only_in_first_model_view(
         async with _api() as api:
             body = _paper(desk)
             base = f"sessions/{desk.session_id}"
-            response = await api.post(base + "/turns/stream?trace=true", json=body)
+            response = await api.post(
+                base + "/turns/stream", params={"trace": True, "activity": activity}, json=body
+            )
             events = _parse_sse_text(response.raise_for_status().text)
+            visible = [e for e in events if e["type"] != "trace"]
+            assert visible[:-2] == ([{"type": "crop_response"}] if activity else [])
+            assert [e["type"] for e in visible[-2:]] == ["text", "done"]
             assert "合成样例" in events[-1]["assistant"]["content"]
             assert "局部" in events[-1]["assistant"]["content"]
             (request,) = requests_seen
@@ -155,7 +164,8 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
             ]
             for body, expected in cases:
                 path = f"sessions/{desk.session_id}/turns/stream"
-                response = await api.post(path, json=body)
+                response = await api.post(path + "?activity=true", json=body)
+                assert "crop_response" not in response.text
                 done = _parse_sse_text(response.raise_for_status().text)[-1]
                 assert expected in done["assistant"]["content"]
                 assert not requests_seen
@@ -181,9 +191,11 @@ def test_structural_question_ignores_grant(
                 "读取选区里的数值",
             ):
                 response = await api.post(
-                    f"sessions/{desk.session_id}/turns/stream", json=body | {"content": prompt}
+                    f"sessions/{desk.session_id}/turns/stream?activity=true",
+                    json=body | {"content": prompt},
                 )
                 assert _parse_sse_text(response.raise_for_status().text)[-1]["type"] == "done"
+                assert "crop_response" not in response.text
                 assert "image_url" not in str(requests_seen)
                 assert "未提供图像" in str(requests_seen[-1])
         await desk.engine.dispose()
@@ -290,7 +302,8 @@ def test_reject_tools_redirects_retries_and_image_echo(
             body = _paper(desk)
             base = f"sessions/{desk.session_id}"
             path = base + "/turns/stream"
-            result = await api.post(path, json=body)
+            result = await api.post(path + "?activity=true", json=body)
+            assert "crop_response" not in result.text
             assert _parse_sse_text(result.text)[-1]["type"] == "error"
             (first,) = requests_seen
             assert "tools" not in first
