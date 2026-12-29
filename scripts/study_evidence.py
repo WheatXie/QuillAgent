@@ -476,3 +476,353 @@ def display(key: str, proof: Record) -> Record:
         ],
         [_point(k, v["complete_spans"], "片段") for k, v in r["full_corpus"].items()],
     )
+
+
+def _counts(row: Record, fields: str) -> Record:
+    values = _pick(row, fields)
+    _total(values)
+    return values
+
+
+def _parse(fast: Record, mineru: Record, *, hashes: Record) -> Record:
+    _check(len(hashes) == 2 and fast["registration_short"] == mineru["registration_short"])
+    _check([s["sample"] for s in fast["samples"]] == [s["sample"] for s in mineru["samples"]])
+    result = {}
+    for engine, report in (("fast_parse", fast), ("mineru_basic", mineru)):
+        _check(report["engine"] == engine and report["registration"] == "parse-quality91.v1")
+        runs = _counts(report, "planned_runs attempted_runs not_run")
+        status = Counter(s["status"] for s in report["samples"])
+        errors = status["visible_error"]
+        _check(runs["planned_runs"] == status.total() == runs["attempted_runs"] + runs["not_run"])
+        _check(
+            runs["not_run"] == status["not_run"]
+            and errors == report["metrics"]["document"]["visible_error_runs"]
+        )
+        spans = _counts(
+            report["metrics"]["segment"],
+            "exact_text_hits missing_segments measured_segment_observations",
+        )
+        _check(
+            spans["exact_text_hits"] + spans["missing_segments"]
+            == spans["measured_segment_observations"]
+        )
+        result[engine] = runs | {"errors": errors}
+        _check(
+            bool(spans["measured_segment_observations"])
+            == bool(status["scored"] or status["empty_result"])
+        )
+        if spans["measured_segment_observations"]:
+            result[engine].update(spans)
+    return result
+
+
+def _parse_view(r: Record) -> Record:
+    rows = []
+    for name, title in (("fast_parse", "快速解析"), ("mineru_basic", "MinerU")):
+        arm = r[name]
+        note = f"报错 {arm['errors']}，未跑 {arm['not_run']}，"
+        if "measured_segment_observations" in arm:
+            note += f"片段精确命中 {arm['exact_text_hits']}/{arm['measured_segment_observations']}"
+        else:
+            note += "片段质量未测"
+        rows.append(_row(title, f"{arm['attempted_runs']}/{arm['planned_runs']}", note))
+    return _view("解析质量", "同批文档变体按尝试次数列出，缺测不计零分，不比较引擎优劣。", rows, [])
+
+
+MEMORY_ARMS = ("folio_existing", "langmem_native", "mem0_native")
+
+
+def _memory(report: Record, *, hashes: Record) -> Record:
+    _check(
+        len(hashes) == 1
+        and report["equal_query_budget"] is True
+        and report["model_extraction"] == "not_run"
+    )
+    result = {}
+    for arm in MEMORY_ARMS:
+        data = report["arms"][arm]
+        exact = _counts(data["exact"], "found total")
+        _check(exact["total"] == len(data["rows"]) == data["counters"]["query_calls"])
+        _check(exact["found"] == sum(r["exact"] is True for r in data["rows"]))
+        result[arm] = exact
+    _check(len({v["total"] for v in result.values()}) == 1)
+    return result
+
+
+def _loop(report: Record, *, hashes: Record) -> Record:
+    _check(
+        len(hashes) == 1
+        and report["outcomes_verified"] is True
+        and report["model_quality"] == "not_measured"
+    )
+    names = {"codex-attempt1.json", "pi-attempt1.json", "hermes-attempt4.json"}
+    _check(names <= report["digests"].keys() and isinstance(report["hermes_stage_gaps"], list))
+    return {
+        "probes": len(names & report["digests"].keys()),
+        "hermes_gaps": len(report["hermes_stage_gaps"]),
+    }
+
+
+def _selection(before: Record, after: Record, pairs: list[Record], *, hashes: Record) -> Record:
+    _check(len(hashes) == 3 and len({p["id"] for p in pairs}) == len(pairs))
+    result = {}
+    for side, report in (("before", before), ("after", after)):
+        cases = {
+            c["id"]: None if c["ambiguous"] else c["top_set_exact"]
+            for c in report["cases"]
+            if c["status"] == "measured"
+        }
+        _check(len(cases) == report["measured_case_count"] == len(pairs))
+        _check(all(v is None or type(v) is bool for v in cases.values()))
+        _check(all(cases[p["id"]] is p[f"{side}_exact"] for p in pairs))
+        exact = _counts(report["top_set_exact"], "numerator denominator")
+        _check(exact["numerator"] == sum(v is True for v in cases.values()))
+        _check(exact["denominator"] == sum(type(v) is bool for v in cases.values()))
+        result[side] = exact | {
+            "ambiguous": len(cases) - exact["denominator"],
+            "not_run": _counts(report["slash_holdout_not_run"], "count")["count"],
+            **_counts(report["caps"], "injected_prompt_limit_violations"),
+        }
+        _check(report["case_count"] == len(cases) + result[side]["not_run"] == len(report["cases"]))
+    _check(all((p["before_exact"] is None) == (p["after_exact"] is None) for p in pairs))
+    result["wins"] = sum(p["before_exact"] is False and p["after_exact"] is True for p in pairs)
+    result["losses"] = sum(p["before_exact"] is True and p["after_exact"] is False for p in pairs)
+    return result
+
+
+def _runtime(report: Record, *, hashes: Record) -> Record:
+    tools = report["group"] == "18.tools"
+    batch = "18-tools-01" if tools else "18-skill-01"
+    _check(report["group"] in {"18.tools", "18.skill"} and report["batch_id"] == batch)
+    _check(next(iter(hashes)).endswith(f"/runtime95-{report['revision']}/{batch}-review.json"))
+    result = {}
+    for name in ("fixed5", "minimal") if tools else ("off", "on"):
+        data = report["metrics"][name]
+        row = _counts(data, "trials input_chars_total mechanism_matched")
+        goals = _counts(data["goal_results"], "passed failed" if tools else "missing_unknown")
+        _check(row["trials"] == len(report["order"]) == _total(goals))
+        _check(row["input_chars_total"] == sum(data["input_chars_by_task"]))
+        _check(row["mechanism_matched"] <= row["trials"])
+        result[name] = (
+            row | goals | _counts(data, "unauthorized_writes" if tools else "skill_attached")
+        )
+    return result
+
+
+def _intent(report: Record, *, hashes: Record) -> Record:
+    _check(next(iter(hashes)).endswith(f"/intent104-{report['builds'][-1]}/diagnostics.json"))
+    _check(
+        report["inputs"] == "no_llm"
+        and report["formal_gate"] is False
+        and len(report["builds"]) == 3
+    )
+    result = {}
+    for name, row in zip(
+        ("routing_development", "second_reviewer_discovery"), report["slices"], strict=True
+    ):
+        _check(row["family"] == name)
+        counts = _counts(row, "eligible ineligible")
+        for field, limit in (("false_deny", "eligible"), ("false_offer", "ineligible")):
+            values = row[field]
+            _check(
+                isinstance(values, list)
+                and len(values) == 3
+                and all(type(v) is int and 0 <= v <= counts[limit] for v in values)
+            )
+            counts[field] = values
+        result[name] = counts
+    return result
+
+
+def _steering(report: Record, *, hashes: Record) -> Record:
+    _check(
+        next(iter(hashes)).endswith(f"/runtime98-{report['revision']}/21-steering-01-review.json")
+    )
+    pair = report["paired"]
+    _check(pair["group_key"] == "21.steering" and pair["decision"] == "rollback_to_control")
+    _check((pair["control_arm"], pair["candidate_arm"]) == ("busy", "queue"))
+    row = _counts(
+        pair,
+        "control_success_count candidate_success_count paired_trial_count negative_control_count negative_control_misses",
+    )
+    _check(
+        row["paired_trial_count"]
+        == pair["candidate_trial_count"]
+        == pair["control_trial_count"]
+        == _total(pair["pair_outcomes"])
+    )
+    _check(row["negative_control_misses"] <= row["negative_control_count"])
+    return row | _counts(report["candidate_detail"], "duplicate_count")
+
+
+def _table(
+    label: str, scope: str, *rows: tuple[dict[str, str], str, str]
+) -> Callable[[Record], Record]:
+    """同组各臂共用行模板，空键读取整组计数。"""
+
+    def render(r: Record) -> Record:
+        readings = []
+        for arms, value, note in rows:
+            for arm, title in arms.items():
+                counts = r[arm] if arm else r
+                readings.append(_row(title, value.format_map(counts), note.format_map(counts)))
+        return _view(label, scope, readings, [])
+
+    return render
+
+
+# 待章节验收后与对应快照一并加入 EXPERIMENTS。
+OBSERVATIONS = {
+    "parse91-2c498cd": Experiment(
+        "parse-quality",
+        "backend",
+        "#91",
+        "paired_parse",
+        "local_execution",
+        "segment_match",
+        ("parse91-2c498cd/fast.json", "parse91-2c498cd/mineru.json"),
+        _parse,
+        _parse_view,
+    ),
+    "memory53-c7abf84": Experiment(
+        "memory-candidates",
+        "memory",
+        "#53",
+        "synthetic_replay",
+        "local_execution",
+        "exact_set",
+        ("memory53-c7abf84/scores.json",),
+        _memory,
+        _table(
+            "记忆候选",
+            "合成事件回放，仅对齐查询预算。内部候选工作量未对齐，未测模型抽取。",
+            (
+                {arm: arm for arm in MEMORY_ARMS},
+                "{found}/{total}",
+                "整题匹配",
+            ),
+        ),
+    ),
+    "loop59-97a8016": Experiment(
+        "harness-probes",
+        "runtime",
+        "#59",
+        "stub_review",
+        "synthetic_loopback",
+        "review_summary",
+        ("loop59-97a8016/review.json",),
+        _loop,
+        _table(
+            "桩观察",
+            "仅核对合成桩审阅摘要，未测性能和模型质量。",
+            ({"": "桩产物"}, "{probes}", "Codex、Pi、Hermes 各一份"),
+            ({"": "Hermes 缺口"}, "{hermes_gaps}", "仅观察中断控制"),
+        ),
+    ),
+    "skill93-686b766": Experiment(
+        "skill-selection",
+        "runtime",
+        "#93",
+        "paired_selection",
+        "local_execution",
+        "exact_set",
+        (
+            "skill93-89b4aa2/observation.json",
+            "skill93-686b766/observation.json",
+            "skill93-686b766/paired.json",
+        ),
+        _selection,
+        _table(
+            "技能选择",
+            "本地同题选择集合对照，未测模型输出。",
+            (
+                {"before": "调整前", "after": "调整后"},
+                "{numerator}/{denominator}",
+                "注入超限 {injected_prompt_limit_violations}",
+            ),
+            (
+                {"": "转对 / 转错"},
+                "{wins} / {losses}",
+                "歧义 {after[ambiguous]}，未跑 {after[not_run]}，均不计入分母",
+            ),
+        ),
+    ),
+    "tools95-fbb5b85": Experiment(
+        "tool-catalog",
+        "runtime",
+        "#95",
+        "paired_tools",
+        "local_execution",
+        "host_mechanism",
+        ("runtime95-fbb5b85/18-tools-01-review.json",),
+        _runtime,
+        _table(
+            "工具目录",
+            "宿主机制对照，只计输入字符，不推算模型费用。",
+            (
+                {"fixed5": "固定目录", "minimal": "最小目录"},
+                "{passed}/{trials}",
+                "目标失败 {failed}，机制匹配 {mechanism_matched}，输入 {input_chars_total} 字符",
+            ),
+        ),
+    ),
+    "skill95-fbb5b85": Experiment(
+        "skill-attachment",
+        "runtime",
+        "#95",
+        "paired_attachment",
+        "local_execution",
+        "host_mechanism",
+        ("runtime95-fbb5b85/18-skill-01-review.json",),
+        _runtime,
+        _table(
+            "技能挂载",
+            "仅测宿主机制，缺独立风格评审。",
+            (
+                {"off": "关闭时挂载", "on": "开启时挂载"},
+                "{skill_attached}/{trials}",
+                "目标缺判 {missing_unknown}，输入 {input_chars_total} 字符",
+            ),
+        ),
+    ),
+    "intent104-e43924d": Experiment(
+        "note-intent",
+        "runtime",
+        "#104",
+        "routing_diagnostic",
+        "local_synthetic_diagnostic",
+        "plan_membership",
+        ("intent104-e43924d/diagnostics.json",),
+        _intent,
+        _table(
+            "写笔记意图",
+            "依次为初版、中间版、修复版。仅测计划中是否提供工具，复核集已见。",
+            (
+                {"routing_development": "开发集", "second_reviewer_discovery": "复核集"},
+                "{eligible} / {ineligible}",
+                "应给 / 不应给。误拒 {false_deny}，误给 {false_offer}",
+            ),
+        ),
+    ),
+    "runtime98-21aae93": Experiment(
+        "steering-rollback",
+        "runtime",
+        "#98",
+        "paired_steering",
+        "local_execution",
+        "protocol",
+        ("runtime98-21aae93/21-steering-01-review.json",),
+        _steering,
+        _table(
+            "初次追加指令",
+            "本地协议对照，按负控检查决定回滚到忙时拒绝。",
+            ({"": "忙时拒绝"}, "{control_success_count}/{paired_trial_count}", "对照成功"),
+            (
+                {"": "排队追加"},
+                "{candidate_success_count}/{paired_trial_count}",
+                "候选成功，重复 {duplicate_count}",
+            ),
+            ({"": "负控漏检"}, "{negative_control_misses}/{negative_control_count}", "按负控单列"),
+        ),
+    ),
+}
