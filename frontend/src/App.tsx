@@ -781,6 +781,7 @@ function Shell() {
 
   const activeKey = useOutlineSpy({
     viewport,
+    readerPage,
     payload: blocks,
     rows,
     enabled: rows.length > 0,
