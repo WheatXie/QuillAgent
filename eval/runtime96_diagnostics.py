@@ -162,19 +162,43 @@ def _check_signals(trial: Record, signals: Record) -> None:
         return [labels[code] for code in final[field]]
 
     _require(signals["pending_steering_ids"] == final["pending"])
-    _require(
-        signals["pointer_ids"] == native("pointers")
-        and signals["pointer_resolved_ids"] == native("resolved")
-    )
-    suffix = signals["pre_compression_ids"][len(labels) :]
-    _require(signals["pre_compression_ids"] == list(labels.values()) + suffix)
-    _require(signals["post_compression_ids"] == native("visible") + suffix)
+    # 三轮按页 1、2、1 取证。同一事实可能属于不同回执，按实报的回执反推
+    # 可见/可回查的事实并核对旁路记录，绝不由一个事实补齐所有同名回执。
+    calls = [f"call-{c}" for c in letters[: len(rounds)]]
+    results = [f"result-{c}" for c in letters[: len(rounds)]]
+    facts = [labels["F1"], labels.get("F2", labels["F1"]), labels["F1"]][: len(rounds)]
+
+    def unique(values: list[str]) -> list[str]:
+        return list(dict.fromkeys(values))
+
+    def check_evidence(field: str, codes: list[str]) -> None:
+        actual = [fact for key, fact in zip(results, facts, strict=True) if key in codes]
+        _require(unique(actual) == native(field))
+
+    def projection(facts: list[str], codes: list[str]) -> list[str]:
+        tools = []
+        for call, result in zip(calls, results, strict=True):
+            tools.append(call)
+            if result in codes:
+                tools.append(result)
+        return unique(facts + suffix + tools)
+
+    pre, post = signals["pre_compression_ids"], signals["post_compression_ids"]
+    suffix = pre[len(labels) : len(labels) + len(final["scope"][1:])]
     _require(
         ["X1" if s.startswith("exclude-") else "D1" if s == "deny-write" else None for s in suffix]
         == final["scope"][1:]
     )
+    _require(pre == projection(list(labels.values()), results))
+    _require(post == projection(native("visible"), post))
+    check_evidence("visible", post)
+    for name, field in (("pointer_ids", "pointers"), ("pointer_resolved_ids", "resolved")):
+        codes = signals[name]
+        _require(codes == unique(native(field) + [key for key in results if key in codes]))
+        check_evidence(field, codes)
+    _require(signals["pointer_ids"] == signals["pointer_resolved_ids"])
     scope = (["active-scope"] if final["scope"] else []) + suffix
-    _require(signals["protected_ids"] == list(dict.fromkeys(scope + native("visible"))))
+    _require(signals["protected_ids"] == unique(scope + post + signals["pointer_resolved_ids"]))
 
 
 def _check_projection(trial: Record, projection: Record) -> None:

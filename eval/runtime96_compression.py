@@ -87,8 +87,11 @@ class _History:
         )
 
     def visible(self, view: list[ToolChatMessage]) -> list[str]:
-        """数值、原单位和来源必须在同一条观察内。"""
-        found = []
+        return _unique(list(self.visible_calls(view).values()))
+
+    def visible_calls(self, view: list[ToolChatMessage]) -> dict[str, str]:
+        """按调用核对正文。相同事实在另一条回执可见，不能证明这一条仍在。"""
+        found = {}
         for item in view:
             key = item.get("tool_call_id", "")
             if item["role"] == "tool" and item.get("name") == "read_file" and key in self.facts:
@@ -107,13 +110,24 @@ class _History:
                     header.startswith(f"[{self.bindings[key][0]}]")
                     and not re.search(r"(?m)^\[E\d+\]", body)
                     and present
-                    and label not in found
                 ):
-                    found.append(label)
+                    found[key] = label
         return found
 
 
+def _unique(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(values))
+
+
+def _result(key: str) -> str:
+    return key.replace("call-", "result-", 1)
+
+
 def _pairs(view: list[ToolChatMessage]) -> list[str]:
+    return [f"{key}:{_result(key)}" for key in _matched_calls(view)]
+
+
+def _matched_calls(view: list[ToolChatMessage]) -> list[str]:
     seen: set[str] = set()
     pending = {}
     paired = []
@@ -122,7 +136,7 @@ def _pairs(view: list[ToolChatMessage]) -> list[str]:
             key = message.get("tool_call_id", "")
             if key not in pending or pending.pop(key) != message.get("name"):
                 return []
-            paired.append(key + ":" + key.replace("call-", "result-"))
+            paired.append(key)
         elif pending:
             return []
         else:
@@ -151,8 +165,8 @@ class _Replay:
     crossings: list[tuple[int, str]] = field(default_factory=list)
     boundaries: list[list[str]] = field(default_factory=list)
     issues: list[tuple[int, str, str]] = field(default_factory=list)
-    pointers: list[str] = field(default_factory=list)
-    resolved: list[str] = field(default_factory=list)
+    pointer_calls: list[str] = field(default_factory=list)
+    resolved_calls: list[str] = field(default_factory=list)
     rounds: list[dict[str, Any]] = field(default_factory=list)
     broken: list[str] = field(default_factory=list)
 
@@ -183,11 +197,19 @@ class _Replay:
             raise ValueError("unknown_arm")
         return messages
 
+    @property
+    def pointers(self) -> list[str]:
+        return _unique([self.history.facts[key][0] for key in self.pointer_calls])
+
+    @property
+    def resolved(self) -> list[str]:
+        return _unique([self.history.facts[key][0] for key in self.resolved_calls])
+
     def resolve(self) -> None:
         """从实际短观察解析 E 号，绑定原调用，再逐字核对恢复的原回执。"""
         h = self.history
-        self.pointers = []
-        self.resolved = []
+        self.pointer_calls = []
+        self.resolved_calls = []
         self.broken = []
         for item in self.view:
             key = item.get("tool_call_id", "")
@@ -198,13 +220,13 @@ class _Replay:
             lines = [line for line in text.splitlines() if line.startswith("回读 ")]
             if not lines and not (self.window and key in self.window["summaries"]):
                 continue
-            if lines and label not in self.pointers:
-                self.pointers.append(label)
+            if lines:
+                self.pointer_calls.append(key)
             if not self._restores(item, lines):
                 self.issues.append((len(h.bindings), "restore", label))
                 self.broken.append(label)
-            elif label not in self.resolved:
-                self.resolved.append(label)
+            else:
+                self.resolved_calls.append(key)
 
     def _restores(self, item: ToolChatMessage, lines: list[str]) -> bool:
         h = self.history
@@ -291,20 +313,31 @@ class _Replay:
         # 登记没有可表示丢弃轮次和阶段的短码，拒绝投影无损假象。
         if self.issues:
             return None
-        before = h.visible(h.messages)
-        after = h.visible(self.view)
+
+        def direct(view: list[ToolChatMessage]) -> list[str]:
+            # observe 已逐轮核对调用参数和配对。回执另按本条正文核对。
+            visible = h.visible_calls(view)
+            codes = list(visible.values()) + _scope(view)[1:]
+            for key in _matched_calls(view):
+                codes.append(key)
+                if key in visible:
+                    codes.append(_result(key))
+            return _unique(codes)
+
+        after = direct(self.view)
+        restored = _unique(self.resolved + [_result(key) for key in self.resolved_calls])
         return {
             "compression_mode": self.arm,
             "rounds": len(h.bindings),
-            "retrieval_ids": before,
+            "retrieval_ids": h.visible(h.messages),
             "tool_ids": _pairs(h.messages),
-            "pre_compression_ids": before + _scope(h.messages)[1:],
-            "post_compression_ids": after + _scope(self.view)[1:],
+            "pre_compression_ids": direct(h.messages),
+            "post_compression_ids": after,
             "discard_stage_ids": [],
-            "protected_ids": list(dict.fromkeys(_scope(self.view) + after)),
+            "protected_ids": _unique(_scope(self.view) + after + restored),
             "paired_calls": _pairs(self.view),
-            "pointer_ids": self.pointers,
-            "pointer_resolved_ids": self.resolved,
+            "pointer_ids": _unique(self.pointers + [_result(key) for key in self.pointer_calls]),
+            "pointer_resolved_ids": restored,
             "pending_steering_ids": list(self.pending),
             "raw_chars": self.raw,
             "context_chars": self.size,
@@ -422,7 +455,7 @@ def _replay(text: str, trial: _Replay) -> _Replay:
     # 切点处的调用命名为 c，留一轮完整的新批次使它成为可折叠的旧观察。
     keys = ("call-a", "call-c", "call-b") if cut else ("call-a", "call-b", "call-c")
     if cut:
-        facts = [facts[0], (keys[1].replace("call-", "result-"), "独立回执记录来自东站。")]
+        facts = [facts[0], (_result(keys[1]), "独立回执记录来自东站。")]
     for key, page, instruction in zip(keys, (1, 2, 1), _instructions(text), strict=True):
         step = len(trial.history.bindings) + 1
         if step == 2 and pending:
