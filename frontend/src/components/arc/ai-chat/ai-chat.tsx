@@ -68,6 +68,7 @@ import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
   api,
+  type Message,
   type NormalizedBox,
   type ResearchContext,
   type RunDetail,
@@ -93,6 +94,7 @@ import {
   type SteeringEntry,
   type SteeringState,
 } from "@/shell/runControl";
+import { toChatModel } from "@/shell/modelMarks";
 import { mergeTrace } from "@/shell/runTrace";
 import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
 import { RunArchive } from "@/shell/useRunArchive";
@@ -280,7 +282,13 @@ export interface ChatSuggestion {
 /** One event of a reply stream. Text can arrive in any chunk size; the chat paces the reveal. */
 export type ChatStreamEvent =
   | Exclude<ResumableStreamEvent, { type: "done" }>
-  | { type: "saved"; assistantId: string; team?: ResearchContext["team"]; resumed?: boolean }
+  | {
+      type: "saved";
+      assistantId: string;
+      model?: string | null;
+      team?: ResearchContext["team"];
+      resumed?: boolean;
+    }
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
   | { type: "sources"; sources: ChatSource[] }
@@ -640,20 +648,6 @@ function useHeightFlip(ref: React.RefObject<HTMLElement | null>, key: string, re
 }
 
 /* ------------------------------------------------------------------ marks */
-
-function UnconfiguredMark({ title = "模型", ...rest }: ChatMarkProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" role="img" aria-label={title} {...rest}>
-      <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.75" />
-      <circle cx="12" cy="12" r="2.25" fill="currentColor" />
-    </svg>
-  );
-}
-
-function makeFallbackModel(id: string): ChatModel {
-  const trimmed = id.trim();
-  return { id: trimmed, name: trimmed || "未配置模型", mark: UnconfiguredMark };
-}
 
 function ModelMark({ model, className }: { model: ChatModel; className?: string }) {
   const Mark = model.mark;
@@ -2496,12 +2490,7 @@ function replyToMessage(reply: ThreadReply): AiChatMessage {
 }
 
 /** Turns a plain message list into the linked turn list the component walks. */
-function threadFromMessages(
-  messages: AiChatMessage[],
-  model: string,
-  prefix: string,
-  playLast = false,
-): Thread {
+function threadFromMessages(messages: AiChatMessage[], prefix: string, playModel?: string): Thread {
   const turns: Record<string, TurnRecord> = {};
   let root: string | null = null;
   let last: TurnVersion | null = null;
@@ -2515,11 +2504,11 @@ function threadFromMessages(
         prompt: message.content,
         attachments: message.attachments,
         meta: message.meta,
-        reply: newReply(`${prefix}-r${index}`, model),
+        reply: newReply(`${prefix}-r${index}`, playModel ?? ""),
         next: null,
       };
       // 历史中未得到回答的问题不应显示为仍在推理，也不能自动重发。
-      if (!playLast || position !== messages.length - 1) {
+      if (!playModel || position !== messages.length - 1) {
         version.reply.status = "unanswered";
         version.reply.streamDone = true;
       }
@@ -2532,7 +2521,7 @@ function threadFromMessages(
       last.reply = {
         ...last.reply,
         id: message.id ?? last.reply.id,
-        model: message.model ?? model,
+        model: message.model ?? "",
         status: message.status ?? "done",
         text: message.content,
         shown: message.content.length,
@@ -2708,7 +2697,7 @@ export function AiChat({
   const model = selectedChatModel(models, modelId);
   const hasSendableModel = Boolean(respond && model?.id.trim());
   const resolveModel = useCallback(
-    (id: string) => resolveChatModel(id, models, makeFallbackModel),
+    (id: string) => resolveChatModel(id, models, toChatModel),
     [models],
   );
 
@@ -2717,10 +2706,9 @@ export function AiChat({
       id: item.id,
       title: item.title,
       group: item.group ?? "更早",
-      thread: threadFromMessages(item.messages, defaultModel ?? models[0]?.id ?? "", item.id),
+      thread: threadFromMessages(item.messages, item.id),
     }));
 
-    const fallbackModel = defaultModel ?? models[0]?.id ?? "";
     let current: Chat;
     if (initialMessages?.length) {
       const firstUser = initialMessages.find((message) => message.role === "user")?.content ?? "";
@@ -2730,9 +2718,8 @@ export function AiChat({
         group: "今天",
         thread: threadFromMessages(
           initialMessages,
-          model?.id ?? fallbackModel,
           "initial",
-          Boolean(autoPlay && hasSendableModel),
+          autoPlay && hasSendableModel ? model?.id : undefined,
         ),
       };
     } else {
@@ -2754,17 +2741,16 @@ export function AiChat({
     const known = new Set(seeded.map((item) => item.id));
     const missing = history.filter((item) => !known.has(item.id));
     if (!missing.length) return seeded;
-    const fallback = defaultModel ?? models[0]?.id ?? "";
     return [
       ...seeded,
       ...missing.map((item) => ({
         id: item.id,
         title: item.title,
         group: item.group ?? "更早",
-        thread: threadFromMessages(item.messages, fallback, item.id),
+        thread: threadFromMessages(item.messages, item.id),
       })),
     ];
-  }, [seeded, history, defaultModel, models]);
+  }, [seeded, history]);
 
   const [activeId, setActiveId] = useState(() => chats[0].id);
   const chatsRef = useRef(chats);
@@ -2898,7 +2884,7 @@ export function AiChat({
                   id: chatId,
                   title: titleProp || item.title,
                   thread: shouldHydrate
-                    ? threadFromMessages(initialMessages ?? [], modelId, chatId)
+                    ? threadFromMessages(initialMessages ?? [], chatId)
                     : item.thread,
                 };
               }),
@@ -2930,7 +2916,7 @@ export function AiChat({
               ...item,
               title: nextTitle,
               thread: shouldHydrate
-                ? threadFromMessages(initialMessages ?? [], modelId, chatId)
+                ? threadFromMessages(initialMessages ?? [], chatId)
                 : item.thread,
             };
           }),
@@ -2942,7 +2928,7 @@ export function AiChat({
           title: titleProp ?? "",
           group: "今天",
           thread: initialMessages?.length
-            ? threadFromMessages(initialMessages, modelId, chatId)
+            ? threadFromMessages(initialMessages, chatId)
             : EMPTY_THREAD,
         };
         setChats((prev) => [nextChat, ...prev]);
@@ -3453,6 +3439,7 @@ export function AiChat({
           patch((current) => ({
             ...current,
             assistantId: event.assistantId,
+            model: event.model === undefined ? current.model : (event.model ?? ""),
             team: event.team,
             resumed: !!resumeId || event.resumed,
             stopping: false,
@@ -3940,14 +3927,13 @@ export function AiChat({
         const detail = detailRes.status === "fulfilled" ? detailRes.value : null;
         const steerItems = steerRes.status === "fulfilled" ? steerRes.value : null;
 
-        let persistedAssistant: { id: string; content: string } | null = null;
+        let persistedAssistant: Message | undefined;
         if (detail?.assistant_id) {
           try {
             const rows = await api.listMessages(sid, AbortSignal.timeout(6000));
-            const hit = rows.find(
+            persistedAssistant = rows.find(
               (row) => row.role === "assistant" && row.id === detail.assistant_id,
             );
-            if (hit) persistedAssistant = { id: hit.id, content: hit.content };
           } catch {
             // 忽略读取失败，保留已有核对信息
           }
@@ -3975,6 +3961,7 @@ export function AiChat({
                 ...current,
                 trace: detail,
                 assistantId: persistedAssistant.id,
+                model: persistedAssistant.model_id ?? "",
                 text: persistedAssistant.content,
                 shown: persistedAssistant.content.length,
                 status: "done",

@@ -371,14 +371,14 @@ test("本轮只读快照隔离：全项目保留活动文件但不锁死单篇�
 });
 
 test("#54 空模型列表兜底：不返回 undefined、不回落 demo 模型、历史回答安全展示", () => {
-  const fallback = (id) => ({ id, name: id || "未配置模型" });
+  const fallback = (id) => ({ id, name: id || "未记录模型" });
   const configured = { id: "qwen3-32b", name: "Qwen" };
   const sameId = { id: "claude-opus-5-5", name: "自定义模型" };
 
-  assert.deepEqual(resolveChatModel("", [], fallback), { id: "", name: "未配置模型" });
+  assert.deepEqual(resolveChatModel("", [], fallback), { id: "", name: "未记录模型" });
   assert.deepEqual(resolveChatModel(sameId.id, [], fallback), { id: sameId.id, name: sameId.id });
   assert.equal(resolveChatModel(sameId.id, [configured, sameId], fallback), sameId);
-  assert.equal(resolveChatModel("", [configured], fallback), configured);
+  assert.deepEqual(resolveChatModel("", [configured], fallback), fallback(""));
   assert.equal(
     resolveChatModel("deepseek-reasoner", [configured], fallback).name,
     "deepseek-reasoner",

@@ -277,6 +277,7 @@ export interface Message {
   id: string;
   session_id: string;
   role: MessageRole;
+  model_id?: string | null;
   content: string;
   refs: MessageRef[];
   research_context?: ResearchContext | null;
