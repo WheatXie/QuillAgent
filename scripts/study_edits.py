@@ -143,6 +143,11 @@ QUESTION = re.compile(
     r"where|why|how|what|which|question|prompt)(?=[\s：:？?]|$)",
     re.I,
 )
+# 中文标题常省略问号，疑问词也不靠空格分词。正文和折叠题仍用原规则。
+HEADING_QUESTION = re.compile(
+    r"(?<!无论)(?<!不管)(?:如何|为何|怎么|怎样|是否|能否|可否|是不是|有没有|"
+    r"哪[里个些种]|什么|谁|(?<!任)何时)"
+)
 HEADINGS = {"h1", "h2", "h3", "h4"}
 BODY = {"p", "li", "dd", "dt", "blockquote", "pre", "small", "td", "th", "figcaption", "svg"}
 INLINE = {"", "b", "strong", "i", "span", "small", "em", "u", "br"}
@@ -214,7 +219,7 @@ def classify(node: "Node", title: "Node") -> tuple[str, list[str]]:
         role = "title" if node is title else "heading"
     reasons = [role] if role in {"title", "heading", "summary"} else []
     raw = node.plain()
-    if QUESTION.search(raw):
+    if QUESTION.search(raw) or (node.tag in HEADINGS and HEADING_QUESTION.search(raw)):
         reasons.append("question")
     if policy.FRONTEND.search(raw):
         reasons.append("filter")

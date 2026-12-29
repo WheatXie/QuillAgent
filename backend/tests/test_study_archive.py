@@ -233,6 +233,22 @@ def test_editorial_queue_is_anonymous_and_updates_title_in_both_places() -> None
     assert after["edits"] == queue and html != new
 
 
+def test_chinese_questions_without_spacing_are_heading_only() -> None:
+    """行内样式不切断疑问词，正文过渡语及折叠题保持原分类。"""
+    page = (
+        '<article id="m01"><h1>索引是什<b>么</b></h1>'
+        "<h2>结果如何核验</h2><h3>文档存在哪里</h3><h4>缓存有没有过期</h4>"
+        "<h2>无论如何都需核验</h2><h3>任何时候都保留原件</h3>"
+        "<p>接下来看看如何操作。</p><details><summary>文档存在哪里</summary>"
+        "<li>缓存有没有过期</li></details><h4>前端实现如何测试</h4></article>"
+    )
+    _, ledger = archive.project({"guide": page})
+    rows = ledger["edits"]
+    assert [r["tag"] for r in rows] == ["h1", "h2", "h3", "h4", "h2", "h3", "summary", "h4"]
+    assert [r["question"] for r in rows] == [True] * 4 + [False] * 3 + [True]
+    assert rows[-1]["reasons"] == ["heading", "question", "filter", "mixed"]
+
+
 def test_reject_stale_misbound_or_non_text_edits() -> None:
     """旧版本、重复绑定、标记注入、路径、错篇和不可编辑的结构统一拒绝。"""
     pages = {"guide": '<article id="m01"><h1>甲</h1><p>记录</p><h2><code>OCR</code></h2></article>'}
