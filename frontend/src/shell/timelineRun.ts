@@ -106,8 +106,8 @@ export function timelineRun(
   let maxEndMs = 0;
   let hasOpen = false;
   for (const step of steps) {
-    if (step.status === "skipped") continue;
     if (step.kind === "agent") agentMap.set(step.id, step);
+    if (step.status === "skipped") continue;
     if (!isSafeMs(step.start)) continue;
     const open = live && step.status === "running";
     if (open ? step.duration !== null && !isSafeMs(step.duration) : !isSafeMs(step.duration))
@@ -133,7 +133,7 @@ export function timelineRun(
       timedAgents.set(item.step.id, item);
       continue;
     }
-    if (parentIds.has(item.step.id)) continue;
+    if (item.step.kind !== "model" && parentIds.has(item.step.id)) continue;
     const lane = nearestAgent(item.step.parents, agentIds);
     spans.push(toSpan(item, lane));
     if (lane === MAIN_ID)

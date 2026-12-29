@@ -707,12 +707,13 @@ export function buildTimelineSteps(input: {
       const reason = step.reason && Object.hasOwn(FAILURE_LABELS, step.reason) ? step.reason : null;
       const reasonLabel = reason ? FAILURE_LABELS[reason] : null;
 
+      const isMain = !step.parents.some((id) => nodeById.get(id)?.kind === "agent");
       let paired: PublicToolCall | undefined;
-      if (kind === "tool" && rawName) {
+      if (isMain && kind === "tool" && rawName) {
         const idx = toolCursor.get(rawName) ?? 0;
         paired = toolQueues.get(rawName)?.[idx];
         toolCursor.set(rawName, idx + 1);
-      } else if (kind === "approval" && rawName) {
+      } else if (isMain && kind === "approval" && rawName) {
         const idx = approvalCursor.get(rawName) ?? 0;
         paired = approvalQueues.get(rawName)?.[idx];
         approvalCursor.set(rawName, idx + 1);
