@@ -362,6 +362,99 @@ def diagnostic181(summary: Record, *, hashes: Record) -> Record:
     return result
 
 
+def cancel215(
+    baseline: Record,
+    after: Record,
+    failure: Record,
+    *_: Record,
+    hashes: Record,
+) -> Record:
+    """Read the bound pre/post-commit observations and keep the startup fault separate."""
+    prefix = "eval/runs/folio-20261229/cancel215-9886ce8/"
+    names = (
+        "baseline-211f.json",
+        "after.json",
+        "prior-start-failure.json",
+        "registration.json",
+        "v2-binding.json",
+    )
+    digests = (
+        "3f9ae667e805682d7c39cf24a84b864c9d67b527650c70128a7f82fe3ab8f25f",
+        "4054248fd1e63f3fd5d69c13c2193d5a2dff79afd2cd1856240d0ebcfd9bed7a",
+        "4a64685b90c50862907425aab9ddcc8ee6896f95927643d8e134d10adf86ca5f",
+        "526d1c3c783f790c3c492c92cf0bccf0f19ff6f01df07fc7a2eaf7f2b05887aa",
+        "8daab3e6dbc7b83bdc5efa900410bbffd8ab5cf164e359e88f5ab13935aa94be",
+    )
+    expected = {prefix + name: digest for name, digest in zip(names, digests, strict=True)}
+    _need(hashes == expected)
+
+    def events(row: Record) -> Record:
+        names = row["event_types"]
+        _need(type(names) is list and all(type(name) is str for name in names))
+        return {key: names.count(key) for key in ("tool_result", "done", "error")}
+
+    row = after["preflight"]
+    _need(row["failure_codes"] == ["user_rejected"])
+    pre = events(row)
+    preflight = {
+        "reject_http": _count(row["decision_http"]),
+        "tool_ok": _count(row["tool_result_ok_count"]),
+        "tool_results": pre["tool_result"],
+        "done": pre["done"],
+        "error": pre["error"],
+        "version": _count(row["layer"]["version"]),
+        "items": _count(row["layer"]["item_count"]),
+    }
+    old_rows = _index(baseline["cases"], "barrier")
+    new_rows = _index(after["cases"], "barrier")
+    _need(set(old_rows) == set(new_rows) == {"before", "after"})
+
+    def arm(row: Record, old: bool) -> Record:
+        result = {
+            name: _count(row[source])
+            for name, source in {
+                "http": "cancel_http",
+                "cancel_ok": "cancel_ok",
+                "commits": "commit_completed",
+            }.items()
+        }
+        result.update(events(row))
+        result.update(
+            {
+                "version": _count(row["layer"]["version"]),
+                "items": _count(row["layer"]["item_count"]),
+            }
+        )
+        if old:
+            result["code_collected"] = 0
+        else:
+            result["code_collected"] = int(row["cancel_code"] is not None)
+            if result["code_collected"]:
+                result["code"] = _count(row["cancel_code"])
+            result["tool_ok"] = _count(row["tool_result_ok_count"])
+        return result
+
+    before, committed = arm(new_rows["before"], False), arm(new_rows["after"], False)
+    old_before, old_committed = arm(old_rows["before"], True), arm(old_rows["after"], True)
+    baseline_row = {
+        f"{side}_{field}": value
+        for side, arm_row in (("before", old_before), ("after", old_committed))
+        for field, value in arm_row.items()
+    }
+    return {
+        "preflight": preflight,
+        "before": before,
+        "after": committed,
+        "baseline": baseline_row,
+        "startup_failure": {
+            "attempts": _count(failure["attempts"]),
+            "entered": int(failure["probe_entered"]),
+            "external_calls": _count(failure["external_model_calls"]),
+            "network_calls": _count(failure["network_calls"]),
+        },
+    }
+
+
 def sandbox178(review: Record, *, hashes: Record) -> Record:
     """缺镜像时只观察停止与备用路径，不把未执行项列为失败。"""
     first = review["observation"]

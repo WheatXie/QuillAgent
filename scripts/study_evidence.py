@@ -1438,6 +1438,52 @@ OBSERVATIONS = {
         ),
         day="2026-12-30",
     ),
+    "cancel215-9886ce8": Experiment(
+        "studio-cancel-commit-boundary",
+        "backend",
+        "#211 / #215",
+        "mechanism_observation",
+        "local_synthetic_sqlite",
+        "cancel_api_layer_stream",
+        (
+            "cancel215-9886ce8/baseline-211f.json",
+            "cancel215-9886ce8/after.json",
+            "cancel215-9886ce8/prior-start-failure.json",
+            "cancel215-9886ce8/registration.json",
+            "cancel215-9886ce8/v2-binding.json",
+        ),
+        study_observations.cancel215,
+        _table(
+            "工作台提交边界取消",
+            "合成双页 PDF 与 SQLite；观测取消接口、图层及流事件，不外推完整引擎。",
+            (
+                {"preflight": "预检拒绝"},
+                "HTTP {reject_http}",
+                "图层 {version} · 条目 {items} · 回执 {tool_ok}/{tool_results} · 完成 {done} · 错误 {error}",
+            ),
+            (
+                {"before": "提交前取消"},
+                "HTTP {http} · 提交 {commits}",
+                "图层 {version} · 条目 {items} · 回执事件 {tool_result} · 完成 {done} · 错误 {error}",
+            ),
+            (
+                {"after": "提交后迟取消"},
+                "HTTP {http} · 错误码 {code}",
+                "提交 {commits} · 图层 {version} · 条目 {items} · 成功回执 {tool_ok} · 回执事件 {tool_result} · 完成 {done} · 错误 {error}",
+            ),
+            (
+                {"baseline": "旧版取消"},
+                "前 HTTP {before_http} · 后 HTTP {after_http}",
+                "提交前后 {before_commits}/{after_commits} · 后图层 {after_version} · 条目 {after_items} · 回执事件 {after_tool_result} · 完成 {after_done} · 错误 {after_error} · 错误码未采集",
+            ),
+            (
+                {"startup_failure": "启动技术故障"},
+                "启动失败 {attempts} · 进入 {entered}",
+                "外部调用 {external_calls} · 网络调用 {network_calls}",
+            ),
+        ),
+        day="2026-12-30",
+    ),
     "sandbox178-05e4a94": Experiment(
         "sandbox-missing-image",
         "runtime",
