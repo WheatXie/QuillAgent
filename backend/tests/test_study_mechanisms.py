@@ -1,0 +1,157 @@
+"""Answer-free counter projections for three dormant mechanism observations."""
+
+from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS
+
+
+def _mark_report(*, displayed: int, false_offers: int) -> dict:
+    rows = [
+        {
+            "expected": 2,
+            "received": 2,
+            "final_passed": index < displayed,
+            "taxonomy": "unexpected_proposal" if index < false_offers else "none",
+            "image_count": 0,
+            "paper_citations": 0,
+        }
+        for index in range(8)
+    ]
+    rows.extend(
+        {
+            "expected": 0,
+            "received": 0,
+            "final_passed": False,
+            "taxonomy": "none",
+            "image_count": 0,
+            "paper_citations": 0,
+        }
+        for _ in range(4)
+    )
+    return {"cases": rows}
+
+
+def _shape_row(
+    case: str, *, marks: int, offers: int, status: tuple[bool, bool, bool], attempts: int = 1
+) -> dict:
+    return {
+        "case": case,
+        "offers": offers,
+        "ok": status[0],
+        "bound_both_targets": status[1],
+        "expected_offer": status[2],
+        "layer_unchanged": True,
+        "decision": "rejected" if not status[0] else None,
+        "planner": [{"marks": marks} for _ in range(attempts)],
+    }
+
+
+def _numeric_tree(value: object) -> bool:
+    if type(value) is int:
+        return value >= 0
+    return isinstance(value, dict) and all(_numeric_tree(item) for item in value.values())
+
+
+def test_dormant_study_mechanisms_are_numeric_and_never_claim_approval() -> None:
+    """Render fixed mechanism counters while keeping every experiment dormant."""
+    marks = OBSERVATIONS["marks144-94ec071"]
+    reading = marks.project(
+        _mark_report(displayed=2, false_offers=1),
+        _mark_report(displayed=8, false_offers=0),
+        hashes=dict.fromkeys(marks.files, "a" * 64),
+    )
+    assert reading == {
+        "reads": {"marked": 8, "registered": 8},
+        "display": {"before": 2, "after": 8, "denominator": 8},
+        "unexpected_offers": {"before": 1, "after": 0},
+        "controls": {"count": 4, "marks": 0, "images": 0, "paper_citations": 0},
+    }
+
+    shapes = OBSERVATIONS["shapes149-3e009d1"]
+    a = {
+        "observations": [
+            _shape_row("pair-0", marks=0, offers=1, status=(False, False, False)),
+            _shape_row("pair-1", marks=0, offers=1, status=(False, False, True)),
+            _shape_row("pair-2", marks=0, offers=1, status=(False, False, True)),
+            _shape_row("last", marks=0, offers=1, status=(False, False, False)),
+        ]
+    }
+    b = {
+        "observations": [
+            _shape_row("pair-0", marks=2, offers=0, status=(True, True, False)),
+            _shape_row("pair-1", marks=2, offers=1, status=(True, True, True)),
+            _shape_row("pair-2", marks=2, offers=1, status=(True, True, True)),
+            _shape_row("last", marks=2, offers=1, status=(False, True, False)),
+        ]
+    }
+    c = {"observations": [_shape_row("last", marks=0, offers=1, status=(False, False, False))]}
+    d = {
+        "observations": [
+            _shape_row("last", marks=2, offers=0, status=(True, True, False), attempts=3)
+        ]
+    }
+    summary = {
+        "pairs": 4,
+        "invalidated": {"category": "test_fixture_emitted_different_geometry", "cause": "fixture"},
+        "before": {name: {"writes": 0} for name in ("correct", "highlight", "repair", "wrong")},
+        "after": {name: {"writes": 0} for name in ("correct", "highlight", "repair", "wrong")},
+    }
+    shaped = shapes.project(
+        summary,
+        a,
+        b,
+        c,
+        d,
+        hashes=dict.fromkeys(shapes.files, "b" * 64),
+    )
+    assert shaped["valid_pairs"] == {
+        "count": 4,
+        "ok_before": 0,
+        "ok_after": 4,
+        "offers_before": 4,
+        "offers_after": 2,
+        "targets_before": 0,
+        "targets_after": 4,
+        "layer_unchanged_before": 4,
+        "layer_unchanged_after": 4,
+    }
+    assert shaped["approvals"] == {"count": 0, "writes": 0}
+    assert shaped["fixed_highlighter"] == {
+        "attempts": 3,
+        "marks_per_attempt": 2,
+        "wrong_shape_offers": 0,
+    }
+
+    harness = OBSERVATIONS["harness147-d246c9b"]
+    harness_result = harness.project(
+        {
+            "transcript": {
+                "row_count": 21,
+                "real_user_anchor_indices_desc": [19, 13, 6, 0],
+                "hidden_reminder_indices": [12],
+            },
+            "checks": {
+                "forward_from_first_tool": {"input_index": 3, "output_index": 5},
+                "backward_after_first_tool": {"input_index": 4, "output_index": 2},
+                "cut_window": {"middle_first": 2, "middle_last_exclusive": 19, "middle_count": 17},
+                "tail_budget": {
+                    "cut_index": 16,
+                    "accumulated": 95,
+                    "ceiling": 100,
+                    "price_per_index": "index + 1",
+                },
+            },
+        },
+        {"same_outputs": True, "same_synthetic_input": True},
+        hashes=dict.fromkeys(harness.files, "c" * 64),
+    )
+    assert harness_result == {
+        "anchors": {"real_users": 4, "control_row": 12, "control_excluded": 1},
+        "tool_group": {"forward_from": 3, "forward_to": 5, "backward_from": 4, "backward_to": 2},
+        "window": {"rows": 17},
+        "budget": {"synthetic_price_sum": 95, "synthetic_price_ceiling": 100},
+        "comparison": {"same_input": 1, "same_outputs": 1},
+    }
+
+    keys = ("marks144-94ec071", "shapes149-3e009d1", "harness147-d246c9b")
+    assert all(key in OBSERVATIONS and key not in EXPERIMENTS for key in keys)
+    assert all(_numeric_tree(result) for result in (reading, shaped, harness_result))
+    assert "0/4 → 4/4" in shapes.view(shaped)["readings"][0]["value"]
