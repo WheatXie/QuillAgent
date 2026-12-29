@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from scripts import study_history as history
+from scripts import study_observations as observations
 from scripts.study_evidence import (
     _FEEDBACK133_CHECKPOINTS,
     EXPERIMENTS,
@@ -772,3 +773,21 @@ def test_parse91_default_registration_does_not_accept_recovery_source() -> None:
     mineru = _parse_recovery_report("mineru_basic", (1, 0), 1)
     with pytest.raises(ValueError, match="binding"):
         _parse(fast, mineru, hashes={"fast": "a" * 64, "mineru": "b" * 64})
+
+
+def test_window84_basis_points_round_without_changing_the_gate() -> None:
+    """展示精度不参与成本判定，非法值不能伪装成计数。"""
+    assert observations._bp(0.01238) == 124
+    assert observations._bp(1.15) == 11500
+    for invalid in (True, -0.001, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="binding"):
+            observations._bp(invalid)
+
+
+@pytest.mark.parametrize("key", ["window84-0694e3a", "content89-2ea30f7"])
+def test_independent_counts_require_matching_source(key: str) -> None:
+    """两份已登记的文件若内容摘要错绑，拒绝进入统计。"""
+    exp = OBSERVATIONS[key]
+    refs = {f"eval/runs/{exp.batch}/{file}": "a" * 64 for file in exp.files}
+    with pytest.raises(ValueError, match="binding"):
+        exp.project({}, {"source_sha256": "b" * 64, "sha256": "b" * 64}, hashes=refs)

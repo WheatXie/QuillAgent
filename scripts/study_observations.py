@@ -1,5 +1,8 @@
 """Small count-only projections for registered observations."""
 
+from collections import Counter
+from itertools import product
+from math import isfinite
 from typing import Any
 
 Record = dict[str, Any]
@@ -167,3 +170,135 @@ def catalog165(  # noqa: PLR0913
             "minimal_ms": search_minimal["latency_ms"],
         },
     }
+
+
+def _bound(hashes: Record, name: str, digest: str) -> None:
+    """独立核算必须引用同批登记的原件。"""
+    _need(
+        len(hashes) == 2
+        and isinstance(digest, str)
+        and hashes.get(f"eval/runs/folio-20261229/{name}") == digest
+    )
+
+
+def _bp(value: Any) -> int:
+    _need(type(value) in (int, float) and isfinite(value) and value >= 0)
+    return round(value * 10_000)
+
+
+def _pair(summary: Record, audit: Record, name: str, cpu: str, stage: str) -> Record:
+    row = summary["paired"][name]
+    decision = summary["decisions"][name]
+    checked = audit["results"][name]
+    costs = summary["costs"]
+    arm = name[-1]
+    base = _count(costs[f"{name[0].lower()}_{stage}_cpu_ns"])
+    measured = _count(costs[f"{arm.lower()}_{stage}_cpu_ns"])
+    _need(base > 0 and _bp(costs[cpu]) == _bp(measured / base))
+    wins, losses = _count(row[f"wins_for_{arm}"]), _count(row[f"losses_for_{arm}"])
+    _need(
+        wins + losses + _count(row["ties"]) == audit["eligible"]
+        and wins - losses == audit["successes"][arm] - audit["successes"][name[0]]
+        and checked["point"] == (wins - losses) / audit["eligible"]
+        and checked["cost_pass"] is decision["cost_and_safety_pass"]
+        and checked["cost_pass"] is costs[name.lower() + "_gate_pass"]
+        and checked["effective"] is decision["effective"]
+        and type(checked["effective"]) is type(checked["cost_pass"]) is bool
+    )
+    rates = {
+        "point": "point_difference",
+        "lo": "lower_97_5",
+        "hi": "upper_97_5",
+        "threshold": "minimum_useful_change",
+    }
+    for key, field in rates.items():
+        _need(_bp(decision[field]) == _bp(checked[key]))
+    return {
+        **{key: _bp(checked[key]) for key in rates},
+        "wins": wins,
+        "losses": losses,
+        "ties": row["ties"],
+        "cost_pass": int(checked["cost_pass"]),
+        "effective": int(checked["effective"]),
+        "cpu_ratio": _bp(costs[cpu]),
+    }
+
+
+def window84(snapshot: Record, audit: Record, *, hashes: Record) -> Record:
+    """逐组加总严格完整数，对照独立核算的分母、配对区间与成本门槛。"""
+    _bound(hashes, "window84-0694e3a/snapshot.json", audit["source_sha256"])
+    summary = snapshot["summary"]
+    groups = snapshot["groups"]
+    n = _count(audit["eligible"])
+    _need(
+        snapshot["status"] == "completed"
+        and snapshot["schema"] == "qasper-test-v0.3-window84-anonymous.v1"
+        and len(_index(groups, "group_id")) == _count(audit["groups"])
+        and len(groups) == _count(summary["group_count"])
+        and n > 0
+        and n == _count(summary["eligible_denominator"])
+        and n == _count(snapshot["counts"]["eligible_questions"])
+        and n == sum(_count(g["processed_eligible"]) for g in groups)
+        and n == sum(_count(g["eligible"]) for g in groups)
+    )
+    result = {"eligible": n, "groups": len(groups)}
+    for arm in "ABC":
+        row = summary["arms"][arm]
+        hits = sum(_count(g["arms"][arm]["strict_complete"]) for g in groups)
+        _need(hits == _count(audit["successes"][arm]) == _count(row["strict_complete"]))
+        _need(hits + _count(row["strict_partial"]) + _count(row["strict_outside"]) == n)
+        result[arm] = hits
+    ab = _pair(summary, audit, "A_vs_B", "bm25_query_cpu_ratio_b_over_a", "query")
+    bc = _pair(summary, audit, "B_vs_C", "window_cpu_ratio_c_over_b", "window")
+    key = "b_top50_reachable_not_fully_windowed"
+    _need(
+        ab["losses"]
+        == _count(audit["a_to_b_regressions"][key])
+        == _count(summary["a_to_b_regressions"][key])
+    )
+    return {**result, "ab": ab, "bc": bc}
+
+
+def content89(report: Record, audit: Record, *, hashes: Record) -> Record:
+    """按来源摘要验证笛卡尔积，只核对各维度的可比和缺失计数。"""
+    _bound(hashes, "content89.json", audit["sha256"])
+    summary = report["summary"]
+    sources = summary["source_counts"]
+    old = _index(report["historical_sources"], "source_sha256")
+    new = _index(report["new_sources"], "source_sha256")
+    pairs = report["pairs"]
+    _need(
+        report["comprehensive_independence"] is False
+        and report["scope"] == "registered_source_content_hash_pairs_only"
+        and audit["scope"] == "incomplete_or_unresolved"
+        and len(old) == _count(sources["historical"])
+        and len(new) == _count(sources["new"])
+        and len(pairs)
+        == len(old) * len(new)
+        == _count(audit["pair_count"])
+        == _count(summary["full_pair_denominator"])
+        and {(p["historical_source_sha256"], p["new_source_sha256"]) for p in pairs}
+        == set(product(old, new))
+    )
+    result: Record = {
+        "historical": len(old),
+        "new": len(new),
+        "pairs": len(pairs),
+        "failed": _count(sources["historical_download_failed"]),
+    }
+    _need(
+        result["failed"] == sum(row["qualification"] == "download_failed" for row in old.values())
+        and result["failed"] * len(new)
+        == _count(audit["historical_qualification"]["download_failed"])
+    )
+    for dim in ("abstract", "full_text", "pdf_bytes"):
+        observed = Counter(p[dim]["status"] for p in pairs)
+        counts = {k: _count(v) for k, v in summary["dimensions"][dim].items()}
+        checked = {k: _count(v) for k, v in audit["dimensions"][dim].items()}
+        _need(
+            observed == Counter(counts) == Counter(checked)
+            and observed.keys() <= {"distinct", "pending"}
+            and observed["pending"] == (0 if dim == "abstract" else result["failed"] * len(new))
+        )
+        result[dim] = {"distinct": observed["distinct"], "pending": observed["pending"]}
+    return result

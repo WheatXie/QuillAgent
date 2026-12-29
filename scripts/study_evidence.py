@@ -11,6 +11,7 @@ from typing import Any, NamedTuple
 Record = dict[str, Any]
 DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
 if __package__:
+    from scripts import study_observations
     from scripts.study_mechanisms import (
         _catalog159_163,
         _harness147,
@@ -22,6 +23,7 @@ if __package__:
     from scripts.study_observations import focus162 as _focus162_counts
     from scripts.study_runtime import project as _runtime_counts
 else:
+    import study_observations
     from study_mechanisms import (
         _catalog159_163,
         _harness147,
@@ -1885,6 +1887,52 @@ OBSERVATIONS = {
                 {"": "独立真实模型只读选择"},
                 "{separate_readonly_selection[matched]}/{separate_readonly_selection[calls]}",
                 "执行 {separate_readonly_selection[executed]}，候选 {separate_readonly_selection[candidate_count]}，不评价答复质量",
+            ),
+        ),
+    ),
+    "window84-0694e3a": Experiment(
+        "retrieval-window-gates",
+        "retrieval",
+        "#84",
+        "registered_local_observation",
+        "local_execution",
+        "strict_window",
+        ("window84-0694e3a/snapshot.json", "window84-0694e3a/independent.json"),
+        study_observations.window84,
+        _table(
+            "检索窗口内的严格证据覆盖",
+            "同题配对，严格完整是代理指标，不能推断回答质量。差值与区间四舍五入到整数基点，100 基点等于 1 个百分点。CPU 比值以对照为 10000，门槛判定采用原始精度。",
+            ({"": "严格完整题数"}, "A {A} · B {B} · C {C}", "每臂 {eligible} 题，按 {groups} 组核算"),
+            (
+                {"ab": "A → B", "bc": "B → C"},
+                "增 {wins} · 平 {ties} · 退 {losses}",
+                "差值 {point} 基点，区间 {lo} 至 {hi}，最低实用差值 {threshold} 基点",
+            ),
+            (
+                {"ab": "B/A 查询 CPU", "bc": "C/B 窗口 CPU"},
+                "{cpu_ratio}/10000",
+                "成本与安全通过 {cost_pass}，代理任务有效 {effective}（1 为是，0 为否）",
+            ),
+            ({"": "A 到 B 的退化"}, "{ab[losses]} 题", "前 50 个候选可达，未完整纳入窗口"),
+        ),
+    ),
+    "content89-2ea30f7": Experiment(
+        "source-content-overlap",
+        "evaluation",
+        "#89",
+        "archive_audit",
+        "frozen_replay",
+        "source_content_hash_pairs",
+        ("content89.json", "content89-2ea30f7/independent.json"),
+        study_observations.content89,
+        _table(
+            "来源内容指纹核对",
+            "只比较已登记的来源指纹。摘要可全量核对，全文与文件字节仍有待查项，尚未证明两个集合相互独立。",
+            ({"": "来源配对"}, "{new} × {historical} = {pairs}", "历史来源中有 {failed} 份下载失败"),
+            (
+                {"abstract": "摘要", "full_text": "全文", "pdf_bytes": "PDF 字节"},
+                "指纹不同 {distinct} 对",
+                "待查 {pending} 对",
             ),
         ),
     ),
