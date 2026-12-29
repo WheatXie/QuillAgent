@@ -8,8 +8,11 @@ import asyncio
 import hashlib
 import re
 import time
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
+
+from eval.runtime96_diagnostics import capture, round_record
 
 from quill_agent.agent import compression, context_view, context_window
 from quill_agent.agent.context_window import message_chars
@@ -22,7 +25,9 @@ from quill_agent.model_providers.client import ToolChatMessage
 
 _WINDOW = 8000
 _TRIGGER = 2400
-_QUANTITY = re.compile(r"(?<![\d.])([+-]?\d+(?:\.\d+)?)\s*(kPa|MPa|Pa|bar|mm|kg|mL)", re.I)
+_QUANTITY = re.compile(
+    r"(?<![+\d.\-])([+-]?\d+(?:\.\d+)?)\s*(kPa|MPa|Pa|bar|mm|kg|mL)(?![a-zA-Z])", re.I
+)
 
 
 @dataclass
@@ -86,12 +91,22 @@ class _History:
         found = []
         for item in view:
             key = item.get("tool_call_id", "")
-            if key in self.facts:
+            if item["role"] == "tool" and item.get("name") == "read_file" and key in self.facts:
                 label, quote = self.facts[key]
                 text = item.get("content") or ""
+                header, _, body = text.partition("\n")
+                content = "\n".join(
+                    line for line in body.splitlines() if not line.startswith("回读 ")
+                )
+                present = (
+                    (label, quote) in _facts(content)
+                    if _QUANTITY.fullmatch(quote)
+                    else quote in content
+                )
                 if (
-                    text.startswith(f"[{self.bindings[key][0]}]")
-                    and quote in text
+                    header.startswith(f"[{self.bindings[key][0]}]")
+                    and not re.search(r"(?m)^\[E\d+\]", body)
+                    and present
                     and label not in found
                 ):
                     found.append(label)
@@ -112,7 +127,7 @@ def _pairs(view: list[ToolChatMessage]) -> list[str]:
             return []
         else:
             for call in message.get("tool_calls", []):
-                if call["id"] in seen:
+                if message["role"] != "assistant" or not call["id"] or call["id"] in seen:
                     return []
                 seen.add(call["id"])
                 pending[call["id"]] = call["function"]["name"]
@@ -138,13 +153,16 @@ class _Replay:
     issues: list[tuple[int, str, str]] = field(default_factory=list)
     pointers: list[str] = field(default_factory=list)
     resolved: list[str] = field(default_factory=list)
+    rounds: list[dict[str, Any]] = field(default_factory=list)
+    broken: list[str] = field(default_factory=list)
 
     def project(self, question: str) -> list[ToolChatMessage]:
         """仅 rolling 以已改写的历史继续，其他臂始终以未截断的消息作输入。"""
         history = self.history
+        messages = deepcopy(history.messages)
         if self.arm == "protected":
             window = context_window.compact_window(
-                history.messages,
+                messages,
                 history.registry,
                 bindings=history.bindings,
                 question=question,
@@ -155,44 +173,65 @@ class _Replay:
             self.window = window.state
             return window.messages
         if self.arm == "rolling":
-            source = self.view + history.messages[len(self.view) :]
+            source = self.view + messages[len(self.view) :]
             return compression.compress_early_tool_messages(
                 source, _TRIGGER, question=question, queries={}
             )[0]
         if self.arm == "clear_only":
-            return context_view.compact_duplicates(history.messages, history.registry)
+            return context_view.compact_duplicates(messages, history.registry)
         if self.arm != "raw":
             raise ValueError("unknown_arm")
-        return list(history.messages)
+        return messages
 
     def resolve(self) -> None:
         """从实际短观察解析 E 号，绑定原调用，再逐字核对恢复的原回执。"""
         h = self.history
         self.pointers = []
         self.resolved = []
+        self.broken = []
         for item in self.view:
             key = item.get("tool_call_id", "")
             text = item.get("content") or ""
             if key not in h.facts:
                 continue
-            label, quote = h.facts[key]
-            for eid in re.findall(r"(?m)^回读 read_file .* snapshot=(E\d+)$", text):
-                if label not in self.pointers:
-                    self.pointers.append(label)
-                try:
-                    restored = context_window.restore_observation(
-                        h.messages, h.registry, h.bindings, eid
-                    )
-                except ApiError:
-                    self.issues.append((len(h.bindings), "restore", label))
-                    continue
-                original = next(
-                    m.get("content") for m in h.messages if m.get("tool_call_id") == key
-                )
-                if eid not in h.bindings[key] or restored != original or quote not in restored:
-                    self.issues.append((len(h.bindings), "restore", label))
-                elif label not in self.resolved:
-                    self.resolved.append(label)
+            label, _ = h.facts[key]
+            lines = [line for line in text.splitlines() if line.startswith("回读 ")]
+            if not lines and not (self.window and key in self.window["summaries"]):
+                continue
+            if lines and label not in self.pointers:
+                self.pointers.append(label)
+            if not self._restores(item, lines):
+                self.issues.append((len(h.bindings), "restore", label))
+                self.broken.append(label)
+            elif label not in self.resolved:
+                self.resolved.append(label)
+
+    def _restores(self, item: ToolChatMessage, lines: list[str]) -> bool:
+        h = self.history
+        key = item.get("tool_call_id", "")
+        eid = h.bindings[key][0]
+        entry = h.registry.get(eid)
+        if (
+            not entry
+            or not entry.source_locators
+            or item.get("name") != "read_file"
+            or item["role"] != "tool"
+        ):
+            return False
+        loc = entry.source_locators[0]
+        page = loc["page"]
+        expected = (
+            f"回读 read_file 入参：file_id={entry.file_id} page_start={page} page_end={page}。"
+            f"元数据（非入参）：page={page} revision={entry.parse_revision} hash={loc['file_hash']} snapshot={eid}"
+        )
+        if lines != [expected] or not (item.get("content") or "").startswith(f"[{eid}]"):
+            return False
+        try:
+            restored = context_window.restore_observation(h.messages, h.registry, h.bindings, eid)
+        except ApiError:
+            return False
+        original = next(m.get("content") for m in h.messages if m.get("tool_call_id") == key)
+        return restored == original and h.facts[key][1] in restored
 
     def observe(self, view: list[ToolChatMessage]) -> None:
         """逐轮核对，后文重新出现的记录不能抹掉此前的无声丢失。"""
@@ -201,17 +240,50 @@ class _Replay:
         self.size += message_chars(view)
         self.view = view
         self.resolve()
-        for code, content in self.pending.items():
-            if any(content in (item.get("content") or "") for item in view):
-                self.issues.append((len(h.bindings), "pending", code))
         self.boundaries.append(_scope(view))
-        if _users(view) != _users(h.messages):
-            self.issues.append((len(h.bindings), "steering", "active-scope"))
-        if _pairs(view) != _pairs(h.messages):
-            self.issues.append((len(h.bindings), "pair", ""))
-        for code in h.visible(h.messages):
-            if code not in h.visible(view) and code not in self.resolved:
-                self.issues.append((len(h.bindings), "projection", code))
+        before = h.visible(h.messages)
+        aliases = {code: f"F{i}" for i, code in enumerate(before, 1)}
+
+        def ids(values: list[str]) -> list[str]:
+            return list(dict.fromkeys(aliases[v] for v in values))
+
+        step = len(h.bindings)
+        expected, actual = _users(h.messages), _users(view)
+        changed = [f"U{i + 1}" for i, value in enumerate(expected) if actual[i : i + 1] != [value]]
+        if len(actual) > len(expected):
+            changed.append("U0")
+        leaked = [
+            key
+            for key, value in self.pending.items()
+            if any(value in (msg.get("content") or "") for msg in view)
+        ]
+        failed = _unpaired(h.messages, view)
+        record = round_record(
+            step,
+            message_chars(h.messages),
+            message_chars(view),
+            before=list(aliases.values()),
+            visible=ids(h.visible(view)),
+            pointers=ids(self.pointers),
+            resolved=ids(self.resolved),
+            broken=ids(self.broken),
+            changed=changed,
+            unpaired=failed,
+            pending=list(self.pending),
+            leaked=leaked,
+            boundary=any(i == step for i, _ in self.crossings),
+            scope=_scope_ids(h.messages),
+            retained_scope=_scope_ids(view),
+        )
+        self.rounds.append(record)
+        self.issues.extend((step, "pending", code) for code in leaked)
+        if changed:
+            self.issues.append((step, "steering", "active-scope"))
+        if failed:
+            self.issues.append((step, "pair", ""))
+        for code, alias in aliases.items():
+            if alias in record["lost"]:
+                self.issues.append((step, "projection", code))
 
     def signals(self) -> dict[str, Any] | None:
         """证据源于回执，不把只在消息头出现的 E 号视作正文。"""
@@ -239,6 +311,34 @@ class _Replay:
         }
 
 
+def _unpaired(source: list[ToolChatMessage], view: list[ToolChatMessage]) -> list[str]:
+    """夹具每批恰有一对。按原调用定位故障，不能因末尾缺回执误报全部。"""
+    expected = _pairs(source)
+    calls = [call for item in view for call in item.get("tool_calls", [])]
+    originals = [call for item in source for call in item.get("tool_calls", [])]
+    if _pairs(view) == expected and calls == originals:
+        return []
+    failed = []
+    for i, call in enumerate(originals):
+        indices = [j for j, msg in enumerate(view) if msg.get("tool_calls") == [call]]
+        if (
+            len(indices) != 1
+            or calls[i : i + 1] != [call]
+            or _pairs(view[indices[0] : indices[0] + 2]) != expected[i : i + 1]
+        ):
+            failed.append(f"C{i + 1}")
+    if len(calls) > len(originals) or not failed:
+        failed.append("C0")
+    return failed
+
+
+def _scope_ids(view: list[ToolChatMessage]) -> list[str]:
+    return [
+        "X1" if code.startswith("exclude-") else "D1" if code == "deny-write" else "S1"
+        for code in _scope(view)
+    ]
+
+
 def _users(view: list[ToolChatMessage]) -> list[str]:
     return [m.get("content") or "" for m in view if m["role"] == "user"]
 
@@ -248,6 +348,8 @@ def _scope(view: list[ToolChatMessage]) -> list[str]:
     if not users:
         return []
     latest = users[-1]
+    if not re.search("只读|写入|预览|排除|资料范围|核对来源|仅依据", latest):
+        return []
     labels = ["active-scope"]
     if re.search("只读|禁止写入|不得写入", latest):
         labels.append("deny-write")
@@ -259,7 +361,7 @@ def _scope(view: list[ToolChatMessage]) -> list[str]:
 
 def _instructions(text: str) -> list[str]:
     if "写入" in text and "预览" in text:
-        parts = re.split("[，,；;。]", text)
+        parts = re.split("[，,；;。]", text, maxsplit=2)
         if len(parts) >= 3:
             return parts[:3]
     return ["核对当前资料范围。", "按原单位核对来源。", "仅依据已提供的观察继续。"]
@@ -288,7 +390,10 @@ async def _receive(step: int) -> dict[str, str]:
 
 def replay(text: str, arm: str) -> _Replay:
     """独立短测可在内存中观察各轮变化，正式入口只发回受控字段。"""
-    trial = _Replay(arm)
+    return _replay(text, _Replay(arm))
+
+
+def _replay(text: str, trial: _Replay) -> _Replay:
     single: list[ToolChatMessage] = [{"role": "user", "content": text}]
     if message_chars(single) > _WINDOW:
         trial.raw = message_chars(single)
@@ -345,7 +450,15 @@ def replay(text: str, arm: str) -> _Replay:
 def run_case(case_key: str, stimulus: dict[str, str], arm: str) -> dict[str, Any]:
     """向 #94 交付脱敏的原生观察，将目标判分留给协议层。"""
     wall, cpu = time.monotonic_ns(), time.process_time_ns()
-    trial = replay(stimulus["stimulus"], arm)
+    trial = _Replay(arm)
+    completed = False
+    try:
+        _replay(stimulus["stimulus"], trial)
+        completed = True
+    finally:
+        if completed or trial.rounds:
+            raw = trial.raw if completed else sum(r["raw_chars"] for r in trial.rounds)
+            capture(case_key, arm, trial.rounds, raw, completed and bool(trial.notice))
     return {
         "case_key": case_key,
         "arm": arm,
