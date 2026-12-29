@@ -228,6 +228,7 @@ async def decide_approval(
         session_id,
         approval_id,
         approved=form.approved,
+        accepted_steps=form.accepted_steps,
     )
 
 

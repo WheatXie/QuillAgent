@@ -170,6 +170,7 @@ def submit_approval_decision(
     approval_id: str,
     *,
     approved: bool,
+    accepted_steps: list[int] | None = None,
 ) -> schemas.ApprovalDecisionOut:
     """提交人工审批裁决并唤醒挂起中的研究 Agent 流。"""
     future = _PENDING_APPROVALS.get((session_id, approval_id))
@@ -177,6 +178,10 @@ def submit_approval_decision(
         raise ApiError(ErrorCode.APPROVAL_MISSING)
     if future.done() or (isinstance(future, _Approval) and future.inbox and future.inbox.stopping):
         raise ApiError(ErrorCode.APPROVAL_RESOLVED)
+    if approved and isinstance(future, _Approval) and future.studio:
+        future.studio.authorize(approval_id, accepted_steps)
+    elif accepted_steps is not None:
+        raise ApiError(ErrorCode.LAYER_INVALID, "只有工作台提议支持逐项采纳")
     future.set_result(approved)
     return {"ok": True, "approval_id": approval_id, "approved": approved}
 
@@ -1778,7 +1783,7 @@ async def _run_agent_segment(
                     with _pending_approval(
                         ctx.action_scope(),
                         str(event.get("approval_id", "")),
-                        ctx.studio if ctx.studio.preview else None,
+                        ctx.studio if event.get("tool") == studio_tools.NAME else None,
                     ) as future:
                         async with tracing.span("approval", str(event.get("tool", ""))) as step:
                             yield event

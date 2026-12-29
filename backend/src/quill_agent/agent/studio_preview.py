@@ -8,7 +8,7 @@ from pydantic import Field, field_validator
 from quill_agent import schemas
 from quill_agent.studio.operations import Review
 from quill_agent.studio.research_focus import Focus
-from quill_agent.studio.types import Box, Draft, Ink, Key, Kind, Mark, Notes, Record
+from quill_agent.studio.types import MAX_STEPS, Box, Draft, Ink, Key, Kind, Mark, Notes, Record
 
 _MAX_TEXT = 280
 _PATH = re.compile(
@@ -19,6 +19,7 @@ _PATH = re.compile(
 class Change(Record):
     """由真实操作结果计算的定位，不接受模型直接生成的预览。"""
 
+    group: int = Field(ge=0, lt=MAX_STEPS, strict=True)
     operation: Literal[
         "annotate",
         "draw",
@@ -53,6 +54,20 @@ class Change(Record):
         if schemas.contains_credential(value) or _PATH.search(value):
             raise ValueError("无法安全展示差异")
         return value
+
+
+class Receipt(Record):
+    """只带序号和总数，可安全投影到执行回执。"""
+
+    accepted_steps: list[int] = Field(min_length=1, max_length=MAX_STEPS, strict=True)
+    total: int = Field(ge=1, le=MAX_STEPS, strict=True)
+
+    def summary(self) -> str:
+        """展示编号从一开始，审批协议从零开始。"""
+        numbers = "、".join(str(i + 1) for i in self.accepted_steps)
+        return (
+            f"已采纳第 {numbers} 项（{len(self.accepted_steps)}/{self.total}），原 PDF 保持不变。"
+        )
 
 
 class Preview(Record):

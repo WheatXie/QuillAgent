@@ -19,7 +19,7 @@ from .model_providers.settings import (
     RetrievalSettings,
 )
 from .retrieval.protocol import IndexSummary
-from .studio.types import Box, Key, Record
+from .studio.types import Box, Key, Record, StepSelection
 
 
 class CreateProject(BaseModel):
@@ -515,10 +515,17 @@ class StreamTurn(CreateTurn):
         return self
 
 
-class ApprovalDecision(Record):
+class ApprovalDecision(StepSelection):
     """人工审批工具执行的裁决请求体。"""
 
     approved: bool = Field(strict=True)
+
+    @model_validator(mode="after")
+    def explicit_approval(self) -> Self:
+        """拒绝不允许同时提交采纳项。"""
+        if not self.approved and self.accepted_steps is not None:
+            raise ValueError("拒绝时不能选择修订项")
+        return self
 
 
 class ApprovalDecisionOut(TypedDict):

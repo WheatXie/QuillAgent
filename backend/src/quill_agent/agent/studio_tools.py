@@ -5,7 +5,6 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from hashlib import sha256
 from typing import Literal
 
 from pydantic import Field, ValidationError
@@ -17,10 +16,10 @@ from quill_agent.db.models import PaperLayer
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import ToolDefinition
 from quill_agent.model_providers.settings import ModelSettings
-from quill_agent.studio import assistant, store
+from quill_agent.studio import assistant, revisions, store
 from quill_agent.studio.operations import Confirm, Job, Review
 from quill_agent.studio.research_focus import Focus
-from quill_agent.studio.types import Content, Kind, Record, Version
+from quill_agent.studio.types import Kind, Record, Version
 
 _READ: ToolDefinition = {
     "type": "function",
@@ -125,13 +124,6 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
     )
 
 
-def _binding(original: Content, candidate: Content) -> bytes:
-    """比较规范化内容，避免数据库重排 JSON 键造成误报。"""
-    digest = sha256(original.model_dump_json().encode())
-    digest.update(candidate.model_dump_json().encode())
-    return digest.digest()
-
-
 @dataclass(slots=True)
 class Session:
     """只活在这一条流内。中断恢复重用同一租约，断点和事件都没有租约。"""
@@ -144,7 +136,16 @@ class Session:
     preview: studio_preview.Preview | None = None
     approval_id: str = ""
     expired: bool = False
-    binding: bytes = field(default=b"", repr=False)
+    receipt: studio_preview.Receipt | None = None
+
+    def authorize(self, approval_id: str, selected: list[int] | None) -> None:
+        """只在原审批仍挂起时核对分组，错误的勾选不消耗这次提交。"""
+        if not self.preview or self.approval_id != approval_id:
+            raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
+        groups = [step.group for step in self.preview.steps]
+        accepted = selected if selected is not None else list(range(len(groups)))
+        revisions.validate_selection(groups, accepted)
+        self.receipt = studio_preview.Receipt(accepted_steps=accepted, total=len(groups))
 
     async def wait(self, future: asyncio.Future[bool]) -> bool:
         """等待批复至服务端租约截止，过期不再持有提议。"""
@@ -204,8 +205,14 @@ class Session:
             illustration=focus.action == "illustrate",
         )
         review = await assistant.plan(self.file_id, self.kind, request, db)
-        if review.content:
-            self.binding = await asyncio.to_thread(_binding, layer.content, review.content)
+        if review.content and review.proposal_id != await asyncio.to_thread(
+            revisions.identity,
+            layer.content,
+            review.content,
+            [step.ids for step in review.steps],
+            self.job.lease,
+        ):
+            raise ApiError(ErrorCode.LAYER_CONFLICT)
         return layer.version, review
 
     async def prepare(
@@ -249,23 +256,15 @@ class Session:
         row = await store.layer(
             db, store.Target(self.file_id, self.kind), self.job.version, write=write
         )
-        proposal = row.proposal
-        if (
-            row.lease != self.job.lease
-            or not store.is_busy(row)
-            or not proposal
-            or proposal.get("id") != self.preview.proposal_id
-            or "content" not in proposal
-            or self.binding
-            != await asyncio.to_thread(
-                _binding, store.checked(row.payload), store.checked(proposal["content"])
-            )
-        ):
+        if row.lease != self.job.lease or not store.is_busy(row) or not row.proposal:
             raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
+        await asyncio.to_thread(
+            revisions.verify, row.payload, row.proposal, self.job.lease, self.preview.proposal_id
+        )
 
     async def accept(self, approval_id: str, project_id: str) -> str | None:
         """仅接受服务端冻结的版本和提议编号。"""
-        if not self.job or not self.preview or self.approval_id != approval_id:
+        if not self.job or not self.preview or not self.receipt or self.approval_id != approval_id:
             return "studio_conflict"
         try:
             async with self.factory() as db:
@@ -273,7 +272,11 @@ class Session:
                 if file.project_id != project_id:
                     raise ApiError(ErrorCode.LAYER_CONFLICT)
                 await self.verify(db, approval_id, write=True)
-                body = Confirm(**self.job.model_dump(), proposal_id=self.preview.proposal_id)
+                body = Confirm(
+                    **self.job.model_dump(),
+                    proposal_id=self.preview.proposal_id,
+                    accepted_steps=self.receipt.accepted_steps,
+                )
                 await assistant.accept(self.file_id, self.kind, body, db)
             self.job = None
             return None

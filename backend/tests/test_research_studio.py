@@ -413,7 +413,10 @@ def test_intervening_version_wins(
     asyncio.run(run())
 
 
-def test_no_unreviewed_replacement(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("tamper", ["content", "targets"])
+def test_no_unreviewed_replacement(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, tamper: str
+) -> None:
     """即使标识相同，等待期间替换的候选也不属于已看过的差异。"""
     _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate")]))
     _mock(monkeypatch, _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "已展示"}))
@@ -428,10 +431,15 @@ def test_no_unreviewed_replacement(desk: _StreamEnv, monkeypatch: pytest.MonkeyP
                 item = row.proposal["content"]["items"][0]
                 row.proposal = {
                     **row.proposal,
-                    "content": {"kind": "notes", "items": [dict(item, text="未经展示")]},
+                    tamper: {"kind": "notes", "items": [dict(item, text="未经展示")]}
+                    if tamper == "content"
+                    else [["changed"]],
                 }
                 await db.commit()
-            await api.post("approvals/" + event["approval_id"], json={"approved": True})
+            response = await api.post(
+                "approvals/" + event["approval_id"], json={"approved": True, "accepted_steps": [0]}
+            )
+            assert response.status_code == 409
             result = await asyncio.wait_for(task, 4)
             assert "studio_conflict" in result.text
             current = (await paper.get("notes/archive")).json()
@@ -722,6 +730,93 @@ def test_studio_gate_after_compaction(
                     "error"
                 ] == "studio_invalid"
             assert model.call_count == 3
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_approve_diagram_only(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """对话只采纳第二项图解。审批重放、最终回执和工作副本均不含未选项正文。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="annotate")]))
+    _mock(
+        monkeypatch,
+        _tool(
+            {"op": "annotate", "line": 1, "quote": "Original", "text": "不应保存的批注"},
+            {"op": "diagram", "steps": ["定位", "核对", "记录"]},
+        ),
+    )
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            task, event = await _preview(
+                api, queue, _body(desk, "添加批注与流程图"), resumable=True
+            )
+            steps = event["preview"]["steps"]
+            assert [s["group"] for s in steps] == [0, 1]
+            url = "approvals/" + event["approval_id"]
+            form = {"approved": True, "accepted_steps": [1]}
+            assert (await api.post("/api/sessions/other/" + url, json=form)).status_code == 404
+            for invalid in [
+                {"approved": False},
+                {"accepted_steps": None},
+                {"accepted_steps": [True]},
+                {"accepted_steps": [1, 1]},
+                {"content": {}},
+            ]:
+                assert (await api.post(url, json=form | invalid)).status_code in (400, 422)
+            assert (await api.post(url, json=form | {"accepted_steps": [2]})).status_code == 409
+            (await api.post(url, json=form)).raise_for_status()
+            result = await asyncio.wait_for(task, 4)
+            events = _parse_sse_text(result.text)
+            resolved = next(e for e in events if e["type"] == "approval_resolved")
+            assert resolved["accepted_steps"] == [1]
+            receipt = next(e for e in events if e["type"] == "tool_result")
+            assert receipt["ok"] and "第 2 项" in receipt["summary"] and "1/2" in receipt["summary"]
+            assert "第 2 项" in events[-1]["assistant"]["content"]
+            replay = await api.get("runs/" + result.headers["x-run-id"] + "/events")
+            assert "不应保存的批注" not in replay.text and "approval_required" not in replay.text
+            saved = (await paper.get("notes/archive")).json()
+            assert saved["version"] == 2 and not saved["busy"]
+            assert [m["id"] for m in saved["content"]["items"]] == steps[1]["ids"]
+            assert len(saved["content"]["items"]) == 8
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_reselect_after_split_edit(desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """对话拆组后保留审批，改选版式不会带上文字和插入。"""
+    _patch_agent_model(monkeypatch, _ScriptedModel([_call("propose_studio", action="edit")]))
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            base = (await paper.post("draft/open")).json()["content"]
+            anchor = base["blocks"][0]["id"]
+            _mock(
+                monkeypatch,
+                _tool(
+                    {"op": "replace", "id": anchor, "old": "FlashAttention", "text": "算法"},
+                    {"op": "insert_after", "id": anchor, "text": "未采纳的内容"},
+                    {"op": "layout", "fields": {"header": "研究方法"}},
+                ),
+            )
+            task, event = await _preview(api, queue, _body(desk, "润色草稿并调整页眉"))
+            steps = event["preview"]["steps"]
+            assert [step["group"] for step in steps] == [0, 0, 2]
+            assert steps[0]["page"] == steps[1]["page"] == 1
+            assert steps[0]["ids"][0] == steps[1]["ids"][0] == anchor
+            url = "approvals/" + event["approval_id"]
+            bad = await api.post(url, json={"approved": True, "accepted_steps": [1, 2]})
+            assert bad.status_code == 409 and bad.json()["code"] == 40970
+            assert (await paper.get("draft/archive")).json()["content"] == base
+            (await api.post(url, json={"approved": True, "accepted_steps": [2]})).raise_for_status()
+            result = await asyncio.wait_for(task, 4)
+            assert "第 3 项" in result.text
+            saved = (await paper.get("draft/archive")).json()
+            assert saved["content"]["blocks"] == base["blocks"]
+            assert saved["content"]["layout"]["header"] == "研究方法"
         await desk.engine.dispose()
 
     asyncio.run(run())

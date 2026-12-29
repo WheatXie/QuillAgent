@@ -48,6 +48,16 @@ _ERRORS = {
 _UNSAFE = "无法安全展示完整审批内容，未执行。请移除凭据或检查输入后重试。"
 
 
+def _receipt(event: Event) -> studio_preview.Receipt | None:
+    try:
+        receipt = studio_preview.Receipt.model_validate(event.get("receipt"), strict=True)
+    except ValidationError:
+        return None
+    if not set(receipt.accepted_steps).issubset(range(receipt.total)):
+        return None
+    return receipt
+
+
 def _approval(event: Event, call_id: str) -> Event:
     tool, approval = event.get("tool"), event.get("approval_id")
     if (
@@ -59,7 +69,10 @@ def _approval(event: Event, call_id: str) -> Event:
         return {"type": "error", "message": _UNSAFE}
     base = {"type": event["type"], "tool": tool, "approval_id": approval, "call_id": call_id}
     if event["type"] == "approval_resolved":
-        return {**base, "approved": event.get("approved") is True}
+        approved = event.get("approved") is True
+        if approved and tool == studio_tools.NAME and (receipt := _receipt(event)):
+            base["accepted_steps"] = receipt.accepted_steps
+        return {**base, "approved": approved}
     if tool == studio_tools.NAME:
         try:
             preview = studio_preview.Preview.model_validate(event.get("preview"))
@@ -146,7 +159,8 @@ def _tool(event: Event, call_id: str) -> Event:
         error = code if code in _FAILURES else "tool_error"
         summary = f"{action}。{_FAILURES[error]}"
     elif name == studio_tools.NAME:
-        summary = "已采纳预演，原 PDF 保持不变"
+        receipt = _receipt(event)
+        summary = receipt.summary() if receipt else "已采纳预演，原 PDF 保持不变"
     elif name in {"search_project", "read_file"}:
         summary += f"，共 {len(ids)} 条" + ("（" + "、".join(ids[:4]) + "）" if ids else "")
     elif name == "list_files" and type(count := event.get("file_count")) is int and count >= 0:

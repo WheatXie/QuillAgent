@@ -70,6 +70,7 @@ class ErrorCode(IntEnum):
     MCP_INVALID = 40967
     MCP_UNAVAILABLE = 40968
     MCP_LIMIT = 40969
+    REVIEW_SELECTION = 40970
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -94,6 +95,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.LAYER_MISSING: "找不到这份稿件或历史版本",
     ErrorCode.LAYER_INVALID: "内容格式不匹配",
     ErrorCode.LAYER_CONFLICT: "其他窗口已改动，请先保留本地改动再载入新版本",
+    ErrorCode.REVIEW_SELECTION: "请按预演编号重新选择，同组修订需要一起采纳",
     ErrorCode.PROPOSAL_EXPIRED: "这次提议已停止或过期，请重新发起",
     ErrorCode.LAYER_BUSY: "助手正在操作这篇文献，请稍后再试",
     ErrorCode.SKILLS_CONFLICT: "指引已在别处更改，请先保留修改并重新载入",
