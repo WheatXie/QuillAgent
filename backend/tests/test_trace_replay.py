@@ -76,6 +76,7 @@ def test_each_corrupted_capture_is_blocked_for_its_own_reason(report: dict[str, 
         "duplicate_done": "terminal",
         "unconfirmed": "terminal",
         "lost_read": "business",
+        "wrong_call_id": "business",
         "disk_mismatch": "write",
     }
     controls = report["negative_controls"]
@@ -99,6 +100,22 @@ def test_paused_snapshot_blocks_cli_even_after_done() -> None:
     assert case["last_event"] == "done" and case["terminal_confirmed"] is False
     assert case["issue"] == "terminal" and case["injected"] == "wrong_terminal"
     assert report["ledger"]["rows"][1]["failure"]["earliest_stage"] == "terminal"
+
+
+def test_wrong_public_call_id_blocks_cli() -> None:
+    """改动公开审批关联 ID 必须在业务回执层被识别，不能被重映射后放过。"""
+    result = subprocess.run(
+        [sys.executable, str(CLI), "--inject", "wrong_call_id"],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["summary"]["eligible"] == 4
+    assert report["ledger"]["counts"]["failed"] == 1
+    case = report["cases"][1]
+    assert case["issue"] == "business" and case["terminal_confirmed"] is False
+    assert report["ledger"]["rows"][1]["failure"]["earliest_stage"] == "tool"
 
 
 def test_unregistered_material_is_never_replayed(tmp_path: Path) -> None:

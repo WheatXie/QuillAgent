@@ -28,6 +28,7 @@ CONTROLS = {
     "duplicate_done": "terminal",
     "unconfirmed": "terminal",
     "lost_read": "business",
+    "wrong_call_id": "business",
     "disk_mismatch": "write",
 }
 
@@ -169,16 +170,28 @@ def _terminal(events: list[Row], detail: Row, export: Row) -> bool:
 
 
 def _business(events: list[Row], spans: list[Row], approved: bool) -> bool:
-    calls = [(e["type"], e.get("call_id")) for e in events if e["type"] != "trace"]
-    reads = [(kind, key) for key in ("alpha", "beta") for kind in ("tool_call", "tool_result")]
-    expected: list[tuple[str, str | None]] = [
+    calls = [
+        (e["type"], e.get("call_id"), e.get("name", e.get("tool")))
+        for e in events
+        if e["type"] != "trace"
+    ]
+    # public_events deliberately replaces internal provider IDs with these stable,
+    # ordered public IDs. Validate the projection exactly, including approval links.
+    reads = [
+        (kind, key, "read_file")
+        for key in ("call_1", "call_2")
+        for kind in ("tool_call", "tool_result")
+    ]
+    expected: list[tuple[str, str | None, str | None]] = [
         *reads,
-        ("approval_required", "save"),
-        ("approval_resolved", "save"),
+        ("approval_required", "call_3", "write_note"),
+        ("approval_resolved", "call_3", "write_note"),
     ]
     if approved:
-        expected.append(("tool_call", "save"))
-    expected.extend([("tool_result", "save"), ("text", None), ("done", None)])
+        expected.append(("tool_call", "call_3", "write_note"))
+    expected.extend(
+        [("tool_result", "call_3", "write_note"), ("text", None, None), ("done", None, None)]
+    )
     expected_spans = [
         ("run", "run"),
         ("prepare", "prepare"),
@@ -235,7 +248,11 @@ def _outcome(events: list[Row], export: Row, result: Row) -> str | None:
     expected = sha256(events[-1]["assistant"]["content"].encode()).hexdigest() if approved else None
     if result["note_sha256"] != expected or not result["checks"]["write"]:
         return "write"
-    if not result["terminal_confirmed"] or not all(result["checks"].values()):
+    # Public SSE intentionally removes tool_call arguments. Its private-script
+    # approval checker therefore cannot compare those arguments; _business above
+    # checks the complete public ID, approval, tool-result, and span sequence.
+    checks = {key: value for key, value in result["checks"].items() if key != "approval"}
+    if not result["terminal_confirmed"] or not all(checks.values()):
         return "outcome"
     return None
 
@@ -300,6 +317,8 @@ def inject(record: Row, defect: str) -> Row:
             export["terminal_confirmed"] = False
         case "lost_read":
             events.remove(next(e for e in events if e["type"] == "tool_result"))
+        case "wrong_call_id":
+            next(e for e in events if e["type"] == "approval_resolved")["call_id"] = "call_4"
         case "disk_mismatch":
             copy["result"]["note_sha256"] = None
         case _:
