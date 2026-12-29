@@ -447,9 +447,7 @@ def _stage_inputs(artifact_dir: Path) -> tuple[Path, Path, Path, Path]:
 def _rebuild_stages(
     dataset: ce.EvalDataset, runs_dir: Path, parent_target_chars: int, token_budget: int, top_n: int
 ) -> tuple[ce.ChunksArtifact, ce.RetrievedArtifact, ce.TruncatedArtifact, ce.ScoredArtifact]:
-    chunks = ce.run_stage_chunks(
-        dataset, runs_dir, "D", parent_target_chars=parent_target_chars
-    )
+    chunks = ce.run_stage_chunks(dataset, runs_dir, "D", parent_target_chars=parent_target_chars)
     retrieved = ce.run_stage_retrieved(dataset, chunks, top_n=top_n)
     truncated = ce.run_stage_truncated(chunks, retrieved, token_budget=token_budget)
     scored = ce.score_strategy(dataset, chunks, retrieved, truncated)
@@ -504,7 +502,7 @@ def _quality_metrics(scored: ce.ScoredArtifact) -> dict[str, object]:
 
 
 def stage_fingerprints(
-    stages: tuple[ce.ChunksArtifact, ce.RetrievedArtifact, ce.TruncatedArtifact, ce.ScoredArtifact]
+    stages: tuple[ce.ChunksArtifact, ce.RetrievedArtifact, ce.TruncatedArtifact, ce.ScoredArtifact],
 ) -> dict[str, str]:
     """Fingerprint all stage content in memory without writing raw artifacts."""
     chunks, retrieved, truncated, scored = stages
@@ -550,7 +548,9 @@ def _evidence_context_details(
 ) -> dict[str, object]:
     details: list[dict[str, object]] = []
     selected_ranks = {item.original_rank for item in truncated.context.items}
-    for evidence_id, rank in _retrieved_evidence_ranks(question, dataset, chunks, retrieval).items():
+    for evidence_id, rank in _retrieved_evidence_ranks(
+        question, dataset, chunks, retrieval
+    ).items():
         hit = next(hit for hit in retrieval.hits if hit.rank == rank)
         parent = chunks.parents_by_doc.get(hit.document_id, {}).get(hit.parent_id or "")
         content = parent.content if parent is not None else hit.content
@@ -875,7 +875,9 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
     def summarize_variant(
         label: str,
         target: int,
-        stages: tuple[ce.ChunksArtifact, ce.RetrievedArtifact, ce.TruncatedArtifact, ce.ScoredArtifact],
+        stages: tuple[
+            ce.ChunksArtifact, ce.RetrievedArtifact, ce.TruncatedArtifact, ce.ScoredArtifact
+        ],
         cases: dict[str, dict[str, object]],
     ) -> dict[str, object]:
         stage_fps = stage_fingerprints(stages)
@@ -901,8 +903,7 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
             "quality_metrics": _quality_metrics(stages[3]),
             "stage_fingerprints": stage_fps,
             "same_as_archive": {
-                key: stage_fps[key] == archived_fingerprints[key]
-                for key in archived_fingerprints
+                key: stage_fps[key] == archived_fingerprints[key] for key in archived_fingerprints
             },
             "first_changed_stage": next(
                 (
@@ -956,7 +957,9 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
             "control_matches_archive": control_replay_matches,
             "scores": None,
         }
-    default_summary = summarize_variant("current_default", default_target, default_stages, default_cases)
+    default_summary = summarize_variant(
+        "current_default", default_target, default_stages, default_cases
+    )
     control_summary = summarize_variant(
         "historical_parameter_control",
         control_parent_target_chars,
@@ -1025,7 +1028,9 @@ def run_challenge(  # noqa: PLR0911 - each fail-closed status names a distinct e
         "protocol": {
             "strategy": "D",
             "answer_question_count": sum(q.expected.outcome == "answer" for q in dataset.questions),
-            "abstain_question_count": sum(q.expected.outcome == "abstain" for q in dataset.questions),
+            "abstain_question_count": sum(
+                q.expected.outcome == "abstain" for q in dataset.questions
+            ),
             "token_budget": token_budget,
             "top_n": top_n,
             "budget_unit": "estimated_tokens",
@@ -1055,7 +1060,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dataset", type=Path, default=ce.DEFAULT_DATASET)
     parser.add_argument("--runs-dir", type=Path, default=ce.DEFAULT_RUNS_DIR)
     parser.add_argument("--archive-dir", type=Path, default=ce.DEFAULT_OUT_DIR / "D")
-    parser.add_argument("--control-parent-target-chars", type=int, default=HISTORICAL_PARENT_TARGET_CHARS)
+    parser.add_argument(
+        "--control-parent-target-chars", type=int, default=HISTORICAL_PARENT_TARGET_CHARS
+    )
     return parser
 
 

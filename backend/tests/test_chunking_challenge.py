@@ -326,9 +326,7 @@ def test_json_and_stage_row_validation_rejects_malformed_or_missing_rows() -> No
     assert challenge._has_ordered_rows(
         {"questions": [{"question_id": "q1"}]}, "questions", "question_id", ["q1"]
     )
-    assert not challenge._has_ordered_rows(
-        {"questions": []}, "questions", "question_id", ["q1"]
-    )
+    assert not challenge._has_ordered_rows({"questions": []}, "questions", "question_id", ["q1"])
 
 
 def test_invalid_archive_json_root_returns_no_score(
@@ -338,9 +336,7 @@ def test_invalid_archive_json_root_returns_no_score(
     challenge = _load_challenge_module()
     snapshot_path = tmp_path / "snapshot.json"
     snapshot_path.write_text('{"blocks": []}', encoding="utf-8")
-    monkeypatch.setattr(
-        challenge.ce, "resolve_snapshot_path", lambda _doc, _runs: snapshot_path
-    )
+    monkeypatch.setattr(challenge.ce, "resolve_snapshot_path", lambda _doc, _runs: snapshot_path)
     archive_dir = tmp_path / "archive" / "D"
     archive_dir.mkdir(parents=True)
     (archive_dir / "chunks.json").write_text("[]", encoding="utf-8")
