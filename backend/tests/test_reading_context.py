@@ -20,7 +20,9 @@ from test_agent_approval_stream import (
 )
 from test_paper_studio import desk as desk  # noqa: PLC0414  复用隔离 PDF fixture
 
-from quill_agent.agent import service
+from quill_agent.agent import reading, service
+from quill_agent.agent.graph import ResearchGraph, build_research_graph
+from quill_agent.agent.tools import ToolContext
 from quill_agent.db.models import File, Project, utcnow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
@@ -30,6 +32,7 @@ from quill_agent.model_providers.client import (
     ToolCompletion,
     ToolDefinition,
 )
+from quill_agent.model_providers.settings import ModelSettings
 from quill_agent.schemas import StreamTurn
 
 
@@ -278,10 +281,10 @@ def test_file_changes_and_inactive_reader(desk: _StreamEnv) -> None:
             path.write_bytes(b"replacement")
             for extra in ({"mode": "rag"}, {"content": "检索训练参数"}):
                 form = StreamTurn.model_validate(base | extra)
-                assert (
-                    await service.prepare_stream(desk.session_id, scope="project", reader=form)
-                    is None
+                snapshot = await service.prepare_stream(
+                    desk.session_id, scope="project", reader=form
                 )
+                assert snapshot is None if form.mode == "rag" else snapshot and not snapshot.payload
             assert (await client.post(url, json=base)).json()["code"] == 40914
             path.unlink()
             assert (await client.post(url, json=base)).json()["code"] == 40404
@@ -450,6 +453,153 @@ def test_resume_and_dispatch_recheck_the_same_file(
             )
             events = [e async for e in stream]
             assert model.call_count == 1 and events[-1]["type"] == "error"
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("prompt", "intent"),
+    [
+        ("这些指标的均值是多少？", "ordinary"),
+        ("总结一下研究目标的变化", "ordinary"),
+        ("检索和标注数据集有关的其他论文", "ordinary"),
+        ("Draw conclusions from the results", "ordinary"),
+        ("Draw a box plot of model errors", "ordinary"),
+        ("Annotate the training dataset", "ordinary"),
+        ("根据标注数据分析模型误差", "ordinary"),
+        ("这些标记蛋白属于哪一类？", "ordinary"),
+        ("如何缩小候选区域？", "ordinary"),
+        ("分析添加标记蛋白后的结果", "ordinary"),
+        ("检索关于选区划分的论文", "ordinary"),
+        ("解释标的", "ordinary"),
+        ("Highlight the main idea", "ordinary"),
+        ("What is feature selection?", "ordinary"),
+        ("标记蛋白的作用是什么？", "ordinary"),
+        ("这两处公式之间的差异是什么？", "ordinary"),
+        ("解释批注", "explain"),
+        ("总结批注", "explain"),
+        ("概括一下所有批注", "explain"),
+        ("对比刚刚圈的两处", "explain"),
+        ("比较我圈出来的这两处", "explain"),
+        ("解读我画的圈", "explain"),
+        ("能帮我梳理一下这三条批注吗？", "explain"),
+        ("Explain my annotations.", "explain"),
+        ("根据我划线的地方核实实验结果", "research"),
+        ("帮我给图一画个红框", "create"),
+        ("批注一下结论", "create"),
+        ("请在第三段旁边加一条批注", "create"),
+    ],
+)
+def test_research_projection(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, prompt: str, intent: str
+) -> None:
+    """普通研究不带出标注，创建允许空图层。只有纯阅读问题可返回无引文的标记说明。"""
+    seen: list[Sequence[ToolChatMessage]] = []
+
+    def answer(
+        messages: Sequence[ToolChatMessage], _tools: Sequence[ToolDefinition] | None
+    ) -> ToolCompletion:
+        seen.append(messages)
+        return ToolCompletion(
+            text='{"answer":"标记说明","citations":[],"evidence_insufficient":false}',
+            reasoning="",
+            tool_calls=(),
+            usage=USAGE,
+        )
+
+    _patch_agent_model(monkeypatch, _ScriptedModel([answer]))
+
+    async def run() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            if intent != "create":
+                await _save(client, desk)
+            body = {
+                "content": prompt,
+                "scope": "project",
+                "mode": "agent",
+                "active_file_id": desk.file_a_id,
+            }
+            result = await client.post(f"/api/sessions/{desk.session_id}/turns/stream", json=body)
+            done = next(
+                e for e in _parse_sse_text(result.raise_for_status().text) if e["type"] == "done"
+            )
+            assert len(seen) == 1
+            assert ("私密" in str(seen[0])) == (intent in {"explain", "research"})
+            assert ("reading_marks" in done["assistant"]["research_context"]) == (
+                intent != "ordinary"
+            )
+            assert ("标记说明" in done["assistant"]["content"]) == (intent == "explain")
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+async def _switch_to_markdown(desk: _StreamEnv) -> None:
+    async with desk.session_factory() as db:
+        await db.execute(update(File).where(File.id == desk.file_a_id).values(name="study.md"))
+        await db.commit()
+
+
+@pytest.mark.parametrize("markdown", [True, False])
+def test_active_identity_is_local_and_scope_checked(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, markdown: bool
+) -> None:
+    """即使问题没有提到标记，工具也可按需使用服务端身份，且单篇不能夹带其他来源。"""
+    contexts: list[ToolContext] = []
+    seen: list[Sequence[ToolChatMessage]] = []
+
+    async def reply(
+        settings: ModelSettings,
+        messages: Sequence[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        assert settings and tools
+        seen.append(messages)
+        return ToolCompletion(
+            text='{"answer":"","citations":[],"evidence_insufficient":true}',
+            reasoning="",
+            tool_calls=(),
+            usage=USAGE,
+        )
+
+    def graph(tool_ctx: ToolContext, settings: ModelSettings) -> ResearchGraph:
+        contexts.append(tool_ctx)
+        return build_research_graph(tool_ctx=tool_ctx, settings=settings, model_caller=reply)
+
+    monkeypatch.setattr(service, "_build_agent_graph", graph)
+
+    async def run() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            await _save(client, desk)
+            if markdown:
+                await _switch_to_markdown(desk)
+            url = f"/api/sessions/{desk.session_id}/turns/stream"
+            body = {
+                "content": "总结一下研究目标的变化",
+                "scope": "project",
+                "mode": "agent",
+                "active_file_id": desk.file_a_id,
+            }
+            result = await client.post(url, json=body)
+            assert result.status_code == 200 and len(seen) == 1
+            assert "私密" not in str(seen[0]) and desk.file_a_id not in str(seen[0])
+            bound = contexts[0].reading
+            assert bound and bound.file_id == desk.file_a_id and not bound.payload
+            assert contexts[0].only_file_id is None
+            if not markdown:
+                async with desk.session_factory() as db:
+                    projection = await reading.for_tool(db, desk.project_id, bound)
+                    assert "私密左侧" in projection.payload
+            conflict = await client.post(
+                url, json=body | {"scope": "file", "file_id": desk.file_b_id}
+            )
+            assert conflict.status_code == 409 and len(seen) == 1
         await desk.engine.dispose()
 
     asyncio.run(run())

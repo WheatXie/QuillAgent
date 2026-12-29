@@ -1368,8 +1368,9 @@ async def _resolve_agent_scope(
             ):
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
         if choice.snapshot:
-            async with tracing.span("prepare", "reading_context") as step:
-                await reading.recheck(db, project_id, choice.snapshot)
+            label = "reading_context" if choice.snapshot.payload else "active_file"
+            async with tracing.span("prepare", label) as step:
+                await reading.recheck(db, project_id, choice.snapshot, file_id)
                 if choice.snapshot.truncated:
                     step.reason = "over_limit"
         stamp = choice.snapshot.stamp if choice.snapshot else None
@@ -1411,7 +1412,7 @@ def _attach_sources(
     """模型只拿有界片段，持久回执只拿绑定摘要与计数。"""
     if paper:
         receipt["file_revision"] = paper.parse_revision
-    if snapshot:
+    if snapshot and snapshot.payload:
         initial["reading_payload"] = snapshot.payload
         initial["explain_marks"] = snapshot.explain
         receipt["reading_marks"] = snapshot.marks
@@ -1448,6 +1449,7 @@ async def _prepare_agent_run(
         session_factory=SessionFactory,
         derived_dir=DERIVED_DIR,
         retriever_factory=_build_retriever,
+        reading=choice.snapshot,
     )
     cfg = AgentRunConfig(
         project_id=project_id,

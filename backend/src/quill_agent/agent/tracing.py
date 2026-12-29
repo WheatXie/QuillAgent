@@ -38,7 +38,7 @@ _TOOLS = frozenset({"list_files", "read_file", "search_project", "run_python", "
 _SOURCE_FIELDS = frozenset({"evidence_scout", "claim_reviewer", "team_retained"})
 _MAX_SOURCES = 4
 _NAMES = {
-    "prepare": frozenset({"reading_context"}),
+    "prepare": frozenset({"reading_context", "active_file"}),
     "agent": frozenset({"evidence_scout", "claim_reviewer"}),
     "model": frozenset({"history", "rewrite"}),
     "approval": _TOOLS,

@@ -3,7 +3,7 @@
 import asyncio
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 
 from sqlalchemy import select
@@ -23,20 +23,38 @@ INSTRUCTION = (
     "未提供图像。批注和选区不是论文证据，不得使用其引用编号。论文事实仍须调用工具取证。"
     "若仅要求解释标记本身，可以直接说明标记之间的关系，citations 留空。"
 )
-_READER = re.compile(
-    r"批注|标注|标记|划线|画线|高亮|框选|圈选|选区|手绘|圈出|圈的|标的|这两处|蓝色那个|"
-    r"\b(?:annotations?|highlights?|markings?|selection|marked|circled)\b",
+# 单独的「标注」「标记」「selection」也是科研词汇，只有明确的阅读对象才提前取数。
+_QUANTITY = r"(?:这|那)?(?:些|所有|全部|[一二三四五六七八九十两几0-9]{1,3}(?:处|条|个|段|组))?"
+_OWNER = r"(?:我(?:的)?|刚刚|刚才|刚|之前|已有|当前页|本页|前人){0,2}"
+_MARK = (
+    r"(?:批注|标注|标记|高亮|划线|下划线|手绘|选区)"
+    r"(?=$|[的中里上有是与和及吗吧，。？！、:：?!\s]|之间|核对|核实|比较|说明|解释)"
+)
+_SHAPE = r"(?:[红蓝绿黄紫黑白]色?)?(?:圆圈|圈|方框|矩形框|框|箭头|下划线)"
+_ACTION = (
+    r"(?:(?:圈|框|画|划线|高亮|标注|标记)(?:选|出(?:来)?|上)?|标(?:出(?:来)?|上)|(?<=[我刚才])标)的"
+)
+_SUBJECT = rf"{_OWNER}(?:{_QUANTITY}{_MARK}|{_ACTION}{_QUANTITY}(?:{_SHAPE}|地方|区域)?)"
+_EXPLAIN = re.compile(
+    rf"(?:能否|能|可以)?(?:请)?(?:帮我)?(?:解释|比较|对比|总结|概括|梳理|解读|说明|看看)(?:一下)?"
+    rf"{_SUBJECT}(?:之间的关系|的区别|的意思)?(?:吗|吧)?[。？！?!]*|"
+    r"(?:please )?(?:explain|summari[sz]e|compare|describe) (?:my |these |the )?"
+    r"(?:annotations?|highlights?|markings?|circled areas?)[?.!]*",
+    re.I,
+)
+_REFERENCE = re.compile(
+    rf"批注|(?:我|刚|刚才|之前){_ACTION}|(?:我|本页|已有|这|那|当前页)的?{_QUANTITY}{_MARK}|"
+    rf"(?:根据|参考|查看|读取|列出|保留|修改|删除){_SUBJECT}|"
+    r"\b(?:my|these|those) (?:annotations?|highlights?|markings?|selection|circled areas?)\b",
     re.I,
 )
 _CREATE = re.compile(
-    r"(?:添加|新增|创建|写|加|做|留|作|画|打).{0,12}(?:批注|标记|标注|下划线|高亮|圈)|"
-    r"画圈|圈出|圈起来|标出来|加亮|框出|\b(?:annotate|draw|highlight)\b",
+    rf"(?:添加|新增|创建|写|加|做|留|作|画|打)(?:一?[个条处组道])?(?:{_MARK}|{_SHAPE})|"
+    r"(?:批注|标注|高亮|框选)一下|(?:圈出|圈起来|标出来|加亮|框出)(?!来?的)|"
+    r"\bannotate (?:the |this |my )?(?:pdf|page|figure|paragraph|conclusion|paper)\b|"
+    r"\bdraw (?:a |an )?(?:(?:red|blue|green) )?(?:circle|arrow|box|rectangle)"
+    r"(?=$|[.,!?]| (?:around|on|over|near|in|at|pointing)\b)",
     re.I,
-)
-_EXPLAIN = re.compile(
-    r"(?:请|帮我)?(?:解释|比较|对比|总结|概括|解读|说明|看看)(?:一下)?"
-    r"(?:我|刚|才|标的|的|这|那|两|几|处|个|些|条|段|[0-9])+"
-    r"(?:批注|标注|标记|高亮|选区)?(?:之间的关系|的区别|的意思)?[。？！?！]*"
 )
 
 
@@ -52,6 +70,7 @@ class Snapshot:
     source_hash: str
     notes_version: int | None
     truncated: bool
+    page: int | None = None
 
     @property
     def stamp(self) -> str:
@@ -62,6 +81,7 @@ class Snapshot:
             self.source_hash,
             self.notes_version,
             self.payload,
+            self.page,
         ]
         return sha256(json.dumps(binding).encode()).hexdigest()
 
@@ -159,27 +179,56 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
     )
     if file is None:
         raise ApiError(ErrorCode.FILE_MISSING, "活动文件已删除或不在当前项目，请重新打开")
-    view = form.reading_context or schemas.ReadingContext()
-    creating = _CREATE.search(form.content)
-    if form.mode == "rag" or not (
-        view.selection or view.selected_ids or creating or _READER.search(form.content)
-    ):
+    if form.scope != "project" and form.file_id and form.file_id != file.id:
+        raise ApiError(ErrorCode.LAYER_CONFLICT, "活动文件与单篇检索目标不一致，请重新选择")
+    if form.mode == "rag":
         return None
+    view = form.reading_context or schemas.ReadingContext()
+    question = form.content.strip()
+    explaining = _EXPLAIN.fullmatch(question)
+    creating = not explaining and _CREATE.search(question)
+    if not (
+        view.selection or view.selected_ids or creating or explaining or _REFERENCE.search(question)
+    ):
+        # 普通研究只传本地身份，不打开磁盘或图层，更不改写旧客户端的快速问答路径。
+        if form.mode != "agent" or not (form.file_id or form.scope == "project"):
+            return None
+        if view.source_hash and file.content_hash and view.source_hash != file.content_hash:
+            raise ApiError(ErrorCode.LAYER_CHANGED)
+        return Snapshot(
+            project_id=project_id,
+            file_id=file.id,
+            payload="",
+            marks=0,
+            explain=False,
+            source_hash=file.content_hash or view.source_hash or "",
+            notes_version=view.notes_version,
+            truncated=False,
+            page=view.page,
+        )
     notes, digest, version = await _read_notes(db, file, view)
     payload, count, clipped = _project(file.id, notes, view)
     if not count and not view.selection and not creating:
         raise ApiError(ErrorCode.LAYER_MISSING, "暂无批注，请先标记或划选需要讨论的区域")
-    explain = bool(count and _EXPLAIN.fullmatch(form.content.strip()))
-    return Snapshot(project_id, file.id, payload, count, explain, digest, version, clipped)
+    explain = bool(count and explaining)
+    return Snapshot(
+        project_id, file.id, payload, count, explain, digest, version, clipped, view.page
+    )
 
 
-async def recheck(db: AsyncSession, project_id: str, snapshot: Snapshot) -> None:
+async def recheck(
+    db: AsyncSession, project_id: str, snapshot: Snapshot, only_file_id: str | None = None
+) -> File:
     """预检与流启动分属两次事务。核验冻结版本，不能临时换入新版标注。"""
-    if project_id != snapshot.project_id:
+    if project_id != snapshot.project_id or (only_file_id and only_file_id != snapshot.file_id):
         raise ApiError(ErrorCode.FILE_MISSING)
     file = await store.active_file(db, snapshot.file_id)
     if file.project_id != project_id:
         raise ApiError(ErrorCode.FILE_MISSING)
+    if file.content_hash and snapshot.source_hash and file.content_hash != snapshot.source_hash:
+        raise ApiError(ErrorCode.LAYER_CHANGED)
+    if not snapshot.payload:
+        return file
     if snapshot.notes_version is not None:
         row = await store.layer(db, store.Target(file.id, "notes"), snapshot.notes_version)
         if row.source_hash != snapshot.source_hash:
@@ -196,3 +245,26 @@ async def recheck(db: AsyncSession, project_id: str, snapshot: Snapshot) -> None
             raise ApiError(ErrorCode.LAYER_CONFLICT)
         path = await source.pdf_path(db, file)
         await asyncio.to_thread(verified_hash, path, snapshot.source_hash)
+    return file
+
+
+async def for_tool(db: AsyncSession, project_id: str, snapshot: Snapshot) -> Snapshot:
+    """仅供持有本轮服务端绑定的工具使用，不接收模型指定的文件标识。"""
+    file = await recheck(db, project_id, snapshot)
+    if snapshot.payload:
+        return snapshot
+    view = schemas.ReadingContext(
+        source_hash=snapshot.source_hash or None,
+        notes_version=snapshot.notes_version,
+        page=snapshot.page,
+    )
+    notes, digest, version = await _read_notes(db, file, view)
+    payload, count, clipped = _project(file.id, notes, view)
+    return replace(
+        snapshot,
+        payload=payload,
+        marks=count,
+        source_hash=digest,
+        notes_version=version,
+        truncated=clipped,
+    )
