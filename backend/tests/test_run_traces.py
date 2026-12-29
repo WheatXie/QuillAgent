@@ -236,7 +236,12 @@ def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decis
     async def scenario() -> None:
         try:
             async with _client() as client, asyncio.timeout(4):
-                req = asyncio.create_task(client.post(path + "/turns/stream?trace=true", json=FORM))
+                req = asyncio.create_task(
+                    client.post(
+                        path + "/turns/stream?trace=true",
+                        json={**FORM, "content": SECRET + "，保存笔记"},
+                    )
+                )
                 approval_id = await _wait_for_pending_approval(env.session_id)
                 (run,) = (await client.get(path + "/runs")).json()
                 url = path + "/runs/" + run["run_id"]

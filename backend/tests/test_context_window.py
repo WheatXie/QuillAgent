@@ -17,7 +17,7 @@ from test_agent_approval_stream import (
 )
 from test_agent_graph import _make_doc, _paper_b_blocks
 from test_run_traces import _client
-from test_steering import DONE, FORM
+from test_steering import DONE, FORM, NOTE_FORM
 
 from quill_agent.agent import graph, service
 from quill_agent.agent.context_window import compact_window, message_chars, restore_observation
@@ -113,6 +113,8 @@ def test_incremental_projection_and_readback() -> None:
                 "[E1]",
                 "file_id=paper",
                 "page=1",
+                "page_start=1 page_end=1",
+                "元数据（非入参）",
                 "hash=hash-abc",
                 "revision=3",
                 "1.27 kPa",
@@ -164,7 +166,7 @@ def _next_read(step: int, file_id: str, messages: list[ToolChatMessage]) -> Tool
         return _list()
     if step == 5:
         initial = next(m for m in messages if m["role"] == "tool")
-        match = re.search(r"file_id=(\S+) page=(\d+) ", initial["content"] or "")
+        match = re.search(r"file_id=(\S+) page_start=(\d+) page_end=\2。", initial["content"] or "")
         assert match
         return _page(step, match[1], int(match[2]))
     return DONE
@@ -320,7 +322,9 @@ def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(
     monkeypatch.setattr(graph, "complete_with_tools", provider)
 
     async def scenario() -> None:
-        stream = service.stream_turn(env.session_id, FORM["content"], scope="project", mode="agent")
+        stream = service.stream_turn(
+            env.session_id, NOTE_FORM["content"], scope="project", mode="agent"
+        )
         async for event in stream:
             if event["type"] == "approval_required":
                 break
@@ -342,7 +346,7 @@ def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(
         async with _client() as client:
             response = await client.post(
                 f"/api/sessions/{env.session_id}/turns/stream",
-                json={**FORM, "resume_id": resume_id},
+                json={**NOTE_FORM, "resume_id": resume_id},
             )
             assert _parse_sse_text(response.text)[-1]["type"] == "done"
         assert not await service.pending_research(env.session_id)
@@ -420,3 +424,26 @@ def test_dispatch_counts_last_minute_fold() -> None:
 
     result = asyncio.run(graph._think_node(state, settings=SETTINGS, caller=provider))
     assert result["compressed_count"] == 1 and "c1" in result["window"]["summaries"]
+
+
+def test_legacy_pause_uses_current_reader_arguments() -> None:
+    """旧断点的指针须完整匹配原来源，投影时只更新回读格式。"""
+    messages: list[ToolChatMessage] = []
+    registry = EvidenceRegistry()
+    for page in (1, 2):
+        _add(messages, registry, page)
+    bindings = {"c1": ["E1"], "c2": ["E2"]}
+    state = compact_window(
+        messages, registry, question=QUESTION, bindings=bindings, trigger_chars=600
+    ).state
+    old = "回读 read_file file_id=paper page=1 revision=3 hash=hash-abc snapshot=E1"
+    state["summaries"]["c1"] = re.sub(r"(?m)^回读 read_file .*", old, state["summaries"]["c1"])
+    restored = compact_window(
+        messages, registry, question=QUESTION, bindings=bindings, previous=state
+    )
+    assert "page_start=1 page_end=1" in str(restored.messages)
+    assert old in state["summaries"]["c1"]
+    registry.entries[0].source_locators[0]["file_hash"] = "other"
+    with pytest.raises(ApiError) as error:
+        compact_window(messages, registry, question=QUESTION, bindings=bindings, previous=state)
+    assert error.value.code == ErrorCode.CONTEXT_LOST

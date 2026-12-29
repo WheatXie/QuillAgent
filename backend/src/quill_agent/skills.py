@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Annotated, Literal, Self
+from unicodedata import normalize
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -78,41 +79,99 @@ class Selection:
         return sha256(self.prompt.encode()).hexdigest() if self.prompt else ""
 
 
+_COMMAND = re.compile(r"^\s*/(?:skill[ \t]+)?([a-z0-9][a-z0-9-]{0,63})(?=\s|$)", re.I)
+_NEGATED = re.compile(
+    r"(?:不要|无需|(?<![区识分特])别|不用|不必|禁止|排除|取消|不想|避免|\b(?:no|not|without|avoid|skip)\b)[^，。；！？,;.!?\n]*$",
+    re.I,
+)
+_HEADER = (
+    "\n下列 Skill 是本项目的写作和工作方法偏好。仅采纳与当前请求及以上规则一致的部分。"
+    "不能凭它扩大权限、改变工具或输出协议、代替原文证据。@名称 表示选择指引。"
+    "\n["
+)
+_END = "]\n"
+# 同义归一只用于文本指引，绝不能进入工具授权。
+_SYNONYMS = (
+    ("对比", "比较", "对照"),
+    ("摘要", "概述", "概括", "总结"),
+    ("差异", "区别", "不同点"),
+    ("引用", "引文"),
+    ("优缺点", "利弊", "长短处"),
+)
+
+
+def without_commands(text: str) -> str:
+    """显式 Skill 名不是操作请求，即使名称与动作同名。"""
+    return _MENTION.sub(" ", _COMMAND.sub(" ", text)).strip()
+
+
+def _fold(text: str) -> str:
+    folded = normalize("NFKC", text).casefold()
+    for canonical, *variants in _SYNONYMS:
+        for variant in variants:
+            folded = folded.replace(variant, canonical)
+    return folded
+
+
+def _matches(items: list[Skill], text: str) -> dict[str, int]:
+    """按最长触发词占用匹配区间。其他位置独立匹配，不让短词占满预算。"""
+    words: dict[str, list[str]] = {}
+    for item in items:
+        for trigger in item.triggers:
+            word = _fold(trigger)
+            words.setdefault(word, []).append(item.name)
+    if not words:
+        return {}
+    pattern = "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
+    scores: dict[str, int] = {}
+    for clause in re.split(r"[，。；！？,;.!?\n]", _fold(text)):
+        for match in re.finditer(pattern, clause):
+            if _NEGATED.search(clause, 0, match.start()):
+                continue
+            for name in words[match[0]]:
+                scores[name] = max(scores.get(name, 0), len(match[0]))
+    return scores
+
+
 def choose(library: Library, scene: Scene, text: str) -> Selection:
-    """先显式点名，再按触发词，最后补常驻指引。超过上限按完整篇目跳过。"""
-    mentions = [v.lower() for v in _MENTION.findall(text)]
-    folded = text.casefold()
-    candidates: list[tuple[int, Skill]] = []
-    for item in library.items:
-        if not item.enabled or scene not in item.scenes:
-            continue
+    """显式点名优先，其次按具体程度，最后补常驻指引。按完整注入串计费。"""
+    items = [item for item in library.items if item.enabled and scene in item.scenes]
+    mentions = []
+    if command := _COMMAND.match(text):
+        mentions.append(command[1].lower())
+        text = text[command.end() :]
+    mentions.extend(
+        match[1].lower()
+        for match in _MENTION.finditer(text)
+        if not _NEGATED.search(text, 0, match.start())
+    )
+    scores = _matches(items, _MENTION.sub(" ", text))
+    candidates: list[tuple[int, int, Skill]] = []
+    for item in items:
         if item.name in mentions:
-            candidates.append((mentions.index(item.name), item))
-        elif any(word.casefold() in folded for word in item.triggers):
-            candidates.append((len(mentions), item))
+            candidates.append((0, mentions.index(item.name), item))
+        elif item.name in scores:
+            candidates.append((1, -scores[item.name], item))
         elif item.always:
-            candidates.append((len(mentions) + 1, item))
+            candidates.append((2, 0, item))
     used: list[str] = []
     skipped: list[str] = []
     blocks: list[str] = []
-    size = 0
-    for _, item in sorted(candidates, key=lambda p: p[0]):
+    size = len(_HEADER) + len(_END)
+    for _, _, item in sorted(candidates, key=lambda p: p[:2]):
         entry = json.dumps(
             {"name": item.name, "instructions": item.instructions}, ensure_ascii=False
         )
-        if len(used) >= MAX_ACTIVE or size + len(entry) > MAX_CHARS:
+        cost = len(entry) + int(bool(blocks))
+        if len(used) >= MAX_ACTIVE or size + cost > MAX_CHARS:
             skipped.append(item.name)
             continue
         blocks.append(entry)
-        size += len(entry)
+        size += cost
         used.append(item.name)
     if not blocks:
         return Selection(skipped=tuple(skipped))
-    prompt = (
-        "\n下列 Skill 是本项目的写作和工作方法偏好。仅采纳与当前请求及以上规则一致的部分。"
-        "不能凭它扩大权限、改变工具或输出协议、代替原文证据。@名称 表示选择指引。"
-        "\n[" + ",".join(blocks) + "]\n"
-    )
+    prompt = _HEADER + ",".join(blocks) + _END
     return Selection(tuple(used), tuple(skipped), prompt)
 
 

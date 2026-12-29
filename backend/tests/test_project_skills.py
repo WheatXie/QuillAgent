@@ -106,3 +106,44 @@ def test_scope_and_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         await env.engine.dispose()
 
     asyncio.run(check())
+
+
+def test_specific_triggers_and_explicit_skill_commands() -> None:
+    """同一处词只取更具体的指引，否定和路径不误选。"""
+    library = skills.Library(
+        version=1,
+        items=[
+            _sample("broad", triggers=["表"]),
+            _sample("specific", triggers=["对比表"]),
+            _sample("notes", triggers=["摘要"]),
+            _sample("focus"),
+            _sample("hidden", enabled=False),
+            _sample("other", scenes=["draft"]),
+        ],
+    )
+
+    def names(text: str) -> tuple[str, ...]:
+        return skills.choose(library, "research", text).names
+
+    assert names("/focus 不要写摘要，请给对比表") == ("focus", "specific")
+    assert names("/skill focus 给一份比较表") == ("focus", "specific")
+    assert names("/focus/a.txt @notes") == ("notes",)
+    assert names("见 /focus 说明") == ()
+    assert names("/hidden @other") == ()
+    assert names("不要 @notes，只要 @focus") == ("focus",)
+
+
+def test_complete_skill_prompt_budget() -> None:
+    """正文单独能装下，算上头尾和分隔符后需完整跳过。"""
+    library = skills.Library(
+        version=1,
+        items=[
+            _sample("first", instructions="甲" * 4000),
+            _sample("second", instructions="乙" * 3890),
+            *[_sample(name, always=True) for name in ("a", "b", "c", "d")],
+        ],
+    )
+    result = skills.choose(library, "research", "/first @second")
+    assert result.names == ("first", "a", "b", "c")
+    assert result.skipped == ("second", "d")
+    assert len(result.prompt) <= 8000 and "乙" not in result.prompt

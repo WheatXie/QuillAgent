@@ -30,7 +30,7 @@ from quill_agent.model_providers.client import (
     ToolDefinition,
 )
 
-QUESTION = "FlashAttention 在哪种内存分块？"
+QUESTION = "FlashAttention 在哪种内存分块？请写入笔记。"
 
 
 async def _pause(env: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> str:

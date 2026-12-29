@@ -30,6 +30,7 @@ from quill_agent.agent import (
     context_window,
     numeric_evidence,
     retrieval,
+    routing,
     studio_tools,
     team,
     tracing,
@@ -43,7 +44,6 @@ from quill_agent.agent.reading import asks_about_marks
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
     NOTE_WRITE_FAILURES,
-    TOOL_DEFINITIONS,
     EvidenceRegistry,
     ToolContext,
     ToolOutput,
@@ -145,6 +145,9 @@ class AgentState(TypedDict, total=False):
     expanded_context: bool
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
+    allowed_tools: tuple[str, ...]
+    route_reason: str
+    route_candidates: int
     pending_tool_calls: list[dict[str, str]]
     approved_decisions: list[dict[str, Any]]
     evidence_registry: dict[str, Any]
@@ -224,13 +227,13 @@ def _build_system_prompt(scope: AgentScope, file_id: str | None, file_name: str 
         label = f"{file_name}（file_id={file_id}）" if file_name else f"file_id={file_id}"
         scope_note = (
             f"\n\n当前研究范围：单篇文献模式，锁定文献 {label}。"
-            f"调用 search_project 时请传入 file_ids=['{file_id}']，"
-            f"调用 read_file 时请指定 file_id='{file_id}'。"
+            f"检索时请传入 file_ids=['{file_id}']，"
+            f"精读时请指定 file_id='{file_id}'。"
         )
     else:
         scope_note = (
             "\n\n当前研究范围：全项目跨文献模式。"
-            "可先通过 list_files 浏览项目内所有文献与章节目录，再跨论文检索或精读。"
+            "可先浏览项目内所有文献与章节目录，再跨论文检索或精读。"
         )
     return AGENT_SYSTEM + scope_note
 
@@ -720,9 +723,14 @@ def _project(
     )
 
 
-def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> context_window.Window:
+def _model_view(
+    state: AgentState, instructions: Sequence[str] = (), catalog: str = ""
+) -> context_window.Window:
     """先加入真正派发的用户指令，再核算完整输入。旧观察只从原始消息投影。"""
     call_messages = list(state.get("messages", []))
+    if catalog and call_messages:
+        system = call_messages[0]
+        call_messages[0] = {**system, "content": (system.get("content") or "") + catalog}
     if report := state.get("team_report"):
         team.attach_notes(call_messages, report, state.get("team_notes", "[]"))
     if state.get("force_final"):
@@ -752,32 +760,43 @@ async def _decide(
     state: AgentState,
     settings: ModelSettings,
     caller: ModelCaller,
-    definitions: Sequence[ToolDefinition],
+    context: ToolContext | None,
 ) -> tuple[ToolCompletion, AgentState]:
     """未公开的候选终答可让位一次。只累计实际请求，不额外增加工具步数。"""
-    tools = (
-        None if state.get("force_final") or state.get("explain_marks") == "crop" else definitions
-    )
+    closed = state.get("force_final") or state.get("explain_marks") == "crop"
     inbox = tracing.current_inbox()
     steps = state.get("step_count", 0)
-    can_continue = tools is not None and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
+    can_continue = not closed and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
     updates: AgentState = {}
 
     def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
-        window = _model_view({**state, **updates}, instructions)
+        route = routing.Plan((), "closed", 0)
+        if not closed:
+            hooks = get_runtime(CheckpointHooks).context if context else None
+            route = routing.plan(
+                instructions[-1] if instructions else state.get("question", ""),
+                snapshot=context.reading if context else None,
+                studio=bool(hooks and hooks.studio),
+            )
+        updates.update(
+            allowed_tools=route.names,
+            route_reason=route.reason,
+            route_candidates=route.candidate_count,
+        )
+        window = _model_view({**state, **updates}, instructions, routing.catalog(route.definitions))
         if window.changed:
             updates["window"] = window.state
             updates["compressed_count"] = (
                 updates.get("compressed_count", state.get("compressed_count", 0)) + 1
             )
-        return caller(settings, window.messages, tools=tools)
+        return caller(settings, window.messages, tools=route.definitions or None)
 
     while True:
         async with tracing.span("model") as call_step:
             completion = await inbox.decide(steps + 1, request) if inbox else await request()
             call_step.usage(completion.usage)
         updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), completion.usage)
-        if not inbox or (completion.tool_calls and tools is not None):
+        if not inbox or (completion.tool_calls and not closed):
             return completion, updates
         if not await inbox.settle(allow_follow_up=can_continue):
             return completion, updates
@@ -788,14 +807,14 @@ async def _think_node(
     *,
     settings: ModelSettings,
     caller: ModelCaller,
-    tools: Sequence[ToolDefinition] = TOOL_DEFINITIONS,
+    context: ToolContext | None = None,
 ) -> AgentState:
     """节点 2：调用模型思考下一步工具调用或直接收尾回答，并推送思考流与累计用量。"""
     messages = list(state.get("messages", []))
     force_final = bool(state.get("force_final", False)) or state.get("explain_marks") == "crop"
     step_count = int(state.get("step_count", 0))
 
-    completion, updates = await _decide(state, settings, caller, tools)
+    completion, updates = await _decide(state, settings, caller, context)
 
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
@@ -856,75 +875,50 @@ def _studio_gate(call: dict[str, str]) -> dict[str, Any]:
 
 def _policy_gate_node(state: AgentState) -> AgentState:
     """节点 3：对需审批工具通过 LangGraph interrupt 暂停等待人工确认，只读工具直接放行。"""
-    decisions: list[dict[str, Any]] = []
     pending = state.get("pending_tool_calls", [])
-    if len(pending) == 1 and pending[0]["name"] == studio_tools.NAME:
-        return {"approved_decisions": [_studio_gate(pending[0])]}
     if len(pending) > MAX_BATCH:
         return {"approved_decisions": [{**call, "over_limit": True} for call in pending]}
-    for call in pending:
-        call_id = call["id"]
-        name = call["name"]
-        raw_args = call["arguments"]
-        parsed_args = _safe_parse_json_object(raw_args)
+    return {"approved_decisions": [_gate_call(state, call) for call in pending]}
 
-        if name in APPROVAL_REQUIRED_TOOLS:
-            approval_id = call["approval_id"]
-            reason = _approval_reason(name, parsed_args)
-            details: dict[str, Any] = {}
-            if name == "write_note":
-                registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
-                review = review_note(parsed_args.get("content"), registry)
-                if review.error in {"citation_conflict", "content_too_large"}:
-                    decisions.append({**call, "parsed_args": parsed_args, "blocked": review.error})
-                    continue
-                if lines := review.unverified_lines:
-                    details["unverified_lines"] = list(lines)
-                    reason += f"。引文支持情况未核，请复核第 {'、'.join(map(str, lines))} 行"
-            resume_val = interrupt(
-                {
-                    "approval_id": approval_id,
-                    "call_id": call_id,
-                    "tool": name,
-                    "arguments": parsed_args,
-                    "reason": reason,
-                    **details,
-                }
-            )
-            approved = _parse_approved_decision(resume_val)
-            _emit_custom(
-                {
-                    "type": "approval_resolved",
-                    "approval_id": approval_id,
-                    "call_id": call_id,
-                    "tool": name,
-                    "approved": approved,
-                }
-            )
-            decisions.append(
-                {
-                    "id": call_id,
-                    "name": name,
-                    "arguments": raw_args,
-                    "parsed_args": parsed_args,
-                    "approved": approved,
-                    "approval_id": approval_id,
-                    "reason": reason,
-                }
-            )
-        else:
-            decisions.append(
-                {
-                    "id": call_id,
-                    "name": name,
-                    "arguments": raw_args,
-                    "parsed_args": parsed_args,
-                    "approved": True,
-                    "approval_id": None,
-                    "reason": "",
-                }
-            )
-    return {"approved_decisions": decisions}
+
+def _gate_call(state: AgentState, call: dict[str, str]) -> dict[str, Any]:
+    """先核对宿主派发目录，再决定是否可请求人工批准。"""
+    name = call["name"]
+    if name not in state.get("allowed_tools", ()):
+        return _deny(call)
+    if name == studio_tools.NAME:
+        return _studio_gate(call)
+    parsed_args = _safe_parse_json_object(call["arguments"])
+    if name not in APPROVAL_REQUIRED_TOOLS:
+        return {
+            **call,
+            "parsed_args": parsed_args,
+            "approved": True,
+            "approval_id": None,
+            "reason": "",
+        }
+    reason = _approval_reason(name, parsed_args)
+    details: dict[str, Any] = {}
+    if name == "write_note":
+        registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+        review = review_note(parsed_args.get("content"), registry)
+        if review.error in {"citation_conflict", "content_too_large"}:
+            return {**call, "parsed_args": parsed_args, "blocked": review.error}
+        if lines := review.unverified_lines:
+            details["unverified_lines"] = list(lines)
+            reason += f"。引文支持情况未核，请复核第 {'、'.join(map(str, lines))} 行"
+    payload = {"approval_id": call["approval_id"], "call_id": call["id"], "tool": name}
+    approved = _parse_approved_decision(
+        interrupt({**payload, "arguments": parsed_args, "reason": reason, **details})
+    )
+    _emit_custom({"type": "approval_resolved", **payload, "approved": approved})
+    return {**call, "parsed_args": parsed_args, "approved": approved, "reason": reason}
+
+
+def _deny(call: Mapping[str, Any]) -> dict[str, Any]:
+    if call["name"] == studio_tools.NAME:
+        return {**call, "failure": "studio_invalid"}
+    return {**call, "blocked": "tool_not_allowed"}
 
 
 async def _apply_studio(
@@ -1021,9 +1015,9 @@ async def _execute_single_decision(
             {"role": "tool", "name": name, "tool_call_id": call_id, "content": notice},
         )
 
-    if (error := decision.get("blocked")) in {"citation_conflict", "content_too_large"}:
+    if error := decision.get("blocked"):
         error = str(error)
-        notice = NOTE_WRITE_FAILURES[error]
+        notice = NOTE_WRITE_FAILURES.get(error, "本轮未授权该工具，未执行。请先向用户澄清。")
         failure = {
             "call_id": call_id,
             "name": name,
@@ -1144,7 +1138,10 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
     tool_trace = list(state.get("tool_trace", []))
     step_num = int(state.get("step_count", 0)) + 1
 
-    for decision in state.get("approved_decisions", []):
+    for candidate in state.get("approved_decisions", []):
+        decision = (
+            candidate if candidate["name"] in state.get("allowed_tools", ()) else _deny(candidate)
+        )
         async with tracing.span("tool", str(decision["name"])) as step:
             trace, tool_msg = (
                 await _apply_studio(decision, step_num, tool_ctx)
@@ -1300,7 +1297,12 @@ async def _stage_studio(response: AgentState, tool_ctx: ToolContext, question: s
             }
         )
         hooks = get_runtime(CheckpointHooks).context
-        if len(pending) != 1 or not hooks or not hooks.studio:
+        if (
+            studio_tools.NAME not in response.get("allowed_tools", ())
+            or len(pending) != 1
+            or not hooks
+            or not hooks.studio
+        ):
             change["failure"] = "studio_invalid"
             response["pending_tool_calls"] = [change]
             # 仅此提议会返回拒绝结果。其余混发请求未执行，不进入可恢复的配对记录。
@@ -1320,9 +1322,9 @@ async def _stage_studio(response: AgentState, tool_ctx: ToolContext, question: s
 async def _research_step(
     state: AgentState, tool_ctx: ToolContext, settings: ModelSettings, caller: ModelCaller
 ) -> AgentState:
-    question = state.get("question", "")
-    tools = TOOL_DEFINITIONS + studio_tools.definitions(tool_ctx.reading, question)
-    response = await _think_node(state, settings=settings, caller=caller, tools=tools)
+    response = await _think_node(state, settings=settings, caller=caller, context=tool_ctx)
+    inbox = tracing.current_inbox()
+    question = inbox.applied[-1] if inbox and inbox.applied else state.get("question", "")
     await _stage_studio(response, tool_ctx, question)
     return response
 

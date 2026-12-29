@@ -2,13 +2,16 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from quill_agent.agent.graph import AgentRunConfig, build_research_graph, stream_agent_run
 from quill_agent.agent.tools import EvidenceRegistry, ToolContext, execute_tool
+from quill_agent.db.models import File
 from quill_agent.model_providers.client import ToolCallRequest, ToolCompletion
 from quill_agent.model_providers.settings import ModelSettings
 
@@ -40,7 +43,9 @@ def _sources(*quotes: str) -> EvidenceRegistry:
 async def _preview(
     ctx: ToolContext, registry: EvidenceRegistry, args: dict[str, str]
 ) -> list[dict[str, Any]]:
-    request = ToolCallRequest(id="save", name="write_note", arguments=json.dumps(args))
+    request = ToolCallRequest(
+        id="save", name="write_note", arguments=json.dumps(args, ensure_ascii=False)
+    )
     replies = iter(
         [
             ToolCompletion(text="", reasoning="", tool_calls=(request,), usage=None),
@@ -51,14 +56,35 @@ async def _preview(
     async def model(*_args: object, **_kwargs: object) -> ToolCompletion:
         return next(replies)
 
+    # 断点中的合成来源也要经过实际的版本和摘要复核。
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    factory = async_sessionmaker(engine)
+    async with engine.begin() as connection:
+        await connection.run_sync(File.__table__.create)
+    async with factory.begin() as db:
+        for entry in registry.entries:
+            db.add(
+                File(
+                    id=entry.file_id,
+                    project_id=ctx.project_id,
+                    name=entry.file_name,
+                    content_hash="a" * 64,
+                    parse_revision=1,
+                )
+            )
     graph = build_research_graph(
-        tool_ctx=ctx,
+        tool_ctx=replace(ctx, session_factory=factory),
         settings=ModelSettings(base_url="http://localhost", api_key="offline", model="script"),
         model_caller=model,
     )
-    state = AgentRunConfig(project_id="main", session_id="demo").build_initial_state("记录")
+    state = AgentRunConfig(project_id="main", session_id="demo").build_initial_state("写入笔记")
     state["completed_step"] = {"evidence_registry": registry.to_dict(), "step_count": 1}
-    return [event async for event in stream_agent_run(graph, thread_id="test", initial_input=state)]
+    try:
+        return [
+            event async for event in stream_agent_run(graph, thread_id="test", initial_input=state)
+        ]
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.parametrize(
