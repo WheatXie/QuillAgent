@@ -228,6 +228,9 @@ async def complete_with_tools(
             messages=_sdk_tool_messages(messages),
             tools=sdk_tools,
             tool_choice=sdk_tool_choice,
+            max_tokens=settings.max_output_tokens
+            if settings.max_output_tokens is not None
+            else omit,
         )
         _ensure_not_redirected(raw.status_code)
         completion = raw.parse()

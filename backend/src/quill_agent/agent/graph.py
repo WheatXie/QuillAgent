@@ -33,6 +33,7 @@ from quill_agent.agent import (
     routing,
     studio_tools,
     team,
+    team_budget,
     tracing,
 )
 from quill_agent.agent.anchors import mark_anchors
@@ -167,6 +168,8 @@ class AgentState(TypedDict, total=False):
     identical_batches: int
     completed_step: dict[str, Any]
     team: bool
+    team_policy: Literal["dynamic"]
+    turn_budget: schemas.TeamMeter
     team_report: schemas.TeamReport
     team_notes: str
 
@@ -687,7 +690,11 @@ def _prepare_context_node(state: AgentState) -> AgentState:
         restored["pending_tool_calls"] = []
         restored["approved_decisions"] = []
         return restored
+    budget: AgentState = (
+        {"turn_budget": team_budget.start()} if state.get("team_policy") == "dynamic" else {}
+    )
     return {
+        **budget,
         "messages": messages,
         "pending_tool_calls": [],
         "approved_decisions": [],
@@ -769,6 +776,13 @@ async def _decide(
     can_continue = not closed and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
     updates: AgentState = {}
 
+    meter: schemas.TeamMeter | None = state.get("turn_budget")
+    if meter:
+        meter = {**meter, "outputs": list(meter["outputs"])}
+        updates["turn_budget"] = meter
+        closed = closed or team_budget.closed(meter)
+        can_continue = can_continue and not closed
+
     def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
         route = routing.Plan((), "closed", 0)
         if not closed:
@@ -776,7 +790,7 @@ async def _decide(
             route = routing.plan(
                 instructions[-1] if instructions else state.get("question", ""),
                 snapshot=context.reading if context else None,
-                studio=bool(hooks and hooks.studio),
+                studio=bool(hooks and hooks.studio and not meter),
             )
         updates.update(
             allowed_tools=route.names,
@@ -789,6 +803,10 @@ async def _decide(
             updates["compressed_count"] = (
                 updates.get("compressed_count", state.get("compressed_count", 0)) + 1
             )
+        if meter:
+            return team_budget.decide(
+                meter, caller, settings, window.messages, route.definitions or None
+            )
         return caller(settings, window.messages, tools=route.definitions or None)
 
     while True:
@@ -798,7 +816,7 @@ async def _decide(
         updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), completion.usage)
         if not inbox or (completion.tool_calls and not closed):
             return completion, updates
-        if not await inbox.settle(allow_follow_up=can_continue):
+        if not await inbox.settle(allow_follow_up=can_continue and not (meter and "stop" in meter)):
             return completion, updates
 
 
@@ -1129,6 +1147,20 @@ async def _execute_single_decision(
     return trace, msg
 
 
+def _tool_usage(state: AgentState, tool_trace: list[dict[str, Any]], started: float) -> AgentState:
+    extra: AgentState = {}
+    if meter := state.get("turn_budget"):
+        dispatched = sum(
+            call.get("approved") is True for call in tool_trace[len(state.get("tool_trace", [])) :]
+        )
+        extra["turn_budget"] = {
+            **meter,
+            "tools": meter["tools"] + dispatched,
+            "elapsed_ms": meter["elapsed_ms"] + round((time.monotonic() - started) * 1000),
+        }
+    return extra
+
+
 async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentState:
     """节点 4：执行已放行的工具调用、记录轨迹并同步更新 EvidenceRegistry。"""
     if state.get("scope") == "file":
@@ -1138,6 +1170,7 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
     tool_trace = list(state.get("tool_trace", []))
     step_num = int(state.get("step_count", 0)) + 1
 
+    started = time.monotonic()
     for candidate in state.get("approved_decisions", []):
         decision = (
             candidate if candidate["name"] in state.get("allowed_tools", ()) else _deny(candidate)
@@ -1175,6 +1208,7 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
         messages.append(tool_msg)
 
     return {
+        **_tool_usage(state, tool_trace, started),
         "evidence_registry": registry.to_dict(),
         "messages": messages,
         "tool_trace": tool_trace,
@@ -1253,7 +1287,11 @@ def _route_after_think(state: AgentState) -> Literal["policy_gate", "finalize"]:
 
 def _route_after_prepare(state: AgentState) -> Literal["think", "collaborate"]:
     """只派发显式请求且尚未完整执行的核对。"""
-    return "collaborate" if state.get("team") and not state.get("team_report") else "think"
+    return (
+        "collaborate"
+        if state.get("team") and not state.get("turn_budget") and not state.get("team_report")
+        else "think"
+    )
 
 
 async def _collaborate_node(
@@ -1487,6 +1525,7 @@ async def stream_agent_run(
     values = cast(Mapping[str, Any], snapshot.values)
     yield {
         "type": "final",
+        **({"turn_budget": values["turn_budget"]} if values.get("turn_budget") else {}),
         **({"team_report": values["team_report"]} if values.get("team_report") else {}),
         "answer": str(values.get("final_answer", "")),
         "refs": list(values.get("final_refs", [])),

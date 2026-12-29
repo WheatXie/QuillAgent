@@ -35,6 +35,7 @@ _FIELDS = (
     "usage",
     "force_final",
     "team_report",
+    "turn_budget",
     "team_notes",
 )
 
@@ -47,6 +48,7 @@ class Continuation:
     resume_id: str | None = None
     skill_digest: str = ""
     team: bool = False
+    dynamic: bool = False
     snapshot: Snapshot | None = None
 
 
@@ -172,6 +174,7 @@ async def begin(
         payload={
             "format": VERSION,
             **({"team": True} if choice.team else {}),
+            **({"dynamic": True} if choice.dynamic else {}),
             **({"reading_stamp": choice.snapshot.stamp} if choice.snapshot else {}),
         },
     )
@@ -237,6 +240,7 @@ async def save(
     payload: dict[str, Any] = {
         "format": VERSION,
         **({"team": True} if task.payload.get("team") else {}),
+        **({"dynamic": True} if task.payload.get("dynamic") else {}),
         **(
             {"reading_stamp": task.payload["reading_stamp"]}
             if task.payload.get("reading_stamp")

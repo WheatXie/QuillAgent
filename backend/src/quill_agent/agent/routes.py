@@ -126,6 +126,7 @@ async def create_stream_turn(
         effort=form.effort,
         resume_id=form.resume_id,
         team=form.team,
+        team_policy=form.team_policy,
         file_id=form.file_id,
         scope=form.scope,
         mode=turn_mode,

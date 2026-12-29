@@ -252,6 +252,29 @@ def memory_out(row: Session) -> MemoryOut:
 TeamStatus = Literal["completed", "failed", "timeout", "unverified", "empty"]
 
 
+class TeamLimits(TypedDict):
+    """按轮或按分支的派发上限。输出 token 上限按单次请求计算。"""
+
+    calls: int
+    tools: int
+    input_chars: int
+    output_tokens: int
+    seconds: float
+
+
+class TeamMeter(TypedDict):
+    """允许留空的模型用量和确定的本地派发计数。"""
+
+    limits: TeamLimits
+    calls: int
+    tools: int
+    input_chars: int
+    tokens: int | None
+    outputs: list[int | None]
+    elapsed_ms: int
+    stop: NotRequired[Literal["budget", "timeout"]]
+
+
 class TeamReport(TypedDict):
     """协作核对回执，只保留各分支结果与总量。"""
 
@@ -278,6 +301,7 @@ class ResearchContext(TypedDict):
     steps: int
     total_tokens: int | None
     team: NotRequired[TeamReport]
+    turn_budget: NotRequired[TeamMeter]
     searches: NotRequired[int]
     reads: NotRequired[int]
     registered: NotRequired[int]
@@ -451,6 +475,7 @@ class StreamTurn(CreateTurn):
     resume_id: str | None = Field(default=None, min_length=1, max_length=32)
     show_reasoning: bool = Field(default=False, deprecated=True)  # 兼容旧请求，不授予私有流权限
     team: bool = Field(default=False, strict=True)
+    team_policy: Literal["dynamic"] | None = None
 
     active_file_id: str | None = Field(
         default=None, min_length=1, max_length=32, pattern=r"^[a-zA-Z0-9_.:-]+$"
