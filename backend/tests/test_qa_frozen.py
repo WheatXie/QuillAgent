@@ -15,6 +15,7 @@ from eval.case_ledger import pair_ledgers  # noqa: E402
 
 from qa_lib.case_registry import project_cases  # noqa: E402
 from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
+from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 
 def _report(suite: str) -> bytes:
@@ -181,3 +182,33 @@ def test_scifact_selection_and_confirmation_have_distinct_evidence() -> None:
         assert sum(o["measurements"]["ndcg_at_10"] for o in obs) / len(obs) == pytest.approx(
             expected, abs=0.000001
         )
+
+
+@pytest.mark.parametrize("reason", ["fingerprint_mismatch", "missing_resource"])
+def test_unavailable_parent_snapshot_keeps_only_original_metrics(
+    reason: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """脚本复算后父进程看到归档损坏或丢失时，保留原指标且无模拟行。"""
+    suite = "industry"
+    target = ROOT / "eval/baselines/industry.v1.json"
+    read = Path.read_bytes
+
+    def unavailable(path: Path) -> bytes:
+        if path != target:
+            return read(path)
+        if reason == "missing_resource":
+            raise FileNotFoundError
+        return b'{"question":"sk-fake-frozen","cases":[]}'
+
+    monkeypatch.setattr(Path, "read_bytes", unavailable)
+    code, result = execute_plan(build_plan(SelectionRequest(evals=(suite,))), out_root=tmp_path)
+    (step,) = result["steps"]
+    assert code == 0 and step["metrics"]
+    assert not result["coverage"][suite]["per_case_available"]
+    index = step["case_summary"]
+    assert index["reason"] == reason and index["groups"] == []
+    detail = json.loads((Path(result["report_dir"]) / index["path"]).read_bytes())
+    assert detail["reason"] == reason and detail["groups"] == []
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert b"sk-fake-frozen" not in path.read_bytes()
