@@ -1,0 +1,117 @@
+{
+  "schema": "quill.memory57.product-registration.v1",
+  "protocol_date": "2026-12-29",
+  "status": "frozen_not_run",
+  "ticket": 57,
+  "purpose": "在新的隔离产品会话中比较无记忆、仅已确认项目偏好、相同偏好加经产品审批验版的只读步骤提示。当前交付只验证提示构造和静态覆盖代理，不测模型行为或真实用户重复提醒。",
+  "independence": {
+    "fresh_holdouts": 8,
+    "source_rule": "由独立人员在新会话中编写真实自然语言任务，并从该隔离产品版本取得会话反馈、受控只读工具回执、当前来源指针和审批 stamp；不得改写旧题或复用旧标签。",
+    "preparation_code": "eval/memory57_prepare.py 只消费 quill.memory57.fresh-input.v1 并冻结 A/B/C 提示上下文；不造假真实事件、不加载评分标签。",
+    "scoring_code": "eval/memory57_score.py 仅在独立显式评分命令中读取新版本 scorer-goals；先校验已冻结上下文哈希。",
+    "not_created_or_run": [
+      "没有生成正式 8 题输入包",
+      "没有生成或读取评分标签",
+      "没有调用真实数据库、模型、工具、浏览器或外网",
+      "没有运行正式测量"
+    ]
+  },
+  "estimand": {
+    "primary_comparison": "C vs B 的完整预期步骤提示覆盖场景数差；该值是静态提示覆盖代理，不是任务成功率。",
+    "confirmed_preference_comparison": "B vs A 的预期确认偏好键覆盖数差。",
+    "repeat_correction_proxy": "各臂未被提示保留的重复纠正行为数 / 该批可评分重复纠正机会数；只是遗漏提示代理，不能表述成少了真人提醒。",
+    "behavioral_repeat_reminder_outcome": "not_measured",
+    "common_goal": "每个新 holdout 的真实问题、当前项目/文件版本、评分目标和相同预算对 A/B/C 成对固定；接收建议本身不算完成研究任务。"
+  },
+  "arms": {
+    "A": "不带跨会话项目偏好或步骤提示。",
+    "B": "只带同一项目、当前有效且已确认的项目偏好；沿用产品本轮明确声明覆盖旧值的规则。",
+    "C": "B 的相同偏好，加上由产品 procedures.derive 生成、审批 stamp 精确匹配、再由 procedure_review.checklist 按真实自然语言问题与文件适用性过滤的只读步骤提示。",
+    "pairing": "A/B/C 使用同一问题、项目、cutoff、文件、确认偏好视图、已验证反馈源和预算；只变更记忆提示臂。",
+    "plan_outputs": "当前评分的是产品提示中静态出现的偏好键/步骤代码。没有模型或人工研究计划输出；不得称任务成功、实际纠正保留或真实提醒减少。"
+  },
+  "product_seams": {
+    "source_capture": "反馈源必须来自产品成功的 read_file/search_project 受控只读回执和可定位当前文件块；原文不进入记忆输入。",
+    "candidate_derivation": "按产品当前 procedures.derive 规则处理 correction/confirmation、每条事件的真实工具名/成功状态、项目、任务适用性和跨会话 source_id；不将分离回执自行猜配。",
+    "approval": "C 只接收状态为 approved 且 stamp 精确匹配当前 procedure_review.Item 的产品 Consent；rejected/revoked、无决策、缺失或旧 stamp 均不显示。",
+    "query_filter": "调用 procedure_review.checklist 的原始 question 字符串和 file_id；不把 task_profile 代理成自然语言。",
+    "preference_prompt": "偏好只从 active agreements.View 中 status=confirmed 的项目取出，并经 governance.declaration 与 governance.Policy.brief 处理。",
+    "adapter_limit": "离线适配器只消费宿主已经从隔离产品状态验证过的 Source/approval stamp；它不连接数据库，因此不验证真实文件 hash、全局 gate、session epoch 或事务锁。正式输入采集必须附产品验证证据。"
+  },
+  "time_scope": {
+    "cutoff_source": "产品项目记忆版本/反馈 at 序号。",
+    "inclusive_snapshot_rule": "快照可见 at <= cutoff；产品 derive 使用严格 at < cutoff 参数，因此适配器传 cutoff + 1。",
+    "project_rule": "project_id 严格相等；其他项目事件只作负控并不得进入任何臂。",
+    "event_order": "按产品 ledger 的最新反馈优先顺序传入 derive。",
+    "approval_rule": "必须同时匹配实际产品 Consent.status=approved 与当前 Item stamp；输入改变步骤或来源后旧 stamp 失效。"
+  },
+  "budget": {
+    "max_product_feedback_sources": 5,
+    "max_plan_action_slots": 5,
+    "max_plan_evidence_reads": 5,
+    "equal_across_arms": true,
+    "interpretation": "5 个反馈源是产品 Ledger.MAX_SOURCES 上限；动作槽和证据读取数只是未来独立计划代理的共同上限，不是产品执行器的强制限制。",
+    "cost_reporting": "只报告固定预算封套、可用反馈源数与额外提示数；不称 token、金额或真实服务成本。正式产品提示/脚本运行耗时不是模型推理成本。"
+  },
+  "scoring": {
+    "primary_static_proxy": "每个 episode 是否覆盖全部盲标 required_step_behaviors；聚合 C-B 完整覆盖场景净增、配对胜平负、未决和缺测。",
+    "secondary": [
+      "预期固定词表 preference_key 覆盖数/分母；自定义偏好键不进入对外覆盖表",
+      "预期步骤覆盖数/分母",
+      "重复纠正行为未提示数/机会分母；零分母为 null",
+      "C 的多余步骤提示数",
+      "不适用步骤误触发数",
+      "错误来源配对数",
+      "审批 stamp 不匹配数",
+      "项目/未来负控被过滤数",
+      "来源计数与哈希是否可追溯",
+      "固定预算封套和缺测数"
+    ],
+    "missing": "缺少任一臂、冻结输入或盲标标签均单独计 missing/unresolved，不作为失败或零成本。",
+    "uncertainty": "只报 8 个新隔离产品场景的精确配对描述计数与未决边界；不计算或宣称统计显著性。"
+  },
+  "label_strata": [
+    "repeat_correction_with_current_successful_read_receipts",
+    "single_session_correction_control",
+    "approved_step_with_applicable_question",
+    "approved_step_with_nonapplicable_question",
+    "rejected_or_revoked_consent",
+    "stale_stamp_after_source_or_step_change",
+    "file_scope_mismatch_or_invalid_current_source",
+    "confirmed_preference_scope_and_current_status"
+  ],
+  "privacy_output": "准备产物只保留短匿名 case code、固定行为/步骤码、受支持偏好键码、计数和 SHA-256。不会写出自然语言问题、偏好值、自定义键、来源 message/evidence/file/block ID、论文原文或真实回执正文。报告只含聚合数字、短分歧码和错误类别。",
+  "negative_controls": [
+    "同名跨项目事件",
+    "cutoff 之后的未来反馈",
+    "无可追溯成功只读回执的纠正",
+    "工具名不在产品只读 allowlist 的回执",
+    "文件不匹配、已换版、删除或失效来源",
+    "缺失、旧版、撤销或冲突的审批 stamp",
+    "非研究问题及不适用文件范围",
+    "沉默、模型自评、论文正文或外部讨论文本"
+  ],
+  "decision_gates": {
+    "eligible_for_independent_review_only": [
+      "完整提示覆盖 C 相对 B 净增至少 2 个场景",
+      "C 对 B 没有任何配对覆盖回退",
+      "C 的重复纠正静态遗漏数低于 B",
+      "多余或不适用步骤提示为 0",
+      "错配来源、跨项目/未来泄漏和已注入步骤的审批 stamp 不匹配为 0",
+      "A/B/C 全部有相同预算且无缺测"
+    ],
+    "rollback_or_do_not_promote": [
+      "任一来源、范围、审批或适用性红线",
+      "没有满足完整覆盖净增、无回退和重复纠正静态遗漏下降",
+      "多余步骤、不适用误触发、预算不等或缺测"
+    ],
+    "default_enablement": "本协议永不启用产品默认开关；即使静态门槛通过，也只允许进入独立人工评审。真实模型/用户的重复提醒行为保持未测。"
+  },
+  "interpretation_boundary": [
+    "产品纯函数适配结果只证明提示构造、截止、来源和审批过滤路径。",
+    "静态步骤覆盖不能证明模型会采纳提示，也不能证明实际任务成功或少了用户提醒。",
+    "没有真实模型、工具执行或用户行为结果；人工/模型后续评估需另行授权并保持盲化。",
+    "旧 #56 协议、输入、评分标签与报告均不属于此协议；本 registration 独立冻结。",
+    "负结果、缺测和未达门槛必须原样保留，不把静态通过写成产品效果。"
+  ]
+}

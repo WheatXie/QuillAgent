@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Iterable, Sequence
 from datetime import UTC
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from quill_agent.agent.trace_store import Factory
@@ -22,11 +22,19 @@ type Event = dict[str, object]
 
 
 class Instruction(BaseModel):
-    """同一次投递重试须沿用客户端标识和原文。"""
+    """同一次投递重试须沿用客户端标识、序号和原文。"""
 
     model_config = ConfigDict(extra="forbid")
     client_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,64}$")
+    client_sequence: int | None = Field(default=None, strict=True, ge=1, le=LIMIT)
     content: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")
+
+    @field_validator("client_sequence")
+    @classmethod
+    def _provided_sequence(cls, value: int | None) -> int:
+        if value is None:
+            raise ValueError("请省略序号或传入正整数")
+        return value
 
 
 async def _commit[T](operation: Coroutine[Any, Any, T]) -> T:
@@ -39,13 +47,21 @@ async def _commit[T](operation: Coroutine[Any, Any, T]) -> T:
         raise
 
 
-def _status(row: RunSteering, active: bool) -> Event:
-    return {
+def _missing(rows: Iterable[RunSteering]) -> int | None:
+    numbers = sorted(row.sequence for row in rows)
+    return next((i for i, number in enumerate(numbers, 1) if i != number), None)
+
+
+def _status(row: RunSteering, active: bool, missing: int | None = None) -> Event:
+    event: Event = {
         "run_id": row.run_id,
         "sequence": row.sequence,
         "status": "applied" if row.step else "received" if active else "unapplied",
         "step": row.step,
     }
+    if missing and event["status"] == "unapplied":
+        event["missing_sequence"] = missing
+    return event
 
 
 async def history(
@@ -69,9 +85,10 @@ async def history(
             )
             if not summary or summary.get("mode") != "agent":
                 raise ApiError(ErrorCode.RUN_MISSING)
+    missing = _missing(rows)
     return [
         {
-            **_status(row, active),
+            **_status(row, active, missing),
             "content": row.content,
             "received_at": row.created_at.replace(tzinfo=UTC).isoformat(timespec="microseconds"),
             "applied_at": row.applied_at.replace(tzinfo=UTC).isoformat(timespec="microseconds")
@@ -99,6 +116,7 @@ class Inbox:
         self.followed_up = False
         self.approval: asyncio.Future[bool] | None = None
         self.pause_id: str | None = None
+        self.client_ordered = False
         self.rows: dict[str, RunSteering] = {}
         self.applied: list[str] = []
 
@@ -115,17 +133,22 @@ class Inbox:
                         RunSteering.pause_id == self.pause_id,
                         RunSteering.step.is_not(None),
                     )
-                    .order_by(RunSteering.created_at, RunSteering.sequence)
+                    .order_by(
+                        # 以每轮首条收件时间排轮次，轮内只看序号。
+                        func.min(RunSteering.created_at).over(partition_by=RunSteering.run_id),
+                        RunSteering.run_id,
+                        RunSteering.sequence,
+                    )
                 )
             )
 
     @property
     def pending(self) -> list[RunSteering]:
-        """保留服务端的提交顺序。"""
-        return [row for row in self.rows.values() if row.step is None]
+        """旧客户端的序号由服务端按收件顺序生成。"""
+        return sorted((r for r in self.rows.values() if r.step is None), key=lambda r: r.sequence)
 
-    def _emit(self, row: RunSteering) -> None:
-        self.publish({"type": "steering", **_status(row, self.active)})
+    def _emit(self, row: RunSteering, missing: int | None = None) -> None:
+        self.publish({"type": "steering", **_status(row, self.active, missing)})
 
     def watch_approval(self, future: asyncio.Future[bool]) -> None:
         """新指令使旧批次尚未执行的授权失效，包括稍后才抵达的审批请求。"""
@@ -139,33 +162,42 @@ class Inbox:
             return self.active and not self.stopping and not self.pending
 
     async def receive(self, form: Instruction) -> Event:
-        """同键同文返回原序号。落库成功之后才能对外确认。"""
+        """同键同序同文可重试。落库成功之后才能对外确认。"""
         async with self.lock:
             if not self.active or self.stopping:
                 raise ApiError(ErrorCode.STEERING_CLOSED)
+            ordered = form.client_sequence is not None
+            if self.rows and ordered != self.client_ordered:
+                raise ApiError(ErrorCode.STEERING_CONFLICT)
             if existing := self.rows.get(form.client_id):
-                if existing.content != form.content:
+                if existing.content != form.content or (
+                    ordered and existing.sequence != form.client_sequence
+                ):
                     raise ApiError(ErrorCode.STEERING_CONFLICT)
                 return _status(existing, True)
+            sequence = form.client_sequence or len(self.rows) + 1
+            if any(row.sequence == sequence for row in self.rows.values()):
+                raise ApiError(ErrorCode.STEERING_CONFLICT)
             used = sum(map(len, self.applied)) + sum(len(r.content) for r in self.pending)
             if len(self.rows) >= LIMIT or used + len(form.content) > TOTAL_CHARS:
                 raise ApiError(ErrorCode.STEERING_LIMIT)
             row = RunSteering(
                 session_id=self.session_id,
                 run_id=self.run_id,
-                sequence=len(self.rows) + 1,
+                sequence=sequence,
                 pause_id=self.pause_id,
                 client_id=form.client_id,
                 content=form.content,
             )
-            return await _commit(self._save(row))
+            return await _commit(self._save(row, ordered))
 
-    async def _save(self, row: RunSteering) -> Event:
+    async def _save(self, row: RunSteering, ordered: bool) -> Event:
         try:
             async with self.factory.begin() as db:
                 db.add(row)
         except SQLAlchemyError:
             raise ApiError(ErrorCode.STEERING_UNAVAILABLE) from None
+        self.client_ordered = ordered
         self.rows[row.client_id] = row
         if self.approval and not self.approval.done():
             self.approval.set_result(False)
@@ -198,6 +230,7 @@ class Inbox:
         async with self.lock:
             if not self.active or self.stopping:
                 raise asyncio.CancelledError
+            self._check_order()
             batch = self.pending
             instructions = [*self.applied, *(row.content for row in batch)]
             if batch:
@@ -213,19 +246,34 @@ class Inbox:
                     raise
         return await request if request else await call(instructions)
 
+    def _finish(self, missing: int | None) -> None:
+        self.active = False
+        for row in self.pending:
+            self._emit(row, missing)
+
+    def _check_order(self) -> None:
+        """决策时仍有缺号则整批停下，锁内关门，避免迟到的前序被误收。"""
+        if missing := _missing(self.rows.values()):
+            self._finish(missing)
+            raise ApiError(ErrorCode.STEERING_GAP)
+
     async def settle(self, *, allow_follow_up: bool = False) -> bool:
         """与收件共用同一把锁。要么为待采用指令再决策一次，要么关闭投递。"""
         async with self.lock:
             if not self.active:
                 return False
-            if allow_follow_up and not self.stopping and not self.followed_up and self.pending:
+            if self.stopping:
+                self._finish(_missing(self.rows.values()))
+                return False
+            self._check_order()
+            if allow_follow_up and not self.followed_up and self.pending:
                 self.followed_up = True
                 return True
-            self.active = False
-            for row in self.pending:
-                self._emit(row)
+            self._finish(None)
             return False
 
     async def close(self) -> None:
         """错误和取消时不再请求模型。"""
-        await self.settle()
+        async with self.lock:
+            if self.active:
+                self._finish(_missing(self.rows.values()))

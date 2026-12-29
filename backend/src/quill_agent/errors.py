@@ -59,6 +59,7 @@ class ErrorCode(IntEnum):
     MEMORY_CONFLICT = 40948
     MEMORY_DISABLED = 40949
     PARSE_JOB_CLOSED = 40950
+    STEERING_GAP = 40951
     ARXIV_CONSENT = 40955
     ARXIV_UNAVAILABLE = 40956
     ARXIV_LIMIT = 40957
@@ -110,7 +111,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.EXPERIMENT_STALE: "原文已改变，请重新选择依据并审阅方案",
     ErrorCode.EXPERIMENT_LIMIT: "实验记录已满，请先导出并删除不再需要的记录",
     ErrorCode.STEERING_CLOSED: "本轮已无法接收追加指令，请保留文字",
-    ErrorCode.STEERING_CONFLICT: "同一提交标识已用于其他指令，请保留文字",
+    ErrorCode.STEERING_CONFLICT: "追加指令的标识、序号或排序方式冲突，请保留文字",
+    ErrorCode.STEERING_GAP: "追加指令缺少前序，本轮已停止。待处理指令均未采用，请核对记录。",
     ErrorCode.STEERING_LIMIT: "本轮追加指令已达上限，请保留文字",
     ErrorCode.STREAM_LIMIT: "可续接的运行或订阅过多，请稍后重试",
     ErrorCode.RUN_SETTLING: "回答正在提交，请等待最终结果",

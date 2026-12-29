@@ -1,5 +1,7 @@
 /** 后端接口封装，字段与 backend/src/quill_agent/main.py 一致；解析产物见 backend/src/quill_agent/blocks.py。 */
 
+import { buildStreamTurnUrl, buildTurnRequestPayload } from "./shell/turnRequest.ts";
+
 /** 研究项目，磁盘上对应 data/projects/<id>/ */
 export interface Project {
   id: string;
@@ -178,9 +180,41 @@ export interface PausedResearch {
 
 type HelperResult = "completed" | "failed" | "timeout" | "unverified" | "empty";
 
+export interface TeamMeter {
+  limits: {
+    calls: number;
+    tools: number;
+    input_chars: number;
+    output_tokens: number;
+    seconds: number;
+  };
+  calls: number;
+  tools: number;
+  input_chars: number;
+  tokens: number | null;
+  outputs: (number | null)[];
+  elapsed_ms: number;
+  stop?: "budget" | "timeout";
+}
+
+export function teamReceipt({ research_context: context }: Message) {
+  return context?.team && context.turn_budget
+    ? { ...context.team, turn_budget: context.turn_budget }
+    : context?.team;
+}
+
 export interface ResearchContext {
+  turn_budget?: TeamMeter;
+  candidate_id?: string;
+  agreement_ids?: string[];
   file_revision?: number;
   team?: {
+    turn_budget?: TeamMeter;
+    strategy?: "single" | "parallel" | "dependent";
+    fallback?: "simple" | "budget" | "timeout" | "steering" | "unavailable" | "stale";
+    branches?: { role: string; status: HelperResult; meter: TeamMeter }[];
+    duplicates?: number;
+    conflicts?: number[][];
     evidence_scout: HelperResult;
     claim_reviewer: HelperResult;
     registered: number;
@@ -450,11 +484,18 @@ export interface ToolLocation {
 /** 运行中纠偏回执状态：已接收待生效 / 已采用 / 本轮结束未采用 */
 export type SteeringStatus = "received" | "applied" | "unapplied";
 
+export interface SteeringInstruction {
+  client_id: string;
+  client_sequence: number;
+  content: string;
+}
+
 /** POST /runs/{run_id}/steer 返回结构 */
 export interface SteeringReceipt {
   run_id: string;
   sequence: number;
   status: SteeringStatus;
+  missing_sequence?: number;
   step: number | null;
 }
 
@@ -481,18 +522,28 @@ export interface StreamInvalidEvent {
   message: string;
 }
 
-/** 流式回合的所有事件：追踪、正文、工具调用与结果、人工审批、运行中纠偏、失效边界、出错或完成落库 */
+/** 流式回合的所有事件：追踪、正文、工具调用与结果、阶段说明、裁片回执、人工审批、运行中纠偏、失效边界、出错或完成落库 */
 export type StreamEvent =
   | TraceEvent
   | StreamDelta
   | SteeringEvent
   | StreamInvalidEvent
   | {
+      type: "progress";
+      call_id: string;
+      message: string;
+    }
+  | {
+      type: "crop_response";
+    }
+  | {
       type: "tool_call";
       call_id: string;
       name: string;
       arguments: Record<string, unknown>;
       summary?: string;
+      page_start?: number;
+      page_end?: number;
     }
   | {
       type: "tool_result";
@@ -654,6 +705,7 @@ export interface StreamTurnInput {
   resume_id?: string;
   trace?: boolean;
   resumable?: boolean;
+  activity?: boolean;
   team?: boolean;
   content: string;
   effort?: "fast" | "balanced" | "deep";
@@ -671,40 +723,10 @@ async function* streamTurnRequest(
   input: StreamTurnInput,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const payloadBody: Record<string, unknown> = { content: input.content };
-  if (input.effort) payloadBody.effort = input.effort;
-  if (input.resume_id) payloadBody.resume_id = input.resume_id;
-  if (input.show_reasoning !== undefined) payloadBody.show_reasoning = input.show_reasoning;
-  if (input.model) payloadBody.model = input.model;
-  if (input.file_id) payloadBody.file_id = input.file_id;
-  if (input.scope) payloadBody.scope = input.scope;
-  if (input.mode) payloadBody.mode = input.mode;
-  if (input.team && input.mode === "agent" && !input.resume_id) payloadBody.team = true;
-  if (input.active_file_id) payloadBody.active_file_id = input.active_file_id;
-  if (input.active_file_id && input.reading_context && input.mode !== "rag") {
-    const rc = input.reading_context;
-    const sanitizedContext: ReadingContextInput = {
-      ...(rc.source_hash ? { source_hash: rc.source_hash } : {}),
-      ...(rc.notes_version !== undefined ? { notes_version: rc.notes_version } : {}),
-      ...(rc.page !== undefined ? { page: rc.page } : {}),
-      ...(rc.selection ? { selection: rc.selection } : {}),
-      ...(rc.selected_ids?.length ? { selected_ids: rc.selected_ids } : {}),
-      ...(!input.resume_id && rc.visual?.allow_once ? { visual: rc.visual } : {}),
-    };
-    if (Object.keys(sanitizedContext).length > 0) {
-      payloadBody.reading_context = sanitizedContext;
-    }
-  }
-
-  const basePath = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
-  const params = new URLSearchParams();
-  if (input.resumable) params.set("resumable", "true");
-  if (input.trace) params.set("trace", "true");
-  const qs = params.toString();
-  const response = await fetch(qs ? `${basePath}?${qs}` : basePath, {
+  const response = await fetch(buildStreamTurnUrl(sessionId, input), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(payloadBody),
+    body: JSON.stringify(buildTurnRequestPayload(input)),
     signal,
   });
   if (!response.ok) throw await failureOf(response);
@@ -906,12 +928,7 @@ export const api = {
     ),
 
   /** 向活跃研究轮投递幂等运行中追加指令 */
-  steerRun: (
-    sid: string,
-    runId: string,
-    form: { client_id: string; content: string },
-    signal?: AbortSignal,
-  ) =>
+  steerRun: (sid: string, runId: string, form: SteeringInstruction, signal?: AbortSignal) =>
     send<SteeringReceipt>(
       "POST",
       `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(runId)}/steer`,

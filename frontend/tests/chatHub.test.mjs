@@ -153,6 +153,17 @@ test("项目技能仅保留已启用且适用研究的条目，中英文搜索�
     skills: rawSkills,
     skillsStatus: "ready",
   });
+  assert.equal(filterAndSortSlashItems(items, "paper")[0].action.kind, "scope");
+  for (const cmd of ["papers", "mcp"]) {
+    const item = filterAndSortSlashItems(items, cmd)[0];
+    assert.deepEqual(item.action, { kind: "open-" + cmd });
+    const draft = item.command + " 这是草稿";
+    const pos = item.command.length;
+    assert.equal(
+      stripLeadingSlashToken(draft, parseSlashTrigger(draft, pos, pos)).text,
+      "这是草稿",
+    );
+  }
   const defaultOrder = filterAndSortSlashItems(items, "");
   assert.ok(
     defaultOrder.findIndex((i) => i.id === "scope-project") <

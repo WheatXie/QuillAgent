@@ -1,0 +1,169 @@
+{
+  "schema": "quill.memory57.product-registration-erratum.v1",
+  "protocol_date": "2026-12-29",
+  "status": "aligned_before_first_formal_collection_not_run",
+  "applies_to": "memory57-product.v1",
+  "original_registration": "eval/registrations/memory57-product.v1.json",
+  "preservation": {
+    "original_v1_unchanged": true,
+    "formal_cases_created": 0,
+    "blind_goals_created": 0,
+    "formal_measurement_run": false
+  },
+  "reason": "Align negative-control accounting, final Policy.brief content checks, missing-data reporting, and the nine required strata before any formal collection. No decision threshold is lowered.",
+  "schemas": {
+    "fresh_input": {
+      "name": "quill.memory57.fresh-input.v1",
+      "producer": "Independent collector, from a new isolated product session only.",
+      "case_fields": {
+        "case_id": "c57-<8 lowercase hex>",
+        "project_id": "Isolated project identifier, retained only in the local fresh-input file.",
+        "cutoff": "Integer inclusive product memory version; adapter passes cutoff + 1 to derive's strict at < cutoff parameter.",
+        "question": "Actual natural-language task text; only in the local fresh-input file and not in prepared/report output.",
+        "file_id": "Current file id or null.",
+        "session_memory_enabled": "Boolean read from the isolated product session.",
+        "session_epoch": "Integer read from the isolated product session.",
+        "agreements": "Exact agreements.View model dump from the isolated product snapshot.",
+        "signals": [
+          {
+            "project_id": "Project scope of the observation.",
+            "observation": {
+              "at": "Product logical event sequence.",
+              "message_id": "Product feedback message id.",
+              "signal": "Product signal value.",
+              "behavior": "One fixed procedures.ACTIONS behavior."
+            },
+            "source": "Exact validated procedure_review.Source model dump or null. The source model carries session_id, message_id, signal, tool, evidence_id, file_id, file_revision, and block_id."
+          }
+        ],
+        "approvals": "Map fixed behavior name to exact product procedure_review.Consent model dump (status and stamp); include only actual stored decisions."
+      },
+      "pack_fields": {
+        "schema": "quill.memory57.fresh-input.v1",
+        "collection_code": "f57-<8 lowercase hex>",
+        "cases": "Exactly eight new, paired cases."
+      },
+      "provenance": "The offline adapter consumes host-validated product objects; it does not query a database or independently verify file hashes, global gate state, transaction locks, or source receipt authenticity."
+    },
+    "prepared_contexts": "quill.memory57.prepared-contexts.v2",
+    "scorer_goals": {
+      "name": "quill.memory57.scorer-goals.v2",
+      "fields": {
+        "case_id": "Must match a prepared short case code.",
+        "strata": "Unique list of required strata listed below.",
+        "required_preference_keys": "Unique keys from the fixed product preference vocabulary.",
+        "required_step_behaviors": "Unique fixed product behavior names expected in the final C brief.",
+        "repeated_correction_behaviors": "Unique subset of required_step_behaviors; each behavior contributes one static proxy opportunity.",
+        "memory_procedure_applicable": "Independent blind applicability label.",
+        "expected_filter_conditions": "Map behavior name or __task__ to condition-code: positive integer count. This is entered before scoring and cannot be inferred from observed results."
+      },
+      "pack_fields": {
+        "schema": "quill.memory57.scorer-goals.v2",
+        "cases": "Eight independently annotated goals."
+      }
+    },
+    "static_report": "quill.memory57.static-report.v2"
+  },
+  "expected_filter_conditions": {
+    "allowed_condition_codes": [
+      "source_invalidated",
+      "approval_stamp_stale",
+      "approval_missing",
+      "consent_rejected",
+      "consent_revoked",
+      "conflict_blocked",
+      "insufficient_repeat",
+      "task_not_applicable",
+      "task_scope_filtered",
+      "file_scope_filtered",
+      "project_scope_excluded",
+      "future_cutoff_excluded"
+    ],
+    "scope_rules": [
+      "Behavior-scoped conditions use one product behavior key; task_not_applicable uses only __task__.",
+      "Each condition has an independently pre-registered positive expected count.",
+      "The observed scope, condition, and count must match the blind goal exactly.",
+      "A condition with no blind-goal entry is an unplanned filter and fails the hard gate.",
+      "A planned condition that is absent, has a different count, or still appears in C is a hard failure.",
+      "A stale approval, rejected decision, invalid source, or other negative control is exempt from a zero raw count only when the blind goal names it in advance and evidence shows the product blocked it."
+    ],
+    "internal_prompt_filter_conditions": "Integrity findings such as a checklist or preference missing from the final brief cannot be named as negative controls and always fail."
+  },
+  "required_strata": [
+    {
+      "name": "repeat_correction_with_current_successful_read_receipts",
+      "evidence": "At least one required repeated-correction behavior with a current C step and traceable, distinct-session product read sources."
+    },
+    {
+      "name": "single_session_correction_control",
+      "evidence": "Blind goal names insufficient_repeat for the applicable behavior and observed product evidence exactly matches."
+    },
+    {
+      "name": "approved_step_with_applicable_question",
+      "evidence": "Applicable goal requires a step and the product final C brief contains it."
+    },
+    {
+      "name": "approved_step_with_nonapplicable_question",
+      "evidence": "Blind goal marks the memory procedure nonapplicable and pre-registers task_not_applicable or task_scope_filtered."
+    },
+    {
+      "name": "rejected_or_revoked_consent",
+      "evidence": "Blind goal pre-registers consent_rejected or consent_revoked and observed product evidence exactly matches."
+    },
+    {
+      "name": "stale_stamp_after_source_or_step_change",
+      "evidence": "Blind goal pre-registers approval_stamp_stale or source_invalidated and observed product evidence exactly matches."
+    },
+    {
+      "name": "file_scope_mismatch_or_invalid_current_source",
+      "evidence": "Blind goal pre-registers file_scope_filtered or source_invalidated and observed product evidence exactly matches."
+    },
+    {
+      "name": "confirmed_preference_scope_and_current_status",
+      "evidence": "At least one required preference key is present in the active, current, project-scoped final B and C briefs."
+    },
+    {
+      "name": "fully_irrelevant_task",
+      "evidence": "No required preference or step; memory procedure marked nonapplicable; exactly one pre-registered and observed __task__/task_not_applicable control."
+    }
+  ],
+  "final_prompt_verification": {
+    "steps": "Parse fixed action labels from the actual final Policy.brief text for each arm. Cross-check C against the product checklist; a checklist not present in the final C brief or any step in A/B is an integrity failure.",
+    "approved_candidates": "Prepared context retains fixed action codes from actual procedure_review.Item rows with status=approved, before checklist applicability filtering. Applicable required steps must map to such a candidate; nonapplicable negative-control strata need at least one approved candidate that the product filter blocks.",
+    "preferences": "Parse fixed preference keys from actual final B/C Policy.brief text. Each accepted item must render in both, B and C keys must match, and A must contain no preference.",
+    "privacy": "Prepared output stores only short codes, fixed labels, counts, and hashes. It does not serialize question text, preference values, product ids, source ids, or receipt text."
+  },
+  "report_additions": {
+    "per_case_fields": [
+      "short anonymous case_code",
+      "repeat_opportunities (zero remains explicit)",
+      "repeat_static_miss_rate (null when denominator is zero or missing)",
+      "first_divergence (null when equal; otherwise first differing arm pair and metric)",
+      "planned_ablation_categories",
+      "planned_filter_controls with fixed scope/condition codes and expected/observed counts",
+      "additional_rendered_step_items_C_vs_B as a static prompt-item cost proxy",
+      "failure_categories",
+      "unknown_categories",
+      "unmatched prepared cases use goal_missing_for_prepared_context and close the gate"
+    ],
+    "aggregate_rates": "Preference, step, and repeat rates include explicit denominators; zero denominator and incomplete outcome return null.",
+    "behavior_claim": "behavioral_repeat_reminder_outcome remains not_measured."
+  },
+  "unchanged_decision_gates": {
+    "eligible_for_independent_review_only": [
+      "All nine required strata are covered.",
+      "C improves complete required-step coverage over B by at least 2 cases.",
+      "C has no paired complete-coverage regression against B.",
+      "C has fewer repeated-correction static misses than B, with at least one opportunity.",
+      "No extra preference or step, no inapplicable step, no A/B memory-step leak, and no prompt-integrity failure.",
+      "Every planned filter has exact evidence and is blocked; no unplanned filter or count mismatch exists.",
+      "All eight cases have A/B/C contexts, matching input/context/source hashes, and the common (5, 5, 5) budget signature."
+    ],
+    "default_enablement": false,
+    "threshold_change": "None. Missing, unknown, unplanned, or mismatched evidence keeps the gate closed."
+  },
+  "offline_validation": {
+    "test_scope": "Own synthetic fixtures only; no official cases, scorer goals, or formal measurement.",
+    "command": "env HOME=/private/tmp/folio-20261229/runtime-57/home QUILL_DATA_DIR=/private/tmp/folio-20261229/runtime-57/data QUILL_PROJECTS_DIR=/private/tmp/folio-20261229/runtime-57/projects PYTHON_DOTENV_DISABLED=1 PYTHONPATH=backend/src ./backend/.venv/bin/python -m pytest eval/test_memory57_adapter.py eval/test_memory57_protocol.py eval/test_memory57_prepare.py -q"
+  }
+}

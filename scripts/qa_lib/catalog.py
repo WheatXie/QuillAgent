@@ -112,6 +112,8 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         frontend_tests=(
             "frontend/tests/markdown-source.test.mjs",
             "frontend/tests/position.test.mjs",
+            "frontend/tests/outline-spy.test.mjs",
+            "frontend/tests/library.test.mjs",
         ),
     ),
     ModuleSpec(
@@ -168,6 +170,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         description="研究状态图、阅读选区、执行中追加指令、人工审批 SSE、单篇问答、流式收尾、模型客户端与面板模块",
         backend_tests=(
             "backend/tests/test_agent_graph.py",
+            "backend/tests/test_note_routing.py",
             "backend/tests/test_mcp.py",
             "backend/tests/test_agent_approval_stream.py",
             "backend/tests/test_agent_qa.py",
@@ -184,6 +187,9 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         frontend_tests=(
             "frontend/tests/panel-modules.test.mjs",
             "frontend/tests/chatHub.test.mjs",
+            "frontend/tests/modelMarks.test.mjs",
+            "frontend/tests/mcp.test.mjs",
+            "frontend/tests/memoryReview.test.mjs",
         ),
     ),
     ModuleSpec(
@@ -201,7 +207,11 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         title="运行轨迹",
         description="父子运行轨迹、整轮与子助手用量分账与流式落库一致",
         backend_tests=("backend/tests/test_run_traces.py",),
-        frontend_tests=("frontend/tests/runTrace.test.mjs", "frontend/tests/runControl.test.mjs"),
+        frontend_tests=(
+            "frontend/tests/runTrace.test.mjs",
+            "frontend/tests/runControl.test.mjs",
+            "frontend/tests/activityStream.test.mjs",
+        ),
     ),
     ModuleSpec(
         name="studio",
@@ -298,6 +308,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_study_history.py",
             "backend/tests/test_study_archive.py",
             "backend/tests/test_study_recompute.py",
+            "backend/tests/test_study_book.py",
             "backend/tests/test_qa_logic.py",
             "backend/tests/test_qa_history_metrics.py",
             "backend/tests/test_qa_privacy.py",
@@ -328,8 +339,12 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "eval/test_runtime36_protocol.py",
             "eval/test_runtime36_runner.py",
             "eval/test_runtime95.py",
+            "eval/test_runtime98_steering.py",
             "eval/test_memory53_panel.py",
             "eval/test_memory_evolution56.py",
+            "eval/test_memory57_adapter.py",
+            "eval/test_memory57_prepare.py",
+            "eval/test_memory57_protocol.py",
             "eval/test_parse_quality91.py",
             "eval/test_formula_score.py",
             "eval/test_industry_score.py",

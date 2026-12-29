@@ -24,14 +24,14 @@ const IND_HEIGHT = 16;
 const IND_OFFSET = 10; // (36 - 16) / 2
 const TAB_EASE = [0.22, 1, 0.36, 1] as const;
 
-function indexOfShelf(shelf: Shelf) {
+function indexOfShelf(shelf: Shelf | null) {
   return Math.max(
     0,
     ITEMS.findIndex((item) => item.value === shelf),
   );
 }
 
-function barBoundsOf(shelf: Shelf) {
+function barBoundsOf(shelf: Shelf | null) {
   const index = indexOfShelf(shelf);
   const top = index * ROW_STEP + IND_OFFSET;
   return { top, bottom: top + IND_HEIGHT };
@@ -44,8 +44,8 @@ export function ShelfRail({
   settingsOpen,
   onOpenSettings,
 }: {
-  shelf: Shelf;
-  onChange: (shelf: Shelf) => void;
+  shelf: Shelf | null;
+  onChange: (shelf: Shelf | null) => void;
   settingsOpen: boolean;
   onOpenSettings: () => void;
 }) {
@@ -203,7 +203,11 @@ export function ShelfRail({
           const isPressed = pressedId === item.value;
 
           return (
-            <Tooltip key={item.value} content={item.label} side="right">
+            <Tooltip
+              key={item.value}
+              content={`${isCurrentShelf ? "收起" : "展开"}${item.label}栏`}
+              side="right"
+            >
               <button
                 ref={(node) => {
                   buttonRefs.current[index] = node;
@@ -212,6 +216,8 @@ export function ShelfRail({
                 className="shelfRailItem"
                 aria-label={item.label}
                 aria-pressed={isActive}
+                aria-controls={`shelf-${item.value}`}
+                aria-expanded={isCurrentShelf}
                 data-current={isCurrentShelf || undefined}
                 data-pressed={isPressed || undefined}
                 onPointerDown={(event) => {
@@ -230,7 +236,7 @@ export function ShelfRail({
                 onPointerEnter={item.value === "sessions" ? sessionsPanel.prepare : undefined}
                 onFocus={item.value === "sessions" ? sessionsPanel.prepare : undefined}
                 onKeyDown={(event) => handleNavKeyDown(event, index)}
-                onClick={() => onChange(item.value)}
+                onClick={() => onChange(isCurrentShelf ? null : item.value)}
               >
                 <span className="shelfRailSurface" aria-hidden="true" />
                 <motion.span

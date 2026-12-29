@@ -332,10 +332,11 @@ test("旧 SSE、新增 trace 和工具事件混合分片可读，只有显式协
   assert.deepEqual(requests[0], { path: "/api/sessions/sid/turns/stream", body: agent });
   assert.deepEqual(requests[1], {
     path: "/api/sessions/sid/turns/stream?trace=true",
-    body: { ...agent, team: true },
+    body: { ...agent, team: true, team_policy: "dynamic" },
   });
   assert.equal("team" in requests[2].body, false);
   assert.equal("team" in requests[3].body, false);
+  for (const {body} of requests.slice(2)) assert.equal("team_policy" in body, false);
 });
 
 test("两支助手四次加主流程一次，父节点、回执和重复事件不重复计费", () => {

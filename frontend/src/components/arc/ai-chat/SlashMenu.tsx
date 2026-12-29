@@ -5,6 +5,8 @@ import {
   Compass,
   FilePenLine,
   FileText,
+  FileSearch,
+  Plug,
   FolderOpen,
   ListTree,
   MessageSquarePlus,
@@ -24,6 +26,8 @@ const ICONS: Record<SlashItemIcon, typeof FileText> = {
   team: UsersRound,
   memory: BookMarked,
   timeline: ListTree,
+  mcp: Plug,
+  papers: FileSearch,
   skill: BookOpenCheck,
   annotate: MessageSquarePlus,
   draw: PenTool,
@@ -117,6 +121,8 @@ export function SlashMenu({
                 key={item.id}
                 id={`${optionIdPrefix}-${index}`}
                 role="option"
+                aria-label={[item.label, item.command, item.badge].filter(Boolean).join(" ")}
+                title={item.description}
                 aria-selected={isSelected}
                 data-index={index}
                 data-group={item.group}

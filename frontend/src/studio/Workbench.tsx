@@ -66,9 +66,11 @@ interface Props {
     mark?: AttachedMark;
     selection?: AttachedSelection;
   }) => void;
+  draftActions: ReactNode;
   children: (
     overlay: (p: PDFViewerPageOverlayProps) => ReactNode,
     onActivePageChange: (page: number) => void,
+    editing: boolean,
   ) => ReactNode;
 }
 
@@ -241,6 +243,7 @@ export function Workbench({
   onPruneAttachedMarks,
   onDraftInChat,
   children,
+  draftActions,
 }: Props) {
   const [mode, setMode] = useState<Mode>("read");
   const [page, setPage] = useState(1);
@@ -563,6 +566,7 @@ export function Workbench({
                     aria-hidden="true"
                     className={s.attachedSelection}
                     data-chat-selection="true"
+                    data-chat-file-id={file.id}
                     style={{
                       left: `${attachedSelection.box[0] * 100}%`,
                       top: `${attachedSelection.box[1] * 100}%`,
@@ -591,6 +595,7 @@ export function Workbench({
               </>
             ),
             handleActivePageChange,
+            mode === "draft",
           )}
         </PDFToolbarSlots.Provider>
       </div>
@@ -618,6 +623,7 @@ export function Workbench({
           working={draft}
           title={file.name}
           modes={modes}
+          actions={draftActions}
           locate={(origin) => changeMode("read", origin)}
           entry={entry}
           location={location}

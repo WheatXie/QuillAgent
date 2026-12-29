@@ -38,8 +38,14 @@ import {
   teamTiming,
 } from "./runTrace";
 import { runUsage, tokenLabel, usageLabel } from "./runUsage";
+import { TeamSummary } from "./TeamSummary";
 import { RunArchive } from "./useRunArchive";
-import { formatTimelineSteeringLabel, type TimelineSteeringSummary } from "./runControl";
+import { SteeringArchive } from "./useArchivedSteering";
+import {
+  formatTimelineSteeringLabel,
+  summarizeSteeringForTimeline,
+  type TimelineSteeringSummary,
+} from "./runControl";
 import {
   buildTimelineSteps,
   canDeleteTimelineRun,
@@ -170,50 +176,6 @@ function UsageBreakdown({ usage }: { usage: Usage }) {
   );
 }
 
-function TeamSummary({
-  team,
-  timing,
-  receipt,
-  previous,
-}: {
-  team: Team;
-  timing?: ReturnType<typeof teamTiming>;
-  receipt?: boolean;
-  previous?: boolean;
-}) {
-  const labels = {
-    completed: "已完成",
-    failed: "失败",
-    timeout: "超时",
-    unverified: "未通过核验",
-    empty: "未找到依据",
-  };
-  const partial = team.evidence_scout !== "completed" || team.claim_reviewer !== "completed";
-  return (
-    <div className={s.teamStrip} data-partial={partial || undefined}>
-      <span>
-        找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]}
-      </span>
-      <span>
-        {previous ? "接续前的助手" : "协作助手"}登记 {team.registered} 条依据
-      </span>
-      {receipt ? (
-        <span>
-          助手回执 · {team.calls} 次调用 ·{" "}
-          {team.tokens != null
-            ? `已返回 ${team.tokens.toLocaleString("zh-CN")}\u00a0tokens`
-            : "用量未返回"}
-        </span>
-      ) : null}
-      {timing ? (
-        <span>
-          并行用时 {durationLabel(timing.elapsed)} · 分支合计 {durationLabel(timing.combined)}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
 export function TimelineFloat({
   target,
   turnData,
@@ -222,6 +184,7 @@ export function TimelineFloat({
   onReturnFocus,
 }: TimelineFloatProps) {
   const archive = useContext(RunArchive);
+  const steeringArchive = useContext(SteeringArchive);
   const reduced = useReducedMotion() ?? false;
   const advancedId = useId();
   const open = target !== null;
@@ -301,6 +264,12 @@ export function TimelineFloat({
     };
   }, [open, active]);
 
+  useEffect(() => {
+    if (!open || !targetRun || targetRun.mode !== "agent") return;
+    if (turnData?.steeringSummary) return;
+    steeringArchive?.ensure(targetRun.run_id, targetRun.status);
+  }, [open, targetRun, turnData?.steeringSummary, steeringArchive]);
+
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
 
   const targetKey = target?.key ?? "";
@@ -330,8 +299,20 @@ export function TimelineFloat({
     durationMs: duration,
     refCount: turnData?.refCount ?? 0,
   });
-  const steeringSummaryLabel = turnData?.steeringSummary
-    ? formatTimelineSteeringLabel(turnData.steeringSummary)
+  const archivedSteeringEntries =
+    targetRun && targetRun.mode === "agent"
+      ? (steeringArchive?.get(targetRun.run_id).entries ?? [])
+      : [];
+  const effectiveSteeringSummary =
+    turnData?.steeringSummary ??
+    (archivedSteeringEntries.length > 0
+      ? summarizeSteeringForTimeline({
+          entries: archivedSteeringEntries,
+          receiptsBySeq: {},
+        })
+      : undefined);
+  const steeringSummaryLabel = effectiveSteeringSummary
+    ? formatTimelineSteeringLabel(effectiveSteeringSummary)
     : undefined;
 
   const readOnly = isHistoricalReadOnly({ live, status: current?.status });
@@ -526,7 +507,16 @@ export function TimelineFloat({
                       <span className={s.statusPill} data-tone={inlineSummary.tone}>
                         {inlineSummary.statusLabel}
                       </span>
-                      <span className={s.headline}>{inlineSummary.headline}</span>
+                      {inlineSummary.headline &&
+                      inlineSummary.headline !== inlineSummary.statusLabel ? (
+                        <span className={s.headline}>
+                          {inlineSummary.headline.startsWith(`${inlineSummary.statusLabel}，`)
+                            ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 1)
+                            : inlineSummary.headline.startsWith(`${inlineSummary.statusLabel} · `)
+                              ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 3)
+                              : inlineSummary.headline}
+                        </span>
+                      ) : null}
                       {duration !== null ? (
                         <span className={s.totalDuration}>{durationLabel(duration)}</span>
                       ) : null}
@@ -559,17 +549,18 @@ export function TimelineFloat({
                   {current?.truncated ? (
                     <p className={s.policyNote}>步骤较多，服务端仅保留前段关键节点。</p>
                   ) : null}
+                </div>
+
+                <div className={s.scrollArea} tabIndex={-1}>
                   {team ? (
                     <TeamSummary
+                      className={s.teamStrip}
                       team={team}
                       timing={timing}
                       receipt={!detail && (!targetRun || fetchFailed)}
                       previous={previousTeam}
                     />
                   ) : null}
-                </div>
-
-                <div className={s.scrollArea} tabIndex={-1}>
                   {fetchFailed ? (
                     <div className={s.stateBox} role="alert">
                       <span>读取步骤失败{offline ? "，当前显示本机最后快照" : ""}</span>

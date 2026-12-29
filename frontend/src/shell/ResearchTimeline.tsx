@@ -12,7 +12,10 @@ import {
 import { useReducedMotion } from "motion/react";
 import type { ResearchContext, ResearchRun, RunDetail } from "@/api";
 import { elapsed, explainStatus, recordedSteps, runHistory } from "./runTrace";
+import { TeamSummary } from "./TeamSummary";
 import { RunArchive } from "./useRunArchive";
+import { SteeringArchive } from "./useArchivedSteering";
+import { HistoricalSteeringSection } from "./InlineActivityStream";
 import { TimelineContext } from "./TimelineContext";
 import {
   buildTimelineSteps,
@@ -81,25 +84,6 @@ function ToneIcon({ tone, reduced }: { tone: InlineTone; reduced: boolean }) {
   return <X size={13} strokeWidth={1.9} aria-hidden="true" />;
 }
 
-function CompactTeamWarning({ team }: { team: Team }) {
-  const labels = {
-    completed: "已完成",
-    failed: "失败",
-    timeout: "超时",
-    unverified: "未通过核验",
-    empty: "未找到依据",
-  };
-  const partial = team.evidence_scout !== "completed" || team.claim_reviewer !== "completed";
-  return (
-    <div className={s.teamInline} data-partial={partial || undefined}>
-      <span>
-        协作核对：找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]} · 登记{" "}
-        {team.registered} 条依据
-      </span>
-    </div>
-  );
-}
-
 /** 回答流内的精简摘要卡：只留极短动作摘要、可读状态、受控依据和独立图标文字按钮，点击打开独立浮窗 */
 export function ResearchTimeline({
   sessionId,
@@ -151,7 +135,7 @@ export function ResearchTimeline({
 
   if (removed) return null;
   if (!run && calls.length === 0) {
-    return team ? <CompactTeamWarning team={team} /> : null;
+    return team ? <TeamSummary team={team} className={s.teamInline} /> : null;
   }
 
   const traceSteps = detail ? recordedSteps(detail, active ? clock : null) : [];
@@ -196,51 +180,32 @@ export function ResearchTimeline({
         }
       : null;
   const isOpen = isSameTimelineTarget(timeline?.activeTarget ?? null, candidateTarget);
-  const partialTeam =
-    team && (team.evidence_scout !== "completed" || team.claim_reviewer !== "completed");
-
   function openFloat() {
     if (!timeline || !candidateTarget) return;
     timeline.open(candidateTarget, openBtnRef.current);
   }
 
-  const hasToolTrail = summary.toolTrail.visible.length > 0;
-  const showHeaderHeadline =
-    !hasToolTrail ||
-    summary.tone === "stopping" ||
-    reconnecting ||
-    needsVerify ||
+  // 停用旧的带边框运行总卡与重复工具摘要，改为极轻的行内时间线入口；
+  // 已停止态的单句反馈统一由回答区底部渲染，此处不再重复输出“已停止/进度已保存”。
+  const isConfirmedStop =
+    stopped ||
+    run?.status === "cancelled" ||
     (run?.status === "paused" && run.reason === "cancelled");
+  const showInlineStatus = !isConfirmedStop && !stopping && !reconnecting && !needsVerify;
 
   return (
-    <section
-      className={s.strip}
-      aria-label="执行摘要"
-      data-tone={summary.tone}
-      data-active={isOpen || undefined}
-    >
-      <div
-        className={s.mainRow}
-        onClick={(event) => {
-          if ((event.target as HTMLElement | null)?.closest("button")) return;
-          if (window.getSelection()?.toString()) return;
-          openFloat();
-        }}
-      >
-        <span className={s.iconCell} data-tone={summary.tone} aria-hidden="true">
-          <ToneIcon tone={summary.tone} reduced={reduced} />
-        </span>
-
-        <span className={s.textGroup}>
-          <span className={s.statusWord} data-tone={summary.tone} role="status">
-            {summary.statusLabel}
-          </span>
-          {showHeaderHeadline ? (
-            <span className={s.headline} title={summary.headline}>
-              {summary.headline}
+    <div className={s.lightEntry} data-tone={summary.tone} data-active={isOpen || undefined}>
+      <div className={s.lightRow}>
+        {showInlineStatus ? (
+          <span className={s.lightMeta}>
+            <span className={s.iconCell} data-tone={summary.tone} aria-hidden="true">
+              <ToneIcon tone={summary.tone} reduced={reduced} />
             </span>
-          ) : null}
-        </span>
+            <span className={s.statusWord} data-tone={summary.tone} role="status">
+              {summary.statusLabel}
+            </span>
+          </span>
+        ) : null}
 
         {summary.durationMs !== null ? (
           <span className={s.duration}>{shortTime(summary.durationMs)}</span>
@@ -252,58 +217,35 @@ export function ResearchTimeline({
           className={s.openBtn}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
+          title={
+            summary.durationMs === null
+              ? "任务时间线"
+              : `任务时间线 · ${shortTime(summary.durationMs)}`
+          }
           aria-label={`打开任务时间线（${summary.statusLabel}）`}
           onClick={openFloat}
         >
-          <ListTree size={13} strokeWidth={1.85} aria-hidden="true" />
+          <ListTree size={15} strokeWidth={1.6} aria-hidden="true" />
           <span>时间线</span>
         </button>
       </div>
 
-      {hasToolTrail ? (
-        <ul className={s.toolTrail} aria-label="本轮操作概要">
-          {summary.toolTrail.visible.map((item, idx) => {
-            const showPurpose = Boolean(item.purpose && item.purpose !== summary.statusLabel);
-            return (
-              <li key={item.key} className={s.toolItem} data-outcome={item.outcome}>
-                <span className={s.toolDot} aria-hidden="true" />
-                <span className={s.toolName}>
-                  {item.count > 1 ? `${item.label} ×${item.count}` : item.label}
-                </span>
-                {showPurpose ? <span className={s.toolPurpose}>{item.purpose}</span> : null}
-                {summary.toolTrail.overflowCount > 0 &&
-                idx === summary.toolTrail.visible.length - 1 ? (
-                  <span
-                    className={s.toolOverflow}
-                    title={`已折叠：${summary.toolTrail.overflowNames.join("、")}`}
-                  >
-                    +{summary.toolTrail.overflowCount} 项
-                  </span>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-
-      {summary.evidenceBadges.length > 0 ? (
-        <div className={s.evidenceRow} aria-label="关联依据">
-          <span className={s.evidenceLead}>依据</span>
-          {summary.evidenceBadges.map((badge) => (
-            <span key={badge} className={s.evidenceChip}>
-              {badge}
-            </span>
-          ))}
-        </div>
-      ) : null}
-
-      {partialTeam && team ? <CompactTeamWarning team={team} /> : null}
-    </section>
+      {team ? <TeamSummary compact team={team} className={s.teamInline} /> : null}
+    </div>
   );
 }
 
-function UnansweredEntry({ run }: { run: ResearchRun }) {
+function UnansweredEntry({
+  run,
+  onRefillDraft,
+  onCopied,
+}: {
+  run: ResearchRun;
+  onRefillDraft?: (text: string) => void;
+  onCopied?: (ok: boolean) => void;
+}) {
   const timeline = useContext(TimelineContext);
+  const steeringArchive = useContext(SteeringArchive);
   const reduced = useReducedMotion() ?? false;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const key = `run:${run.run_id}`;
@@ -325,47 +267,72 @@ function UnansweredEntry({ run }: { run: ResearchRun }) {
           : run.status === "failed" || run.status === "interrupted" || run.status === "disconnected"
             ? "danger"
             : "neutral";
-  const label = isSavedStop ? "已停止，进度已保存" : explainStatus(run.status, run.reason);
+  const label = isSavedStop
+    ? "已停止，进度已保存"
+    : run.status === "cancelled"
+      ? "已停止"
+      : explainStatus(run.status, run.reason);
+  const archivedSteering = run.mode === "agent" ? steeringArchive?.get(run.run_id) : undefined;
 
   return (
-    <div className={s.archiveRow} data-tone={tone} data-active={isOpen || undefined}>
-      <span className={s.iconCell} data-tone={tone} aria-hidden="true">
-        <ToneIcon tone={tone} reduced={reduced} />
-      </span>
-      <span className={s.archiveMeta}>
-        <span className={s.archiveDate}>{date}</span>
-        <span className={s.archiveState} data-tone={tone}>
-          {label}
+    <div className={s.archiveBlock}>
+      <div className={s.archiveRow} data-tone={tone} data-active={isOpen || undefined}>
+        <span className={s.iconCell} data-tone={tone} aria-hidden="true">
+          <ToneIcon tone={tone} reduced={reduced} />
         </span>
-      </span>
-      <span className={s.duration}>{shortTime(run.duration_ms)}</span>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={s.openBtn}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-label={`查看 ${date} 未生成回答的运行时间线`}
-        onClick={() => {
-          timeline?.open(
-            {
-              sessionId: run.session_id,
-              key,
-              runId: run.run_id,
-              source: "unanswered",
-            },
-            buttonRef.current,
-          );
-        }}
-      >
-        <ListTree size={13} strokeWidth={1.85} aria-hidden="true" />
-        <span>时间线</span>
-      </button>
+        <span className={s.archiveMeta}>
+          <span className={s.archiveDate}>{date}</span>
+          <span className={s.archiveState} data-tone={tone}>
+            {label}
+          </span>
+        </span>
+        <span className={s.duration}>{shortTime(run.duration_ms)}</span>
+        <button
+          ref={buttonRef}
+          type="button"
+          className={s.openBtn}
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          aria-label={`查看 ${date} 未生成回答的运行时间线`}
+          onClick={() => {
+            timeline?.open(
+              {
+                sessionId: run.session_id,
+                key,
+                runId: run.run_id,
+                source: "unanswered",
+              },
+              buttonRef.current,
+            );
+          }}
+        >
+          <ListTree size={12} strokeWidth={1.6} aria-hidden="true" />
+          <span>时间线</span>
+        </button>
+      </div>
+      {archivedSteering && archivedSteering.entries.length > 0 ? (
+        <div className={s.archiveSteering}>
+          <HistoricalSteeringSection
+            entries={archivedSteering.entries}
+            label="本轮追加（未生成回答）"
+            onRefill={onRefillDraft}
+            onCopied={onCopied}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
 
-export function UnansweredRuns({ attached }: { attached: (string | undefined)[] }) {
+export function UnansweredRuns({
+  attached,
+  onRefillDraft,
+  onCopied,
+}: {
+  attached: (string | undefined)[];
+  onRefillDraft?: (text: string) => void;
+  onCopied?: (ok: boolean) => void;
+}) {
   const archive = useContext(RunArchive);
   const [onlyIssues, setOnlyIssues] = useState(false);
   if (!archive) return null;
@@ -381,7 +348,12 @@ export function UnansweredRuns({ attached }: { attached: (string | undefined)[] 
         </button>
       ) : null}
       {current.map((run) => (
-        <UnansweredEntry key={run.run_id} run={run} />
+        <UnansweredEntry
+          key={run.run_id}
+          run={run}
+          onRefillDraft={onRefillDraft}
+          onCopied={onCopied}
+        />
       ))}
       {previous.length > 0 ? (
         <details className={s.unansweredFold}>
@@ -398,7 +370,12 @@ export function UnansweredRuns({ attached }: { attached: (string | undefined)[] 
           ) : null}
           <div className={s.archiveList}>
             {filtered.map((run) => (
-              <UnansweredEntry key={run.run_id} run={run} />
+              <UnansweredEntry
+                key={run.run_id}
+                run={run}
+                onRefillDraft={onRefillDraft}
+                onCopied={onCopied}
+              />
             ))}
           </div>
         </details>

@@ -12,17 +12,6 @@
   transition: background-color var(--duration-standard) var(--ease-standard);
 }
 
-.bar::after {
-  content: "";
-  position: absolute;
-  right: 10px;
-  bottom: 0;
-  left: 10px;
-  height: 1px;
-  background: var(--border-subtle);
-  pointer-events: none;
-}
-
 .bar[data-approval] {
   background: color-mix(in oklab, var(--warning) 7%, transparent);
 }
@@ -41,6 +30,7 @@
 .summaryBtn {
   display: inline-flex;
   flex: 1 1 112px;
+  container-type: inline-size;
   min-width: 0;
   max-width: 100%;
   height: 24px;
@@ -80,13 +70,11 @@
 }
 
 .scopeTag {
-  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--foreground);
   font-weight: 500;
   white-space: nowrap;
-}
-
-.scopeTag[data-numeric="true"] {
   font-variant-numeric: tabular-nums;
 }
 
@@ -96,7 +84,7 @@
 }
 
 .fileName {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -212,6 +200,20 @@
 .detailLine dd[data-changed] {
   color: var(--accent-strong);
   font-weight: 500;
+}
+
+/* 以按钮分到的宽度为准，给审批和下轮状态留出位置。 */
+@container (width < 190px) {
+  .scopeTag > span {
+    display: none;
+  }
+}
+
+@container (width < 145px) {
+  .sep,
+  .fileName {
+    display: none;
+  }
 }
 
 @container (max-width: 248px) {

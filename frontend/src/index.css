@@ -5,6 +5,7 @@
 
 /* 壳层：冷白/深中性桌面托起三张独立工作区卡片，阅读纸面居中 */
 .app {
+  --shelf-rail-width: 48px;
   display: flex;
   height: 100dvh;
   min-height: 0;
@@ -16,31 +17,26 @@
   line-height: var(--leading-body, 1.4);
 }
 
-/* 左侧整合卡：外托 chrome 导航轨，内嵌同心 card 内页卡，激活图标通过连续书签曲颈融入当前页 */
+/* 导航轨直接落在桌面上，选中的书签和内页共用一条轮廓。 */
 .card.shelfCard {
   --shelf-inset: 5px;
-  --shelf-folio-radius: 9px;
+  --shelf-folio-radius: 12px;
   --shelf-folio-bg: var(--surface);
   --shelf-folio-border: var(--workspace-edge);
   flex-direction: row;
-  border: 1px solid var(--workspace-edge);
-  background: var(--surface-chrome);
-}
-
-:root[data-theme="dark"] .card.shelfCard {
-  --shelf-folio-bg: var(--surface);
-  --shelf-folio-border: var(--border);
-  background: var(--surface-chrome);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .shelfRail {
   position: relative;
   z-index: 2;
   display: flex;
-  flex: 0 0 48px;
+  flex: 0 0 var(--shelf-rail-width);
   flex-direction: column;
   align-items: stretch;
-  padding: var(--shelf-inset) 0 8px;
+  padding-bottom: 8px;
   background: transparent;
 }
 
@@ -215,8 +211,8 @@
     --shelf-inset: 4px;
   }
 
-  .shelfRail {
-    flex-basis: 42px;
+  .app {
+    --shelf-rail-width: 42px;
   }
 
   .shelfRailItem {
@@ -245,17 +241,12 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  margin: var(--shelf-inset) var(--shelf-inset) var(--shelf-inset) 0;
   overflow: hidden;
   border: 1px solid var(--shelf-folio-border);
   border-radius: var(--shelf-folio-radius);
   background: var(--shelf-folio-bg);
-  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.035);
+  box-shadow: var(--workspace-shadow);
   transition: border-top-left-radius var(--duration-standard) var(--ease-standard);
-}
-
-:root[data-theme="dark"] .shelfPanes {
-  box-shadow: 0 1px 3px oklch(0% 0 0 / 0.2);
 }
 
 .card.shelfCard[data-shelf="files"] .shelfPanes {
@@ -416,11 +407,24 @@
   padding: var(--space-2);
 }
 
-/* 三卡最小值加两条 8px 拖拽槽正好是 832，视口再窄让掉外侧留白以保留内容区 */
+/* 窄窗口让出两侧留白，保留阅读区。 */
 @media (max-width: 843px) {
   .split {
     padding-inline: 0;
   }
+}
+
+/* 临时限制面板宽度，Arc 保留拖动后的比例，展开时直接恢复。 */
+.split > .railOnly {
+  min-width: var(--shelf-rail-width);
+  max-width: var(--shelf-rail-width);
+}
+
+.railOnly + [role="separator"],
+.railOnly .shelfPanes,
+.railOnly .shelfRailActiveTab,
+.railOnly .shelfRailIndicator {
+  display: none;
 }
 
 /* 分隔条只留抓取区，不画线；hover 与拖动时只出现中间的把手 */
@@ -531,7 +535,7 @@
 }
 
 .headOverflow {
-  display: none;
+  display: flex;
   align-items: center;
 }
 
@@ -548,10 +552,6 @@
 
   .headSecondary {
     display: none;
-  }
-
-  .headOverflow {
-    display: flex;
   }
 }
 

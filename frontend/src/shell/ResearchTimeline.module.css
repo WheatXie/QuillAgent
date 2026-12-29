@@ -1,6 +1,9 @@
-.strip,
+.lightEntry,
 .unanswered,
 .teamInline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   min-width: 0;
   color: var(--text-secondary);
   font-size: var(--text-xs);
@@ -8,47 +11,34 @@
   line-height: 1.45;
 }
 
-.strip {
-  display: flex;
+/* 极轻的行内时间线入口：无大边框与灰卡，仅留细图标、状态/耗时与幽灵按钮 */
+.lightEntry {
+  flex: 1;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: color-mix(in oklab, var(--surface-muted) 62%, var(--surface));
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
+  gap: 4px;
 }
 
-.strip[data-active] {
-  border-color: color-mix(in oklab, var(--accent) 42%, var(--border));
-  background: color-mix(in oklab, var(--accent-subtle) 55%, var(--surface));
-}
-
-.strip[data-tone="waiting"] {
-  border-color: color-mix(in oklab, var(--warning) 34%, var(--border-subtle));
-}
-
-.strip[data-tone="danger"] {
-  border-color: color-mix(in oklab, var(--danger) 28%, var(--border-subtle));
-}
-
-.mainRow {
+.lightRow {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 7px;
-  cursor: pointer;
+  gap: 6px;
+}
+
+.lightMeta {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
 }
 
 .iconCell {
   display: grid;
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   flex: none;
   place-items: center;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .iconCell[data-tone="running"],
@@ -69,8 +59,7 @@
   color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
 }
 
-.iconCell[data-tone="success"],
-.statusWord[data-tone="success"] {
+.iconCell[data-tone="success"] {
   color: color-mix(in oklab, var(--success) 80%, var(--foreground));
 }
 
@@ -114,15 +103,16 @@
 
 .openBtn {
   display: inline-flex;
-  height: 24px;
+  height: 26px;
   flex: none;
+  margin-left: auto;
   align-items: center;
   gap: 4px;
-  padding: 0 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--foreground);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
   font: inherit;
   font-size: 11px;
   font-weight: 500;
@@ -130,25 +120,35 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
   -webkit-tap-highlight-color: transparent;
 }
 
-:global(:root[data-theme="dark"]) .openBtn {
-  background: var(--surface-inset);
+@container (width < 245px) {
+  .lightRow {
+    gap: 4px;
+  }
+
+  .lightRow .openBtn span {
+    display: none;
+  }
+}
+
+@container (width < 196px) {
+  .lightRow .duration {
+    display: none;
+  }
 }
 
 .openBtn[aria-expanded="true"] {
-  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
   background: var(--accent-subtle);
   color: var(--accent-strong);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .openBtn:hover {
-    border-color: var(--border-strong);
     background: var(--surface-hover);
+    color: var(--foreground);
   }
 
   .openBtn[aria-expanded="true"]:hover {
@@ -158,6 +158,11 @@
 
 .openBtn:active {
   background: var(--surface-active);
+}
+
+.openBtn:focus-visible {
+  outline: var(--focus-outline-width, 2px) solid var(--focus-outline);
+  outline-offset: 1px;
 }
 
 .toolTrail {
@@ -286,8 +291,19 @@
 .archiveList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding-top: 4px;
+}
+
+.archiveBlock {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.archiveSteering {
+  padding-left: 12px;
 }
 
 .archiveRow {
@@ -295,15 +311,14 @@
   min-width: 0;
   align-items: center;
   gap: 6px;
-  padding: 5px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--surface-muted) 55%, var(--surface));
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
 }
 
 .archiveRow[data-active] {
-  border-color: color-mix(in oklab, var(--accent) 42%, var(--border));
-  background: color-mix(in oklab, var(--accent-subtle) 55%, var(--surface));
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--accent-subtle) 55%, transparent);
 }
 
 .archiveMeta {

@@ -15,7 +15,7 @@
   --chat-column: 100%;
 }
 
-/* 输入区底栏内的一步范围切换：默认显示完整中文，极窄栏自动切为「单篇 / 全项目」 */
+/* 范围切换保留读屏标签与悬停说明，窄栏收为文件或目录图标。 */
 .scopeToggle {
   display: inline-flex;
   flex: none;
@@ -25,8 +25,8 @@
   padding: 0 7px;
   border: 0;
   border-radius: 8px;
-  background: var(--surface);
-  color: var(--foreground);
+  background: transparent;
+  color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
   font-weight: 500;
@@ -38,10 +38,6 @@
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
-}
-
-:global(:root[data-theme="dark"]) .scopeToggle {
-  background: var(--surface-inset);
 }
 
 .scopeToggle[data-scope="project"] {
@@ -81,10 +77,20 @@
   }
 }
 
-@container (max-width: 284px) {
+@container (width < 230px) {
   .scopeToggle {
-    gap: 3px;
-    padding: 0 5px;
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .scopeToggle svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .scopeTextShort {
+    display: none;
   }
 }
 

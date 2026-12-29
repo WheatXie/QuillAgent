@@ -7,8 +7,10 @@ import {
   FileText,
   FolderOpen,
   FolderPlus,
+  ListOrdered,
   Pencil,
   RefreshCw,
+  Search,
   Trash2,
   Upload,
   X,
@@ -42,7 +44,9 @@ export interface SidePanelProps {
   onCreateDir: () => void;
   onRenameDir: (dir: DirNode) => void;
   onRemoveDir: (dir: DirNode) => void;
-  onUpload: (file: File, dirId: string | null) => void;
+  onPapers: (trigger: Element | null) => void;
+  onQueue: (trigger: Element | null) => void;
+  onUpload: (files: File[], dirId: string | null) => void;
   onMove: (file: FileNode, dirId: string | null) => void;
   onRefresh: () => void;
   onRename: (file: FileNode) => void;
@@ -60,6 +64,8 @@ interface MenuState {
 export function SidePanel(props: SidePanelProps) {
   const { projects, project, tree, nodes, readingId, expanded, uploadDir, busy } = props;
   const reduced = useReducedMotion() ?? false;
+  const more = useRef<HTMLSpanElement>(null);
+  const menuTrigger = () => more.current?.querySelector("button") ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   // 只在本地面板里存在的拖拽状态：拖的是谁、当前压住哪一行、是否压在根空白区
@@ -202,7 +208,7 @@ export function SidePanel(props: SidePanelProps) {
               </IconAction>
             </span>
             {/* 常规窄栏收起低频新建与刷新、保留直达上传；极窄时统一收进更多菜单，优先保住项目名 */}
-            <span className="headOverflow">
+            <span className="headOverflow" ref={more}>
               <DropdownMenu
                 appearance="icon"
                 label="更多操作"
@@ -215,7 +221,20 @@ export function SidePanel(props: SidePanelProps) {
                     disabled: !project || busy,
                   },
                   {
+                    label: "检索 arXiv",
+                    icon: <Search size={15} strokeWidth={1.8} />,
+                    onSelect: () => props.onPapers(menuTrigger()),
+                    disabled: !project,
+                  },
+                  {
+                    label: "解析队列",
+                    icon: <ListOrdered size={15} strokeWidth={1.8} />,
+                    onSelect: () => props.onQueue(menuTrigger()),
+                    disabled: !project,
+                  },
+                  {
                     label: "新建文件夹",
+                    separatorBefore: true,
                     icon: <FolderPlus size={15} strokeWidth={1.8} />,
                     onSelect: props.onCreateDir,
                     disabled: !project,
@@ -448,10 +467,10 @@ export function SidePanel(props: SidePanelProps) {
         ref={fileInput}
         type="file"
         accept={SOURCE_ACCEPT}
+        multiple
         hidden
         onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) props.onUpload(file, uploadDir);
+          if (event.target.files?.length) props.onUpload(Array.from(event.target.files), uploadDir);
           event.target.value = "";
         }}
       />

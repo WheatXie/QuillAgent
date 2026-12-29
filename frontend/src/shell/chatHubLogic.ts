@@ -240,6 +240,8 @@ export type SlashItemIcon =
   | "project"
   | "team"
   | "memory"
+  | "mcp"
+  | "papers"
   | "timeline"
   | "skill"
   | "annotate"
@@ -251,7 +253,7 @@ export type SlashItemAction =
   | { kind: "mode"; mode: ChatMode }
   | { kind: "scope"; scope: ChatScope }
   | { kind: "toggle-team" }
-  | { kind: "open-memory" }
+  | { kind: "open-memory" | "open-mcp" | "open-papers" }
   | { kind: "open-timeline" }
   | { kind: "insert-skill"; name: string }
   | { kind: "open-skill-settings" }
@@ -360,7 +362,7 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
       id: "capability-team",
       command: "/team",
       label: "协作核对",
-      description: ctx.team ? "取消下轮双助手并行核查" : "下轮启用双助手并行核查证据与局限",
+      description: ctx.team ? "取消下轮协作核对" : "下轮按问题和预算分工核查依据与局限",
       keywords: ["team", "verify", "check", "协作", "核对", "协作核对", "双助手"],
       group: "capability",
       icon: "team",
@@ -372,13 +374,9 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
     {
       id: "capability-memory",
       command: "/memory",
-      label: "会话记忆",
-      description: !ctx.memoryEnabled
-        ? "已暂停，打开恢复记忆或查看研究记录"
-        : ctx.memoryHasBrief
-          ? "编辑研究约定、召回方式或查看研究记录"
-          : "设置研究约定并查看本会话研究记录",
-      keywords: ["memory", "mem", "brief", "记忆", "会话记忆", "研究约定"],
+      label: "研究记忆",
+      description: "管理会话记忆、项目约定与经验步骤",
+      keywords: ["memory", "mem", "brief", "记忆", "会话记忆", "研究约定", "项目约定", "经验步骤"],
       group: "capability",
       icon: "memory",
       available: true,
@@ -412,6 +410,28 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
       active: Boolean(ctx.timelineRunning),
       badge: ctx.timelineRunning ? "进行中" : ctx.hasTimeline ? "浮窗" : "暂无记录",
       action: { kind: "open-timeline" },
+    },
+    {
+      id: "capability-mcp",
+      command: "/mcp",
+      label: "本机只读工具",
+      description: "授权发现工具，核对参数后单次运行",
+      keywords: ["mcp", "工具", "外部", "只读"],
+      group: "capability",
+      icon: "mcp",
+      available: true,
+      action: { kind: "open-mcp" },
+    },
+    {
+      id: "capability-papers",
+      command: "/papers",
+      label: "检索 arXiv",
+      description: "手动输入关键词，检索并导入论文书目",
+      keywords: ["papers", "arxiv", "找论文", "检索文献"],
+      group: "capability",
+      icon: "papers",
+      available: true,
+      action: { kind: "open-papers" },
     },
   ];
 

@@ -1,12 +1,14 @@
 /**
  * #23 运行中纠偏、可靠 SSE 续流与真实停止的纯协议与状态机模块。
  * 约束：
- * - 零运行时相对导入（仅 import type），可直接在 Node 测试中导入验证
  * - 绝不使用 localStorage / sessionStorage / URL 持久化消息、图文、游标或审批
  * - 严格按 (sessionId, runId) 隔离，Timeline 摘要绝不携带用户纠偏原文或 client_id
  */
+import { buildStreamTurnUrl, buildTurnRequestPayload } from "./turnRequest.ts";
+export { buildStreamTurnUrl, buildTurnRequestPayload };
+import { api, ApiFailure } from "../api.ts";
 import type {
-  ApiFailure,
+  SteeringInstruction,
   ChatMode,
   ResearchRun,
   RunNode,
@@ -381,46 +383,6 @@ function isNonRetryableHttpStatus(status: number): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
-export function buildTurnRequestPayload(input: StreamTurnInput): Record<string, unknown> {
-  const payloadBody: Record<string, unknown> = { content: input.content };
-  if (input.effort) payloadBody.effort = input.effort;
-  if (input.resume_id) payloadBody.resume_id = input.resume_id;
-  if (input.show_reasoning !== undefined) payloadBody.show_reasoning = input.show_reasoning;
-  if (input.model) payloadBody.model = input.model;
-  if (input.file_id) payloadBody.file_id = input.file_id;
-  if (input.scope) payloadBody.scope = input.scope;
-  if (input.mode) payloadBody.mode = input.mode;
-  if (input.team && input.mode === "agent" && !input.resume_id) payloadBody.team = true;
-  if (input.active_file_id) payloadBody.active_file_id = input.active_file_id;
-  if (input.active_file_id && input.reading_context && input.mode !== "rag") {
-    const rc = input.reading_context;
-    const sanitizedContext: Record<string, unknown> = {
-      ...(rc.source_hash ? { source_hash: rc.source_hash } : {}),
-      ...(rc.notes_version !== undefined ? { notes_version: rc.notes_version } : {}),
-      ...(rc.page !== undefined ? { page: rc.page } : {}),
-      ...(rc.selection ? { selection: rc.selection } : {}),
-      ...(rc.selected_ids?.length ? { selected_ids: rc.selected_ids } : {}),
-      ...(!input.resume_id && rc.visual?.allow_once ? { visual: rc.visual } : {}),
-    };
-    if (Object.keys(sanitizedContext).length > 0) {
-      payloadBody.reading_context = sanitizedContext;
-    }
-  }
-  return payloadBody;
-}
-
-export function buildStreamTurnUrl(
-  sessionId: string,
-  options: { trace?: boolean; resumable?: boolean },
-): string {
-  const base = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
-  const params = new URLSearchParams();
-  if (options.resumable) params.set("resumable", "true");
-  if (options.trace) params.set("trace", "true");
-  const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
-}
-
 export function buildResumeEventsUrl(
   sessionId: string,
   runId: string,
@@ -454,6 +416,7 @@ export async function* runResumableTurn(
   const url = buildStreamTurnUrl(sessionId, {
     trace: Boolean(input.trace || wantResumable),
     resumable: wantResumable,
+    activity: Boolean(input.activity),
   });
   const payloadBody = buildTurnRequestPayload(input);
 
@@ -806,7 +769,10 @@ export type SteeringDeliveryStatus = SteeringStatus | "sending" | "failed";
 export interface SteeringEntry {
   key: string;
   clientId?: string;
+  /** 仅在 POST 或历史确认身份后才绑定服务端 sequence，SSE 本身没有 client_id。 */
+  clientSequence?: number;
   sequence?: number;
+  missing_sequence?: number;
   content: string;
   status: SteeringDeliveryStatus;
   step: number | null;
@@ -822,37 +788,86 @@ export interface TimelineSteeringSummary {
   appliedSteps: number[];
 }
 
-let steeringSeq = 0;
-
 /** 生成符合后端校验（1–64 ASCII 字母数字或 _.-）的幂等 client_id */
 export function createSteeringClientId(): string {
-  steeringSeq = (steeringSeq + 1) % 100000;
   const ts = Date.now().toString(36);
   const rand =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID().replace(/-/g, "").slice(0, 12)
       : Math.random().toString(36).slice(2, 12);
-  return `st_${ts}_${steeringSeq.toString(36)}_${rand}`.slice(0, 64);
+  return `st_${ts}_${rand}`.slice(0, 64);
 }
 
-/** 若内容与上次失联/失败的同一轮投递一致则复用原 client_id，改写内容后必须换新 id */
-export function resolveSteeringClientId(input: {
-  sessionId: string;
-  runId: string;
-  content: string;
-  previous?: { sessionId: string; runId: string; clientId: string; content: string } | null;
-}): string {
-  const { sessionId, runId, content, previous } = input;
-  if (
-    previous &&
-    previous.sessionId === sessionId &&
-    previous.runId === runId &&
-    previous.content === content &&
-    STEERING_CLIENT_ID_PATTERN.test(previous.clientId)
-  ) {
-    return previous.clientId;
+/** 串行提交只占用首个空位。失联时保留原投递，禁止另一段文字抢占或跳过它。 */
+export function prepareSteering(
+  state: SteeringState,
+  content: string,
+  retry?: SteeringEntry,
+): SteeringInstruction | null {
+  if (state.entries.some((entry) => entry.status === "sending")) return null;
+  const pending = state.entries.find((item) => item.status === "failed" && item.retryable);
+  if (retry && pending?.key !== retry.key) return null;
+  if (pending) {
+    if (!pending.clientId || !pending.clientSequence || pending.content !== content) return null;
+    return { client_id: pending.clientId, client_sequence: pending.clientSequence, content };
   }
-  return createSteeringClientId();
+  let sequence = 1;
+  while (state.entries.some((entry) => entry.sequence === sequence)) sequence++;
+  if (sequence > STEERING_MAX_ITEMS) return null;
+  return { client_id: createSteeringClientId(), client_sequence: sequence, content };
+}
+
+const conflictMessage = "追加指令的标识或序号冲突，请核对记录后手动回填。";
+
+/** 只在明确拒收或对账结束后放开下一次提交。空历史不能排除原请求稍后才落库。 */
+export async function deliverSteering(
+  sid: string,
+  rid: string,
+  form: SteeringInstruction,
+  retry = false,
+) {
+  const { client_id, client_sequence, content } = form;
+  let conflict = false;
+  try {
+    const receipt = await api.steerRun(sid, rid, form, AbortSignal.timeout(10000));
+    if (receipt.run_id === rid && receipt.sequence === client_sequence) {
+      return { items: [{ ...receipt, client_id, content }] };
+    }
+  } catch (error) {
+    if (error instanceof ApiFailure) {
+      const { code, status } = error;
+      if (code === 40951) {
+        return {
+          items: [],
+          error: "追加指令缺少前序，本轮已停止，待处理指令未采用。",
+          retryable: false,
+        };
+      }
+      conflict = code === 40942;
+      // 重发被拒绝不能证明首次请求没有落库。
+      if (!retry && !conflict && (isNonRetryableHttpStatus(status) || code === 50341)) {
+        return { items: [], error: error.message, retryable: false };
+      }
+    }
+  }
+  const items = await api.listSteering(sid, rid, AbortSignal.timeout(5000)).catch(() => []);
+  const match = items.find(
+    (row) =>
+      row.run_id === rid && (row.client_id === client_id || row.sequence === client_sequence),
+  );
+  if (
+    match?.client_id === client_id &&
+    match.sequence === client_sequence &&
+    match.content === content
+  ) {
+    return { items };
+  }
+  if (conflict || match) return { items, error: conflictMessage, retryable: false };
+  return {
+    items,
+    error: "未能确认收件。可按原文重试，或核对记录后回填到下一轮。",
+    retryable: true,
+  };
 }
 
 export interface SteeringGuardInput {
@@ -974,39 +989,30 @@ export function validateSteeringSubmit(input: SteeringGuardInput): SteeringGuard
   return { ok: true, content: raw };
 }
 
-const STATUS_RANK: Record<SteeringDeliveryStatus, number> = {
-  sending: 0,
-  failed: 0,
-  received: 1,
-  unapplied: 2,
-  applied: 3,
-};
+type ReceiptStatus = Pick<SteeringReceipt, "status" | "step" | "missing_sequence">;
 
-/** 合并服务端状态：单调不回退（applied 绝不回退为 received 或 unapplied） */
-export function mergeSteeringStatus(
-  current: { status: SteeringDeliveryStatus; step: number | null },
-  incoming: { status: SteeringStatus; step: number | null },
-): { status: SteeringDeliveryStatus; step: number | null } {
-  const curRank = STATUS_RANK[current.status];
-  const nextRank = STATUS_RANK[incoming.status];
-  if (nextRank > curRank) {
+/** 对账晚到时保留已纳入的步号和终态的缺号原因。 */
+function mergeSteeringStatus(
+  current: ReceiptStatus | undefined,
+  incoming: ReceiptStatus,
+): ReceiptStatus {
+  if (current?.status === "applied") {
+    return { status: "applied", step: current.step ?? incoming.step };
+  }
+  if (incoming.status === "applied") return { status: "applied", step: incoming.step };
+  if (current?.status === "unapplied" || incoming.status === "unapplied") {
     return {
-      status: incoming.status,
-      step: incoming.status === "applied" ? (incoming.step ?? current.step) : null,
+      status: "unapplied",
+      step: null,
+      missing_sequence: incoming.missing_sequence ?? current?.missing_sequence,
     };
   }
-  if (nextRank === curRank && incoming.status === "applied") {
-    return {
-      status: "applied",
-      step: current.step ?? incoming.step,
-    };
-  }
-  return current;
+  return { status: "received", step: null };
 }
 
 export interface SteeringState {
   entries: SteeringEntry[];
-  receiptsBySeq: Record<number, { status: SteeringStatus; step: number | null }>;
+  receiptsBySeq: Record<number, ReceiptStatus>;
 }
 
 export const EMPTY_STEERING_STATE: SteeringState = {
@@ -1015,104 +1021,21 @@ export const EMPTY_STEERING_STATE: SteeringState = {
 };
 
 /** 本地开始投递（或复用同 clientId 重试） */
-export function beginSteeringSend(
-  state: SteeringState,
-  clientId: string,
-  content: string,
-): SteeringState {
-  const existingIdx = state.entries.findIndex((item) => item.clientId === clientId);
-  if (existingIdx !== -1) {
-    const existing = state.entries[existingIdx];
-    // 已经拿到服务端确认的条目不再退回 sending
-    if (STATUS_RANK[existing.status] >= STATUS_RANK.received) {
-      return state;
-    }
-    const next = [...state.entries];
-    next[existingIdx] = {
-      ...existing,
-      status: "sending",
-      error: undefined,
-      retryable: undefined,
-    };
-    return { ...state, entries: next };
-  }
-  return {
-    ...state,
-    entries: [
-      ...state.entries,
-      {
-        key: `cid:${clientId}`,
-        clientId,
-        content,
-        status: "sending",
-        step: null,
-      },
-    ],
+export function beginSteeringSend(state: SteeringState, form: SteeringInstruction): SteeringState {
+  const { client_id: clientId, client_sequence: clientSequence, content } = form;
+  const entry: SteeringEntry = {
+    key: `cid:${clientId}`,
+    clientId,
+    clientSequence,
+    content,
+    status: "sending",
+    step: null,
   };
-}
-
-/** 收到 POST /steer 回执：按 clientId 绑定 sequence，并与可能先到的 SSE 回执单调合并 */
-export function applySteeringPostReceipt(
-  state: SteeringState,
-  clientId: string,
-  content: string,
-  receipt: SteeringReceipt,
-): SteeringState {
-  const seq = receipt.sequence;
-  const cachedSse = state.receiptsBySeq[seq];
-  let merged: { status: SteeringDeliveryStatus; step: number | null } = {
-    status: receipt.status,
-    step: receipt.step,
-  };
-  if (cachedSse) {
-    merged = mergeSteeringStatus(merged, cachedSse);
-  }
-  const nextReceipts = {
-    ...state.receiptsBySeq,
-    [seq]: {
-      status: merged.status as SteeringStatus,
-      step: merged.step,
-    },
-  };
-
-  const idx = state.entries.findIndex(
-    (item) => item.clientId === clientId || item.sequence === seq,
-  );
-  let entries: SteeringEntry[];
-  if (idx !== -1) {
-    const existing = state.entries[idx];
-    const finalStatus = mergeSteeringStatus(
-      { status: existing.status, step: existing.step },
-      { status: merged.status as SteeringStatus, step: merged.step },
-    );
-    entries = [...state.entries];
-    entries[idx] = {
-      ...existing,
-      clientId: existing.clientId ?? clientId,
-      sequence: seq,
-      content: existing.content || content,
-      status: finalStatus.status,
-      step: finalStatus.step,
-      error: undefined,
-      retryable: undefined,
-    };
-  } else {
-    entries = [
-      ...state.entries,
-      {
-        key: `cid:${clientId}`,
-        clientId,
-        sequence: seq,
-        content,
-        status: merged.status,
-        step: merged.step,
-      },
-    ];
-  }
-  entries.sort(
-    (a, b) => (a.sequence ?? Number.MAX_SAFE_INTEGER) - (b.sequence ?? Number.MAX_SAFE_INTEGER),
-  );
-  return { entries, receiptsBySeq: nextReceipts };
+  const entries = [...state.entries];
+  const index = entries.findIndex((item) => item.key === entry.key);
+  if (index === -1) entries.push(entry);
+  else if (entries[index].retryable) entries[index] = entry;
+  return { ...state, entries };
 }
 
 /** POST /steer 失败：仅在尚未通过 SSE/GET 确认时标为 failed，绝不覆盖已确认状态 */
@@ -1122,10 +1045,10 @@ export function applySteeringPostFailure(
   message: string,
   retryable: boolean,
 ): SteeringState {
-  const idx = state.entries.findIndex((item) => item.clientId === clientId);
+  const idx = state.entries.findIndex((item) => item.key === `cid:${clientId}`);
   if (idx === -1) return state;
   const existing = state.entries[idx];
-  if (STATUS_RANK[existing.status] >= STATUS_RANK.received) {
+  if (existing.sequence !== undefined) {
     return state;
   }
   const next = [...state.entries];
@@ -1146,100 +1069,68 @@ export function applySteeringSseEvent(
 ): SteeringState {
   if (expectedRunId && event.run_id !== expectedRunId) return state;
   const seq = event.sequence;
-  const prevCached = state.receiptsBySeq[seq];
-  const mergedReceipt = prevCached
-    ? mergeSteeringStatus(prevCached, { status: event.status, step: event.step })
-    : { status: event.status, step: event.step };
-  const nextReceipts = {
-    ...state.receiptsBySeq,
-    [seq]: {
-      status: mergedReceipt.status as SteeringStatus,
-      step: mergedReceipt.step,
-    },
+  const status = mergeSteeringStatus(state.receiptsBySeq[seq], event);
+  return {
+    receiptsBySeq: { ...state.receiptsBySeq, [seq]: status },
+    entries: state.entries.map((entry) =>
+      entry.sequence === seq ? { ...entry, ...status } : entry,
+    ),
   };
-
-  const idx = state.entries.findIndex((item) => item.sequence === seq);
-  if (idx === -1) {
-    return { ...state, receiptsBySeq: nextReceipts };
-  }
-  const existing = state.entries[idx];
-  const merged = mergeSteeringStatus(
-    { status: existing.status, step: existing.step },
-    { status: event.status, step: event.step },
-  );
-  if (merged.status === existing.status && merged.step === existing.step) {
-    return { ...state, receiptsBySeq: nextReceipts };
-  }
-  const entries = [...state.entries];
-  entries[idx] = {
-    ...existing,
-    status: merged.status,
-    step: merged.step,
-    error: undefined,
-    retryable: undefined,
-  };
-  return { entries, receiptsBySeq: nextReceipts };
 }
 
-/** 从 GET /runs/{run_id}/steer 对账：补齐断线丢失回执或刷新后的真实持久记录，且不回退已采用状态 */
+/** POST 和 GET 共用确认路径。相同编号的其他原文必须独立展示。 */
 export function reconcileSteeringHistory(
   state: SteeringState,
   items: readonly SteeringHistoryItem[],
   expectedRunId?: string | null,
 ): SteeringState {
-  let nextReceipts = { ...state.receiptsBySeq };
+  const receiptsBySeq = { ...state.receiptsBySeq };
   const entries = [...state.entries];
-
   for (const row of items) {
     if (expectedRunId && row.run_id !== expectedRunId) continue;
-    const prevCached = nextReceipts[row.sequence];
-    const mergedCached = prevCached
-      ? mergeSteeringStatus(prevCached, { status: row.status, step: row.step })
-      : { status: row.status, step: row.step };
-    nextReceipts = {
-      ...nextReceipts,
-      [row.sequence]: {
-        status: mergedCached.status as SteeringStatus,
-        step: mergedCached.step,
-      },
-    };
-
-    const idx = entries.findIndex(
-      (item) =>
-        (row.client_id && item.clientId === row.client_id) || item.sequence === row.sequence,
-    );
-    if (idx !== -1) {
-      const existing = entries[idx];
-      const finalStatus = mergeSteeringStatus(
-        { status: existing.status, step: existing.step },
-        { status: mergedCached.status as SteeringStatus, step: mergedCached.step },
-      );
-      entries[idx] = {
-        ...existing,
-        clientId: existing.clientId ?? row.client_id,
-        sequence: row.sequence,
-        content: existing.content || row.content,
-        status: finalStatus.status,
-        step: finalStatus.step,
-        error: undefined,
-        retryable: undefined,
-      };
-    } else {
-      entries.push({
-        key: row.client_id ? `cid:${row.client_id}` : `seq:${row.sequence}`,
-        clientId: row.client_id,
-        sequence: row.sequence,
-        content: row.content,
-        status: mergedCached.status,
-        step: mergedCached.step,
-      });
+    const confirmed = entries.findIndex((entry) => entry.sequence === row.sequence);
+    const previous = entries[confirmed];
+    if (previous && (previous.clientId !== row.client_id || previous.content !== row.content)) {
+      continue;
     }
+    const status = mergeSteeringStatus(receiptsBySeq[row.sequence], row);
+    receiptsBySeq[row.sequence] = status;
+    if (previous) {
+      entries[confirmed] = { ...previous, ...status };
+      continue;
+    }
+    const local = entries.findIndex(
+      (entry) =>
+        entry.clientId === row.client_id &&
+        entry.clientSequence === row.sequence &&
+        entry.content === row.content,
+    );
+    const key = local === -1 ? `seq:${row.sequence}` : entries[local].key;
+    const entry: SteeringEntry = {
+      key,
+      clientId: row.client_id,
+      sequence: row.sequence,
+      content: row.content,
+      ...status,
+    };
+    if (local !== -1) {
+      entries[local] = entry;
+      continue;
+    }
+    // 迟到的历史也可能解开失联期间的冲突。原文留在原条目，不能再用这个序号重试。
+    const pending = entries.findIndex(
+      (item) =>
+        item.retryable && (item.clientSequence === row.sequence || item.clientId === row.client_id),
+    );
+    if (pending !== -1) {
+      entries[pending] = { ...entries[pending], retryable: false, error: conflictMessage };
+    }
+    entries.push(entry);
   }
-
   entries.sort(
     (a, b) => (a.sequence ?? Number.MAX_SAFE_INTEGER) - (b.sequence ?? Number.MAX_SAFE_INTEGER),
   );
-  return { entries, receiptsBySeq: nextReceipts };
+  return { entries, receiptsBySeq };
 }
 
 /**
@@ -1247,15 +1138,15 @@ export function reconcileSteeringHistory(
  * 已 applied 的条目原样保留。
  */
 export function settleSteeringOnRunEnd(state: SteeringState): SteeringState {
-  let changed = false;
-  const entries = state.entries.map((entry) => {
-    if (entry.status === "received") {
-      changed = true;
-      return { ...entry, status: "unapplied" as const, step: null };
-    }
-    return entry;
-  });
-  return changed ? { ...state, entries } : state;
+  const receiptsBySeq = { ...state.receiptsBySeq };
+  for (const [sequence, receipt] of Object.entries(receiptsBySeq)) {
+    if (receipt.status === "received")
+      receiptsBySeq[Number(sequence)] = { status: "unapplied", step: null };
+  }
+  const entries = state.entries.map((entry) =>
+    entry.status === "received" ? { ...entry, status: "unapplied" as const, step: null } : entry,
+  );
+  return { entries, receiptsBySeq };
 }
 
 /**
@@ -1268,7 +1159,7 @@ export function shouldRestoreDraftOnFailure(input: {
   originSessionId: string;
   currentDraft: string;
 }): boolean {
-  return input.activeSessionId === input.originSessionId && input.currentDraft.trim() === "";
+  return input.activeSessionId === input.originSessionId && input.currentDraft === "";
 }
 
 /** 构造供 Timeline 展示的极简脱敏状态，绝不包含用户纠偏原文或 client_id */
@@ -1330,8 +1221,7 @@ export function formatTimelineSteeringLabel(summary: TimelineSteeringSummary): s
 
 /** 回填未采用/失败的追加内容到当前草稿：已有新草稿时换行追加，绝不静默覆盖 */
 export function appendToDraftWithoutOverwrite(currentDraft: string, snippet: string): string {
-  const clean = snippet.trim();
-  if (!clean) return currentDraft;
-  if (!currentDraft.trim()) return clean;
-  return `${currentDraft.replace(/\s+$/, "")}\n${clean}`;
+  if (!snippet.trim() || currentDraft === snippet) return currentDraft;
+  if (!currentDraft || currentDraft.endsWith("\n")) return currentDraft + snippet;
+  return `${currentDraft}\n${snippet}`;
 }

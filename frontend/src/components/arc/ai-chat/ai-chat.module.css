@@ -39,8 +39,8 @@
 }
 .mark {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   flex: none;
 }
 .fadeIn {
@@ -158,10 +158,6 @@
   flex: none;
   padding: 0 7px 0 8px;
   color: var(--foreground);
-}
-.modelChip .mark {
-  width: 14px;
-  height: 14px;
 }
 .modelName {
   white-space: nowrap;
@@ -435,254 +431,29 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+.replyTopBar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 /* 引用条目贴着回答正文，窄栏里可以换行，不撑宽会话列 */
 .refSlot {
   min-width: 0;
   margin-top: -2px;
 }
-.reasoning {
-  min-width: 0;
-}
-.replyHead {
-  display: flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
 .replyMark {
   display: grid;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   place-items: center;
-}
-.thoughtButton {
-  display: inline-flex;
-  min-width: 0;
-  height: 26px;
-  align-items: center;
-  gap: 3px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
-  -webkit-tap-highlight-color: transparent;
-}
-.thoughtButton:disabled {
-  cursor: default;
-}
-@media (hover: hover) and (pointer: fine) {
-  .thoughtButton:not(:disabled):hover {
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-}
-.thoughtChevron {
-  flex: none;
-  color: var(--text-muted);
-  transition:
-    transform 0.2s var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
-}
-.thoughtChevron[data-open] {
-  transform: rotate(90deg);
-}
-.thoughtChevron[data-hidden] {
-  opacity: 0;
-}
-.thoughtText {
-  max-height: 11rem;
-  margin: 4px 0 2px 10px;
-  padding: 2px 0 2px 12px;
-  overflow-y: auto;
-  border-left: 2px solid color-mix(in oklab, var(--accent) 26%, var(--border));
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-.tools {
-  min-width: 0;
-  max-width: 100%;
-}
-.toolGroup {
-  min-width: 0;
-  max-width: 100%;
-}
-.approvals {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex-direction: column;
-  gap: 8px;
-}
-.toolRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.toolChip {
-  display: inline-flex;
-  max-width: 100%;
-  height: 30px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-  -webkit-tap-highlight-color: transparent;
-}
-.toolChip:disabled {
-  cursor: default;
-}
-@media (hover: hover) and (pointer: fine) {
-  .toolChip:not(:disabled):not([aria-expanded="true"]):hover {
-    border-color: var(--border-strong);
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-  .toolChip:not(:disabled)[aria-expanded="true"]:hover {
-    background: var(--surface-muted-hover);
-  }
-}
-.toolChip[aria-expanded="true"] {
-  border-color: var(--border-strong);
-  background: var(--surface-muted);
-  color: var(--foreground);
-}
-.toolIcon {
-  color: var(--text-secondary);
-}
-.toolIcon,
-.toolIcon .mark {
-  width: 14px;
-  height: 14px;
-}
-.toolChip[data-status="error"] .toolIcon {
-  color: var(--danger);
-}
-.toolName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.toolMarks {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.toolMarks .mark {
-  width: 13px;
-  height: 13px;
-}
-.toolSummary {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.toolDetail {
-  display: grid;
-  gap: 10px;
-  margin-top: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  font-size: var(--text-sm);
-}
-.queries,
-.sourceList {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.queries li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-}
-.queries svg {
-  flex: none;
-  color: var(--text-muted);
-}
-.sourceList {
-  gap: 0;
-  margin-inline: -8px;
-}
-.sourceRow {
-  display: flex;
-  min-width: 0;
-  height: 32px;
-  align-items: center;
-  gap: 10px;
-  padding: 0 8px;
-  border-radius: 10px;
-  color: var(--foreground);
-  text-decoration: none;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-@media (hover: hover) and (pointer: fine) {
-  .sourceRow:hover {
-    background: var(--surface-hover);
-  }
-}
-.sourceRow .mark {
-  width: 14px;
-  height: 14px;
-}
-.sourceRowTitle {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sourceRowDomain {
-  flex: none;
-  margin-left: auto;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-.toolCode {
-  margin: 0;
-  overflow-x: auto;
-  color: var(--foreground);
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-  white-space: pre;
-}
-.toolOutput {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-.toolOutputValue {
-  color: var(--foreground);
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
 }
 .markdown {
   display: flex;
@@ -1079,7 +850,10 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: 22px 10px;
+  padding: 12px 4px 0;
+}
+.empty:has(.suggestions:only-child) {
+  justify-content: flex-end;
 }
 .greeting {
   margin: 0;
@@ -1091,69 +865,40 @@
   text-wrap: balance;
 }
 .suggestions {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
   width: min(100%, 22rem);
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .suggestion {
   display: flex;
-  width: 100%;
-  min-height: 40px;
+  min-height: 32px;
   align-items: center;
-  gap: 10px;
-  padding: 8px 11px;
+  gap: 6px;
+  padding: 4px 6px;
   border: 0;
-  border-radius: 10px;
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
-  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
-  -webkit-tap-highlight-color: transparent;
-}
-.suggestion svg {
-  flex: none;
-  color: var(--text-muted);
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-.suggestionText {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.suggestionArrow {
-  margin-left: auto;
-  opacity: 0.45;
 }
 @media (hover: hover) and (pointer: fine) {
   .suggestion:hover {
-    background: var(--surface-muted-hover);
+    background: var(--surface-hover);
     color: var(--foreground);
-  }
-  .suggestion:hover svg {
-    color: var(--text-secondary);
-  }
-  .suggestion:hover .suggestionArrow {
-    color: var(--foreground);
-    opacity: 0.9;
-    transform: translateX(2px);
   }
 }
 .suggestion:active {
-  background: var(--surface-muted-active);
-  color: var(--foreground);
+  background: var(--surface-active);
 }
 .jump {
   position: absolute;
@@ -1187,7 +932,7 @@
   position: relative;
   z-index: 5;
   flex: none;
-  padding: 6px 8px 8px;
+  padding: 6px 10px 10px;
 }
 .composerDock,
 .thread {
@@ -1195,17 +940,18 @@
   max-width: calc(var(--chat-column, 760px) + 2 * var(--pad));
   margin-inline: auto;
 }
-/* 输入区：填充控件静止不画外描边，仅在聚焦或待审批时显示细描边 */
+/* 输入区用焦点和审批状态着色，正文保留两行书写空间。 */
 .composer {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 8px 6px;
+  gap: 8px;
+  padding: 8px;
   container-type: inline-size;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-resting);
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard);
@@ -1275,6 +1021,7 @@
 }
 .field {
   position: relative;
+  min-height: 52px;
   flex: 1;
   min-width: 0;
   transition: height var(--duration-fast) var(--ease-standard);
@@ -1430,9 +1177,6 @@
   }
 }
 @container (max-width: 480px) {
-  .bubble {
-    max-width: 88%;
-  }
   .thread {
     gap: 24px;
     padding-top: 18px;
@@ -1441,14 +1185,14 @@
     display: none;
   }
 }
-/* 侧栏只有 300–420px（内宽 245–365px）时收紧正文与留白，并与内页头栏、底部输入对齐左右边界 */
+/* 窄栏给正文留出整行，用户操作和回答之间只留一个小间距。 */
 @container (max-width: 440px) {
   .thread {
-    gap: 20px;
-    padding: 14px 10px 10px;
+    gap: 14px;
+    padding: 14px 10px 8px;
   }
   .turnBody {
-    gap: 11px;
+    gap: 4px;
   }
   .markdown {
     gap: 10px;
@@ -1483,9 +1227,8 @@
   .field,
   .hoverable,
   .send,
-  .thoughtChevron,
   .suggestion,
-  .suggestion svg,
+  .composer,
   .composerIconBtn,
   .thinkPill,
   .codeCopyBtn {
@@ -1512,10 +1255,6 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-}
-.modelChip[data-compact] .mark {
-  width: 14px;
-  height: 14px;
 }
 @media (hover: hover) and (pointer: fine) {
   .modelChip[data-compact]:not(:disabled):hover {
@@ -1761,17 +1500,6 @@
   white-space: nowrap;
 }
 
-.thoughtLabel {
-  display: inline-flex;
-  min-width: 0;
-  height: 26px;
-  align-items: center;
-  padding: 0 4px;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
 .composerBanner {
   display: flex;
   min-width: 0;
@@ -1934,28 +1662,33 @@
   line-height: 1;
 }
 
-/* 按容器实际内宽分档收拢（侧栏 307/320/375/400/宽版 对应容器约 234/247/302/327/460+px）：
-   优先保住范围、附件、斜杠、模型/配置入口与发送键，不把按钮截成半个字 */
 @container (max-width: 459px) {
   .modelChip[data-compact] .chipEffort {
     display: none;
   }
 }
 
-@container (max-width: 415px) {
-  .thinkLabel {
-    display: none;
+/* 紧凑栏保留模型图标，完整名称与回答详略由原有提示和菜单提供。 */
+@container (width < 280px) {
+  .modelChip[data-compact],
+  .modelSetupBtn {
+    flex: none;
+    justify-content: center;
+    width: 30px;
+    padding: 0;
   }
 
-  .thinkPill {
-    padding: 0 7px;
-    gap: 4px;
+  .modelChip[data-compact] :is(.modelName, .chipChevron),
+  .modelSetupText {
+    display: none;
   }
 }
 
-@container (max-width: 355px) {
+@container (width < 230px) {
   .composerFooter {
-    gap: 3px;
+    margin-inline: -5px;
+    gap: 1px;
+    flex-wrap: wrap;
   }
 
   .composerIconBtn {
@@ -1963,42 +1696,15 @@
   }
 }
 
-@container (max-width: 291px) {
-  .modelChip[data-compact] {
-    flex: 0 0 auto;
-    gap: 2px;
-    padding: 0 5px 0 6px;
-  }
-
-  .modelChip[data-compact] .modelName {
-    display: none;
-  }
-}
-
-@container (max-width: 284px) {
-  .modelSetupBtn {
-    width: 28px;
-    justify-content: center;
-    padding: 0;
-  }
-
-  .modelSetupText {
-    display: none;
-  }
-
-  .thinkPill {
-    gap: 3px;
-    padding: 0 6px;
-  }
-}
-
-@container (max-width: 256px) {
+@container (width < 162px) {
   .composerFooter {
-    gap: 2px;
+    gap: 0;
   }
 
+  .composerIconBtn,
   .slashBtn,
-  .composerIconBtn {
+  .modelChip[data-compact],
+  .modelSetupBtn {
     width: 24px;
   }
 }
@@ -2007,7 +1713,6 @@
   .slashBtn,
   .modelSetupBtn,
   .stopCompactBtn,
-  .steeringBtn,
   .runBannerBtn {
     transition: none;
   }
@@ -2019,7 +1724,7 @@
   flex: none;
   margin-left: auto;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .composerRightActions .send {
@@ -2082,140 +1787,54 @@
   overflow-wrap: anywhere;
 }
 
-/* 回合内的运行中追加记录列表：与审批卡/时间线共享 surface-muted 层级，明暗分明 */
-.steeringList {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.steeringItem {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-  padding: 7px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--surface-muted) 68%, var(--surface));
-  font-size: var(--text-xs);
-  line-height: 1.45;
-}
-
-.steeringHead {
+/* 同一选区二次请求局部图但未授权时的非阻塞授权入口提示 */
+.visualPromptBar {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--accent-subtle) 75%, var(--surface));
+  color: var(--foreground);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
-.steeringBadge {
-  display: inline-flex;
-  height: 19px;
-  flex: none;
-  align-items: center;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--surface);
+.visualPromptText {
+  flex: 1 1 140px;
+  min-width: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
-  font-weight: 550;
-  line-height: 1;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-:global(:root[data-theme="dark"]) .steeringBadge {
-  background: var(--surface-inset);
-}
-
-.steeringBadge[data-tone="accent"] {
-  background: var(--accent-subtle);
-  color: var(--accent-strong);
-}
-
-.steeringBadge[data-tone="success"] {
-  background: color-mix(in oklab, var(--success) 14%, var(--surface));
-  color: color-mix(in oklab, var(--success) 82%, var(--foreground));
-}
-
-.steeringBadge[data-tone="warning"] {
-  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-}
-
-.steeringBadge[data-tone="danger"] {
-  background: color-mix(in oklab, var(--danger) 13%, var(--surface));
-  color: var(--danger);
-}
-
-.steeringSeq {
-  flex: none;
-  color: var(--text-muted);
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.steeringActions {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  margin-left: auto;
-}
-
-.steeringActions .action {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-}
-
-.steeringBtn {
+.visualPromptAction {
   display: inline-flex;
   height: 22px;
   flex: none;
   align-items: center;
-  gap: 3px;
-  padding: 0 6px;
-  border: 0;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
   border-radius: 6px;
   background: var(--surface);
-  color: var(--foreground);
+  color: var(--accent-strong);
   font: inherit;
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-:global(:root[data-theme="dark"]) .steeringBtn {
+:global(:root[data-theme="dark"]) .visualPromptAction {
   background: var(--surface-inset);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .steeringBtn:hover {
-    background: var(--surface-hover);
+  .visualPromptAction:hover {
+    background: var(--accent-subtle);
   }
-}
-
-.steeringContent {
-  margin: 0;
-  color: var(--foreground);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.steeringError {
-  margin: 0;
-  color: var(--danger);
-  font-size: 11px;
-  overflow-wrap: anywhere;
 }
 
 /* 断线重连 / 正在停止 / 停止失败的行内横幅 */
@@ -2315,15 +1934,4 @@
   margin: 0;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
-}
-
-@container (max-width: 284px) {
-  .composerRightActions {
-    gap: 3px;
-  }
-
-  .stopCompactBtn {
-    width: 26px;
-    height: 26px;
-  }
 }

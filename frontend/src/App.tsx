@@ -4,6 +4,7 @@ import {
   ApiFailure,
   api,
   hasPayload,
+  teamReceipt,
   type BBox,
   type BlocksPayload,
   type ChatMode,
@@ -43,6 +44,7 @@ import {
   type ReaderBinding,
 } from "@/shell/readingContext";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
+import { LibraryDialog, type LibraryRequest } from "@/shell/LibraryDialog";
 import { SidePanel } from "@/shell/SidePanel";
 import { anchorTopPercent, clipBox, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
@@ -95,19 +97,10 @@ function Shell() {
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [outlineFailure, setOutlineFailure] = useState<string | null>(null);
   const [outlineAttempt, setOutlineAttempt] = useState(0);
-  const [shelf, setShelf] = useState<Shelf>("files");
-  // 会话卡要给 ai-chat 腾出可读宽度；信息栏折起来时靠一个按钮叫回来
-  const [shelfRequest, setShelfRequest] = useState<{ id: string; size: number }[] | null>(null);
-  /** 切到会话时把左卡放宽到 ai-chat 能正常排版的位置，文件视图不动 */
-  const changeShelf = useCallback((next: Shelf) => {
-    setShelf(next);
-    if (next === "sessions") setShelfRequest([{ id: "shelf", size: 380 }]);
-  }, []);
+  const [shelf, setShelf] = useState<Shelf | null>("files");
   // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
-  const [metaHidden, setMetaHidden] = useState(false);
-  const [expandRequest, setExpandRequest] = useState<{ id: string } | null>(null);
   const [modelIds, setModelIds] = useState<string[]>([]);
   const [modelId, setModelId] = useState("");
   const [savedModelSpec, setSavedModelSpec] = useState<{
@@ -171,6 +164,7 @@ function Shell() {
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [library, setLibrary] = useState<LibraryRequest | null>(null);
   const [uploadDir, setUploadDir] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
   const seq = useRef(0);
@@ -469,7 +463,7 @@ function Shell() {
           mode: snapshotMode,
           team: meta?.team,
           trace: true,
-          ...(useResumableAgent ? { resumable: true } : {}),
+          ...(useResumableAgent ? { resumable: true, activity: true } : {}),
           ...(readerWire.active_file_id ? { active_file_id: readerWire.active_file_id } : {}),
           ...(readerWire.reading_context ? { reading_context: readerWire.reading_context } : {}),
         };
@@ -485,6 +479,8 @@ function Shell() {
             event.type === "run_started" ||
             event.type === "trace" ||
             event.type === "steering" ||
+            event.type === "progress" ||
+            event.type === "crop_response" ||
             event.type === "stream_disconnected" ||
             event.type === "stream_reconnected" ||
             event.type === "text" ||
@@ -514,7 +510,7 @@ function Shell() {
             yield {
               type: "saved",
               assistantId: event.assistant.id,
-              team: event.assistant.research_context?.team,
+              team: teamReceipt(event.assistant),
               resumed: event.assistant.research_context?.resumed_steps !== undefined,
             };
             return;
@@ -566,6 +562,7 @@ function Shell() {
     activeProject.current = next.id;
     rememberPosition(next.id);
     treeRequest.current += 1;
+    setLibrary(null);
     setProject(next);
     setTree({ dirs: [], files: [] });
     setRepair(null);
@@ -723,11 +720,11 @@ function Shell() {
         setAttachedSelectionState({ fileId: activeFileId, selection: draft.selection });
       }
       setVisualConsentFor(null);
-      changeShelf("sessions");
+      setShelf("sessions");
       draftSeqRef.current += 1;
       setDraftRequest({ seq: draftSeqRef.current, text: draft.text });
     },
-    [activeFileId, changeShelf],
+    [activeFileId],
   );
 
   const handleLocateSelection = useCallback(
@@ -784,6 +781,7 @@ function Shell() {
 
   const activeKey = useOutlineSpy({
     viewport,
+    readerPage,
     payload: blocks,
     rows,
     enabled: rows.length > 0,
@@ -1131,8 +1129,21 @@ function Shell() {
     });
   }
 
-  async function upload(file: File, dirId: string | null) {
-    if (!project) return;
+  function refreshTree() {
+    if (project) void loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+  }
+
+  function openPapers(trigger: Element | null = document.activeElement) {
+    setLibrary({ view: "papers", trigger });
+  }
+
+  async function upload(files: File[], dirId: string | null) {
+    if (!project || !files.length) return;
+    if (files.length > 1) {
+      setLibrary({ view: "queue", batch: { files, dirId }, trigger: document.activeElement });
+      return;
+    }
+    const [file] = files;
     setBusy(true);
     try {
       const row = await api.upload(project.id, dirId, file);
@@ -1272,31 +1283,25 @@ function Shell() {
 
   return (
     <div className="app">
-      <ResizablePanels
-        label="工作区"
-        className="split"
-        requestSizes={shelfRequest}
-        expandRequest={expandRequest}
-        onCollapsedChange={(ids) => setMetaHidden(ids.includes("meta"))}
-      >
+      <ResizablePanels label="工作区" className="split">
         <ResizablePanel
           id="shelf"
           label="文件与会话"
-          defaultSize={22}
-          /* 会话模式里 ai-chat 要 300px 以上才排得开，文件树 208 够用 */
-          minSize={shelf === "sessions" ? 300 : 208}
+          className={shelf ? undefined : "railOnly"}
+          defaultSize={27}
+          minSize={shelf === "sessions" ? 250 : shelf ? 208 : 0}
           maxSize={420}
         >
           {/* 导航轨常驻保留键盘焦点。会话首次打开后持续挂载，保留流与草稿。 */}
           <aside className="card shelfCard" data-shelf={shelf} aria-label="文件与会话">
             <ShelfRail
               shelf={shelf}
-              onChange={changeShelf}
+              onChange={setShelf}
               settingsOpen={settingsOpen}
               onOpenSettings={() => setSettingsOpen(true)}
             />
             <div className="shelfPanes">
-              <div className="shelfPane" hidden={shelf === "sessions"}>
+              <div id="shelf-files" className="shelfPane" hidden={shelf !== "files"}>
                 <SidePanel
                   projects={projects}
                   project={project}
@@ -1314,18 +1319,18 @@ function Shell() {
                   onCreateDir={createDir}
                   onRenameDir={renameDir}
                   onRemoveDir={removeDir}
-                  onUpload={(file, dirId) => void upload(file, dirId)}
+                  onUpload={(files, dirId) => void upload(files, dirId)}
+                  onPapers={openPapers}
+                  onQueue={(trigger) => setLibrary({ view: "queue", trigger })}
                   onMove={(file, dirId) => void move(file, dirId)}
-                  onRefresh={() => {
-                    if (project)
-                      loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
-                  }}
+                  onRefresh={refreshTree}
                   onRename={rename}
                   onRemove={remove}
                 />
               </div>
-              <div className="shelfPane" hidden={shelf !== "sessions"}>
+              <div id="shelf-sessions" className="shelfPane" hidden={shelf !== "sessions"}>
                 <SessionsPanel
+                  onPapers={openPapers}
                   active={shelf === "sessions"}
                   hasProject={project !== null}
                   projectId={project?.id ?? null}
@@ -1388,7 +1393,7 @@ function Shell() {
           </aside>
         </ResizablePanel>
 
-        <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
+        <ResizablePanel id="reader" label="阅读区" defaultSize={73} minSize={380}>
           <ReaderPanel
             start={
               <ReadingStart
@@ -1396,7 +1401,7 @@ function Shell() {
                 project={project}
                 files={tree.files}
                 busy={busy}
-                upload={(file) => void upload(file, null)}
+                upload={(files) => void upload(files, null)}
                 open={openFile}
                 create={createProject}
               />
@@ -1409,8 +1414,36 @@ function Shell() {
             revealPdf={revealPdf}
             onViewportReady={viewportReady}
             highlight={highlight}
-            metaHidden={metaHidden}
-            onShowMeta={() => setExpandRequest({ id: "meta" })}
+            meta={(close) => (
+              <MetaPanel
+                onClose={close}
+                summary={
+                  <ProjectOverview
+                    files={tree.files}
+                    sessions={sessions.sessions}
+                    onSession={(id) => {
+                      close();
+                      sessions.select(id);
+                      setShelf("sessions");
+                    }}
+                  />
+                }
+                reading={current}
+                blocks={blocks}
+                outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
+                onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
+                repair={repair}
+                onRepair={(file, kind) => void repairFile(file, kind)}
+                rows={rows}
+                activeKey={activeKey}
+                onRename={rename}
+                onRemove={remove}
+                onJumpOutline={(entry) => {
+                  close();
+                  jumpOutline(entry);
+                }}
+              />
+            )}
             studioRef={studioRef}
             onPageChange={handleReaderPageChange}
             onNotesMetaChange={setNotesMeta}
@@ -1420,39 +1453,6 @@ function Shell() {
             onToggleAttachedMark={handleToggleAttachedMark}
             onPruneAttachedMarks={handlePruneAttachedMarks}
             onDraftInChat={handleDraftInChat}
-          />
-        </ResizablePanel>
-
-        <ResizablePanel
-          id="meta"
-          label="文献信息"
-          defaultSize={24}
-          minSize={228}
-          maxSize={380}
-          collapsible
-        >
-          <MetaPanel
-            summary={
-              <ProjectOverview
-                files={tree.files}
-                sessions={sessions.sessions}
-                onSession={(id) => {
-                  sessions.select(id);
-                  changeShelf("sessions");
-                }}
-              />
-            }
-            reading={current}
-            blocks={blocks}
-            outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
-            onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
-            repair={repair}
-            onRepair={(file, kind) => void repairFile(file, kind)}
-            rows={rows}
-            activeKey={activeKey}
-            onRename={rename}
-            onRemove={remove}
-            onJumpOutline={jumpOutline}
           />
         </ResizablePanel>
       </ResizablePanels>
@@ -1465,6 +1465,16 @@ function Shell() {
         effort={effort}
         onPrefs={(next) => setEffort(next.effort)}
       />
+      {library && project && (
+        <LibraryDialog
+          key={project.id}
+          project={project}
+          tree={tree}
+          request={library}
+          onRefresh={refreshTree}
+          onClose={() => setLibrary(null)}
+        />
+      )}
       {prompt && <PromptDialog key={prompt.id} request={prompt} onClose={() => setPrompt(null)} />}
     </div>
   );
