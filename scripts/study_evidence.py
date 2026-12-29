@@ -363,7 +363,11 @@ def _feedback133(report: Record, *, hashes: Record) -> Record:
             and type(row["feedback_receipt"]) is bool
             and row["feedback_receipt"] is receipt
         )
-        checkpoints[name] = dict(row)
+        checkpoints[name] = {
+            **row,
+            "memory_excluded": int(row["memory_excluded"]),
+            "feedback_receipt": int(row["feedback_receipt"]),
+        }
     return {
         "sessions": report["sessions"],
         "requests": sum(row["requests"] for row in checkpoints.values()),
@@ -378,8 +382,8 @@ def _feedback133_view(result: Record) -> Record:
     readings = []
     for key, label, boundary, *_ in _FEEDBACK133_CHECKPOINTS:
         row = result["checkpoints"][key]
-        state = [boundary, "记忆排除" if row["memory_excluded"] else "无排除标记"]
-        state.append("有回执" if row["feedback_receipt"] else "无回执")
+        state = [boundary, "记忆排除" if row["memory_excluded"] == 1 else "无排除标记"]
+        state.append("有回执" if row["feedback_receipt"] == 1 else "无回执")
         if key == "before_opt_in":
             state[0] += f"，提交返回 {result['submission_before_optin']}"
         readings.append(_row(label, f"{row['advice_hits']}/{row['requests']}", "；".join(state)))
@@ -393,6 +397,128 @@ def _feedback133_view(result: Record) -> Record:
             _point("遗忘后待处理反馈", result["ledger"]["feedback_remaining"], "条"),
             _point("遗忘后待处理决策", result["ledger"]["decisions_remaining"], "条"),
         ],
+    )
+
+
+def _advice134(summary: Record, a: Record, b: Record, stopped: Record, *, hashes: Record) -> Record:
+    """Recompute the first complete pair and keep the terminal request missing."""
+    names = {path.rsplit("/", 1)[-1]: digest for path, digest in hashes.items()}
+    _check(set(names) == {"summary.json", "S1-A.json", "S1-B.json", "S2-B.json"})
+    _check(all(summary["hashes"][name] == names[name] for name in ("S1-A.json", "S1-B.json", "S2-B.json")))
+    _check(
+        (summary["revision"], summary["protocol"], summary["status"], summary["stop"])
+        == ("9ab9e42", "suggestion_exploratory.1", "partial_unpublished", "http_503")
+        and (a["request_id"], b["request_id"], stopped["request_id"])
+        == ("S1-A", "S1-B", "S2-B")
+        and summary["unattempted"] == ["S2-A"]
+    )
+    count_fields = (
+        "planned", "sent", "completed", "missing", "wins_A", "wins_B", "ties", "unresolved",
+        "max_output_tokens_requested",
+    )
+    _check(all(type(summary[key]) is int and summary[key] >= 0 for key in count_fields))
+    fields_a = a["judgement"]["field_pass"]
+    fields_b = b["judgement"]["field_pass"]
+    usage_a, usage_b = a["usage"], b["usage"]
+    inputs = [usage_a["input_tokens"], usage_b["input_tokens"]]
+    outputs = [usage_a["output_tokens"], usage_b["output_tokens"]]
+    _check(
+        all(row["status"] == 200 and row["judgement"]["result"] == "correct" for row in (a, b))
+        and fields_a.keys() == fields_b.keys()
+        and len(fields_a) == 5
+        and all(type(v) is bool and v is True for v in (*fields_a.values(), *fields_b.values()))
+        and all(type(v) is int for v in (*inputs, *outputs))
+        and summary["matched_response_input_tokens"] == inputs
+        and summary["matched_response_output_tokens_provider_reported"] == outputs
+        and outputs[1] > summary["max_output_tokens_requested"]
+        and stopped["status"] == 503
+        and stopped["usage"] == {"input_tokens": None, "output_tokens": None, "total_tokens": None}
+        and stopped["judgement"]["result"] == "unscorable"
+        and stopped["judgement"]["field_pass"] == {}
+    )
+    sent = len((a, b, stopped))
+    completed = sum(row["status"] == 200 for row in (a, b, stopped))
+    unattempted, unresolved = len(summary["unattempted"]), int(stopped["status"] == 503)
+    missing, ties = unattempted + unresolved, int(all(fields_a.values()))
+    wins_a = wins_b = 0
+    unknown_pairs = min(unattempted, unresolved)
+    _check(
+        (sent, completed, missing, ties, unresolved) == (3, 2, 2, 1, 1)
+        and (summary["sent"], summary["completed"], summary["missing"])
+        == (sent, completed, missing)
+        and (summary["wins_A"], summary["wins_B"], summary["ties"], summary["unresolved"])
+        == (wins_a, wins_b, ties, unresolved)
+        and summary["planned"] == completed + missing
+        and len(summary["pairs"]) == 2
+        and summary["possible_A_wins"] == [wins_a, wins_a + unknown_pairs]
+        and summary["possible_B_wins"] == [wins_b, wins_b + unknown_pairs]
+        and summary["pairs"][0]["fields"] == len(fields_a)
+        and summary["pairs"][0]["pair"] == "tie"
+        and summary["pairs"][1]["pair"] == "unresolved"
+    )
+    return {
+        "fields_no_advice": len(fields_a),
+        "fields_with_advice": len(fields_b),
+        "usage": {
+            "no_advice": {"input": inputs[0], "output": outputs[0]},
+            "with_advice": {"input": inputs[1], "output": outputs[1]},
+        },
+        "output_requested": summary["max_output_tokens_requested"],
+        "stop_status": stopped["status"],
+        "sent": sent,
+        "completed": completed,
+        "missing": missing,
+        "unattempted": unattempted,
+        "unknown_pairs": unknown_pairs,
+        "wins": {
+            "no_advice": wins_a,
+            "with_advice": wins_b,
+            "ties": ties,
+            "unresolved": unresolved,
+        },
+        "possible_wins": {
+            "no_advice_min": wins_a,
+            "no_advice_max": wins_a + unknown_pairs,
+            "with_advice_min": wins_b,
+            "with_advice_max": wins_b + unknown_pairs,
+        },
+    }
+
+
+def _advice134_view(result: Record) -> Record:
+    usage_rows = []
+    for label, usage in (
+        ("无建议", result["usage"]["no_advice"]),
+        ("带建议", result["usage"]["with_advice"]),
+    ):
+        note = "提供方报告"
+        if usage["output"] > result["output_requested"]:
+            note += f"；超请求上限 {usage['output'] - result['output_requested']}"
+        usage_rows.append(
+            _row(label, f"{usage['input']} 输入 / {usage['output']} 输出 token", note)
+        )
+    return _view(
+        "建议字段小测",
+        "两边都要求换算。只有首题配对完整；结果不足以判断回答质量或费用差异。",
+        [
+            _row(
+                "完整配对字段",
+                f"{result['fields_no_advice']}/5 对 {result['fields_with_advice']}/5",
+                "无建议与带建议均全对，平局",
+            ),
+            _row(
+                "胜负与未决",
+                f"无建议胜 {result['wins']['no_advice']} · 带建议胜 {result['wins']['with_advice']} · 平 {result['wins']['ties']} · 未决 {result['wins']['unresolved']}",
+                f"未发 {result['unattempted']}、未评分 {result['wins']['unresolved']}，构成 {result['unknown_pairs']} 组未决；可能胜场：无建议 {result['possible_wins']['no_advice_min']}–{result['possible_wins']['no_advice_max']}，带建议 {result['possible_wins']['with_advice_min']}–{result['possible_wins']['with_advice_max']}",
+            ),
+            *usage_rows,
+            _row(
+                "停止与缺失",
+                f"HTTP {result['stop_status']}；已发 {result['sent']} / 完成 {result['completed']} / 缺失 {result['missing']}",
+                f"未发送 {result['unattempted']}，另有 {result['wins']['unresolved']} 项未评分；无 token 记录保留为缺失",
+            ),
+        ],
+        [],
     )
 
 
@@ -896,6 +1022,22 @@ def _runtime_observation(  # noqa: PLR0913, PLR0917
 
 # 待章节验收后与对应快照一并加入 EXPERIMENTS。
 OBSERVATIONS = {
+    "advice134-9ab9e42": Experiment(
+        "advice-field-pilot",
+        "evaluation",
+        "#134",
+        "partial_online_field_observation",
+        "provider_recorded_online",
+        "recorded_field_pass",
+        (
+            "advice134-9ab9e42/summary.json",
+            "advice134-9ab9e42/S1-A.json",
+            "advice134-9ab9e42/S1-B.json",
+            "advice134-9ab9e42/S2-B.json",
+        ),
+        _advice134,
+        _advice134_view,
+    ),
     "feedback133-99c1abf": Experiment(
         "advice-lifecycle",
         "memory",

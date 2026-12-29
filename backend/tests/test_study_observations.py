@@ -40,6 +40,49 @@ def _feedback_report() -> dict:
     }
 
 
+def _advice_report() -> tuple[dict, dict, dict, dict, dict]:
+    fields = {f"field_{index}": True for index in range(5)}
+    summary = {
+        "revision": "9ab9e42",
+        "protocol": "suggestion_exploratory.1",
+        "status": "partial_unpublished",
+        "stop": "http_503",
+        "planned": 4,
+        "sent": 3,
+        "completed": 2,
+        "missing": 2,
+        "unattempted": ["S2-A"],
+        "hashes": dict.fromkeys(("S1-A.json", "S1-B.json", "S2-B.json"), "f" * 64),
+        "matched_response_input_tokens": [258, 283],
+        "matched_response_output_tokens_provider_reported": [584, 638],
+        "max_output_tokens_requested": 600,
+        "wins_A": 0,
+        "wins_B": 0,
+        "ties": 1,
+        "unresolved": 1,
+        "possible_A_wins": [0, 1],
+        "possible_B_wins": [0, 1],
+        "pairs": [{"pair": "tie", "fields": 5}, {"pair": "unresolved"}],
+    }
+    a, b = (
+        {
+            "request_id": f"S1-{arm}",
+            "status": 200,
+            "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
+            "judgement": {"result": "correct", "field_pass": fields.copy()},
+        }
+        for arm, input_tokens, output_tokens in (("A", 258, 584), ("B", 283, 638))
+    )
+    stopped = {
+        "request_id": "S2-B",
+        "status": 503,
+        "usage": {"input_tokens": None, "output_tokens": None, "total_tokens": None},
+        "judgement": {"result": "unscorable", "field_pass": {}},
+    }
+    hashes = {f"advice134-9ab9e42/{name}": "f" * 64 for name in ("summary.json", "S1-A.json", "S1-B.json", "S2-B.json")}
+    return summary, a, b, stopped, hashes
+
+
 def _runtime_batch(group: str, arms: tuple[str, ...], *, status: str = "passed") -> dict:
     observations = []
     reviewed = []
@@ -177,6 +220,8 @@ def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
     assert "记忆排除" in view["readings"][4]["note"]
     assert "回执" in view["readings"][6]["note"]
     assert "409" in view["readings"][0]["note"]
+    assert type(result["checkpoints"]["approved_match"]["memory_excluded"]) is int
+    assert result["checkpoints"]["approved_match"]["memory_excluded"] == 1
 
 
 @pytest.mark.parametrize(
@@ -207,6 +252,43 @@ def test_feedback_lifecycle_rejects_an_unregistered_source_path() -> None:
             _feedback_report(),
             hashes={"made-up.json": "f" * 64},
         )
+
+
+def test_advice_partial_pair_retains_counts_usage_and_terminal_missing() -> None:
+    """Recompute only the complete first pair and preserve the 503 stop as missing."""
+    summary, a, b, stopped, hashes = _advice_report()
+    experiment = OBSERVATIONS["advice134-9ab9e42"]
+    result = experiment.project(summary, a, b, stopped, hashes=hashes)
+    view = experiment.view(result)
+    assert result == {
+        "fields_no_advice": 5,
+        "fields_with_advice": 5,
+        "usage": {"no_advice": {"input": 258, "output": 584}, "with_advice": {"input": 283, "output": 638}},
+        "output_requested": 600,
+        "stop_status": 503,
+        "sent": 3,
+        "completed": 2,
+        "missing": 2,
+        "unattempted": 1,
+        "unknown_pairs": 1,
+        "wins": {"no_advice": 0, "with_advice": 0, "ties": 1, "unresolved": 1},
+        "possible_wins": {"no_advice_min": 0, "no_advice_max": 1, "with_advice_min": 0, "with_advice_max": 1},
+    }
+    assert view["readings"][0]["value"] == "5/5 对 5/5"
+    assert "超请求上限 38" in view["readings"][3]["note"]
+    assert view["readings"][2]["label"] == "无建议"
+    assert view["readings"][3]["label"] == "带建议"
+    assert "未发送 1" in view["readings"][4]["note"]
+    assert "1 项未评分" in view["readings"][4]["note"]
+    assert "S2-A" not in str(view)
+
+
+def test_advice_summary_output_digests_must_match_the_three_rows() -> None:
+    """Cross-check summary-declared digests against the three registered outputs."""
+    summary, a, b, stopped, hashes = _advice_report()
+    summary["hashes"]["S1-B.json"] = "x" * 64
+    with pytest.raises(ValueError, match="binding"):
+        OBSERVATIONS["advice134-9ab9e42"].project(summary, a, b, stopped, hashes=hashes)
 
 
 def test_skill_missing_reviews_are_not_rendered_as_zero_success_rate() -> None:
