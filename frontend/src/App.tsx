@@ -97,7 +97,7 @@ function Shell() {
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [outlineFailure, setOutlineFailure] = useState<string | null>(null);
   const [outlineAttempt, setOutlineAttempt] = useState(0);
-  const [shelf, setShelf] = useState<Shelf>("files");
+  const [shelf, setShelf] = useState<Shelf | null>("files");
   // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
@@ -1286,8 +1286,9 @@ function Shell() {
         <ResizablePanel
           id="shelf"
           label="文件与会话"
+          className={shelf ? undefined : "railOnly"}
           defaultSize={27}
-          minSize={shelf === "sessions" ? 250 : 208}
+          minSize={shelf === "sessions" ? 250 : shelf ? 208 : 0}
           maxSize={420}
         >
           {/* 导航轨常驻保留键盘焦点。会话首次打开后持续挂载，保留流与草稿。 */}
@@ -1299,7 +1300,7 @@ function Shell() {
               onOpenSettings={() => setSettingsOpen(true)}
             />
             <div className="shelfPanes">
-              <div className="shelfPane" hidden={shelf === "sessions"}>
+              <div id="shelf-files" className="shelfPane" hidden={shelf !== "files"}>
                 <SidePanel
                   projects={projects}
                   project={project}
@@ -1326,7 +1327,7 @@ function Shell() {
                   onRemove={remove}
                 />
               </div>
-              <div className="shelfPane" hidden={shelf !== "sessions"}>
+              <div id="shelf-sessions" className="shelfPane" hidden={shelf !== "sessions"}>
                 <SessionsPanel
                   onPapers={openPapers}
                   active={shelf === "sessions"}

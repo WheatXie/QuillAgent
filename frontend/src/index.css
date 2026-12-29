@@ -5,6 +5,7 @@
 
 /* 壳层：冷白/深中性桌面托起三张独立工作区卡片，阅读纸面居中 */
 .app {
+  --shelf-rail-width: 48px;
   display: flex;
   height: 100dvh;
   min-height: 0;
@@ -32,7 +33,7 @@
   position: relative;
   z-index: 2;
   display: flex;
-  flex: 0 0 48px;
+  flex: 0 0 var(--shelf-rail-width);
   flex-direction: column;
   align-items: stretch;
   padding-bottom: 8px;
@@ -210,8 +211,8 @@
     --shelf-inset: 4px;
   }
 
-  .shelfRail {
-    flex-basis: 42px;
+  .app {
+    --shelf-rail-width: 42px;
   }
 
   .shelfRailItem {
@@ -411,6 +412,19 @@
   .split {
     padding-inline: 0;
   }
+}
+
+/* 临时限制面板宽度，Arc 保留拖动后的比例，展开时直接恢复。 */
+.split > .railOnly {
+  min-width: var(--shelf-rail-width);
+  max-width: var(--shelf-rail-width);
+}
+
+.railOnly + [role="separator"],
+.railOnly .shelfPanes,
+.railOnly .shelfRailActiveTab,
+.railOnly .shelfRailIndicator {
+  display: none;
 }
 
 /* 分隔条只留抓取区，不画线；hover 与拖动时只出现中间的把手 */
