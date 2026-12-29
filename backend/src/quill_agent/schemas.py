@@ -79,6 +79,9 @@ class CreateTurn(BaseModel):
         return value
 
 
+_MAX_MODEL_ID = 200
+
+
 class SaveModelSettings(BaseModel):
     """保存模型设置的请求体。
 
@@ -87,7 +90,7 @@ class SaveModelSettings(BaseModel):
     """
 
     base_url: str = Field(min_length=1, max_length=2048)
-    model: str = Field(min_length=1, max_length=200)
+    model: str = Field(min_length=1, max_length=_MAX_MODEL_ID)
     api_key: str | None = None
     supports_vision: bool | None = Field(default=None, strict=True)
 
@@ -361,10 +364,15 @@ def contains_credential(value: str) -> bool:
 
 
 def public_model_id(value: str | None) -> str | None:
-    """只公开单个模型标识，地址、路径及疑似凭据不进入消息。"""
-    if not value or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}", value):
+    """只允许已知供应商使用一层命名空间，避免把相对路径当作模型。"""
+    if not value or len(value) > _MAX_MODEL_ID or ".." in value:
         return None
-    return None if contains_credential(value) else value
+    provider, separator, slug = value.rpartition("/")
+    if separator and provider not in {"openai", "google", "qwen", "mistralai"}:
+        return None
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]*", slug):
+        return None
+    return None if contains_credential(provider) or contains_credential(slug) else value
 
 
 def evidence_labels(values: list[object]) -> list[str]:

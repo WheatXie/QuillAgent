@@ -311,7 +311,7 @@ def test_chat_model_survives_switch_and_reload(
 
     async def scenario() -> None:
         try:
-            for model in ("glm-4.6", None):
+            for model in ("glm-4.6", "openai/o3", None):
                 events = [e async for e in service.stream_turn(env.session_id, "问", model=model)]
                 assert events[-1]["assistant"]["model_id"] == (model or SETTINGS.model)
                 assert "model_id" not in events[-1]["user"]
@@ -321,10 +321,12 @@ def test_chat_model_survives_switch_and_reload(
                     None,
                     "glm-4.6",
                     None,
+                    "openai/o3",
+                    None,
                     SETTINGS.model,
                 ]
             history, _ = await service._read_history(env.session_id)
-            assert len(history) == 4 and all("model_id" not in m for m in history)
+            assert len(history) == 6 and all("model_id" not in m for m in history)
         finally:
             await env.engine.dispose()
 
@@ -339,6 +341,16 @@ def test_chat_model_survives_switch_and_reload(
         "m" * 201,
         "https://example.test",
         "/tmp/model",
+        "tmp/model",
+        "./model",
+        "../model",
+        "openai/",
+        "openai/o3/extra",
+        "openai/o..3",
+        "openai/sk-12345678",
+        "sk-12345678/o3",
+        "openai/" + SETTINGS.api_key,
+        "openai/" + "m" * 194,
         r"C:\models",
         "sk-12345678",
         "Bearer sample",
@@ -349,3 +361,18 @@ def test_chat_model_survives_switch_and_reload(
 def test_unsafe_model_is_unknown(value: str) -> None:
     """请求设置照旧，敏感或无效标识不用于消息署名。"""
     assert service._model_id(replace(SETTINGS, model=value)) is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "openai/o3",
+        "google/gemini-2.5-pro",
+        "qwen/qwen3-32b",
+        "mistralai/mistral-small",
+        "openai/" + "m" * 193,
+    ],
+)
+def test_known_model_namespace(value: str) -> None:
+    """供应商限定名原样保存，长度上限包含供应商和斜杠。"""
+    assert service._model_id(replace(SETTINGS, model=value)) == value

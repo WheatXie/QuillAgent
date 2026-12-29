@@ -448,9 +448,10 @@ def _model_id(settings: ModelSettings, verified_reply: str | None = None) -> str
     """检索与研究的本地兜底文案没有模型署名，普通聊天不按正文判断。"""
     if verified_reply in (NO_EVIDENCE_REPLY, UNVERIFIED_REPLY, *NOTE_WRITE_FAILURES.values()):
         return None
-    if settings.model in (settings.api_key, settings.base_url):
+    model_id = schemas.public_model_id(settings.model)
+    if not model_id or model_id in (settings.api_key, settings.base_url):
         return None
-    return schemas.public_model_id(settings.model)
+    return None if settings.api_key in model_id.split("/") else model_id
 
 
 @tracing.span("save")
