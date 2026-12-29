@@ -41,7 +41,6 @@ import {
   type AiChatHistoryItem,
   type AiChatMessage,
   type ChatEffort,
-  type ChatRef,
   type ChatRespond,
 } from "@/components/arc/ai-chat/ai-chat";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
@@ -63,7 +62,6 @@ import {
 } from "./chatHubLogic";
 import type { Library, Skill } from "./skillFile";
 import { refChips, type RefTarget } from "./refs";
-import { RefList } from "./RefList";
 import { JumpToSource } from "./sourceContext";
 import { SOURCE_ACCEPT } from "./markdownSource";
 import { toChatModels } from "./modelMarks";
@@ -836,7 +834,6 @@ export function SessionsPanel({
                   />
                 )
               }
-              renderRefs={(refs: ChatRef[]) => <RefList chips={refs} onSelect={onRefSelect} />}
               onModelChange={(next) => onModel(next.id)}
               preferences={preferences}
               onPrefsChange={onPrefs}

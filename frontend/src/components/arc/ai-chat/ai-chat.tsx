@@ -56,6 +56,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import { AnswerSources } from "@/shell/sourceContext";
 import { EvidenceSpan } from "@/shell/InlineSources";
+import { RefList } from "@/shell/RefList";
 import { citationText } from "@/shell/citationText";
 import { imageDescription } from "@/shell/markdownSource";
 import remarkGfm from "remark-gfm";
@@ -333,8 +334,6 @@ export interface AiChatProps {
   onOpenSettings?: () => void;
   /** 从历史菜单里选了另一个会话。给了才由调用方去拉那一份消息 */
   onSelectChat?: (id: string) => void;
-  /** 渲染回答下方的引用条目。条目由调用方生成，点击也由调用方处理 */
-  renderRefs?: (refs: ChatRef[]) => ReactNode;
   /** 提交研究 Agent 高风险工具的人工审批裁决 */
   onApprovalDecision?: (
     approvalId: string,
@@ -1716,7 +1715,6 @@ function ReplyView({
   busy,
   reduced,
   actions,
-  renderRefs,
   onLocatePreview,
   onReloadStudioLayer,
   resolveFileName,
@@ -1729,7 +1727,6 @@ function ReplyView({
   busy: boolean;
   reduced: boolean;
   actions: ChatActions;
-  renderRefs?: (refs: ChatRef[]) => ReactNode;
   onLocatePreview?: AiChatProps["onLocatePreview"];
   onReloadStudioLayer?: AiChatProps["onReloadStudioLayer"];
   resolveFileName?: AiChatProps["resolveFileName"];
@@ -1777,7 +1774,7 @@ function ReplyView({
   });
 
   const answer =
-    reply.shown > 0 ? (
+    reply.shown > 0 || (reply.streamDone && reply.text.length === 0 && reply.refs.length > 0) ? (
       <AnswerSources.Provider value={reply.refs}>
         <Markdown
           source={reply.text}
@@ -1909,10 +1906,6 @@ function ReplyView({
           {answer}
         </>
       )}
-      {/* 引用挂在对应回答下面，换文件或重挂会话都跟着这条消息走；正文显完再出 */}
-      {reply.refs.length > 0 && reply.shown >= reply.text.length && renderRefs ? (
-        <div className={styles.refSlot}>{renderRefs(reply.refs)}</div>
-      ) : null}
       {reply.verifyNotice ? (
         <div className={cx(styles.verifyBox, styles.fadeIn)} role="alert">
           <AlertCircle
@@ -1986,7 +1979,6 @@ const Turn = memo(function Turn({
   busy,
   reduced,
   actions,
-  renderRefs,
   onLocatePreview,
   onReloadStudioLayer,
   resolveFileName,
@@ -2000,7 +1992,6 @@ const Turn = memo(function Turn({
   busy: boolean;
   reduced: boolean;
   actions: ChatActions;
-  renderRefs?: (refs: ChatRef[]) => ReactNode;
   onLocatePreview?: AiChatProps["onLocatePreview"];
   onReloadStudioLayer?: AiChatProps["onReloadStudioLayer"];
   resolveFileName?: AiChatProps["resolveFileName"];
@@ -2027,7 +2018,6 @@ const Turn = memo(function Turn({
           busy={busy}
           reduced={reduced}
           actions={actions}
-          renderRefs={renderRefs}
           onLocatePreview={onLocatePreview}
           onReloadStudioLayer={onReloadStudioLayer}
           resolveFileName={resolveFileName}
@@ -2225,6 +2215,7 @@ function InlineCode({ className, children }: { className?: string; children?: Re
 const MARKDOWN_COMPONENTS = {
   img: imageDescription,
   span: EvidenceSpan,
+  section: RefList,
   pre: PreBlock,
   a: Anchor,
   table: TableBlock,
@@ -2264,13 +2255,22 @@ const Markdown = memo(function Markdown({
   marks?: number[];
   sources?: ChatSource[];
 }) {
+  const refs = useContext(AnswerSources);
   const text = shown === undefined ? source : source.slice(0, shown);
+  const sourceIds =
+    !partial && refs.length > 0
+      ? [...new Set(refs.flatMap((ref) => ref.evidenceIds ?? []))]
+      : undefined;
   return (
     <div className={styles.markdown}>
       <StreamingAnswer.Provider value={partial}>
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
-          rehypePlugins={[citationText, rehypeHighlight]}
+          rehypePlugins={
+            sourceIds
+              ? [[citationText, { sourceIds }], rehypeHighlight]
+              : [citationText, rehypeHighlight]
+          }
           components={MARKDOWN_COMPONENTS}
         >
           {text}
@@ -2523,7 +2523,6 @@ export function AiChat({
   onPrefsChange,
   onOpenSettings,
   onSelectChat,
-  renderRefs,
   onApprovalDecision,
   onActivityChange,
   captureMeta,
@@ -4447,7 +4446,6 @@ export function AiChat({
                           busy={busy}
                           reduced={reduced}
                           actions={stableActions}
-                          renderRefs={renderRefs}
                           onLocatePreview={onLocatePreview}
                           onReloadStudioLayer={onReloadStudioLayer}
                           resolveFileName={resolveFileName}

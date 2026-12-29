@@ -1,20 +1,25 @@
 .wrapper {
-  --wash: color-mix(in srgb, currentColor 8%, transparent);
-  --line: color-mix(in srgb, currentColor 60%, transparent);
+  display: inline;
 }
 .quote {
+  color: var(--foreground);
   border-radius: 3px;
   text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 0.18em;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-underline-offset: 0.2em;
   text-decoration-thickness: 1px;
-  background-color: var(--wash);
+  background-color: transparent;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    text-decoration-color 160ms ease;
+    background-color 140ms ease,
+    text-decoration-color 140ms ease;
+}
+.quote:hover,
+.quote:focus-visible {
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+  text-decoration-color: color-mix(in srgb, currentColor 78%, transparent);
 }
 .quote strong {
   color: inherit;
@@ -24,32 +29,30 @@
   --focus-outline: currentColor;
 }
 .badge {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: super;
-  margin-inline: 2px 1px;
-  padding: 1px 4px;
-  min-width: 1.5em;
-  min-height: 1.42em;
-  justify-content: center;
-  font-size: 0.72em;
+  display: inline-block;
+  vertical-align: baseline;
+  margin-inline: 2px;
+  padding: 0 4px;
+  font-size: 0.75em;
   font-weight: 500;
-  line-height: 1;
-  background: color-mix(in srgb, currentColor 10%, transparent);
-  color: inherit;
-  border: 0;
-  border-radius: 6px 6px 6px 2px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  border-radius: 4px;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.badge span {
-  font-weight: 500;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 .unavailable {
+  margin-inline: 4px;
+  white-space: nowrap;
   font-size: 0.8em;
   color: var(--text-muted);
-  text-decoration: line-through;
 }
 .sources {
   transform-origin: var(--radix-popover-content-transform-origin);
@@ -106,17 +109,22 @@
   font-size: var(--text-xs);
 }
 @media (hover: hover) {
-  .wrapper:hover .quote,
-  .badge:hover {
+  .quote:hover {
     text-decoration-color: currentColor;
-    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .badge:hover {
+    color: var(--foreground);
+    background-color: var(--surface-hover);
+    border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
   }
   .sources button:enabled:hover {
     background-color: var(--surface-hover);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .quote {
+  .quote,
+  .badge {
     transition: none;
   }
 }
