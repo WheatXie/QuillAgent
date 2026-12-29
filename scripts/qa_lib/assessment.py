@@ -488,9 +488,10 @@ def _format_assessment_header(review: dict[str, Any]) -> list[str]:
     snapshot = review["assessment_snapshot"]
     return [
         f"评测矩阵快照 {snapshot['run_id']}：{review['module_count']}/21 行，清单完整性 {review['matrix_status']}。",
-        f"质量状态：{review['quality_status']}（证据类型：{review['evidence_type']}；不计算总分）。",
+        f"质量状态：{review['quality_status']}（证据类型：{review['evidence_type']} | 不计算跨模块总分）。",
         (
-            f"候选套件：{', '.join(snapshot['candidate_eval_ids'])}，scope={snapshot['candidate_scope']}，"
+            f"注册快照中的候选结果（非本次报告状态）：{', '.join(snapshot['candidate_eval_ids'])}，"
+            f"scope={snapshot['candidate_scope']}，"
             f"candidate_passed={snapshot['candidate_passed']}，product_eligible={snapshot['product_eligible']}。"
         ),
     ]
@@ -531,7 +532,9 @@ def _format_assessment_row(row: dict[str, Any]) -> list[str]:
             f"本地 {row['local_status']} | {row['owner_role']}"
         ),
         f"  分母：{denominator_text}",
-        f"  复核：{' ; '.join(row['commands'])}",
+        f"  复核：{' | '.join(row['commands'])}",
+        f"  稳定性：{row['stability']['status']} | {row['stability']['detail']}",
+        f"  质量门槛：{row['quality']['threshold_state']} | {row['quality']['policy']}",
         f"  红线：{row['redlines'][0]}",
         f"  人审：{row['human_review']['gap']}",
     ]

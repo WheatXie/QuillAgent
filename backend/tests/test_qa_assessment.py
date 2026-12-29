@@ -8,7 +8,12 @@ from typing import Any
 
 import pytest
 
-from qa_lib.assessment import load_assessment_matrix, review_assessment, validate_assessment_matrix
+from qa_lib.assessment import (
+    format_assessment_text,
+    load_assessment_matrix,
+    review_assessment,
+    validate_assessment_matrix,
+)
 from qa_lib.cli import main
 
 
@@ -269,6 +274,18 @@ def test_cli_without_summary_reports_inventory_only(capsys: pytest.CaptureFixtur
     assert status == 0
     assert '"quality_status": "not_evaluated"' in output
     assert '"matrix_complete": true' in output
+
+
+def test_human_matrix_output_shows_snapshot_candidate_threshold_and_stability() -> None:
+    """Human output exposes per-row threshold and stability context."""
+    review = review_assessment(load_assessment_matrix())
+
+    output = format_assessment_text(review)
+
+    assert "非本次报告状态" in output
+    assert "candidate_passed=" in output
+    assert "稳定性：" in output
+    assert "质量门槛：" in output
 
 
 def test_cli_rejects_missing_summary_attachment(
