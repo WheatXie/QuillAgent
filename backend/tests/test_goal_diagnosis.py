@@ -10,14 +10,36 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+
+from eval.goal_observations import CHECKS  # noqa: E402
 
 from qa_lib.attribution import diagnose, project_goal  # noqa: E402
 
 type Row = dict[str, Any]
 
 
-def _run(tmp_path: Path, changes: tuple[str, str] | None = None) -> Row:
+def _failure_context(report: Row, stderr: bytes) -> Row:
+    """仅提示未通过的场景，进程级告警不能归因到某一道题。"""
+    cases = []
+    for case in report["cases"]:
+        diagnosis = case["diagnosis"]
+        task = diagnosis["task"]
+        if task in ("passed", "abstained_correct"):
+            continue
+        name, native, grading = case["id"], case["native_status"], diagnosis["grading"]
+        cases.append(
+            (
+                name if isinstance(name, str) and name in CHECKS else "unknown",
+                native if native in ("verified", "missing") else "unknown",
+                grading if grading in ("verified", "missing") else "unknown",
+                task if task in ("failed", "missing_unknown") else "unknown",
+            )
+        )
+    return {"write_warning": "运行记录暂时无法保存 run_id=".encode() in stderr, "cases": cases}
+
+
+def _run(tmp_path: Path, changes: tuple[str, str] | None = None) -> tuple[Row, Row]:
     work = tmp_path / "eval"
     (work / "datasets").mkdir(parents=True)
     for file in ("research_goal.py", "datasets/research-goal.v1.json"):
@@ -36,15 +58,19 @@ def _run(tmp_path: Path, changes: tuple[str, str] | None = None) -> Row:
         },
         check=False,
     )
-    assert proc.returncode == int(changes is not None), proc.stderr
-    assert "样本量" not in proc.stdout.decode()
-    return json.loads(proc.stdout)
+    returncode = proc.returncode
+    contains_source = "样本量" in proc.stdout.decode()
+    assert not contains_source
+    data = json.loads(proc.stdout)
+    context = _failure_context(data, proc.stderr)
+    assert returncode == int(changes is not None), context
+    return data, context
 
 
 @pytest.fixture(scope="module")
 def baseline(tmp_path_factory: pytest.TempPathFactory) -> Row:
     """仅使用合成材料，正常任务和预期拒写分列。"""
-    return _run(tmp_path_factory.mktemp("goal"))
+    return _run(tmp_path_factory.mktemp("goal"))[0]
 
 
 def test_success_rejection_and_controls_have_distinct_verdicts(baseline: Row) -> None:
@@ -59,7 +85,7 @@ def test_success_rejection_and_controls_have_distinct_verdicts(baseline: Row) ->
 
 def test_numeric_draft_conflict_is_not_a_locator_error(tmp_path: Path) -> None:
     """只改量值，仍由相同临时真实工具流拦截。"""
-    data = _run(
+    data, _ = _run(
         tmp_path,
         (
             'original = data["scripted_answer"]',
@@ -88,21 +114,26 @@ def test_observed_failures_are_separate_from_grading_gaps(
     tmp_path: Path, change: str, category: str | None
 ) -> None:
     """只改真实流的一项输入，判分缺项与互相矛盾的证据须分列。"""
-    data = _run(
+    data, context = _run(
         tmp_path,
         (
             "await self._terminal()",
             f'await self._terminal()\n        if self.name == "approve":\n            {change}',
         ),
     )
+
+    def check(condition: bool) -> None:
+        # 避免 pytest 展开含原始回执的字典。
+        assert condition, context
+
     row = data["ledger"]["rows"][0]
     if category is None:
-        assert row["status"] == "missing_unknown" and "failure" not in row
-        assert data["summary"]["eligible"] == 7
+        check(row["status"] == "missing_unknown" and "failure" not in row)
+        check(data["summary"]["eligible"] == 7)
     else:
-        assert row["status"] == "failed"
-        assert row["failure"]["category"] == category
-        assert row["failure"] == data["cases"][0]["diagnosis"]["failure"]
+        check(row["status"] == "failed")
+        check(row["failure"]["category"] == category)
+        check(row["failure"] == data["cases"][0]["diagnosis"]["failure"])
 
 
 def test_gate_replays_success_and_detects_changed_diagnosis(baseline: Row, tmp_path: Path) -> None:
@@ -131,7 +162,7 @@ def test_gate_replays_success_and_detects_changed_diagnosis(baseline: Row, tmp_p
 
 def test_false_positive_and_conflicting_receipt_remain_distinct(tmp_path: Path) -> None:
     """正确稿被拒可确证误拦，若返回码与原生调度矛盾则待核。"""
-    data = _run(
+    data, _ = _run(
         tmp_path,
         (
             "model = trials._ScriptedModel(script)",
