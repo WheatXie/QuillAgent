@@ -6,8 +6,10 @@ from typing import Any
 import httpx
 import pytest
 from test_agent_approval_stream import _multitool_model, _patch_agent_model, _StreamEnv
-from test_agent_memory import _run, _setup, _turn
-from test_project_memory import _client
+from test_agent_memory import _run, _setup, _turn, _update_file
+from test_project_memory import _client, _confirm, _create, _forget, _switch
+
+from quill_agent.db.models import Project, new_id, utcnow
 
 
 def test_project_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -127,5 +129,124 @@ def test_only_approved_applicable_steps_enter_research(
             assert revoked["items"][0]["status"] == "revoked"
             await _turn(api, sid, question)
             assert label not in str(model.sent[-1]) and "曾用清单" not in str(model.sent[-1])
+
+    _run(env, run)
+
+
+@pytest.mark.parametrize("scope", ["global", "project", "session", "source_session"])
+def test_disabled_dependencies_do_not_reactivate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scope: str
+) -> None:
+    """任一开关变动都使旧审批失效，关闭的来源会话不提供追溯信息。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+    sid = env.session_id
+
+    async def run() -> None:
+        async with _client() as api:
+            pending = await _pending(api, env, monkeypatch)
+            other = pending["items"][0]["sources"][1]["session_id"]
+            switch = {
+                "global": "/api/memory",
+                "project": f"/api/projects/{env.project_id}/memory",
+                "session": f"/api/sessions/{sid}/memory",
+                "source_session": f"/api/sessions/{other}/memory",
+            }[scope]
+            await _submit(api, sid, "/review", behavior=KEY, action="approve")
+            await _switch(api, switch, False)
+            off = (await api.get(_path(sid))).json()
+            assert other not in str(off)
+            await _switch(api, switch, True)
+            back = (await api.get(_path(sid))).json()
+            assert all(i["status"] != "approved" for i in back["items"])
+            old = {"version": pending["version"], "behavior": KEY, "action": "approve"}
+            assert (await api.post(_path(sid) + "/review", json=old)).status_code == 409
+
+    _run(env, run)
+
+
+@pytest.mark.parametrize("change", ["delete", "reparse", "replace", "agreement"])
+def test_source_invalidation_prevents_old_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    """删源、换版和遗忘上游偏好都不能复用旧版审批。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+    sid = env.session_id
+    path = f"/api/projects/{env.project_id}/memory"
+
+    async def run() -> None:
+        async with _client() as api:
+            first = await _create(api, path, "language", "中文")
+            (await _confirm(api, path, first, first["items"][0])).raise_for_status()
+            pending = await _pending(api, env, monkeypatch)
+            if change == "agreement":
+                current = (await api.get(path)).json()
+                await _forget(api, path, current, current["items"][0])
+            else:
+                mutation = {
+                    "delete": {"deleted_at": utcnow()},
+                    "reparse": {"parse_revision": 9},
+                    "replace": {"content_hash": "replacement"},
+                }[change]
+                await _update_file(env, env.file_a_id, **mutation)
+            stale = (await api.get(_path(sid))).json()
+            assert stale["items"][0]["status"] == "stale"
+            assert not stale["items"][0]["sources"]
+            for view in (pending, stale):
+                form = {"version": view["version"], "behavior": KEY, "action": "approve"}
+                assert (await api.post(_path(sid) + "/review", json=form)).status_code == 409
+            forgotten = await _submit(api, sid, "/review", behavior=KEY, action="forget")
+            assert not forgotten["items"]
+
+    _run(env, run)
+
+
+def test_rewrite_conflict_and_forget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """改正必须重新审阅，反例冻结已采纳的建议，遗忘清除支持指针。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+    sid = env.session_id
+
+    async def run() -> None:
+        async with _client() as api:
+            pending = await _pending(api, env, monkeypatch)
+            original = pending["items"][0]["sources"][0]
+            await _submit(api, sid, "/review", behavior=KEY, action="approve")
+            change = {"message_id": original["message_id"], "behavior": KEY}
+            conflict = await _submit(api, sid, "/feedback", **change, signal="conflict")
+            assert conflict["items"][0]["status"] == "conflict"
+            corrected = await _submit(api, sid, "/feedback", **change, signal="confirmation")
+            assert corrected["items"][0]["status"] == "pending"
+            rejected = await _submit(api, sid, "/review", behavior=KEY, action="reject")
+            assert rejected["items"][0]["status"] == "rejected"
+            forgotten = await _submit(api, sid, "/review", behavior=KEY, action="forget")
+            assert not forgotten["items"]
+            old = {"version": pending["version"], "behavior": KEY, "action": "approve"}
+            assert (await api.post(_path(sid) + "/review", json=old)).status_code == 409
+
+    _run(env, run)
+
+
+def test_other_project_cannot_reuse_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同名异项目拿不到来源，不能用自己的审阅版本接收别人的真实回执。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+
+    async def run() -> None:
+        other = new_id()
+        async with env.session_factory.begin() as db:
+            db.add(Project(id=other, name="Agent 测试项目", path=str(tmp_path / other)))
+        async with _client() as api:
+            pending = await _pending(api, env, monkeypatch)
+            sid = (await api.post(f"/api/projects/{other}/sessions")).json()["id"]
+            foreign = await _submit(api, sid, "", enabled=True)
+            assert not foreign["items"]
+            source = pending["items"][0]["sources"][0]
+            form = {
+                "version": foreign["version"],
+                "message_id": source["message_id"],
+                "behavior": KEY,
+                "signal": "correction",
+            }
+            assert (await api.post(_path(sid) + "/feedback", json=form)).status_code == 409
 
     _run(env, run)
