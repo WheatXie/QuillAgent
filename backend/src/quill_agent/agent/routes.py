@@ -18,7 +18,7 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
-from . import agreements, replay, service, steering, trace_store, tracing
+from . import agreements, procedure_review, replay, service, steering, trace_store, tracing
 from .public_events import public_events
 
 router = APIRouter(prefix="/api")
@@ -441,3 +441,17 @@ async def forget_agreement(
     return await agreements.change(
         db, project_id, agreements.Review(version=version, item_id=item_id, action="forget")
     )
+
+
+@router.get("/sessions/{session_id}/procedures")
+async def procedures(session_id: str, db: SessionDep) -> procedure_review.View:
+    """在对话中审阅当前项目的实验步骤。"""
+    return await procedure_review.review(db, session_id)
+
+
+@router.put("/sessions/{session_id}/procedures")
+async def toggle_procedures(
+    session_id: str, form: agreements.Switch, db: SessionDep
+) -> procedure_review.View:
+    """显式启用实验，关闭时清除项目步骤。"""
+    return await procedure_review.review(db, session_id, form)
