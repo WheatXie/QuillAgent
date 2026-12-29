@@ -667,3 +667,48 @@ def test_strict_scope_disagreement_never_computes_delta(field: str) -> None:
     result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
     assert not result["gate"]["archive_passed"]
     assert result["comparisons"][0]["metrics"] == []
+
+
+def test_strict_agent_archive_accepts_absolute_counts_and_blocks_lost_control(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """实跑两组离线评测，工具调用总数无分母，负控则必须全部检出。"""
+    args = ["--out-dir", str(tmp_path), "--json"]
+    assert qa_main(["run", "--eval", "agent-state,agent-reliability", *args]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert qa_main(["compare", "--strict", *args]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert sum(len(c["metrics"]) for c in result["comparisons"]) == 12
+    state = next(s for s in summary["steps"] if s["baseline_id"] == "agent-state-v1")
+    next(m for m in state["metrics"] if m["key"] == "caught")["value"] = 3
+    Path(summary["summary_json"]).write_text(json.dumps(summary))
+    assert qa_main(["compare", "--strict", *args]) == 1
+    failed = json.loads(capsys.readouterr().out)
+    assert len(failed["gate"]["failures"]) == 1
+    assert "3/4" in failed["gate"]["failures"][0]
+
+
+@pytest.mark.parametrize("bid", ["team-contrast-v1", "search-bench-bm25"])
+def test_strict_accepts_matching_diagnostics_and_latencies(bid: str) -> None:
+    """历史拒答表现是业务指标，耗时原值按既定范围比较。"""
+    summary = {"status": "passed", "steps": [_archive_step(bid)]}
+    assert compare_run_to_baselines(summary, load_baselines(), strict=True)["gate"][
+        "archive_passed"
+    ]
+
+
+@pytest.mark.parametrize("defect", ["lost_control", "missing_null", "invalid_count"])
+def test_strict_does_not_accept_matching_omissions(defect: str) -> None:
+    """基线与报告同时删除负控、删除总量分母字段或越界也要拒绝。"""
+    step = _archive_step("agent-state-v1")
+    data = load_baselines()
+    base = next(e for e in data["entries"] if e["id"] == step["baseline_id"])
+    for record in (base, step):
+        if defect == "lost_control":
+            record["metrics"] = [m for m in record["metrics"] if m["key"] != "caught"]
+        elif defect == "missing_null":
+            next(m for m in record["metrics"] if m["key"] == "duplicates").pop("denominator")
+        else:
+            next(m for m in record["metrics"] if m["key"] == "state").update(value=12, current=12)
+    result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
+    assert not result["gate"]["archive_passed"]

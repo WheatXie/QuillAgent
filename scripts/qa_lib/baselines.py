@@ -52,7 +52,7 @@ def _compare_metric_lists(
         if key not in by_key:
             continue
         cur = by_key[key]
-        if strict and (error := metric_error(base_m, cur)):
+        if strict and (error := metric_error(baseline_entry, base_m, cur)):
             rows.append(
                 {"key": key, "label": base_m["label"], "comparable": False, "reason": error}
             )
