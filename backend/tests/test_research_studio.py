@@ -1010,6 +1010,32 @@ def test_edit_cannot_redirect_current_page(
 _KEEP_BLUE = "保留蓝色那个，只改另一处"
 
 
+@pytest.mark.parametrize(
+    ("update", "ink"),
+    [
+        (_KEEP_BLUE, "azure"),
+        ("保留蓝色，只改另一处", "azure"),
+        ("蓝色的别动，只改另一处", "azure"),
+        ("蓝色保留，只改另一处", "azure"),
+        ("保留蓝色标记，只改另一处", "azure"),
+        ("请只修改另一个，红色那处不要动。", "rose"),
+        ("绿色的那个不动；仅改另一处", "jade"),
+        ("不要保留蓝色，只改另一处", None),
+        ("保留蓝色，不要改另一处", None),
+        ("保留蓝色，只改蓝色", None),
+        ("保留蓝色，只改另一处吗？", None),
+        ("“保留蓝色，只改另一处”", None),
+        ("撤销，保留蓝色，只改另一处", None),
+        ("保留蓝色，只改另一处并保存笔记", None),
+        ("蓝色别动", None),
+        ("保留灰色，只改另一处", None),
+    ],
+)
+def test_protected_ink(update: str, ink: str | None) -> None:
+    """只有明确保护一种可识别的颜色并限定另一处时才继承绘图请求。"""
+    assert studio_tools._protected_ink(update) == ink
+
+
 async def _colored_marks(desk: _StreamEnv, ink: str) -> None:
     async with _studio_client(desk) as paper:
         layer = (await paper.post("notes/open")).raise_for_status().json()
