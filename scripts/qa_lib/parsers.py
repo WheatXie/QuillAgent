@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from qa_lib.attribution import unique_fields
+from qa_lib.catalog import registered_test_files
 
 PYTEST_COUNT_RE = re.compile(
     r"(\d+)\s+(passed|failed|skipped|errors?|xfailed|xpassed)",
@@ -569,3 +571,76 @@ def parse_eval_metrics(parser_key: str, payload: dict[str, Any] | None) -> list[
         return EVAL_PARSERS[parser_key](payload)
     except (KeyError, TypeError, ValueError, IndexError):
         return []
+
+
+def _pytest_locations(rows: list[Any], files: tuple[str, ...], root: Path) -> list[dict[str, Any]]:
+    locations = []
+    seen = set()
+    lengths: dict[int, int] = {}
+    for number, line, phase, count in rows:
+        key = (number, line, phase)
+        if not (
+            type(number) is int
+            and 0 <= number < len(files)
+            and type(line) is int
+            and line >= 0
+            and phase in ("setup", "call", "teardown", "collect")
+            and type(count) is int
+            and count > 0
+            and key not in seen
+        ):
+            raise ValueError
+        seen.add(key)
+        path = root / files[number]
+        if number not in lengths:
+            with path.open("rb") as source:
+                lengths[number] = sum(1 for _ in source)
+        if line > lengths[number] or (phase == "collect" and (line or count != 1)):
+            raise ValueError
+        locations.append({"file": path.stem, "line": line or None, "phase": phase, "count": count})
+    return locations
+
+
+def collect_pytest(raw: bytes, files: tuple[str, ...], root: Path, result: dict[str, Any]) -> None:
+    """每个采集项只能有一次主体结果，清理错误与采集错误单独计数。"""
+    *values, rows = json.loads(raw, object_pairs_hook=unique_fields)
+    collected, passed, skipped, missing, collect_skipped, teardown_skipped = values
+    if not (
+        files
+        and set(files) <= registered_test_files()[0]
+        and isinstance(rows, list)
+        and all(type(n) is int and n >= 0 for n in values)
+    ):
+        raise ValueError
+    locations = _pytest_locations(rows, files, root)
+    totals = {"setup": 0, "call": 0, "teardown": 0, "collect": 0}
+    for row in locations:
+        totals[row["phase"]] += row["count"]
+    finished = passed + skipped + totals["setup"] + totals["call"]
+    if finished + missing != collected or totals["teardown"] + teardown_skipped > finished:
+        raise ValueError
+    code = result["exit_code"]
+    if code == 0 and (locations or missing or not collected):
+        raise ValueError
+    if collect_skipped + totals["collect"] > len(files) or (code == 5 and collected):
+        raise ValueError
+    if code == 1 and not locations:
+        raise ValueError
+    errors = totals["setup"] + totals["teardown"] + totals["collect"]
+    if code not in (0, 1, 2, 5):
+        errors += 1
+    if code in (3, 4, 5) or totals["collect"]:
+        missing = None
+    result["counts"] = {
+        "passed": passed,
+        "skipped": skipped,
+        "failed": totals["call"],
+        "errors": errors,
+    }
+    result["diagnostics"]["pytest"].update(
+        collected=collected,
+        missing=missing,
+        locations=locations,
+        collect_skipped=collect_skipped,
+        teardown_skipped=teardown_skipped,
+    )
