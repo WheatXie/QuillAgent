@@ -466,6 +466,7 @@ interface ActiveStream {
 }
 
 interface ChatActions {
+  revealEditor: (editor: HTMLFormElement) => void;
   edit: (turnId: string, versionId: string, prompt: string) => boolean;
   retry: (turnId: string, versionId: string) => void;
   decideApproval: (
@@ -608,6 +609,7 @@ function useHeightFlip(ref: React.RefObject<HTMLElement | null>, key: string, re
     lastKey.current = key;
     const from = node.style.height ? node.getBoundingClientRect().height : rest.current;
     node.style.height = "";
+    node.style.overflow = "";
     const to = node.getBoundingClientRect().height;
     if (reduced || !from || Math.abs(from - to) < 2) return;
     node.style.overflow = "clip";
@@ -1623,7 +1625,16 @@ function UserRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(version.prompt);
   const ref = useRef<HTMLDivElement>(null);
-  useHeightFlip(ref, editing ? "edit" : version.id, reduced);
+  const editorInput = useRef<HTMLTextAreaElement>(null);
+  // 展开时按编辑表单的完整高度定位，避免高度过渡裁切首行。
+  useHeightFlip(ref, editing ? "edit" : version.id, reduced || editing);
+  useLayoutEffect(() => {
+    const input = editorInput.current;
+    if (!editing || !input?.form) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(input.value.length, input.value.length);
+    actions.revealEditor(input.form);
+  }, [editing, actions]);
 
   function cancel() {
     setEditing(false);
@@ -1644,7 +1655,7 @@ function UserRow({
             className={styles.editorInput}
             value={draft}
             aria-label="编辑后重新提问"
-            autoFocus
+            ref={editorInput}
             rows={Math.min(
               8,
               Math.max(2, draft.split("\n").length + Math.floor(draft.length / 70)),
@@ -1660,17 +1671,19 @@ function UserRow({
                 cancel();
               }
             }}
-            onFocus={(event) => {
-              const end = event.currentTarget.value.length;
-              event.currentTarget.setSelectionRange(end, end);
-            }}
           />
           <div className={styles.editorBar}>
             <Button type="button" variant="ghost" size="sm" onClick={cancel}>
               取消
             </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={busy || !draft.trim()}>
-              作为新问题发送
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              aria-label="重新提问，作为新问题发送"
+              disabled={busy || !draft.trim()}
+            >
+              重新提问
             </Button>
           </div>
         </form>
@@ -2292,7 +2305,7 @@ function deriveTitle(prompt: string) {
     .split(/\s+/)
     .slice(0, 6)
     .join(" ");
-  return trimmed.length > 40 ? `${trimmed.slice(0, 38)}…` : trimmed || "New chat";
+  return trimmed.length > 40 ? `${trimmed.slice(0, 38)}…` : trimmed || "新对话";
 }
 
 const SUGGESTION_ICONS = {
@@ -2976,19 +2989,15 @@ export function AiChat({
     (text: string) => setLive((current) => ({ text, n: current.n + 1 })),
     [],
   );
-  const suffix = preview ? " (simulated)" : "";
+  const suffix = preview ? "（演示）" : "";
 
   function finish(active: ActiveStream, status: "done" | "error" | "stopped", message?: string) {
     if (streamRef.current !== active) return;
     streamRef.current = null;
     setStream(null);
-    announce(
-      status === "done"
-        ? `Reply finished${suffix}`
-        : status === "error"
-          ? `Reply failed: ${message}`
-          : "Reply stopped",
-    );
+    if (status === "done") announce(`回答已完成${suffix}`);
+    else if (status === "error") announce(message ? `回答失败，${message}` : "回答失败");
+    else announce("回答已停止");
 
     window.setTimeout(() => {
       const targetId =
@@ -3962,6 +3971,17 @@ export function AiChat({
   }
 
   const actions: ChatActions = {
+    revealEditor: (editor) => {
+      const scroller = scrollerRef.current;
+      if (!scroller || !scroller.contains(editor)) return;
+      pinned.current = false;
+      const view = scroller.getBoundingClientRect();
+      const box = editor.getBoundingClientRect();
+      const top = box.top - view.top - 8;
+      const bottom = box.bottom - view.bottom + 8;
+      if (top < 0 || box.height > view.height - 16) scroller.scrollTop += top;
+      else if (bottom > 0) scroller.scrollTop += bottom;
+    },
     edit: reask,
     retry: reask,
     decideApproval: async (turnId, versionId, approvalId, approved, acceptedSteps) => {
@@ -4023,7 +4043,7 @@ export function AiChat({
       void verifyTurnState(turnId, versionId);
     },
     retryStop: () => stopReply(),
-    copied: (ok) => announce(ok ? "Copied to clipboard" : "Could not copy"),
+    copied: (ok) => announce(ok ? "已复制到剪贴板" : "复制失败"),
   };
   const actionsRef = useRef(actions);
   useLayoutEffect(() => {
@@ -4032,6 +4052,7 @@ export function AiChat({
   const stableActions = useMemo<ChatActions>(
     () => ({
       retry: (...args) => actionsRef.current.retry(...args),
+      revealEditor: (editor) => actionsRef.current.revealEditor(editor),
       edit: (...args) => actionsRef.current.edit(...args),
       decideApproval: (...args) => actionsRef.current.decideApproval(...args),
       retrySteering: (...args) => actionsRef.current.retrySteering(...args),
@@ -4126,7 +4147,7 @@ export function AiChat({
       ]);
       activeRef.current = id;
       setActiveId(id);
-      announce("New chat");
+      announce("新对话");
     }
     onNewChat?.();
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -4536,7 +4557,7 @@ export function AiChat({
               if (!next || next.id === modelId) return;
               setModelId(next.id);
               onModelChange?.(next);
-              announce(`${next.name} selected. New replies use it.`);
+              announce(`已选择 ${next.name}，下次提问时生效。`);
             }}
             effort={effort}
             onEffortPick={changeEffort}
