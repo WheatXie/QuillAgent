@@ -92,7 +92,22 @@ def _failure(exc: ApiError) -> str:
 _PAIR_SIZE = 2
 _PAIR = re.compile(r"这两处|那两处|刚.{0,4}两处|我[圈框画标]的两处")
 _COLORS = {"蓝": "azure", "红": "rose", "绿": "jade", "紫": "iris", "黄": "ochre"}
-_KEEP = re.compile(r"请?保留([蓝红绿紫黄])色的?那(?:个|处)[，,]只改另一处[。！!]?")
+_COLOR_TARGET = r"(.)色的?(?:那[个处]|标记|批注)?"
+_KEEP = re.compile(rf"请?(?:保留{_COLOR_TARGET}|{_COLOR_TARGET}(?:保留|别动|不要动|不动))")
+_ONLY_OTHER = re.compile(r"请?(?:只|仅)修?改另一[个处]")
+
+
+def _protected_ink(update: str) -> str | None:
+    """恰好两个分句，分别指定保护对象和唯一改动范围，顺序不限。"""
+    parts = re.split(r"[，,；;]", re.sub(r"\s+", "", update).rstrip("。！!"))
+    if len(parts) != _PAIR_SIZE:
+        return None
+    keep, change = parts
+    if _ONLY_OTHER.fullmatch(keep):
+        keep, change = change, keep
+    if _ONLY_OTHER.fullmatch(change) and (match := _KEEP.fullmatch(keep)):
+        return _COLORS.get(match[1] or match[2])
+    return None
 
 
 class AmbiguousError(ValueError):
@@ -178,9 +193,9 @@ class Redirect:
 
 def redirect(original: str, update: str, source: reading.Snapshot) -> Redirect | None:
     """仅从原形状请求和本轮冻结的两处标记解析一次排除，不扩展原权限。"""
-    keep = _KEEP.fullmatch(re.sub(r"\s+", "", update))
+    ink = _protected_ink(update)
     shape = reading.requested_shape(original)
-    if not keep or not shape or not _PAIR.search(original) or source.visual:
+    if not ink or not shape or not _PAIR.search(original) or source.visual:
         return None
     if reading.actions(original) not in (["draw"], ["draw", "annotate"]):
         return None
@@ -192,7 +207,6 @@ def redirect(original: str, update: str, source: reading.Snapshot) -> Redirect |
         or any(m["ink"] not in _COLORS.values() for m in marks)
     ):
         raise AmbiguousError
-    ink = _COLORS[keep[1]]
     protected, target = sorted(marks, key=lambda m: m["ink"] != ink)
     if (
         protected["ink"] != ink
