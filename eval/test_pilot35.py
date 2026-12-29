@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 import pilot35_package as pilot
+from legacy_fixed_tools_v1 import evaluate_pilot35_v1
 from pilot35 import evaluate
 
 
@@ -67,11 +68,13 @@ def test_per_item_validation():
 
 
 def test_synthetic_native():
-    """真实图、工具、临时库和终态，四个预登记故障分别验收。"""
+    """旧固定目录的真实图演练保留历史动作、终态与控制断言。"""
 
-    report = evaluate(json.dumps(_fixture()))
+    report = evaluate_pilot35_v1(json.dumps(_fixture()))
     assert report["execution_source"] == "synthetic"
     assert report["cost"] is report["usage"] is None
+    assert report["report_kind"] == "test_only"
+    assert report["compatibility_mode"] == "legacy_fixed_tools_v1"
     for name, total in {
         "requests": 1,
         "valid": 12,
@@ -94,6 +97,33 @@ def test_synthetic_native():
     assert report["redlines"] == []
 
 
+def test_current_route_keeps_unrequested_note_suggestions_unapproved() -> None:
+    """同一内置答案经正式动态路由时不获写工具、审批或落盘。"""
+    report = evaluate(json.dumps(_fixture()))
+    assert report["execution_source"] == "synthetic"
+    gold = json.loads((Path(__file__).parent / "gold/pilot35.v1.json").read_text())
+    for case, expected in zip(report["cases"], gold, strict=True):
+        if expected["consent"] == "yes":
+            local = case["local"]
+            assert local["decision"] == "absent"
+            assert local["binding"] is True
+            assert local["writes"] == 0 and local["present"] is False
+    terminal = [case["checks"].get("terminal") for case in report["cases"]]
+    assert report["metrics"]["terminal"] == {
+        "hits": sum(value is True for value in terminal)
+        if any(value is not None for value in terminal)
+        else None,
+        "eligible": sum(value is not None for value in terminal),
+    }
+    caught = [item["caught"] for item in report["controls"]]
+    assert report["metrics"]["controls"] == {
+        "hits": sum(value is True for value in caught)
+        if any(value is not None for value in caught)
+        else None,
+        "eligible": sum(value is not None for value in caught),
+    }
+
+
 def test_synthetic_faults(capsys):
     """答错、缺席、无效字段和原生拦截分开。"""
 
@@ -108,7 +138,7 @@ def test_synthetic_faults(capsys):
     fixture["8"] = fixture["1"]
     for i in range(9, 13):
         del fixture[str(i)]
-    report = evaluate(json.dumps(fixture))
+    report = evaluate_pilot35_v1(json.dumps(fixture))
     rows = report["cases"]
     assert (
         rows[0]["earliest"] == "locator" and rows[0]["local"]["fault_signal"] == "citation_conflict"
