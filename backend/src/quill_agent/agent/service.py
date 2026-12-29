@@ -29,6 +29,8 @@ from quill_agent.agent import (
 )
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
+    NO_EVIDENCE_REPLY,
+    UNVERIFIED_REPLY,
     AgentRunConfig,
     AgentState,
     CheckpointHooks,
@@ -39,7 +41,7 @@ from quill_agent.agent.graph import (
 from quill_agent.agent.memory import MemoryPlan, read_memory
 from quill_agent.agent.memory_selector import select_history
 from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
-from quill_agent.agent.tools import ToolContext
+from quill_agent.agent.tools import NOTE_WRITE_FAILURES, ToolContext
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
@@ -83,12 +85,6 @@ CANDIDATE_TEXT_LIMIT = 1200
 # 混合检索（方案 D 父块展开）单条上下文进提示词的保护上限与总 Token 预算
 HYBRID_CANDIDATE_TEXT_LIMIT = 2400
 HYBRID_TOKEN_BUDGET = 2400
-
-# 检索不到候选时直接拒答；相关但撑不住时也走这句，不拿常识补
-NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
-
-# 模型给了回答却对应不到候选块，答案不能当可引用结论提交
-UNVERIFIED_REPLY = "无法核实答案来源。"
 
 # 每会话一把进程内的锁。单进程够用，多进程部署要换成数据库行锁
 _LOCKS: dict[str, asyncio.Lock] = {}
@@ -334,7 +330,9 @@ async def _turn_locked(session_id: str, content: str) -> TurnResult:
     messages.append({"role": "user", "content": content})
     reply = await _ask_model(settings, messages)
     _log_usage(session_id, reply.usage)
-    return await _write_turn(session_id, content, reply.text, first_turn=first_turn)
+    return await _write_turn(
+        session_id, content, reply.text, first_turn=first_turn, model_id=_model_id(settings)
+    )
 
 
 async def _qa_turn_locked(
@@ -373,6 +371,7 @@ async def _qa_turn_locked(
         content,
         reply,
         first_turn=first_turn,
+        model_id=_model_id(settings, reply),
         user_refs=user_refs,
         assistant_refs=refs,
     )
@@ -445,6 +444,15 @@ async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> Co
         raise _provider_api_error(exc) from exc
 
 
+def _model_id(settings: ModelSettings, verified_reply: str | None = None) -> str | None:
+    """检索与研究的本地兜底文案没有模型署名，普通聊天不按正文判断。"""
+    if verified_reply in (NO_EVIDENCE_REPLY, UNVERIFIED_REPLY, *NOTE_WRITE_FAILURES.values()):
+        return None
+    if settings.model in (settings.api_key, settings.base_url):
+        return None
+    return schemas.public_model_id(settings.model)
+
+
 @tracing.span("save")
 async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     session_id: str,
@@ -452,6 +460,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     reply: str,
     *,
     first_turn: bool,
+    model_id: str | None,
     user_refs: Sequence[schemas.MessageRef] | None = None,
     assistant_refs: Sequence[schemas.MessageRef] | None = None,
     research_context: schemas.ResearchContext | None = None,
@@ -477,6 +486,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             id=new_id(),
             session_id=session_id,
             role="assistant",
+            model_id=model_id,
             content=reply,
             refs=schemas.message_refs.validate_python(list(assistant_refs or []), strict=True),
             research_context=schemas.research_receipt.validate_python(
@@ -1257,6 +1267,7 @@ async def _hybrid_events(
         content,
         reply,
         first_turn=first_turn,
+        model_id=_model_id(settings, reply),
         user_refs=target.user_refs,
         assistant_refs=refs,
     )
@@ -1283,6 +1294,7 @@ async def _paper_events(
         content,
         reply,
         first_turn=first_turn,
+        model_id=_model_id(settings, reply),
         user_refs=[{"kind": "file", "file_id": paper["file_id"]}],
         assistant_refs=refs,
     )
@@ -1325,7 +1337,9 @@ async def _plain_events(
     if not reply:
         yield {"type": "error", "message": "模型没有返回内容"}
         return
-    result = await _write_turn(session_id, content, reply, first_turn=first_turn)
+    result = await _write_turn(
+        session_id, content, reply, first_turn=first_turn, model_id=_model_id(settings)
+    )
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
 
@@ -1724,6 +1738,7 @@ async def _emit_agent_final(
         content,
         reply,
         first_turn=ctx.first_turn,
+        model_id=None if ctx.local_reply else _model_id(ctx.studio.model, reply),
         user_refs=ctx.user_refs,
         assistant_refs=refs,
         research_context=receipt,

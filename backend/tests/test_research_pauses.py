@@ -94,10 +94,12 @@ async def _resume_and_repeat(sid: str, task: str, model: _ScriptedModel) -> None
     ) as client:
         path = f"/api/sessions/{sid}"
         body = {"content": QUESTION, "mode": "agent", "scope": "project", "resume_id": task}
+        body["model"] = "glm-4.6"
         assert (await client.get(path + "/paused")).json()[0]["id"] == task
         events = _parse_sse_text((await client.post(path + "/turns/stream", json=body)).text)
         assert events[-1]["type"] == "done"
         msg = events[-1]["assistant"]
+        assert msg["model_id"] == "glm-4.6"
         assert msg["refs"][0]["locatable"]
         assert msg["research_context"]["resumed_steps"] == 1
         assert (await client.get(path + "/paused")).json() == []

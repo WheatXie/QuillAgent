@@ -238,6 +238,7 @@ class Message(Base):
     )
     # 角色：user / assistant / system
     role: Mapped[str] = mapped_column(String(16))
+    model_id: Mapped[str | None] = mapped_column(String(200))
     # 消息正文，Markdown 原文
     content: Mapped[str] = mapped_column(Text)
     # 这条消息引用了什么：文件 id、文字块 id、标注 id 组成的数组
