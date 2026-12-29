@@ -33,6 +33,7 @@ from quill_agent.model_providers.client import (
 )
 
 SECRET = "PRIVATE_KEY_/Users/secret/问题"
+NOTE_MARKER = "PRIVATE_NOTE_MARKER"
 FORM = {"content": SECRET, "mode": "agent", "scope": "project"}
 
 
@@ -226,6 +227,39 @@ def test_quantities_in_trace_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     asyncio.run(scenario())
 
 
+def test_path_in_note_request_blocks_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """原含路径样例仍须拦截，即使模型强行调用也不能产生审批或泄露输入。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _write_note_model()
+    _patch_agent_model(monkeypatch, model)
+    path = f"/api/sessions/{env.session_id}"
+
+    async def scenario() -> None:
+        try:
+            async with _client() as client, asyncio.timeout(4):
+                reply = await client.post(
+                    path + "/turns/stream?trace=true",
+                    json={**FORM, "content": SECRET + "，保存笔记"},
+                )
+                events = _parse_sse_text(reply.raise_for_status().text)
+                assert events[-1]["type"] == "done"
+                assert model.offered and all("write_note" not in tools for tools in model.offered)
+                assert not any(e["type"] == "approval_required" for e in events)
+                (run,) = (await client.get(path + "/runs")).json()
+                url = path + "/runs/" + run["run_id"]
+                detail = (await client.get(url)).raise_for_status().json()
+                export = (await client.get(url + "/export")).raise_for_status().json()
+                assert not any(n["kind"] == "approval" for n in detail["nodes"])
+                traces = [e for e in events if e["type"] == "trace"]
+                assert SECRET not in json.dumps([traces, detail, export], ensure_ascii=False)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("decision", ["reject", "cancel", "disconnect"])
 def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str) -> None:
     """审批未决时直接查详情。裁决、主动停止和中断连接均释放会话。"""
@@ -239,7 +273,7 @@ def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decis
                 req = asyncio.create_task(
                     client.post(
                         path + "/turns/stream?trace=true",
-                        json={**FORM, "content": SECRET + "，保存笔记"},
+                        json={**FORM, "content": NOTE_MARKER + "，请保存笔记"},
                     )
                 )
                 approval_id = await _wait_for_pending_approval(env.session_id)
@@ -256,6 +290,10 @@ def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decis
                 await _resolve(client, req, path + "/approvals/" + approval_id, url, decision)
                 detail = (await client.get(url)).json()
                 await _assert_stopped(env, detail, decision)
+                final = (await client.get(url + "/export")).raise_for_status().json()
+                assert NOTE_MARKER not in json.dumps(
+                    [pending, snapshot, detail, final], ensure_ascii=False
+                )
                 assert (env.session_id, approval_id) not in service._PENDING_APPROVALS
                 assert not service._lock_for(env.session_id).locked()
         finally:
