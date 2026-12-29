@@ -71,12 +71,8 @@ import {
   type NormalizedBox,
   type ResearchContext,
   type RunDetail,
-  type RunStatus,
-  type SteeringEvent,
-  type StreamInvalidEvent,
+  type SteeringHistoryItem,
   type StudioPreview,
-  type ToolLocation,
-  type TraceEvent,
 } from "@/api";
 import {
   appendToDraftWithoutOverwrite,
@@ -93,6 +89,7 @@ import {
   shouldRestoreDraftOnFailure,
   summarizeSteeringForTimeline,
   validateSteeringSubmit,
+  type ResumableStreamEvent,
   type SteeringEntry,
   type SteeringState,
 } from "@/shell/runControl";
@@ -112,18 +109,18 @@ import {
   type TimelineTarget,
 } from "@/shell/timelineModel";
 import { appendActivityEvent, deriveStopMessage, type ActivityEntry } from "@/shell/activityStream";
+import { writeClipboard } from "../lib/use-copy-feedback";
 import {
   HistoricalSteeringSection,
   HistoricalToolsStrip,
   InlineActivityStream,
 } from "@/shell/InlineActivityStream";
-import { captureLocalSelectionCrop, revokeCropPreview } from "@/shell/localCropPreview";
+import { captureLocalSelectionCrop, type CropPreview } from "@/shell/localCropPreview";
 import { type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import {
   parseAcceptedStepsReceipt,
   parseStudioPreview,
   stripVisualFromMeta,
-  type ReaderBinding,
   type VisualIntentPrompt,
 } from "@/shell/readingContext";
 import {
@@ -282,82 +279,12 @@ export interface ChatSuggestion {
 
 /** One event of a reply stream. Text can arrive in any chunk size; the chat paces the reveal. */
 export type ChatStreamEvent =
-  | TraceEvent
-  | SteeringEvent
-  | StreamInvalidEvent
-  | { type: "run_started"; run_id: string; session_id: string; resumable: boolean }
-  | { type: "stream_disconnected"; run_id: string; attempt: number; maxAttempts: number }
-  | { type: "stream_reconnected"; run_id: string }
-  | {
-      type: "approval_reverified";
-      approval_id: string;
-      call_id: string;
-      tool: string;
-      arguments: Record<string, unknown>;
-      reason: string;
-      preview?: unknown;
-    }
-  | {
-      type: "run_stopped";
-      run_id: string;
-      status: "cancelled" | "paused";
-      reason: string | null;
-      savedCheckpoint: boolean;
-    }
-  | {
-      type: "run_ended";
-      run_id: string;
-      status: RunStatus;
-      reason: string | null;
-    }
+  | Exclude<ResumableStreamEvent, { type: "done" }>
   | { type: "saved"; assistantId: string; team?: ResearchContext["team"]; resumed?: boolean }
-  | { type: "progress"; call_id: string; message: string }
-  | { type: "crop_response" }
-  | { type: "reasoning"; delta: string }
   | { type: "reasoning-end"; seconds?: number }
   | { type: "tool"; tool: ChatTool }
-  | {
-      type: "tool_call";
-      call_id: string;
-      name: string;
-      arguments: Record<string, unknown>;
-      summary?: string;
-      page_start?: number;
-      page_end?: number;
-    }
-  | {
-      type: "tool_result";
-      call_id: string;
-      name: string;
-      ok: boolean;
-      summary: string;
-      output?: string;
-      evidence_ids?: string[];
-      locations?: ToolLocation[];
-      duration_ms?: number;
-      error?: string | null;
-    }
-  | {
-      type: "approval_required";
-      approval_id: string;
-      call_id: string;
-      tool: string;
-      arguments: Record<string, unknown>;
-      reason: string;
-      preview?: unknown;
-    }
-  | {
-      type: "approval_resolved";
-      approval_id: string;
-      call_id: string;
-      tool: string;
-      approved: boolean;
-      accepted_steps?: number[];
-    }
   | { type: "sources"; sources: ChatSource[] }
-  | { type: "refs"; refs: ChatRef[] }
-  | { type: "text"; delta: string }
-  | { type: "error"; message: string };
+  | { type: "refs"; refs: ChatRef[] };
 
 /** Streams one reply for the messages on screen. */
 export type ChatRespond = (
@@ -487,10 +414,7 @@ interface ThreadReply {
   stopSavedCheckpoint?: boolean;
   /** 本轮运行中纠偏记录（严格按 runId 与 sequence 隔离） */
   steering: SteeringState;
-  /** 本轮事件时间顺序锚点（仅内存单源引用，不重复复制工具/审批/追加状态，绝不拼入正式答案） */
   activity: ActivityEntry[];
-  /** 仅当轮获得读图授权且收到 crop_response 时持有的短驻内存局部选区 Blob URL，用完立即释放 */
-  cropPreviewUrl?: string;
   tools: ChatTool[];
   assistantId?: string;
   team?: ResearchContext["team"];
@@ -996,20 +920,6 @@ function ActionButton({
   );
 }
 
-async function copyText(text: string) {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.append(area);
-  area.select();
-  const ok = document.execCommand("copy");
-  area.remove();
-  if (!ok) throw new Error("copy failed");
-}
-
 /** Copy action whose icon swaps to a check or a cross for 1.6s, then settles back. */
 function CopyAction({
   text,
@@ -1028,7 +938,7 @@ function CopyAction({
   async function run() {
     let ok = true;
     try {
-      await copyText(text);
+      await writeClipboard(text);
     } catch {
       ok = false;
     }
@@ -2089,6 +1999,7 @@ function ReplyView({
   sessionId,
   turn,
   version,
+  cropPreview,
   model,
   busy,
   reduced,
@@ -2101,6 +2012,7 @@ function ReplyView({
   sessionId: string;
   turn: TurnRecord;
   version: TurnVersion;
+  cropPreview?: CropPreview;
   model: ChatModel;
   busy: boolean;
   reduced: boolean;
@@ -2136,16 +2048,13 @@ function ReplyView({
         })
       : undefined;
   const archivedSteering =
-    archivedRun && archivedRun.mode === "agent"
+    archivedRun?.mode === "agent" &&
+    archivedRun.assistant_id === (reply.assistantId ?? reply.id) &&
+    steeringArchive?.sessionId === sessionId
       ? steeringArchive?.get(archivedRun.run_id)
       : undefined;
 
-  const useInlineStream =
-    live ||
-    reply.activity.length > 0 ||
-    reply.publicTools.length > 0 ||
-    reply.approvals.length > 0 ||
-    reply.steering.entries.length > 0;
+  const useInlineStream = live || reply.activity.length > 0;
 
   const stopMessage = deriveStopMessage({
     stopped: reply.status === "stopped",
@@ -2154,7 +2063,7 @@ function ReplyView({
     hasVerifyNotice: Boolean(reply.verifyNotice),
   });
 
-  const renderMarkdown = () =>
+  const answer =
     reply.shown > 0 ? (
       <AnswerSources.Provider value={reply.refs}>
         <Markdown
@@ -2244,13 +2153,13 @@ function ReplyView({
           calls={reply.publicTools}
           approvals={reply.approvals}
           steeringEntries={reply.steering.entries}
-          cropPreviewUrl={reply.cropPreviewUrl}
-          hasAnswerText={reply.shown > 0}
-          live={live && !reply.streamDone}
-          waitingApproval={waitingApproval}
-          reconnecting={reply.connectionState === "reconnecting"}
-          reduced={reduced}
-          renderAnswer={renderMarkdown}
+          cropPreview={cropPreview}
+          waiting={
+            live &&
+            !reply.streamDone &&
+            !waitingApproval &&
+            reply.connectionState !== "reconnecting"
+          }
           onApprove={(approvalId, acceptedSteps) =>
             actions.decideApproval(turn.id, version.id, approvalId, true, acceptedSteps)
           }
@@ -2261,10 +2170,14 @@ function ReplyView({
           onRetrySteering={(entry) => actions.retrySteering(turn.id, version.id, entry)}
           onRefillDraft={actions.refillDraft}
           onCopied={actions.copied}
-        />
+        >
+          {answer}
+        </InlineActivityStream>
       ) : (
         <>
-          {archivedRun ? <HistoricalToolsStrip run={archivedRun} detail={reply.trace} /> : null}
+          {archivedRun ? (
+            <HistoricalToolsStrip key={archivedRun.run_id} run={archivedRun} detail={reply.trace} />
+          ) : null}
           {archivedSteering && archivedSteering.entries.length > 0 ? (
             <HistoricalSteeringSection
               entries={archivedSteering.entries}
@@ -2272,7 +2185,7 @@ function ReplyView({
               onCopied={actions.copied}
             />
           ) : null}
-          {renderMarkdown()}
+          {answer}
         </>
       )}
       {/* 引用挂在对应回答下面，换文件或重挂会话都跟着这条消息走；正文显完再出 */}
@@ -2355,6 +2268,7 @@ const Turn = memo(function Turn({
   sessionId,
   turn,
   version,
+  cropPreview,
   model,
   last,
   busy,
@@ -2368,6 +2282,7 @@ const Turn = memo(function Turn({
   sessionId: string;
   turn: TurnRecord;
   version: TurnVersion;
+  cropPreview?: CropPreview;
   model: ChatModel;
   last: boolean;
   busy: boolean;
@@ -2392,6 +2307,7 @@ const Turn = memo(function Turn({
           actions={actions}
         />
         <ReplyView
+          cropPreview={cropPreview}
           sessionId={sessionId}
           turn={turn}
           version={version}
@@ -2494,7 +2410,7 @@ function PreBlock({ children }: { children?: ReactNode }) {
   async function handleCopy() {
     if (!rawCode) return;
     try {
-      await copyText(rawCode);
+      await writeClipboard(rawCode);
       setCopied(true);
       window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => setCopied(false), 1500);
@@ -2983,6 +2899,16 @@ const SUGGESTION_ICONS = {
 
 const EMPTY_THREAD: Thread = { root: null, turns: {} };
 
+function withSteeringHistory(reply: ThreadReply, items: SteeringHistoryItem[], runId: string) {
+  if (reply.runId && reply.runId !== runId) return reply;
+  const steering = reconcileSteeringHistory(reply.steering, items, runId);
+  const activity = steering.entries.reduce(
+    (entries, item) => appendActivityEvent(entries, { type: "steering_entry", entryKey: item.key }),
+    reply.activity,
+  );
+  return { ...reply, steering, activity };
+}
+
 function newReply(id: string, model: string): ThreadReply {
   return {
     id,
@@ -3466,9 +3392,7 @@ export function AiChat({
   const [stream, setStream] = useState<ActiveStream | null>(null);
   // The stream identity has to survive a timer closure, so the loop reads the ref, not the render.
   const streamRef = useRef<ActiveStream | null>(null);
-  // 仅短驻内存的局部选区 Blob URL 登记表：切轮/重试/卸载立即 revoke，绝不入历史或跨轮泄漏
-  const cropBlobUrlsRef = useRef<Map<string, string>>(new Map());
-  const pendingCropRef = useRef<{ versionId: string; url: string | null } | null>(null);
+  const [crop, setCrop] = useState<{ replyId: string; preview: CropPreview }>();
 
   // 同步外部会话切换、标题更新与延迟到达的历史消息，但不销毁重挂载正在进行的对话实例，
   // 避免首轮 done 时把刚跑完的研究轨迹与审批结果卡闪没。
@@ -3580,6 +3504,7 @@ export function AiChat({
   const chat = chats.find((item) => item.id === activeId) ?? chats[0];
   const timelineSessionId = chatId ?? chat.id;
   const turns = visibleTurns(chat.thread);
+  if (crop && crop.replyId !== turns.at(-1)?.version.reply.id) setCrop(undefined);
   const busy = stream?.chatId === chat.id;
   // 按 stream 指向的真实回合版本读取审批、工具与发问快照，确保重试历史回合或编辑重发时不漂移
   const activeVersion =
@@ -3843,52 +3768,6 @@ export function AiChat({
     const patch = (update: (reply: ThreadReply) => ThreadReply) =>
       updateThread(chatId, (thread) => withReply(thread, turnId, versionId, update));
 
-    // 仅当本轮明确开启一次性读图授权且非续跑时，从已渲染的当页局部选区捕获短驻内存缩略图；
-    // 只有真实 crop_response 到达才挂上本轮显示，未收到或出错立即 revoke。
-    const turnVersion = chatsRef.current
-      .find((item) => item.id === chatId)
-      ?.thread.turns[turnId]?.versions.find((item) => item.id === versionId);
-    const metaRec = turnVersion?.meta as { readingBinding?: ReaderBinding | null } | undefined;
-    const visualBinding =
-      !resumeId && metaRec?.readingBinding?.visualAllowOnce && metaRec.readingBinding.selection?.box
-        ? metaRec.readingBinding.selection
-        : null;
-    let cropReceived = false;
-    let cropAttached = false;
-    let streamFinished = false;
-    if (pendingCropRef.current?.url) {
-      revokeCropPreview(pendingCropRef.current.url);
-    }
-    pendingCropRef.current = visualBinding ? { versionId, url: null } : null;
-    if (visualBinding) {
-      void captureLocalSelectionCrop(visualBinding).then((url) => {
-        if (!url) return;
-        if (signal.aborted || streamFinished) {
-          if (cropReceived && !cropAttached) {
-            cropAttached = true;
-            const prevUrl = cropBlobUrlsRef.current.get(versionId);
-            if (prevUrl) revokeCropPreview(prevUrl);
-            cropBlobUrlsRef.current.set(versionId, url);
-            patch((current) => ({ ...current, cropPreviewUrl: url }));
-            return;
-          }
-          revokeCropPreview(url);
-          return;
-        }
-        if (cropReceived && !cropAttached) {
-          cropAttached = true;
-          const prevUrl = cropBlobUrlsRef.current.get(versionId);
-          if (prevUrl) revokeCropPreview(prevUrl);
-          cropBlobUrlsRef.current.set(versionId, url);
-          patch((current) => ({ ...current, cropPreviewUrl: url }));
-        } else if (pendingCropRef.current?.versionId === versionId) {
-          pendingCropRef.current.url = url;
-        } else {
-          revokeCropPreview(url);
-        }
-      });
-    }
-
     try {
       if (!simulated && !currentModel.id) {
         throw new Error("尚未配置可用模型，请先前往模型设置完成配置。");
@@ -3911,22 +3790,7 @@ export function AiChat({
         void api
           .listSteering(sid, rid, AbortSignal.timeout(5000))
           .then((items) => {
-            patch((current) => {
-              if (current.runId && current.runId !== rid) return current;
-              const nextSteering = reconcileSteeringHistory(current.steering, items, rid);
-              let nextActivity = current.activity;
-              for (const item of nextSteering.entries) {
-                nextActivity = appendActivityEvent(nextActivity, {
-                  type: "steering_entry",
-                  entryKey: item.key,
-                });
-              }
-              return {
-                ...current,
-                steering: nextSteering,
-                activity: nextActivity,
-              };
-            });
+            patch((current) => withSteeringHistory(current, items, rid));
           })
           .catch(() => {});
       };
@@ -3960,33 +3824,20 @@ export function AiChat({
               trace: mergeTrace(current.trace, event),
             };
           });
-        } else if (event.type === "progress") {
-          patch((current) => ({
-            ...current,
-            activity: appendActivityEvent(current.activity, {
-              type: "progress",
-              call_id: event.call_id,
-              message: event.message,
-            }),
-          }));
-        } else if (event.type === "crop_response") {
-          cropReceived = true;
-          let attachedUrl: string | undefined;
-          if (pendingCropRef.current?.versionId === versionId && pendingCropRef.current.url) {
-            attachedUrl = pendingCropRef.current.url;
-            pendingCropRef.current = null;
-            cropAttached = true;
-            const prevUrl = cropBlobUrlsRef.current.get(versionId);
-            if (prevUrl) revokeCropPreview(prevUrl);
-            cropBlobUrlsRef.current.set(versionId, attachedUrl);
+        } else if (event.type === "progress" || event.type === "crop_response") {
+          if (
+            event.type === "crop_response" &&
+            !resumeId &&
+            activeRef.current === chatId &&
+            reply &&
+            findReply(active)?.activity.every((e) => e.kind !== "crop")
+          ) {
+            const preview = captureLocalSelectionCrop(history.at(-1)?.meta, hasVisualConsent);
+            if (preview) setCrop({ replyId: reply.id, preview });
           }
           patch((current) => ({
             ...current,
-            ...(attachedUrl ? { cropPreviewUrl: attachedUrl } : {}),
-            activity: appendActivityEvent(current.activity, {
-              type: "crop_response",
-              page: visualBinding?.page,
-            }),
+            activity: appendActivityEvent(current.activity, event),
           }));
         } else if (event.type === "steering") {
           patch((current) => {
@@ -4027,7 +3878,7 @@ export function AiChat({
             syncSteering(latest.runSessionId, latest.runId);
           }
           announce("连接已恢复");
-        } else if (event.type === "approval_reverified") {
+        } else if (event.type === "approval_reverified" || event.type === "approval_required") {
           const isStudio = event.tool === "propose_studio";
           const parsedPreview = isStudio ? parseStudioPreview(event.preview) : null;
           patch((current) => {
@@ -4061,11 +3912,7 @@ export function AiChat({
                 ...event,
                 type: "approval_required",
               }),
-              activity: appendActivityEvent(current.activity, {
-                type: "approval_reverified",
-                approval_id: event.approval_id,
-                call_id: event.call_id,
-              }),
+              activity: appendActivityEvent(current.activity, event),
             };
           });
         } else if (event.type === "stream_invalid") {
@@ -4187,10 +4034,7 @@ export function AiChat({
           patch((current) => ({
             ...current,
             publicTools: applyPublicToolEvent(current.publicTools, event),
-            activity: appendActivityEvent(current.activity, {
-              type: "tool_call",
-              call_id: event.call_id,
-            }),
+            activity: appendActivityEvent(current.activity, event),
           }));
         } else if (event.type === "tool_result") {
           let appliedEntry: { preview: StudioPreview; acceptedSteps?: number[] } | undefined;
@@ -4208,10 +4052,7 @@ export function AiChat({
           patch((current) => ({
             ...current,
             publicTools: applyPublicToolEvent(current.publicTools, event),
-            activity: appendActivityEvent(current.activity, {
-              type: "tool_result",
-              call_id: event.call_id,
-            }),
+            activity: appendActivityEvent(current.activity, event),
             approvals: current.approvals.map((entry) =>
               entry.callId === event.call_id
                 ? {
@@ -4228,45 +4069,6 @@ export function AiChat({
           if (appliedEntry) {
             onStudioAppliedRef.current?.(appliedEntry.preview, appliedEntry.acceptedSteps);
           }
-        } else if (event.type === "approval_required") {
-          const isStudio = event.tool === "propose_studio";
-          const parsedPreview = isStudio ? parseStudioPreview(event.preview) : null;
-          patch((current) => {
-            // 受限预演内容留在对话内审批卡；公开时间线仅记录脱敏后的待确认状态
-            const item: AgentApprovalItem = {
-              approvalId: event.approval_id,
-              callId: event.call_id,
-              tool: event.tool,
-              arguments: event.arguments,
-              reason: event.reason,
-              frozen: false,
-              frozenMessage: undefined,
-              ...(isStudio
-                ? {
-                    preview: parsedPreview ?? undefined,
-                    previewUnsafe: !parsedPreview,
-                  }
-                : {}),
-              status: "pending",
-            };
-            const approvalExists = current.approvals.some(
-              (entry) => entry.approvalId === event.approval_id,
-            );
-            return {
-              ...current,
-              approvals: approvalExists
-                ? current.approvals.map((entry) =>
-                    entry.approvalId === event.approval_id ? item : entry,
-                  )
-                : [...current.approvals, item],
-              publicTools: applyPublicToolEvent(current.publicTools, event),
-              activity: appendActivityEvent(current.activity, {
-                type: "approval_required",
-                approval_id: event.approval_id,
-                call_id: event.call_id,
-              }),
-            };
-          });
         } else if (event.type === "approval_resolved") {
           patch((current) => ({
             ...current,
@@ -4296,10 +4098,9 @@ export function AiChat({
             ...current,
             text: current.text + event.delta,
             status: "streaming",
-            activity: appendActivityEvent(current.activity, {
-              type: "text",
-              delta: event.delta,
-            }),
+            activity: current.text
+              ? current.activity
+              : appendActivityEvent(current.activity, event),
           }));
         } else if (event.type === "error") {
           throw new Error(event.message);
@@ -4337,14 +4138,6 @@ export function AiChat({
         ),
       }));
       finish(active, "error", message);
-    } finally {
-      streamFinished = true;
-      if (pendingCropRef.current?.versionId === versionId) {
-        if (pendingCropRef.current.url) {
-          revokeCropPreview(pendingCropRef.current.url);
-        }
-        pendingCropRef.current = null;
-      }
     }
   }
 
@@ -4737,10 +4530,9 @@ export function AiChat({
                 chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
               if (!targetId) return;
               updateThread(targetId, (thread) =>
-                withReply(thread, originTurnId, originVersionId, (current) => ({
-                  ...current,
-                  steering: reconcileSteeringHistory(current.steering, items, rid),
-                })),
+                withReply(thread, originTurnId, originVersionId, (current) =>
+                  withSteeringHistory(current, items, rid),
+                ),
               );
             })
             .catch(() => {});
@@ -4795,10 +4587,9 @@ export function AiChat({
         }
 
         updateThread(targetChatId, (thread) =>
-          withReply(thread, turnId, versionId, (current) => {
-            const nextSteering = steerItems
-              ? reconcileSteeringHistory(current.steering, steerItems, rid)
-              : current.steering;
+          withReply(thread, turnId, versionId, (previous) => {
+            const current = steerItems ? withSteeringHistory(previous, steerItems, rid) : previous;
+            const nextSteering = current.steering;
             if (!detail) {
               return {
                 ...current,
@@ -5031,11 +4822,6 @@ export function AiChat({
       if (stream) stopReply();
       const chatId = activeRef.current;
       const effectiveModelId = model?.id ?? modelId;
-      const staleUrl = cropBlobUrlsRef.current.get(versionId);
-      if (staleUrl) {
-        revokeCropPreview(staleUrl);
-        cropBlobUrlsRef.current.delete(versionId);
-      }
       updateThread(chatId, (thread) =>
         withTurn(thread, turnId, (turn) => ({
           ...turn,
@@ -5396,18 +5182,9 @@ export function AiChat({
   }, [inView]);
 
   useEffect(() => {
-    const cropBlobs = cropBlobUrlsRef.current;
     return () => {
       window.clearTimeout(autoplayTimer.current);
       streamRef.current?.controller.abort();
-      if (pendingCropRef.current?.url) {
-        revokeCropPreview(pendingCropRef.current.url);
-        pendingCropRef.current = null;
-      }
-      for (const url of cropBlobs.values()) {
-        revokeCropPreview(url);
-      }
-      cropBlobs.clear();
     };
   }, []);
 
@@ -5548,6 +5325,9 @@ export function AiChat({
                     <div className={styles.thread}>
                       {turns.map(({ turn, version }, index) => (
                         <Turn
+                          cropPreview={
+                            crop?.replyId === version.reply.id ? crop.preview : undefined
+                          }
                           key={turn.id}
                           sessionId={timelineSessionId}
                           turn={turn}
