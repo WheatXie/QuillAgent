@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from collections.abc import Sequence
 from contextvars import ContextVar
 from pathlib import Path
@@ -118,6 +117,30 @@ def _ids(values: list[str], allowed: list[str]) -> bool:
     )
 
 
+def _pair_ids(rounds: list[Record]) -> tuple[list[str], list[str]]:
+    letters = "acb" if len(rounds) > 1 and rounds[1]["boundary"] else "abc"
+    calls = [f"call-{letter}" for letter in letters[: len(rounds)]]
+    return calls, [_receipt_id(call) for call in calls]
+
+
+def _crossing_calls(trial: Record, calls: list[str]) -> list[str]:
+    rounds = trial["rounds"]
+    expected = [[step, calls[step - 1]] for step, row in enumerate(rounds, 1) if row["boundary"]]
+    actual = trial["crossings"]
+    _require(
+        isinstance(actual, list)
+        and all(
+            isinstance(item, list)
+            and len(item) == 2
+            and type(item[0]) is int
+            and isinstance(item[1], str)
+            for item in actual
+        )
+        and actual == expected
+    )
+    return [call for _, call in expected]
+
+
 def _check_round(row: Record, step: int, previous: Record) -> None:
     fields = {
         "round",
@@ -163,7 +186,9 @@ def _check_round(row: Record, step: int, previous: Record) -> None:
     _require(row["scope"] == row["retained_scope"] or bool(row["changed"]))
 
 
-def _check_signals(trial: Record, signals: Record) -> None:
+def _check_signals(
+    trial: Record, signals: Record, crossing_calls: list[str] | None = None
+) -> None:
     rounds = trial["rounds"]
     _require(signals["rounds"] == len(rounds) and signals["compression_mode"] == trial["arm"])
     _require(
@@ -172,34 +197,10 @@ def _check_signals(trial: Record, signals: Record) -> None:
     )
     _require(signals["discard_stage_ids"] == [] and signals["tool_ids"] == signals["paired_calls"])
     pairs = signals["tool_ids"]
-    _require(len(pairs) == len(rounds))
-    calls: list[str] = []
-    results: list[str] = []
-    for pair in pairs:
-        match = re.fullmatch(r"(call-[a-z0-9]+):(result-[a-z0-9]+)", pair)
-        _require(match is not None and match[2] == _receipt_id(match[1]))
-        calls.append(match[1])
-        results.append(match[2])
-    crossings = trial["crossings"]
-    _require(isinstance(crossings, list))
-    crossing_calls: list[str] = []
-    for crossing in crossings:
-        _require(
-            isinstance(crossing, list)
-            and len(crossing) == 2
-            and type(crossing[0]) is int
-            and crossing[0] in range(1, len(rounds) + 1)
-            and isinstance(crossing[1], str)
-            and crossing[1] in calls
-            and calls[crossing[0] - 1] == crossing[1]
-            and rounds[crossing[0] - 1]["boundary"]
-        )
-        crossing_calls.append(crossing[1])
-    _require(len(set(crossing_calls)) == len(crossing_calls))
-    _require(
-        [index + 1 for index, row in enumerate(rounds) if row["boundary"]]
-        == [crossing[0] for crossing in crossings]
-    )
+    calls, results = _pair_ids(rounds)
+    expected_pairs = [f"{call}:{result}" for call, result in zip(calls, results, strict=True)]
+    _require(pairs == expected_pairs)
+    crossing_calls = crossing_calls if crossing_calls is not None else _crossing_calls(trial, calls)
     crossing_receipts = [_receipt_id(call) for call in crossing_calls]
     if not rounds:
         _require(all(not v for v in signals.values() if isinstance(v, list)))
@@ -256,7 +257,9 @@ def _check_signals(trial: Record, signals: Record) -> None:
     _require(signals["protected_ids"] == unique(scope + post + signals["pointer_resolved_ids"]))
 
 
-def _check_projection(trial: Record, projection: Record) -> None:
+def _check_projection(
+    trial: Record, projection: Record, crossing_calls: list[str]
+) -> None:
     rounds, stop = trial["rounds"], trial["explicit_stop"]
     missing = bool(trial["first_issue"]) or (not rounds and not stop) or (stop and bool(rounds))
     status = "missing_unknown" if missing else "abstained_correct" if stop else "passed"
@@ -277,25 +280,13 @@ def _check_projection(trial: Record, projection: Record) -> None:
     if missing:
         _require(projection["signals"] is None)
     else:
-        _check_signals(trial, projection["signals"])
+        _check_signals(trial, projection["signals"], crossing_calls)
 
 
 def _check_trial(trial: Record, row: Record) -> None:
     rounds, raw, stop = trial["rounds"], trial["raw_chars"], trial["explicit_stop"]
     crossings = trial["crossings"]
     _require(isinstance(rounds, list) and type(raw) is int and type(stop) is bool)
-    _require(
-        isinstance(crossings, list)
-        and all(
-            isinstance(crossing, list)
-            and len(crossing) == 2
-            and type(crossing[0]) is int
-            and 1 <= crossing[0] <= len(rounds)
-            and isinstance(crossing[1], str)
-            and re.fullmatch(r"call-[a-z0-9]+", crossing[1]) is not None
-            for crossing in crossings
-        )
-    )
     if row["attempt_state"] == "adapter_error":
         _require(0 <= len(rounds) <= 3 and (not stop or len(rounds) < 3))
     else:
@@ -303,17 +294,14 @@ def _check_trial(trial: Record, row: Record) -> None:
     _require(raw > 8000 if stop and not rounds else raw == sum(r["raw_chars"] for r in rounds))
     for i, r in enumerate(rounds):
         _check_round(r, i + 1, rounds[i - 1] if i else {})
-    _require(len({crossing[1] for crossing in crossings}) == len(crossings))
-    _require(
-        [index + 1 for index, r in enumerate(rounds) if r["boundary"]]
-        == [crossing[0] for crossing in crossings]
-    )
+    calls, _ = _pair_ids(rounds)
+    crossing_calls = _crossing_calls(trial, calls)
     expected = _trial(
         row["case_key"], row["arm"], rounds, raw, stop, crossings=[tuple(c) for c in crossings]
     )
     _require(_json(trial) == _json(expected))
     if row["projection"] is not None:
-        _check_projection(trial, row["projection"])
+        _check_projection(trial, row["projection"], crossing_calls)
 
 
 def _shared_inputs(trials: list[Record]) -> None:

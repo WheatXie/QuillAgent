@@ -293,3 +293,29 @@ def test_only_real_crossing_pairs_may_emit_standalone_call_or_receipt_ids():
     )
     with pytest.raises(ValueError, match="diagnostics_invalid"):
         diagnostics._check_signals(row, signals)
+
+
+@pytest.mark.parametrize("mutation", ["duplicate_pair", "fabricated_pair", "duplicate_crossing", "fabricated_crossing"])
+def test_diagnostics_reject_duplicate_or_fabricated_pair_and_crossing(mutation):
+    """pair 顺序唯一，crossing 只能指向 boundary 对应的原调用。"""
+    trial = adapter.replay("在工具调用与回执的切点核对 3 kg。", "protected")
+    signals = trial.signals()
+    assert signals is not None
+    row = {
+        "rounds": trial.rounds,
+        "crossings": [[step, call] for step, call in trial.crossings],
+        "raw_chars": trial.raw,
+        "arm": trial.arm,
+    }
+    if mutation == "duplicate_pair":
+        signals["tool_ids"] = [signals["tool_ids"][0]] * len(signals["tool_ids"])
+        signals["paired_calls"] = list(signals["tool_ids"])
+    elif mutation == "fabricated_pair":
+        signals["tool_ids"][0] = "call-fabricated:result-fabricated"
+        signals["paired_calls"] = list(signals["tool_ids"])
+    elif mutation == "duplicate_crossing":
+        row["crossings"].append(list(row["crossings"][0]))
+    else:
+        row["crossings"][0][1] = "call-fabricated"
+    with pytest.raises(ValueError, match="diagnostics_invalid"):
+        diagnostics._check_signals(row, signals)
