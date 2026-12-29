@@ -18,7 +18,7 @@ from quill_agent.model_providers.client import ToolDefinition
 from quill_agent.model_providers.settings import ModelSettings
 from quill_agent.studio import assistant, revisions, store
 from quill_agent.studio.operations import Confirm, Job, Review
-from quill_agent.studio.research_focus import Focus
+from quill_agent.studio.research_focus import Focus, edit_page
 from quill_agent.studio.types import Kind, Record, Version
 
 _READ: ToolDefinition = {
@@ -97,7 +97,11 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
     ids = tuple(payload["selected_ids"])
     marks = [m for m in payload["marks"] if not ids or m["id"] in ids]
     target = selection.get("page")
-    if args.page and target and args.page != target:
+    if args.action == "edit":
+        target = edit_page(
+            question, target or source.page or (marks[0]["page"] if ids else None), args.page
+        )
+    elif args.page and target and args.page != target:
         raise AmbiguousError
     page = args.page or target or source.page or (marks[0]["page"] if ids else 1)
     if ids and any(m["page"] != page for m in marks):
@@ -108,7 +112,11 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
         if len(matches) != 1 or (payload["truncated"] and not ids):
             raise AmbiguousError
         ids = (matches[0]["id"],)
-    if re.search(r"这两处|那两处|刚.{0,4}两处", question) and len(marks) != _PAIR_SIZE:
+    if (
+        args.action != "edit"
+        and re.search(r"这两处|那两处|刚.{0,4}两处", question)
+        and len(marks) != _PAIR_SIZE
+    ):
         raise AmbiguousError
     if not ids and re.search(r"回复|补充.{0,5}批注|批注.{0,5}补充|那个|另一处", question):
         if len(marks) != 1 or marks[0]["page"] != page:

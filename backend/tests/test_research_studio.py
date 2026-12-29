@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+from helpers import block, line
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message, Receive, Scope, Send
@@ -817,6 +818,92 @@ def test_reselect_after_split_edit(desk: _StreamEnv, monkeypatch: pytest.MonkeyP
             saved = (await paper.get("draft/archive")).json()
             assert saved["content"]["blocks"] == base["blocks"]
             assert saved["content"]["layout"]["header"] == "研究方法"
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "请把第1页标题里的 “Synthetic paper” 改为 “Heatmap study”，再将 “Abstract” 替换为 “Summary”",
+        "逐条修改第1页的标题和摘要",
+    ],
+)
+def test_approve_only_second_paragraph(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, question: str
+) -> None:
+    """同一页的两条文字修订分别定位，只采纳第二段并按历史撤销。"""
+    blocks = [
+        block(
+            id=f"part{i}",
+            page=1,
+            source_order=i,
+            reading_order=i,
+            type="title" if i < 2 else "text",
+            level=1,
+            text=text,
+            lines=[line(80 + i * 30, 95 + i * 30, text)],
+            bbox=[60, 80 + i * 30, 480, 95 + i * 30],
+            parse_revision=2,
+        )
+        for i, text in enumerate(
+            ["Synthetic paper: attention map review", "Abstract", "Private body"]
+        )
+    ]
+    _write_blocks(
+        desk.derived_dir, desk.file_a_id, _make_doc(desk.file_a_id, blocks, parse_revision=2)
+    )
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action="edit", page=1)])
+    )
+    answer = _tool(
+        {"op": "replace", "id": "part0", "old": "Synthetic paper", "text": "Heatmap study"},
+        {"op": "replace", "id": "part1", "old": "Abstract", "text": "Summary"},
+    )
+    sent = _mock(monkeypatch, answer, answer, answer)
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api, _studio_client(desk) as paper:
+            base = (await paper.post("draft/open")).raise_for_status().json()["content"]
+            task, event = await _preview(api, queue, _body(desk, question))
+            assert len(sent) == 1 and "Private body" not in str(sent)
+            steps = event["preview"]["steps"]
+            assert [(s["group"], s["before"], s["after"]) for s in steps] == [
+                (0, "Synthetic paper", "Heatmap study"),
+                (1, "Abstract", "Summary"),
+            ]
+            assert all(s["page"] == 1 and s["box"] for s in steps)
+            assert (await paper.get("draft/archive")).json()["content"] == base
+            url = "approvals/" + event["approval_id"]
+            (await api.post(url, json={"approved": True, "accepted_steps": [1]})).raise_for_status()
+            assert "第 2 项" in (await asyncio.wait_for(task, 4)).text
+            saved = (await paper.get("draft/archive")).json()["content"]
+            first, second, *rest = base["blocks"]
+            assert saved == base | {"blocks": [first, second | {"text": "Summary"}, *rest]}
+            undo = (await paper.post("draft/restore/1", json={"version": 2})).json()
+            assert undo["version"] == 3 and undo["content"] == base
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_edit_cannot_redirect_current_page(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """模型选择的页不能取代用户的当前页。"""
+    _patch_agent_model(
+        monkeypatch, _ScriptedModel([_call("propose_studio", action="edit", page=1)])
+    )
+    sent = _mock(monkeypatch, _tool())
+
+    async def run() -> None:
+        async with _client(desk) as api:
+            body = _body(desk, "逐段润色当前页") | {"reading_context": {"page": 2}}
+            result = await asyncio.wait_for(api.post("turns/stream", json=body), 4)
+            assert not sent and "approval_required" not in result.text
+            assert "缩小范围" in result.text
         await desk.engine.dispose()
 
     asyncio.run(run())

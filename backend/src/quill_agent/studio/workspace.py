@@ -117,9 +117,12 @@ class Workspace:
             return data
         blocks = self.base.blocks
         if self.focus:
-            self.selected = self.focus.paragraph(self.base)
-            block = next(b for b in blocks if b.id == self.selected)
-            return {"selected": self.selected, "blocks": [self._read(block, block.text[:600])]}
+            targets = self.focus.paragraphs(self.base)
+            self.selected = targets[0][0].id
+            return {
+                "selected": self.selected,
+                "blocks": [self._read(b, text) for b, text in targets],
+            }
         pos = next((i for i, b in enumerate(blocks) if b.id == self.selected), None)
         if self.selected and pos is None:
             raise ApiError(ErrorCode.LAYER_INVALID, "请重新选择段落")
@@ -145,12 +148,33 @@ class Workspace:
         hits = search_draft([(b.id, b.text) for b in rows.values()], query, limit=_LOOKUP_RESULTS)
         return [self._read(rows[h["block_id"]], h["excerpt"]) for h in hits]
 
+    def _check_focus(self, plan: op.Plan) -> None:
+        if not self.focus or not plan.actions:
+            return
+        if len(self._excerpts) == 1 and not self.focus.text_only:
+            if not self.focus.layout_requested and any(
+                isinstance(a, op.Typeset) for a in plan.actions
+            ):
+                raise op.RevisionError("没有请求调整版式")
+            return
+        replacements = [a for a in plan.actions if isinstance(a, op.Replace) and a.old != a.text]
+        if len(replacements) != len(plan.actions) or any(
+            not any(a.id == key and a.old in text for a in replacements)
+            for key, excerpts in self._excerpts.items()
+            for text in excerpts
+        ):
+            raise op.RevisionError(
+                "请仅用 replace 分别改写每个指定片段，无法全部完成时提交空 actions"
+            )
+
     def _draft_step(self, draft: Draft, action: op.Operation) -> op.Step:
         if not isinstance(action, (op.Replace, op.Insert, op.FormatBlock, op.Typeset)):
             raise op.RevisionError("编辑稿只能改段落或版式")
         if isinstance(action, op.Replace) and not any(
             action.old in s for s in self._excerpts.get(action.id, [])
         ):
+            if self.focus:
+                raise op.RevisionError("只能逐字替换已展示的原句")
             raise op.RevisionError("请先用 draft_lookup 读取这句原文，再逐字指定 old")
         return op.edit(draft, action, set(self._excerpts))
 
@@ -171,6 +195,7 @@ class Workspace:
         if isinstance(doc, Notes):
             steps = self._notes_steps(doc, plan)
         else:
+            self._check_focus(plan)
             steps = [self._draft_step(doc, a) for a in plan.actions]
         checked = CONTENT.validate_python(doc.model_dump())
         store.validate(checked, self.base.kind, self.page_count)
