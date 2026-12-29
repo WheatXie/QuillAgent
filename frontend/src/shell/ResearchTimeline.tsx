@@ -217,10 +217,15 @@ export function ResearchTimeline({
           className={s.openBtn}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
+          title={
+            summary.durationMs === null
+              ? "任务时间线"
+              : `任务时间线 · ${shortTime(summary.durationMs)}`
+          }
           aria-label={`打开任务时间线（${summary.statusLabel}）`}
           onClick={openFloat}
         >
-          <ListTree size={12} strokeWidth={1.6} aria-hidden="true" />
+          <ListTree size={15} strokeWidth={1.6} aria-hidden="true" />
           <span>时间线</span>
         </button>
       </div>

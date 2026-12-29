@@ -206,7 +206,7 @@ function CommandHeading({ call, single = false }: { call: PublicToolCall; single
         className={s.rowIcon}
         aria-hidden="true"
       />
-      <span className={s.cmdMain}>
+      <span className={s.cmdMain} title={display.brief || undefined}>
         <CommandName display={display} compact={single} />
         {display.brief && <span className={s.cmdBrief}>{display.brief}</span>}
         {single && tone && <span className={tone}>{label}</span>}
@@ -400,8 +400,10 @@ const CropSegment = memo(function CropSegment({ preview }: { preview?: CropPrevi
         aria-label={`第 ${page} 页已授权选区缩略图`}
         ref={(node) => node?.getContext("2d")?.putImageData(image, 0, 0)}
       />
-      <span>已查看本次选区</span>
-      <span className={s.cropMeta}>第 {page} 页</span>
+      <span>
+        已查看本次选区
+        <span className={s.cropMeta}>第 {page} 页</span>
+      </span>
     </div>
   );
 });

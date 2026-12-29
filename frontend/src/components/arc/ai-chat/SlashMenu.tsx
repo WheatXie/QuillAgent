@@ -121,6 +121,7 @@ export function SlashMenu({
                 key={item.id}
                 id={`${optionIdPrefix}-${index}`}
                 role="option"
+                title={item.description}
                 aria-selected={isSelected}
                 data-index={index}
                 data-group={item.group}

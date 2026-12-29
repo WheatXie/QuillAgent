@@ -21,7 +21,6 @@
 .lightRow {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -123,6 +122,22 @@
     background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
   -webkit-tap-highlight-color: transparent;
+}
+
+@container (width < 245px) {
+  .lightRow {
+    gap: 4px;
+  }
+
+  .lightRow .openBtn span {
+    display: none;
+  }
+}
+
+@container (width < 196px) {
+  .lightRow .duration {
+    display: none;
+  }
 }
 
 .openBtn[aria-expanded="true"] {
