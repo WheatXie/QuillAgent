@@ -173,3 +173,12 @@ class ApiError(Exception):
     def message(self) -> str:
         """码对应的标准说法，各处的 detail 只补这一条具体在哪儿出的问题"""
         return MESSAGES[self.code]
+
+
+class ToolCallError(ApiError):
+    """公开的独立工具失败回执，不传递上游异常和原始详情。"""
+
+    def __init__(self, code: ErrorCode, run_id: str, duration_ms: int) -> None:
+        super().__init__(code)
+        self.run_id = run_id
+        self.duration_ms = duration_ms

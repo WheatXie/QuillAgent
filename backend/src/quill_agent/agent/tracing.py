@@ -18,7 +18,7 @@ from quill_agent.agent import steering, trace_store
 from quill_agent.agent.numeric_evidence import MAX_CHECKED, MAX_SOURCE_IDS, QuantityCounts
 from quill_agent.agent.trace_store import Detail, Factory, Kind, Mode, Node, Run, Status, Timing
 from quill_agent.db.models import new_id
-from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.errors import ApiError, ErrorCode, ToolCallError
 from quill_agent.model_providers.client import (
     ProviderAuthError,
     ProviderConfigError,
@@ -464,18 +464,21 @@ async def standalone_tool(factory: Factory, session_id: str, name: str) -> Async
     node_id = trace.begin("tool", name, trace.id)
     run = trace.summary()
     step = Step("rejected", "user_rejected") if name == "mcp_reject" else Step()
+    failure = None
     try:
         yield run
     except asyncio.CancelledError:
         step = Step("cancelled", "cancelled")
         raise
+    except ApiError as exc:
+        failure = exc.code
+        reason = {
+            ErrorCode.MCP_UNAVAILABLE: "tool_error",
+            ErrorCode.MCP_LIMIT: "timeout" if exc.detail == "timeout" else "over_limit",
+        }.get(exc.code, "invalid_request")
+        step = Step("failed", reason)
     except Exception as exc:
         step = Step("failed", _reason(exc))
-        if isinstance(exc, ApiError):
-            if exc.code == ErrorCode.MCP_UNAVAILABLE:
-                step.reason = "tool_error"
-            elif exc.code == ErrorCode.MCP_LIMIT:
-                step.reason = "over_limit"
         raise
     finally:
         if node_id:
@@ -483,6 +486,8 @@ async def standalone_tool(factory: Factory, session_id: str, name: str) -> Async
         trace.finish(step)
         await trace.persist(factory)
         run.update(trace.summary())
+    if failure is not None:
+        raise ToolCallError(failure, run["run_id"], run["duration_ms"])
 
 
 @asynccontextmanager

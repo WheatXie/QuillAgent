@@ -1,9 +1,12 @@
 """外部工具授权仅来自独立 HTTP 入口，不接受模型调用。"""
 
+import asyncio
 import math
 import os
 import re
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from time import monotonic
 from typing import Annotated
@@ -21,7 +24,17 @@ from .protocol import connect
 _TTL = 120
 
 
-router = APIRouter(prefix="/api/projects/{project_id}/sessions/{session_id}/mcp")
+@asynccontextmanager
+async def _lifespan(_app: object) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        _grants.clear()
+
+
+router = APIRouter(
+    prefix="/api/projects/{project_id}/sessions/{session_id}/mcp", lifespan=_lifespan
+)
 _MIN_PORT, _MAX_PORT = 1024, 65535
 
 
@@ -142,6 +155,12 @@ def _grant(scope: tuple[str, str]) -> Grant:
     return grant
 
 
+def _expire(scope: tuple[str, str], token: str) -> None:
+    grant = _grants.get(scope)
+    if grant and grant.token == token:
+        del _grants[scope]
+
+
 async def _discover(form: Consent, scope: Scope) -> Grant:
     """显式授权此会话拉取目录。"""
     _grants.pop(scope, None)
@@ -156,12 +175,17 @@ async def _discover(form: Consent, scope: Scope) -> Grant:
     token = secrets.token_hex(16)
     current = Grant(policy, token, monotonic() + _TTL, {})
     _grants[scope] = current
-    async with connect(policy.port) as connection:
-        tools = await catalog(connection, policy.names)
-    if _grant(scope) is not current:
-        raise ApiError(ErrorCode.MCP_EXPIRED)
+    try:
+        async with connect(policy.port) as connection:
+            tools = await catalog(connection, policy.names)
+        if _grant(scope) is not current:
+            raise ApiError(ErrorCode.MCP_EXPIRED)
+    except BaseException:
+        _expire(scope, token)
+        raise
     current.tools = tools
     current.deadline = monotonic() + _TTL
+    asyncio.get_running_loop().call_later(_TTL, _expire, scope, token)
     return current
 
 

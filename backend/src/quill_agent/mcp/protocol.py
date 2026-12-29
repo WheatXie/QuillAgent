@@ -160,7 +160,7 @@ class Connection:
         """尽力释放服务端会话，清理失败不改变已知调用结果。"""
         if "mcp-session-id" in self.headers:
             self.client.cookies.clear()
-            with suppress(httpx.HTTPError, TimeoutError, ValueError):
+            with suppress(httpx.HTTPError, httpx.InvalidURL, OSError, RuntimeError, ValueError):
                 async with (
                     asyncio.timeout(0.25),
                     self.client.stream("DELETE", self.url, headers=self.headers),
@@ -191,6 +191,6 @@ async def connect(port: int) -> AsyncIterator[Connection]:
             finally:
                 await connection.close()
     except (TimeoutError, httpx.TimeoutException):
-        raise ApiError(ErrorCode.MCP_LIMIT) from None
-    except (httpx.HTTPError, ValueError, RecursionError, OverflowError, OSError):
+        raise ApiError(ErrorCode.MCP_LIMIT, "timeout") from None
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, RuntimeError, OverflowError, OSError):
         raise ApiError(ErrorCode.MCP_UNAVAILABLE) from None

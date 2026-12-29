@@ -12,6 +12,7 @@ from test_agent_hybrid_qa import _setup_env, _TestEnv
 
 from quill_agent import main
 from quill_agent.db.engine import get_session
+from quill_agent.mcp import routes
 
 
 @pytest.fixture
@@ -292,5 +293,152 @@ def test_trace(env: _TestEnv, peer: Peer) -> None:
                 assert "private" not in detail.text and "lookup" not in detail.text
                 actions.add(detail.json()["nodes"][-1]["name"])
             assert actions == {"mcp_discover", "mcp_preview", "mcp_call"}
+
+    asyncio.run(check())
+
+
+def _fault(fault: str, answer: httpx.Response) -> httpx.Response:
+    if fault == "timeout":
+        raise httpx.ReadTimeout("private")
+    if fault == "crash":
+        raise RuntimeError("private")
+    if fault == "disconnect":
+        raise httpx.RemoteProtocolError("private")
+    if fault == "redirect":
+        return httpx.Response(307, headers={"Location": "https://private/"})
+    body = answer.json()
+    if fault == "request":
+        body["method"] = "sampling/createMessage"
+    if fault == "error":
+        body["result"]["isError"] = True
+    if fault == "wrong_id":
+        body["id"] = 0
+    if fault in {"bytes", "text"}:
+        body["result"]["content"][0]["text"] = "x" * (65536 if fault == "bytes" else 8193)
+    return httpx.Response(200, json=body)
+
+
+@pytest.mark.parametrize(
+    ("fault", "code"),
+    [
+        ("timeout", 40969),
+        ("bytes", 40969),
+        ("text", 40969),
+        ("redirect", 40968),
+        ("crash", 40968),
+        ("disconnect", 40968),
+        ("request", 40968),
+        ("error", 40968),
+        ("wrong_id", 40968),
+    ],
+)
+def test_call_failure(
+    env: _TestEnv, peer: Peer, monkeypatch: pytest.MonkeyPatch, fault: str, code: int
+) -> None:
+    """外部故障不重发、不回显，不影响本地文件列表。"""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        answer = peer(request)
+        return _fault(fault, answer) if peer.methods[-1] == "tools/call" else answer
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **_kw: httpx.MockTransport(respond))
+
+    async def check() -> None:
+        async with _client(env) as client:
+            request = await _preview(client, (await _discover(client))["discovery_id"])
+            response = await client.post("decide", json=request)
+            assert response.json()["code"] == code and "private" not in response.text
+            assert response.json()["status"] == "failed" and response.json()["duration_ms"] >= 0
+            run_id = response.json()["run_id"]
+            detail = await client.get(f"http://test/api/sessions/{env.session_id}/runs/{run_id}")
+            assert detail.json()["status"] == "failed" and "private" not in detail.text
+            assert detail.json()["reason"] == {
+                "timeout": "timeout",
+                "bytes": "over_limit",
+                "text": "over_limit",
+            }.get(fault, "tool_error")
+            assert (await client.post("decide", json=request)).json()["code"] == 40966
+            assert peer.methods.count("tools/call") == 1
+            tree = await client.get(f"http://test/api/projects/{env.project_id}/tree")
+            assert tree.json()["files"] == []
+
+    asyncio.run(check())
+
+
+def test_expired(env: _TestEnv, peer: Peer, monkeypatch: pytest.MonkeyPatch) -> None:
+    """会话间不可转移批准，截止点后不得重用。"""
+
+    async def check() -> None:
+        async with _client(env) as client:
+            request = await _preview(client, (await _discover(client))["discovery_id"])
+            other = await client.post(f"http://test/api/projects/{env.project_id}/sessions")
+            url = str(client.base_url).replace(env.session_id, other.json()["id"])
+            assert (await client.post(url + "decide", json=request)).json()["code"] == 40966
+            now = routes.monotonic()
+            monkeypatch.setattr(routes, "monotonic", lambda: now + 120)
+            assert (await client.post("decide", json=request)).json()["code"] == 40966
+            assert len(peer.methods) == 4
+
+    asyncio.run(check())
+
+
+def test_shutdown(env: _TestEnv, peer: Peer) -> None:
+    """生命周期结束清空授权，重启后需重新预览。"""
+
+    async def check() -> None:
+        async with _client(env) as client:
+            async with routes.router.lifespan_context(main.app):
+                request = await _preview(client, (await _discover(client))["discovery_id"])
+            assert (await client.post("decide", json=request)).json()["code"] == 40966
+            assert len(peer.methods) == 4
+
+    asyncio.run(check())
+
+
+def test_cancelled_call(env: _TestEnv, peer: Peer, monkeypatch: pytest.MonkeyPatch) -> None:
+    """已发出但未收到结果的请求取消后不重放，轨迹留取消状态。"""
+    sent = asyncio.Event()
+
+    async def respond(request: httpx.Request) -> httpx.Response:
+        result = peer(request)
+        if peer.methods[-1] == "tools/call":
+            sent.set()
+            await asyncio.Event().wait()
+        return result
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **_kw: httpx.MockTransport(respond))
+
+    async def check() -> None:
+        async with _client(env) as client, asyncio.timeout(2):
+            request = await _preview(client, (await _discover(client))["discovery_id"])
+            task = asyncio.create_task(client.post("decide", json=request))
+            await sent.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            records = await client.get(f"http://test/api/sessions/{env.session_id}/runs")
+            assert any(
+                r["status"] == "cancelled" and r["reason"] == "cancelled" for r in records.json()
+            )
+            assert "private" not in records.text
+            assert (await client.post("decide", json=request)).json()["code"] == 40966
+            assert peer.methods.count("tools/call") == 1 and peer.methods[-1] == "DELETE"
+
+    asyncio.run(check())
+
+
+def test_bad_catalog(env: _TestEnv, peer: Peer) -> None:
+    """不降级未知约束，不把同名工具映射到任选一个实现。"""
+
+    async def check() -> None:
+        async with _client(env) as client:
+            peer.tool["inputSchema"] = {
+                "type": "object",
+                "properties": {"q": {"type": "string", "enum": ["private"]}},
+            }
+            assert (await _discover(client))["tools"] == []
+            peer.tools.append(peer.tool)
+            response = await client.post("discover", json={"allow_external": True})
+            assert response.json()["code"] == 40968 and "private" not in response.text
 
     asyncio.run(check())

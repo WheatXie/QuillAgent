@@ -31,7 +31,7 @@ from .config import DERIVED_DIR, PROJECTS_DIR, TRASH_DIR
 from .db.engine import SessionFactory, engine, get_session
 from .db.models import Dir, Project, new_id, utcnow
 from .db.models import File as FileRow
-from .errors import ApiError, ErrorCode
+from .errors import ApiError, ErrorCode, ToolCallError
 from .experiments import runner as experiment_runner
 from .experiments import store as experiment_store
 from .experiments.routes import router as experiment_router
@@ -600,6 +600,8 @@ async def on_input_error(request: Request, exc: RequestValidationError) -> JSONR
 async def on_api_error(_request: Request, exc: ApiError) -> JSONResponse:
     """业务错误统一成 {code, message, detail}：HTTP 状态码只管传输层，码说产品上到底怎么了"""
     body = {"code": int(exc.code), "message": exc.message, "detail": exc.detail}
+    if isinstance(exc, ToolCallError):
+        body.update(run_id=exc.run_id, duration_ms=exc.duration_ms, status="failed")
     return JSONResponse(body, status_code=exc.status)
 
 
