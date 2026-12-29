@@ -1,5 +1,6 @@
 """真实迁移、合成论文和离线 Agent 的步骤建议审阅闭环。"""
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,7 @@ from test_agent_memory import _run, _setup, _turn, _update_file
 from test_project_memory import _client, _confirm, _create, _forget, _switch
 
 from quill_agent.agent import procedure_review
-from quill_agent.db.models import Project, new_id, utcnow
+from quill_agent.db.models import Message, Project, new_id, utcnow
 
 
 def test_project_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -59,6 +60,71 @@ async def _feedback(
     )
 
 
+def test_eligible_answers_require_current_receipts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同样有可定位引用，启用前及关闭后再启用的旧回答均不能反馈。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+    sid = env.session_id
+
+    async def run() -> None:
+        async with _client() as api:
+            _patch_agent_model(monkeypatch, _multitool_model())
+            old = (await _turn(api, sid, "FlashAttention 加速比是多少？"))["assistant"]
+            assert old["refs"][0]["locatable"] and old["refs"][0]["evidence_ids"]
+            enabled = await _submit(api, sid, "", enabled=True)
+            form = {
+                "version": enabled["version"],
+                "message_id": old["id"],
+                "behavior": KEY,
+                "signal": "correction",
+            }
+            assert (await api.post(_path(sid) + "/feedback", json=form)).status_code == 409
+            assert enabled["eligible_message_ids"] == []
+            _patch_agent_model(monkeypatch, _multitool_model())
+            new = (await _turn(api, sid, "再次核对加速比"))["assistant"]
+            view = (await api.get(_path(sid))).json()
+            assert view["eligible_message_ids"] == [new["id"]]
+            assert "3.2x" not in str(view)
+            off = await _submit(api, sid, "", enabled=False)
+            assert off["eligible_message_ids"] == []
+            back = await _submit(api, sid, "", enabled=True)
+            assert back["eligible_message_ids"] == []
+
+    _run(env, run)
+
+
+def test_recent_receipt_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """只查看最新 40 份回执，无回执的较新回答不挤占窗口。"""
+    env, _ = _setup(tmp_path, monkeypatch, [])
+    sid = env.session_id
+
+    async def run() -> None:
+        async with _client() as api:
+            await _submit(api, sid, "", enabled=True)
+            _patch_agent_model(monkeypatch, _multitool_model())
+            original = (await _turn(api, sid, "FlashAttention 加速比是多少？"))["assistant"]
+            ids = [new_id() for _ in range(40)]
+            async with env.session_factory.begin() as db:
+                answer = await db.get_one(Message, original["id"])
+                for i, mid in enumerate([*ids, new_id()], start=1):
+                    db.add(
+                        Message(
+                            id=mid,
+                            session_id=sid,
+                            role="assistant",
+                            content="合成回答",
+                            refs=answer.refs,
+                            procedure_receipt=answer.procedure_receipt if mid in ids else None,
+                            created_at=answer.created_at + timedelta(seconds=i),
+                        )
+                    )
+            view = (await api.get(_path(sid))).json()
+            assert view["eligible_message_ids"] == ids[::-1]
+
+    _run(env, run)
+
+
 def test_real_read_receipts_require_separate_review(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -74,6 +140,7 @@ def test_real_read_receipts_require_separate_review(
             other = (await api.post(f"/api/projects/{env.project_id}/sessions")).json()["id"]
             pending = await _feedback(api, other, monkeypatch)
             [item] = pending["items"]
+            assert pending["eligible_message_ids"] == [item["sources"][0]["message_id"]]
             assert item["status"] == "pending"
             assert {s["session_id"] for s in item["sources"]} == {sid, other}
             assert all(
@@ -158,6 +225,8 @@ def test_disabled_dependencies_do_not_reactivate(
             assert other not in str(off)
             await _switch(api, switch, True)
             back = (await api.get(_path(sid))).json()
+            if scope != "source_session":
+                assert not off["eligible_message_ids"] and not back["eligible_message_ids"]
             assert all(i["status"] != "approved" for i in back["items"])
             old = {"version": pending["version"], "behavior": KEY, "action": "approve"}
             assert (await api.post(_path(sid) + "/review", json=old)).status_code == 409
@@ -190,6 +259,7 @@ def test_source_invalidation_prevents_old_approval(
                 }[change]
                 await _update_file(env, env.file_a_id, **mutation)
             stale = (await api.get(_path(sid))).json()
+            assert pending["eligible_message_ids"] and not stale["eligible_message_ids"]
             assert stale["items"][0]["status"] == "stale"
             assert not stale["items"][0]["sources"]
             for view in (pending, stale):
