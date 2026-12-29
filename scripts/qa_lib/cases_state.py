@@ -77,7 +77,7 @@ def _row(case: Row, spec: Row) -> Row:
     require(case["grade_passed"] is passed)
     if control:
         require(case["defect_type"] == spec["defect_type"])
-        readings = control_measurements(case["trajectory"], case["outcome"])
+        readings = control_measurements(case["trajectory"], case["outcome"], spec["base_outcome"])
         passed = check_control_signal(spec["id"], spec["defect_type"], readings) is True
         if passed:
             require(case["base_trial_id"] == spec["base_trial_id"])
@@ -129,7 +129,10 @@ def _state(report: Row) -> list[Group]:
     data = json.loads(raw)
     require(report["schema_version"] == data["schema_version"] and report["dataset"] == _DATA)
     require(report["execution_mode"] == "offline_scripted_model")
-    specs = {s["id"]: s for s in data["trials"] + data["negative_controls"]}
+    specs = {s["id"]: s for s in data["trials"]}
+    for control in data["negative_controls"]:
+        base = specs[control["base_trial_id"]]
+        specs[control["id"]] = control | {"base_outcome": base["outcome_spec"]}
     controls = {s["id"]: s["defect_type"] for s in data["negative_controls"]}
     cases = report["cases"]
     require(isinstance(cases, list) and len(cases) <= len(specs))

@@ -723,7 +723,7 @@ async def _run_negative_control(
     exp_traj = bool(control["expected_trajectory_pass"])
     exp_out = bool(control["expected_outcome_pass"])
     try:
-        signals = control_measurements(trajectory, outcome)
+        signals = control_measurements(trajectory, outcome, base["outcome_spec"])
         caught = (
             trajectory["passed"] is exp_traj
             and outcome["passed"] is exp_out
