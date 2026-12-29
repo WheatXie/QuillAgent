@@ -68,7 +68,7 @@ function parseLineIndex(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
-function lineRangeLabel(lineStart: number | null, lineEnd: number | null): string | null {
+export function lineRangeLabel(lineStart: number | null, lineEnd: number | null): string | null {
   if (
     lineStart === null ||
     lineEnd === null ||

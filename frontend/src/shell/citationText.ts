@@ -25,13 +25,35 @@ const containers = new Set([
 const ignored = new Set(["pre", "code", "a", "kbd", "math", "svg", "script", "style"]);
 const marker = /\[E[1-9]\d{0,5}\](?:[ \t]*\[E[1-9]\d{0,5}\])*/gi;
 const text = (value: string): ElementNode => ({ type: "text", value });
+const markerId = /\[(E[1-9]\d{0,5})\]/gi;
+const inlineWrappers = new Set(["strong", "em", "del"]);
 
-function join(nodes: ElementNode[]): ElementNode[] {
+function hasText(nodes?: ElementNode[]): boolean {
+  if (!nodes) return false;
+  return nodes.some((node) =>
+    node.type === "text" ? /\S/.test(node.value ?? "") : hasText(node.children),
+  );
+}
+
+function isBlank(nodes?: ElementNode[]): boolean {
+  if (!nodes || nodes.length === 0) return true;
+  return nodes.every((node) =>
+    node.type === "text"
+      ? !/\S/.test(node.value ?? "")
+      : inlineWrappers.has(node.tagName ?? "") && isBlank(node.children),
+  );
+}
+
+function join(
+  nodes: ElementNode[],
+  known: Set<string> | null,
+): { nodes: ElementNode[]; stripped: boolean } {
   const output: ElementNode[] = [];
   let pending: ElementNode[] = [];
+  let stripped = false;
   function add(part: string) {
     // 紧挨编号的句号属于被引句。前一句的句号和行分隔符是边界。
-    const clean = part.trimEnd();
+    const clean = known ? part.replace(/[ \t]+$/u, "") : part.trimEnd();
     const body = clean.replace(/[。！？!?；;.]$/u, "");
     let cut = -1;
     for (const item of body.matchAll(/[。！？!?；;\n]|\.(?=\s)/gu)) cut = item.index;
@@ -45,7 +67,7 @@ function join(nodes: ElementNode[]): ElementNode[] {
   for (const child of nodes) {
     if (child.type !== "text") {
       if (
-        ["strong", "em", "del"].includes(child.tagName ?? "") &&
+        inlineWrappers.has(child.tagName ?? "") &&
         !child.children?.some((n) => n.properties?.dataEvidence)
       ) {
         pending.push(child);
@@ -59,31 +81,88 @@ function join(nodes: ElementNode[]): ElementNode[] {
     let start = 0;
     for (const match of value.matchAll(marker)) {
       add(value.slice(start, match.index));
-      output.push({
-        type: "element",
-        tagName: "span",
-        properties: { dataEvidence: match[0] },
-        children: pending,
-      });
+      if (known && !hasText(pending)) {
+        const kept = match[0]
+          .replace(markerId, (token, id: string) => (known.has(id.toUpperCase()) ? "" : token))
+          .trim();
+        if (kept) output.push(...pending, text(kept));
+        if (kept.length < match[0].trim().length) stripped = true;
+      } else {
+        output.push({
+          type: "element",
+          tagName: "span",
+          properties: { dataEvidence: match[0] },
+          children: pending,
+        });
+      }
       pending = [];
       start = match.index + match[0].length;
     }
     add(value.slice(start));
   }
-  return output.concat(pending);
+  return { nodes: output.concat(pending), stripped };
 }
 
-function decorate(node: ElementNode): void {
-  if (!node.children || ignored.has(node.tagName ?? "")) return;
-  node.children.forEach(decorate);
+function decorate(node: ElementNode, known: Set<string> | null): boolean {
+  if (!node.children || ignored.has(node.tagName ?? "")) return false;
+  let stripped = false;
+  const next: ElementNode[] = [];
+  for (const child of node.children) {
+    const childStripped = decorate(child, known);
+    if (childStripped) stripped = true;
+    if (
+      known &&
+      childStripped &&
+      (child.tagName === "p" ||
+        child.tagName === "blockquote" ||
+        inlineWrappers.has(child.tagName ?? "")) &&
+      isBlank(child.children)
+    ) {
+      continue;
+    }
+    next.push(child);
+  }
+  node.children = next;
   if (
     containers.has(node.tagName ?? "") &&
     node.children.some((n) => n.value && /\[E\d+\]/i.test(n.value))
   ) {
-    node.children = join(node.children);
+    const result = join(node.children, known);
+    node.children = result.nodes;
+    if (result.stripped) stripped = true;
   }
+  return stripped;
 }
 
-export function citationText() {
-  return (root: unknown) => decorate(root as ElementNode);
+function collectCited(node: ElementNode, known: Set<string>, cited: Set<string>): void {
+  if (ignored.has(node.tagName ?? "")) return;
+  const raw = node.properties?.dataEvidence;
+  if (typeof raw === "string" && hasText(node.children)) {
+    for (const match of raw.matchAll(markerId)) {
+      const id = match[1].toUpperCase();
+      if (known.has(id)) cited.add(id);
+    }
+  }
+  node.children?.forEach((child) => collectCited(child, known, cited));
+}
+
+export function citationText(options?: { sourceIds?: readonly string[] }) {
+  const known =
+    options?.sourceIds !== undefined
+      ? new Set(options.sourceIds.map((id) => id.trim().toUpperCase()).filter(Boolean))
+      : null;
+  return (root: unknown) => {
+    const tree = root as ElementNode;
+    decorate(tree, known);
+    if (!known) return;
+    const cited = new Set<string>();
+    collectCited(tree, known, cited);
+    tree.children ??= [];
+    tree.children.push({
+      type: "element",
+      tagName: "section",
+      properties: { dataCited: [...cited].join(" ") },
+      children: [],
+    });
+  };
 }

@@ -32,3 +32,33 @@ test("标记和来源不跨段串联", () => {
   assert.match(html, /A result\.\s*<span data-evidence="\[E1\]">\s*Second finding\./);
   assert.match(html, /<span data-evidence="\[E2\]"><\/span>/);
 });
+
+function renderWithSources(text) {
+  return renderToStaticMarkup(
+    createElement(
+      Markdown,
+      {
+        remarkPlugins: [gfm],
+        rehypePlugins: [[citationText, { sourceIds: ["E1", "E2", "E3", "E4"] }]],
+      },
+      text,
+    ),
+  );
+}
+
+test("末尾来源区只登记有正文的已知编号，邻接与重复引用去重", () => {
+  const html = renderWithSources("本组为 **84%** [E1][E2]。再核 [E1]。\n\n[E3]\n\n[E99]");
+  assert.match(html, /<strong>84%<\/strong>/);
+  assert.match(html, /<section\b[^>]*data-cited="E1 E2"[^>]*>[\s\S]*<\/section>\s*$/);
+  assert.doesNotMatch(html, /<span\b[^>]*data-evidence="\[E3\]"/);
+  assert.match(html, /\[E99\]/);
+});
+
+test("表格引文进入来源区，代码和链接中的字面编号不参与", () => {
+  const html = renderWithSources(
+    "| 结果 |\n|---|\n| 通过 [E2] |\n\n`[E3]` 和 [文档 [E4]](https://example.invalid/)",
+  );
+  assert.match(html, /<code>\[E3\]<\/code>/);
+  assert.match(html, /文档 \[E4\]<\/a>/);
+  assert.match(html, /<section\b[^>]*data-cited="E2"/);
+});
