@@ -531,7 +531,7 @@
 }
 
 .headOverflow {
-  display: none;
+  display: flex;
   align-items: center;
 }
 
@@ -548,10 +548,6 @@
 
   .headSecondary {
     display: none;
-  }
-
-  .headOverflow {
-    display: flex;
   }
 }
 

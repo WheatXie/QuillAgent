@@ -1,0 +1,41 @@
+.dialog.dialog {
+  width: min(calc(100% - var(--space-8)), 560px);
+  overscroll-behavior: contain;
+}
+.group,
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.entry {
+  padding-block-start: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  gap: var(--space-1);
+}
+.entry strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.actions > :last-child {
+  margin-inline-start: auto;
+}
+.error {
+  color: var(--danger);
+}
+.names {
+  max-height: 25dvh;
+  overflow-y: auto;
+}
