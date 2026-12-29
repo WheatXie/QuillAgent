@@ -2,6 +2,7 @@
 
 from math import isclose
 
+from qa_lib import memory_signals
 from qa_lib.attribution import Row, digest, require
 from qa_lib.metric_types import Bounds, Groups, Reading
 from qa_lib.state_signals import MAX_SIGNALS, check_control_signal
@@ -12,11 +13,7 @@ SCALARS: dict[tuple[str, str], Bounds] = {
     ("compression.holdout.v2", "visible"): Bounds(0, 30, integer=True),
     ("compression.holdout.v2", "required"): Bounds(1, 30, integer=True),
     ("compression.holdout.v2", "approx_tokens"): Bounds(0, 10**9, integer=True),
-    **{
-        (d, k): Bounds(0, n if k == "targets" else 2, integer=True)
-        for d, n in (("memory.check.v1", 18), ("memory.blind_40.v1", 33))
-        for k in ("targets", "picked", "hits")
-    },
+    **memory_signals.SCALARS,
     ("reproduction.v1", "variance"): Bounds(0, 1e100),
     **{("team-contrast.v1", k): Bounds(0, 6, integer=True) for k in ("slot_1", "slot_2")},
     **{
@@ -251,14 +248,18 @@ _BLIND = "memory.blind_40.v1"
 _DEV = "memory.dev_104.v1"
 
 
-def _memory_trial(row: Row, measured: bool) -> None:
+def _memory_trial(row: Row, key: tuple[str, str], sizes: dict[str, int]) -> None:
     m = row["measurements"]
     if row["status"] == "skipped":
         require(not m and row["reason"] in {"missing_result", "excluded"})
         return
     ok = _judge(row, ("memory",))
-    if m:
-        require(measured and m.keys() == {"targets", "picked", "hits"})
+    if m and row["control"]:
+        require(row["control"] == "irrelevant_recall")
+        memory_signals.check_selection(key, row["status"], m, sizes.get(row["task_id"]))
+    elif m:
+        require(key in memory_signals.LEGACY and m.keys() == {"targets", "picked", "hits"})
+        require(m["picked"] <= 2)
         require((m["targets"] == 0) == bool(row["control"]))
         require(m["hits"] <= min(m["targets"], m["picked"]))
         require(ok == (m["targets"] == m["picked"] == m["hits"]))
@@ -268,10 +269,19 @@ def _correct(rows: list[Row]) -> Reading:
     return Reading(sum(r["status"] == "passed" for r in rows), len(rows), "trial")
 
 
-def _memory(suite: str, groups: Groups) -> dict[str, Reading]:
+def _validate_memory(groups: Groups) -> None:
     for key, rows in groups.items():
+        sizes = {}
+        if any("candidates" in r["measurements"] for r in rows):
+            sizes = memory_signals.candidate_sizes(
+                key[0], (r["task_id"] for r in rows if r["control"])
+            )
         for row in rows:
-            _memory_trial(row, key in {(_CHECK, "memory"), (_BLIND, "208dbaa")})
+            _memory_trial(row, key, sizes)
+
+
+def _memory(suite: str, groups: Groups) -> dict[str, Reading]:
+    _validate_memory(groups)
     paired = suite == "memory-paired"
     dataset = {
         "memory-paired": _BLIND,
@@ -314,6 +324,11 @@ def _index(rows: list[Row]) -> dict[str, Row]:
     return index
 
 
+def _match_selection(row: Row, original: Row) -> None:
+    if row["measurements"] and original["measurements"]:
+        require(row["measurements"] == original["measurements"])
+
+
 def _mixed(groups: Groups) -> Reading:
     local = _index(groups[_BLIND, "memory"])
     returned = _index(groups[_BLIND + ".returned", "llm_or_local"])
@@ -331,6 +346,7 @@ def _mixed(groups: Groups) -> Reading:
             selected.append(frozen)
         else:
             require(frozen["reason"] == "missing_result" and current["status"] == base["status"])
+            _match_selection(current, base)
             selected.append(current)
     for (dataset, policy), rows in groups.items():
         if dataset != _BLIND + ".returned" or policy == "llm_or_local":
@@ -339,6 +355,7 @@ def _mixed(groups: Groups) -> Reading:
         for row in rows:
             task = row["task_id"]
             if task in included:
+                _match_selection(row, full[task])
                 require(
                     row["status"] == full[task]["status"]
                     and row.get("failure") == full[task].get("failure")
