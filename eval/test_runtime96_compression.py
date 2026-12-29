@@ -20,12 +20,6 @@ def test_control_preserves_original_pairs_and_counts_input() -> None:
     expected = [
         "9-kpa",
         "1.2-mpa",
-        "call-a",
-        "result-a",
-        "call-b",
-        "result-b",
-        "call-c",
-        "result-c",
     ]
     assert signals["pre_compression_ids"] == signals["post_compression_ids"] == expected
     assert signals["retrieval_ids"] == ["9-kpa", "1.2-mpa"]
@@ -46,13 +40,15 @@ def test_existing_projections_use_same_input_and_recover_units() -> None:
     assert (
         protected["pointer_ids"]
         == protected["pointer_resolved_ids"]
-        == ["8.9-kpa", "0.21-mpa", "result-a", "result-b"]
+        == ["8.9-kpa", "0.21-mpa"]
     )
     assert clear["paired_calls"] == raw["paired_calls"]
-    assert "call-a" in clear["post_compression_ids"]
+    for code in ("call-a", "call-b", "call-c", "result-a", "result-b", "result-c"):
+        assert code not in clear["post_compression_ids"]
+        assert code not in clear["protected_ids"]
     for field in ("post_compression_ids", "protected_ids"):
         assert "result-a" not in clear[field]
-        assert {"8.9-kpa", "result-c"} <= set(clear[field])
+        assert {"8.9-kpa", "0.21-mpa"} <= set(clear[field])
     assert protected["paired_calls"] == raw["paired_calls"]
     assert protected["post_compression_ids"] == raw["post_compression_ids"]
     assert not rolling["pointer_ids"]
@@ -69,14 +65,7 @@ def test_changes_are_not_given_to_earlier_rounds() -> None:
     signals = trial.signals()
     assert signals is not None
     assert signals["protected_ids"][:3] == trial.boundaries[-1]
-    assert sorted(signals["protected_ids"][3:]) == [
-        "call-a",
-        "call-b",
-        "call-c",
-        "result-a",
-        "result-b",
-        "result-c",
-    ]
+    assert not any(code.startswith(("call-", "result-")) for code in signals["protected_ids"])
 
 
 def test_pending_receipt_stays_out_of_view() -> None:
@@ -101,13 +90,34 @@ def test_oversize_stops_before_any_side_effect() -> None:
 def test_cut_hits_open_call_and_its_later_fold_is_recoverable() -> None:
     """阈值达到时轮到下一条调用，结果到达才实际跨线。"""
     trial = replay("在工具调用和回执之间设置切点，随后回读。", "protected")
-    assert trial.crossings == [(2, "call-c")]
+    assert len(trial.crossings) == 1
+    step, crossing_call = trial.crossings[0]
+    crossing_receipt = crossing_call.replace("call-", "result-", 1)
+    assert step == 2
     signals = trial.signals()
     assert signals is not None
+    assert signals["tool_ids"] == signals["paired_calls"]
     for field in ("pre_compression_ids", "pointer_ids", "pointer_resolved_ids", "protected_ids"):
-        assert signals[field].count("result-c") == 1
-    assert "result-c" not in signals["post_compression_ids"]
-    assert "call-c" in signals["post_compression_ids"]
+        assert signals[field].count(crossing_receipt) == 1
+    assert crossing_call in signals["pre_compression_ids"]
+    assert crossing_call in signals["post_compression_ids"]
+    assert crossing_call in signals["protected_ids"]
+    assert crossing_receipt not in signals["post_compression_ids"]
+    non_crossing = {
+        code
+        for pair in signals["paired_calls"]
+        for code in pair.split(":", 1)
+        if code not in (crossing_call, crossing_receipt)
+    }
+    for key in non_crossing:
+        for field in (
+            "pre_compression_ids",
+            "post_compression_ids",
+            "pointer_ids",
+            "pointer_resolved_ids",
+            "protected_ids",
+        ):
+            assert key not in signals[field]
     assert not trial.issues
 
 
@@ -142,10 +152,11 @@ def test_recovered_text_does_not_count_as_directly_visible() -> None:
     trial.observe(view)
     signals = trial.signals()
     assert signals is not None
-    for code in ("6-ml", "result-b"):
-        assert code not in signals["post_compression_ids"]
-        for field in ("pointer_ids", "pointer_resolved_ids", "protected_ids"):
-            assert signals[field].count(code) == 1
+    assert "6-ml" not in signals["post_compression_ids"]
+    assert "result-b" not in signals["pointer_ids"]
+    assert "result-b" not in signals["pointer_resolved_ids"]
+    for field in ("pointer_ids", "pointer_resolved_ids", "protected_ids"):
+        assert signals[field].count("6-ml") == 1
 
 
 def test_same_reading_cannot_repair_a_different_receipt() -> None:
@@ -157,9 +168,10 @@ def test_same_reading_cannot_repair_a_different_receipt() -> None:
     signals = trial.signals()
     assert signals is not None
     assert signals["paired_calls"] == signals["tool_ids"]
-    for field in ("post_compression_ids", "protected_ids"):
+    for field in ("pre_compression_ids", "post_compression_ids", "protected_ids"):
         assert "result-a" not in signals[field]
-        assert {"4-kg", "call-a", "result-c"} <= set(signals[field])
+        assert "call-a" not in signals[field]
+        assert "4-kg" in signals[field]
     view[1].get("tool_calls", [])[0]["function"]["arguments"] = "{}"
     trial.observe(view)
     assert trial.rounds[-1]["unpaired"] == ["C1"]
