@@ -151,10 +151,13 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
             baseline = _paper(desk)
             no_auth = deepcopy(baseline)
             del no_auth["reading_context"]["visual"]
+            no_box = deepcopy(no_auth)
+            del no_box["reading_context"]["selection"]
             too_big = deepcopy(baseline)
             too_big["reading_context"]["selection"]["box"] = [0, 0, 1, 1]
             cases = [
-                (no_auth, "授权"),
+                (no_auth, "允许本次读图"),
+                (no_box, "框选"),
                 (no_auth | {"content": "我框的这块是什么颜色？"}, "授权"),
                 (baseline | {"content": "这个框里颜色如何？不要发图"}, "未发送"),
                 (baseline | {"content": "这两块选区的颜色一样吗？"}, "哪一处"),
@@ -174,6 +177,8 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
                 assert "crop_response" not in response.text
                 done = _parse_sse_text(response.raise_for_status().text)[-1]
                 assert expected in done["assistant"]["content"]
+                if body is no_auth:
+                    assert "框选" not in done["assistant"]["content"]
                 assert "model_id" not in done["assistant"]
                 assert done["assistant"]["research_context"]["response_origin"] == "local"
                 replies.append(done["assistant"])
