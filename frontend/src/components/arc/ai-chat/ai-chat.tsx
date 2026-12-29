@@ -37,27 +37,20 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Code,
   Copy,
   Database,
-  FilePen,
   FileText,
-  FolderOpen,
   Paperclip,
   Pencil,
   Search,
   Square,
   Settings2,
   SquarePen,
-  Brain,
-  Terminal,
   Timer,
-  Wrench,
   X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -67,19 +60,30 @@ import { citationText } from "@/shell/citationText";
 import { imageDescription } from "@/shell/markdownSource";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import { TextShimmer } from "../text-shimmer/text-shimmer";
 import { Tooltip } from "../tooltip/tooltip";
 import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
-  type ToolCallData,
-  type ToolCallOutput,
-  type ToolCallStatus,
-  type ToolCallValue,
-} from "../tool-call/tool-call";
-import { api, type ResearchContext, type RunDetail, type TraceEvent } from "@/api";
-import { mergeTrace, type TimedCall } from "@/shell/runTrace";
+  api,
+  type ResearchContext,
+  type RunDetail,
+  type ToolLocation,
+  type TraceEvent,
+} from "@/api";
+import { mergeTrace } from "@/shell/runTrace";
 import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
+import { RunArchive } from "@/shell/useRunArchive";
+import { TimelineContext, type TimelineController } from "@/shell/TimelineContext";
+import { TimelineFloat, type TimelineTurnData } from "@/shell/TimelineFloat";
+import {
+  applyPublicToolEvent,
+  isSameTimelineTarget,
+  matchArchivedRun,
+  resolveLatestTimelineTarget,
+  settlePublicToolCalls,
+  type PublicToolCall,
+  type TimelineTarget,
+} from "@/shell/timelineModel";
 import { AgentApprovalCard, type AgentApprovalItem } from "@/shell/AgentApprovalCard";
 import {
   canSendWithModels,
@@ -179,13 +183,17 @@ export interface ChatAttachment {
 
 export type ChatReplyStatus = "thinking" | "streaming" | "done" | "stopped" | "error";
 
-/** 当前会话的实时执行活跃态，供外层上下文栏联动展示 */
+/** 当前会话的实时执行活跃态，供外层上下文栏与斜杠命令联动展示 */
 export interface AiChatActivity {
   busy: boolean;
   waitingApproval: boolean;
   activeTools: number;
   /** 当前流式回合实际持有的发问上下文快照（来自对应 TurnVersion.meta），重试与切栏均与真实请求一致 */
   activeMeta?: unknown;
+  /** 当前会话是否存在可打开的任务时间线记录 */
+  hasTimeline?: boolean;
+  /** 当前会话是否存在进行中的运行 */
+  timelineRunning?: boolean;
 }
 
 /** One message in the conversation, in the shape `respond` receives. */
@@ -238,6 +246,7 @@ export type ChatStreamEvent =
       call_id: string;
       name: string;
       arguments: Record<string, unknown>;
+      summary?: string;
     }
   | {
       type: "tool_result";
@@ -247,6 +256,7 @@ export type ChatStreamEvent =
       summary: string;
       output?: string;
       evidence_ids?: string[];
+      locations?: ToolLocation[];
       duration_ms?: number;
       error?: string | null;
     }
@@ -257,6 +267,7 @@ export type ChatStreamEvent =
       tool: string;
       arguments: Record<string, unknown>;
       reason: string;
+      preview?: unknown;
     }
   | {
       type: "approval_resolved";
@@ -307,11 +318,9 @@ export interface AiChatProps {
   onNewChat?: () => void;
   /** 默认回答详略。 */
   defaultEffort?: ChatEffort;
-  /** 默认是否开启思考耗时与状态提示（不展示模型内部推理原文）。 */
-  defaultThinking?: boolean;
-  /** 设置页和输入栏可以共用同一份偏好，独立使用时由组件维护。 */
-  preferences?: { effort: ChatEffort; thinking: boolean };
-  onPrefsChange?: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
+  /** 设置页和输入栏共用同一份真实模型预算偏好，独立使用时由组件维护。 */
+  preferences?: { effort: ChatEffort };
+  onPrefsChange?: (prefs: { effort: ChatEffort }) => void;
   /** 打开模型设置。给了才在标题栏右侧出齿轮 */
   onOpenSettings?: () => void;
   /** 从历史菜单里选了另一个会话。给了才由调用方去拉那一份消息 */
@@ -343,6 +352,8 @@ export interface AiChatProps {
   onSlashMenuOpenChange?: (open: boolean) => void;
   /** 注册输入框焦点归还函数，供外层弹窗关闭后安全回到同一输入框 */
   onRegisterComposerFocus?: (focus: (() => void) | null) => void;
+  /** 注册 /timeline 快捷打开函数，按本会话最近有效记录打开独立时间线浮窗 */
+  onRegisterTimelineOpener?: (opener: (() => boolean) | null) => void;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
   className?: string;
 }
@@ -354,16 +365,16 @@ interface ThreadReply {
   text: string;
   shown: number;
   streamDone: boolean;
-  reasoning: string;
-  sawReasoning?: boolean;
-  thoughtFor?: number;
+  /** 停止请求在途标记，等待服务端确认终态 */
+  stopping?: boolean;
   tools: ChatTool[];
   assistantId?: string;
   team?: ResearchContext["team"];
   resumed?: boolean;
   trace?: RunDetail;
-  toolCalls: TimedCall[];
-  /** 本轮产生的人工审批卡片列表 */
+  /** 公开脱敏工具进展（与审批受限预演严格分离） */
+  publicTools: PublicToolCall[];
+  /** 本轮产生的人工审批卡片列表（仅留在对话流内供核对操作） */
   approvals: AgentApprovalItem[];
   sources: ChatSource[];
   /** 这条回答引用的原文位置 */
@@ -917,20 +928,18 @@ function CopyAction({
   );
 }
 
-/* -------------------------------------------------------------- reasoning */
+/* ----------------------------------------------------------- reply header */
 
-function Reasoning({
+function ReplyHeader({
   model,
-  thinking,
-  thoughtFor,
+  waiting,
   reduced,
 }: {
   model: ChatModel;
-  thinking: boolean;
-  thoughtFor?: number;
+  waiting: boolean;
   reduced: boolean;
 }) {
-  const label = thinking ? "思考中" : thoughtFor ? `思考 ${thoughtFor} 秒` : model.name;
+  const label = waiting ? "等待响应" : model.name;
 
   return (
     <div className={styles.reasoning}>
@@ -941,8 +950,8 @@ function Reasoning({
           </span>
         </Tooltip>
         <span className={styles.thoughtLabel}>
-          <Swap swapKey={thinking ? "thinking" : label} reduced={reduced}>
-            {thinking ? <TextShimmer>思考中</TextShimmer> : label}
+          <Swap swapKey={waiting ? "waiting" : label} reduced={reduced}>
+            {label}
           </Swap>
         </span>
       </div>
@@ -950,180 +959,7 @@ function Reasoning({
   );
 }
 
-/* ------------------------------------------------------------------ tools */
-
-interface ResearchToolSpec {
-  label: string;
-  titles: Partial<Record<ToolCallStatus, string>>;
-  icon: ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
-}
-
-const RESEARCH_TOOLS: Record<string, ResearchToolSpec> = {
-  list_files: {
-    label: "文献目录",
-    titles: {
-      running: "正在查看文献目录",
-      success: "已查看文献目录",
-      error: "查看文献目录失败",
-    },
-    icon: FolderOpen,
-  },
-  search_project: {
-    label: "混合检索",
-    titles: {
-      running: "正在跨文献混合检索",
-      success: "已完成混合检索",
-      error: "跨文献混合检索失败",
-    },
-    icon: Search,
-  },
-  read_file: {
-    label: "精读段落",
-    titles: {
-      running: "正在精读文献段落",
-      success: "已精读文献段落",
-      error: "精读文献段落失败",
-    },
-    icon: BookOpen,
-  },
-  run_python: {
-    label: "Python 沙箱",
-    titles: {
-      running: "正在沙箱运行 Python",
-      success: "已完成 Python 计算",
-      approval: "等待确认运行 Python",
-      denied: "已拒绝运行 Python",
-      error: "Python 计算失败",
-    },
-    icon: Terminal,
-  },
-  write_note: {
-    label: "研究笔记",
-    titles: {
-      running: "正在写入研究笔记",
-      success: "已写入研究笔记",
-      approval: "等待确认写入笔记",
-      denied: "已拒绝写入笔记",
-      error: "写入研究笔记失败",
-    },
-    icon: FilePen,
-  },
-};
-
-function toToolCallValue(value: unknown): ToolCallValue {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    return value;
-  }
-  if (Array.isArray(value)) return value.map(toToolCallValue);
-  try {
-    return JSON.stringify(value) ?? null;
-  } catch {
-    return "[不可序列化对象]";
-  }
-}
-
-function toToolCallInput(
-  args: Record<string, unknown> | undefined,
-): Record<string, ToolCallValue> | undefined {
-  if (!args) return undefined;
-  const entries = Object.entries(args);
-  if (!entries.length) return undefined;
-  const mapped: Record<string, ToolCallValue> = {};
-  for (const [key, value] of entries) {
-    mapped[key] = toToolCallValue(value);
-  }
-  return mapped;
-}
-
-function toToolCallOutput(raw?: string): ToolCallOutput | undefined {
-  if (!raw) return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  if (
-    (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
-    (trimmed.startsWith("[") && trimmed.endsWith("]"))
-  ) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      return { type: "json", value: parsed };
-    } catch {
-      // 非合法 JSON 时退回纯文本展示
-    }
-  }
-  return { type: "text", text: raw };
-}
-
-function buildResearchToolCall(
-  callId: string,
-  name: string,
-  status: ToolCallStatus,
-  args?: Record<string, unknown>,
-  extra?: Partial<TimedCall>,
-): TimedCall {
-  const spec = RESEARCH_TOOLS[name];
-  const Icon = spec?.icon ?? Wrench;
-  const label = spec?.label ?? name;
-  const titles: Partial<Record<ToolCallStatus, string>> = spec?.titles ?? {
-    running: `正在执行 ${name}`,
-    success: `已完成 ${name}`,
-    approval: `等待确认 ${name}`,
-    denied: `已拒绝 ${name}`,
-    error: `${name} 执行失败`,
-  };
-  return {
-    id: callId,
-    tool: {
-      name: label,
-      mark: <Icon size={14} strokeWidth={1.75} aria-hidden={true} />,
-    },
-    title: titles.success ?? label,
-    titles,
-    status,
-    input: toToolCallInput(args),
-    ...extra,
-  };
-}
-
-const LEGACY_TOOL_ICONS = {
-  search: Search,
-  database: Database,
-  code: Code,
-  file: FileText,
-} as const;
-
-function legacyToolToCallData(tool: ChatTool): ToolCallData {
-  const Icon = LEGACY_TOOL_ICONS[tool.icon ?? "search"];
-  const Mark = tool.mark;
-  const status: ToolCallStatus =
-    tool.status === "running" ? "running" : tool.status === "error" ? "error" : "success";
-  return {
-    id: tool.id,
-    tool: {
-      name: tool.name,
-      mark: Mark ? (
-        <Mark
-          className={styles.mark}
-          style={tool.color ? { color: tool.color } : undefined}
-          aria-hidden="true"
-          title=""
-        />
-      ) : (
-        <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
-      ),
-    },
-    title: tool.name,
-    titles: {
-      running: tool.activeName ?? tool.name,
-      success: tool.name,
-      error: tool.name,
-    },
-    status,
-    input: tool.input?.length ? { query: tool.input } : undefined,
-    output: tool.output ? { type: "text", text: tool.output } : undefined,
-    summary: tool.summary,
-  };
-}
+/* --------------------------------------------------------------- versions */
 
 function Versions({
   index,
@@ -1299,8 +1135,6 @@ function Composer({
   onModelPick,
   effort,
   onEffortPick,
-  thinking,
-  onThinking,
   composerScope,
   composerBanner,
   slashItems,
@@ -1330,8 +1164,6 @@ function Composer({
   onModelPick: (id: string) => void;
   effort: ChatEffort;
   onEffortPick: (effort: ChatEffort) => void;
-  thinking: boolean;
-  onThinking: () => void;
   composerScope?: ReactNode;
   composerBanner?: ReactNode;
   slashItems?: SlashCommandItem[];
@@ -1748,7 +1580,7 @@ function Composer({
         </div>
       </div>
 
-      {/* 底部工具条：命令入口、附件、范围、模型、思考开关沉在底缘，主发送/停止键锚定右下角 */}
+      {/* 底部工具条：命令入口、附件、范围、模型与详略预算沉在底缘，主发送/停止键锚定右下角 */}
       <div className={styles.composerFooter}>
         {hasSlashSupport ? (
           <Tooltip content="命令与项目技能 (/)">
@@ -1829,27 +1661,6 @@ function Composer({
             </button>
           </Tooltip>
         ) : null}
-
-        <Tooltip
-          content={
-            thinking
-              ? "关闭思考耗时提示（仅显示进度，不展示内部推理）"
-              : "开启思考耗时提示（仅显示进度，不展示内部推理）"
-          }
-        >
-          <button
-            type="button"
-            className={styles.thinkPill}
-            data-active={thinking || undefined}
-            aria-pressed={thinking}
-            aria-label="思考进度"
-            onClick={onThinking}
-          >
-            <Brain size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span className={styles.thinkLabel}>思考进度</span>
-            <span className={styles.thinkDot} aria-hidden="true" />
-          </button>
-        </Tooltip>
 
         <SendStopButton
           busy={busy}
@@ -1982,6 +1793,7 @@ function UserRow({
 /* ----------------------------------------------------------- assistant turn */
 
 function ReplyView({
+  sessionId,
   turn,
   version,
   model,
@@ -1990,6 +1802,7 @@ function ReplyView({
   actions,
   renderRefs,
 }: {
+  sessionId: string;
   turn: TurnRecord;
   version: TurnVersion;
   model: ChatModel;
@@ -2000,41 +1813,34 @@ function ReplyView({
 }) {
   const reply = version.reply;
   const live = reply.status === "thinking" || reply.status === "streaming";
-  const timelineCalls = useMemo<TimedCall[]>(
-    () => (reply.toolCalls.length > 0 ? reply.toolCalls : reply.tools.map(legacyToolToCallData)),
-    [reply.toolCalls, reply.tools],
-  );
   const hasActiveTool =
-    timelineCalls.some((call) => call.status === "running" || call.status === "approval") ||
-    reply.approvals.some((item) => item.status === "pending");
-  // 工具正在执行或等待审批时，让 Reasoning 退出闪烁态，把视觉焦点交给工具时间线与审批卡片
-  const thinking =
-    reply.status === "thinking" &&
-    reply.thoughtFor === undefined &&
-    !reply.text &&
-    !hasActiveTool &&
-    !reply.trace;
+    reply.publicTools.some(
+      (call) =>
+        call.status === "running" ||
+        call.status === "approval" ||
+        call.status === "approved_pending",
+    ) || reply.approvals.some((item) => item.status === "pending");
+  const waiting = reply.status === "thinking" && !reply.text && !hasActiveTool && !reply.trace;
   const settled = reply.status === "done" || reply.status === "stopped";
   const visible = reply.text.slice(0, reply.shown);
 
   return (
     <div className={styles.reply} aria-busy={live || undefined} data-pending={live || undefined}>
-      <Reasoning
-        key={reply.id}
-        model={model}
-        thinking={thinking}
-        thoughtFor={reply.thoughtFor}
-        reduced={reduced}
-      />
+      <ReplyHeader key={reply.id} model={model} waiting={waiting} reduced={reduced} />
       <ResearchTimeline
         key={`timeline-${reply.id}`}
+        sessionId={sessionId}
+        turnId={turn.id}
+        versionId={version.id}
         assistantId={reply.assistantId ?? reply.id}
         trace={reply.trace}
         team={reply.team}
         resumed={reply.resumed}
-        calls={timelineCalls}
+        calls={reply.publicTools}
         live={live && !reply.streamDone}
         stopped={reply.status === "stopped"}
+        stopping={Boolean(reply.stopping)}
+        refCount={reply.refs.length}
       />
       {reply.approvals.length > 0 ? (
         <div className={styles.approvals}>
@@ -2116,6 +1922,7 @@ function ReplyView({
 }
 
 const Turn = memo(function Turn({
+  sessionId,
   turn,
   version,
   model,
@@ -2125,6 +1932,7 @@ const Turn = memo(function Turn({
   actions,
   renderRefs,
 }: {
+  sessionId: string;
   turn: TurnRecord;
   version: TurnVersion;
   model: ChatModel;
@@ -2148,6 +1956,7 @@ const Turn = memo(function Turn({
           actions={actions}
         />
         <ReplyView
+          sessionId={sessionId}
           turn={turn}
           version={version}
           model={model}
@@ -2743,9 +2552,8 @@ function newReply(id: string, model: string): ThreadReply {
     text: "",
     shown: 0,
     streamDone: false,
-    reasoning: "",
     tools: [],
-    toolCalls: [],
+    publicTools: [],
     approvals: [],
     sources: [],
     refs: [],
@@ -2774,8 +2582,6 @@ function replyToMessage(reply: ThreadReply): AiChatMessage {
     role: "assistant",
     content: reply.text.slice(0, reply.shown),
     model: reply.model,
-    reasoning: reply.reasoning || undefined,
-    thoughtFor: reply.thoughtFor,
     tools: reply.tools,
     sources: reply.sources,
     refs: reply.refs,
@@ -2816,12 +2622,10 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         text: message.content,
         shown: message.content.length,
         streamDone: true,
-        reasoning: message.reasoning ?? "",
-        thoughtFor: message.thoughtFor,
         team: message.team,
         resumed: message.resumed,
         tools: message.tools ?? [],
-        toolCalls: [],
+        publicTools: [],
         approvals: [],
         sources: message.sources ?? [],
         refs: message.refs ?? [],
@@ -3014,7 +2818,6 @@ export function AiChat({
   defaultModel,
   selectedModel,
   defaultEffort,
-  defaultThinking,
   preferences,
   autoPlay,
   onFeedback,
@@ -3035,8 +2838,10 @@ export function AiChat({
   onSlashSelect,
   onSlashMenuOpenChange,
   onRegisterComposerFocus,
+  onRegisterTimelineOpener,
   className,
 }: AiChatProps) {
+  const archive = useContext(RunArchive);
   const reduced = useReduced();
   const playing = autoPlay ?? (!respond && !initialMessages?.length);
   const simulated = !respond;
@@ -3044,14 +2849,11 @@ export function AiChat({
 
   const [localModel, setModelId] = useState(() => defaultModel ?? models[0]?.id ?? "");
   const modelId = selectedModel ?? localModel;
-  const [localPrefs, setLocalPrefs] = useState({
-    effort: defaultEffort ?? "balanced",
-    thinking: defaultThinking ?? true,
-  });
-  const { effort, thinking } = preferences ?? localPrefs;
-  function changePrefs(next: typeof localPrefs) {
-    if (!preferences) setLocalPrefs(next);
-    onPrefsChange?.(next);
+  const [localEffort, setLocalEffort] = useState<ChatEffort>(defaultEffort ?? "balanced");
+  const effort = preferences?.effort ?? localEffort;
+  function changeEffort(next: ChatEffort) {
+    if (!preferences) setLocalEffort(next);
+    onPrefsChange?.({ effort: next });
   }
   const model = models.find((item) => item.id === modelId) ?? models[0];
   const hasSendableModel = canSendWithModels({ simulated, models, selectedModelId: modelId });
@@ -3165,6 +2967,8 @@ export function AiChat({
   );
   const [missingModelRequested, setMissingModelRequested] = useState(false);
   const showMissingModel = missingModelRequested && !hasSendableModel;
+  const [timelineTarget, setTimelineTarget] = useState<TimelineTarget | null>(null);
+  const timelineTriggerRef = useRef<HTMLElement | null>(null);
   const [stream, setStream] = useState<ActiveStream | null>(null);
   // The stream identity has to survive a timer closure, so the loop reads the ref, not the render.
   const streamRef = useRef<ActiveStream | null>(null);
@@ -3223,6 +3027,9 @@ export function AiChat({
               if (!copy[chatId]) copy[chatId] = saved;
               return copy;
             });
+            setTimelineTarget((prev) =>
+              prev && prev.sessionId === currentActive.id ? { ...prev, sessionId: chatId } : prev,
+            );
           }
           setActiveId(chatId);
         }
@@ -3274,6 +3081,7 @@ export function AiChat({
   const inView = useInView(rootRef, { once: true, amount: 0.2 });
 
   const chat = chats.find((item) => item.id === activeId) ?? chats[0];
+  const timelineSessionId = chatId ?? chat.id;
   const turns = visibleTurns(chat.thread);
   const busy = stream?.chatId === chat.id;
   // 按 stream 指向的真实回合版本读取审批、工具与发问快照，确保重试历史回合或编辑重发时不漂移
@@ -3286,17 +3094,131 @@ export function AiChat({
     busy && activeReply?.approvals.some((item) => item.status === "pending"),
   );
   const activeTools = busy
-    ? (activeReply?.toolCalls.filter((call) => call.status === "running").length ?? 0)
+    ? (activeReply?.publicTools.filter(
+        (call) => call.status === "running" || call.status === "approved_pending",
+      ).length ?? 0)
     : 0;
   const activeMeta = busy ? activeVersion?.meta : undefined;
+  const archiveRows = archive?.rows;
+  const sessionArchiveRows = useMemo(
+    () => (archiveRows ?? []).filter((row) => row.session_id === timelineSessionId),
+    [archiveRows, timelineSessionId],
+  );
+  const hasTimeline =
+    turns.some(
+      ({ version }) =>
+        Boolean(version.reply.trace) ||
+        version.reply.publicTools.length > 0 ||
+        Boolean(
+          matchArchivedRun(sessionArchiveRows, {
+            sessionId: timelineSessionId,
+            runId: version.reply.trace?.run_id,
+            assistantId: version.reply.assistantId ?? version.reply.id,
+          }),
+        ),
+    ) || sessionArchiveRows.length > 0;
+  const timelineRunning = busy || sessionArchiveRows.some((row) => row.status === "running");
+
+  const activeTimelineTarget =
+    timelineTarget &&
+    (timelineTarget.sessionId === timelineSessionId || timelineTarget.sessionId === chat.id) &&
+    !(timelineTarget.runId && archive?.removed.has(timelineTarget.runId))
+      ? timelineTarget
+      : null;
+
+  const resolvedTimelineTurn = activeTimelineTarget
+    ? turns.find(({ turn, version }) => {
+        const reply = version.reply;
+        if (activeTimelineTarget.runId && reply.trace?.run_id) {
+          return reply.trace.run_id === activeTimelineTarget.runId;
+        }
+        if (activeTimelineTarget.turnId && activeTimelineTarget.versionId) {
+          return (
+            turn.id === activeTimelineTarget.turnId && version.id === activeTimelineTarget.versionId
+          );
+        }
+        if (activeTimelineTarget.assistantId) {
+          return (reply.assistantId ?? reply.id) === activeTimelineTarget.assistantId;
+        }
+        return false;
+      })
+    : undefined;
+
+  const resolvedTimelineArchivedRun = activeTimelineTarget
+    ? matchArchivedRun(sessionArchiveRows, {
+        sessionId: timelineSessionId,
+        runId: resolvedTimelineTurn?.version.reply.trace?.run_id ?? activeTimelineTarget.runId,
+        assistantId:
+          resolvedTimelineTurn?.version.reply.assistantId ?? activeTimelineTarget.assistantId,
+      })
+    : undefined;
+
+  const resolvedTimelineTurnData: TimelineTurnData | undefined = resolvedTimelineTurn
+    ? {
+        turnId: resolvedTimelineTurn.turn.id,
+        versionId: resolvedTimelineTurn.version.id,
+        assistantId:
+          resolvedTimelineTurn.version.reply.assistantId ?? resolvedTimelineTurn.version.reply.id,
+        trace: resolvedTimelineTurn.version.reply.trace,
+        calls: resolvedTimelineTurn.version.reply.publicTools,
+        team: resolvedTimelineTurn.version.reply.team,
+        resumed: resolvedTimelineTurn.version.reply.resumed,
+        live:
+          (resolvedTimelineTurn.version.reply.status === "thinking" ||
+            resolvedTimelineTurn.version.reply.status === "streaming") &&
+          !resolvedTimelineTurn.version.reply.streamDone,
+        stopped: resolvedTimelineTurn.version.reply.status === "stopped",
+        stopping: Boolean(resolvedTimelineTurn.version.reply.stopping),
+        refCount: resolvedTimelineTurn.version.reply.refs.length,
+      }
+    : undefined;
+
+  const openTimeline = useCallback((next: TimelineTarget, triggerEl?: HTMLElement | null) => {
+    timelineTriggerRef.current = triggerEl ?? null;
+    setTimelineTarget((prev) => (isSameTimelineTarget(prev, next) ? prev : next));
+  }, []);
+
+  const closeTimeline = useCallback(() => {
+    setTimelineTarget(null);
+  }, []);
+
+  const returnTimelineFocus = useCallback(() => {
+    const trigger = timelineTriggerRef.current;
+    timelineTriggerRef.current = null;
+    if (trigger && trigger.isConnected && !trigger.closest("[hidden]")) {
+      trigger.focus({ preventScroll: true });
+      return;
+    }
+    const area = inputRef.current;
+    if (area && area.isConnected && !area.disabled && !area.closest("[hidden]")) {
+      area.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const timelineController = useMemo<TimelineController>(
+    () => ({
+      activeTarget: activeTimelineTarget,
+      activeKey: activeTimelineTarget?.key ?? null,
+      open: openTimeline,
+      close: closeTimeline,
+    }),
+    [activeTimelineTarget, openTimeline, closeTimeline],
+  );
 
   const activityCbRef = useRef(onActivityChange);
   useEffect(() => {
     activityCbRef.current = onActivityChange;
   }, [onActivityChange]);
   useEffect(() => {
-    activityCbRef.current?.({ busy, waitingApproval, activeTools, activeMeta });
-  }, [busy, waitingApproval, activeTools, activeMeta]);
+    activityCbRef.current?.({
+      busy,
+      waitingApproval,
+      activeTools,
+      activeMeta,
+      hasTimeline,
+      timelineRunning,
+    });
+  }, [busy, waitingApproval, activeTools, activeMeta, hasTimeline, timelineRunning]);
 
   const setChatList = useCallback((update: (current: Chat[]) => Chat[]) => {
     chatsRef.current = update(chatsRef.current);
@@ -3391,7 +3313,6 @@ export function AiChat({
 
     const patch = (update: (reply: ThreadReply) => ThreadReply) =>
       updateThread(chatId, (thread) => withReply(thread, turnId, versionId, update));
-    const seconds = () => Math.max(1, Math.round((performance.now() - active.started) / 1000));
 
     try {
       if (!simulated && !currentModel.id) {
@@ -3431,16 +3352,8 @@ export function AiChat({
             team: event.team,
             resumed: !!resumeId || event.resumed,
           }));
-        } else if (event.type === "reasoning") {
-          patch((current) => ({
-            ...current,
-            sawReasoning: true,
-          }));
-        } else if (event.type === "reasoning-end") {
-          patch((current) => ({
-            ...current,
-            thoughtFor: event.seconds ?? seconds(),
-          }));
+        } else if (event.type === "reasoning" || event.type === "reasoning-end") {
+          // 原始 reasoning 与历史旧思考事件一律不进入界面、摘要或诊断状态
         } else if (event.type === "tool") {
           patch((current) => ({
             ...current,
@@ -3450,63 +3363,14 @@ export function AiChat({
                 )
               : [...current.tools, event.tool],
           }));
-        } else if (event.type === "tool_call") {
-          patch((current) => {
-            const nextCall = buildResearchToolCall(
-              event.call_id,
-              event.name,
-              "running",
-              event.arguments,
-              { observedAt: Date.now() },
-            );
-            const exists = current.toolCalls.some((call) => call.id === event.call_id);
-            return {
-              ...current,
-              toolCalls: exists
-                ? current.toolCalls.map((call) =>
-                    call.id === event.call_id ? { ...call, ...nextCall } : call,
-                  )
-                : [...current.toolCalls, nextCall],
-            };
-          });
-        } else if (event.type === "tool_result") {
-          patch((current) => {
-            const existing = current.toolCalls.find((call) => call.id === event.call_id);
-            const nextStatus: ToolCallStatus =
-              existing?.status === "denied" && !event.ok
-                ? "denied"
-                : event.ok
-                  ? "success"
-                  : "error";
-            const output = toToolCallOutput(event.output);
-            const message = event.ok ? undefined : (event.error ?? (event.summary || undefined));
-            const patchCall: Partial<ToolCallData> = {
-              status: nextStatus,
-              summary: event.summary || undefined,
-              durationMs: event.duration_ms,
-              output,
-              message,
-            };
-            return {
-              ...current,
-              toolCalls: existing
-                ? current.toolCalls.map((call) =>
-                    call.id === event.call_id ? { ...call, ...patchCall } : call,
-                  )
-                : [
-                    ...current.toolCalls,
-                    buildResearchToolCall(
-                      event.call_id,
-                      event.name,
-                      nextStatus,
-                      undefined,
-                      patchCall,
-                    ),
-                  ],
-            };
-          });
+        } else if (event.type === "tool_call" || event.type === "tool_result") {
+          patch((current) => ({
+            ...current,
+            publicTools: applyPublicToolEvent(current.publicTools, event),
+          }));
         } else if (event.type === "approval_required") {
           patch((current) => {
+            // 受限预演内容留在对话内审批卡；公开时间线仅记录脱敏后的待确认状态
             const item: AgentApprovalItem = {
               approvalId: event.approval_id,
               callId: event.call_id,
@@ -3518,7 +3382,6 @@ export function AiChat({
             const approvalExists = current.approvals.some(
               (entry) => entry.approvalId === event.approval_id,
             );
-            const callExists = current.toolCalls.some((call) => call.id === event.call_id);
             return {
               ...current,
               approvals: approvalExists
@@ -3526,24 +3389,7 @@ export function AiChat({
                     entry.approvalId === event.approval_id ? item : entry,
                   )
                 : [...current.approvals, item],
-              toolCalls: callExists
-                ? current.toolCalls.map((call) =>
-                    call.id === event.call_id
-                      ? {
-                          ...call,
-                          status: "approval",
-                          observedAt: Date.now(),
-                          input: toToolCallInput(event.arguments) ?? call.input,
-                          message: undefined,
-                        }
-                      : call,
-                  )
-                : [
-                    ...current.toolCalls,
-                    buildResearchToolCall(event.call_id, event.tool, "approval", event.arguments, {
-                      observedAt: Date.now(),
-                    }),
-                  ],
+              publicTools: applyPublicToolEvent(current.publicTools, event),
             };
           });
         } else if (event.type === "approval_resolved") {
@@ -3554,16 +3400,7 @@ export function AiChat({
                 ? { ...entry, status: event.approved ? "approved" : "rejected" }
                 : entry,
             ),
-            toolCalls: current.toolCalls.map((call) =>
-              call.id === event.call_id
-                ? {
-                    ...call,
-                    status: event.approved ? "running" : "denied",
-                    observedAt: Date.now(),
-                    message: event.approved ? undefined : "已拒绝，未执行",
-                  }
-                : call,
-            ),
+            publicTools: applyPublicToolEvent(current.publicTools, event),
           }));
         } else if (event.type === "sources") {
           patch((current) => ({ ...current, sources: event.sources }));
@@ -3574,9 +3411,6 @@ export function AiChat({
             ...current,
             text: current.text + event.delta,
             status: "streaming",
-            thoughtFor:
-              current.thoughtFor ??
-              (current.sawReasoning || current.reasoning ? seconds() : undefined),
           }));
         } else if (event.type === "error") {
           throw new Error(event.message);
@@ -3588,8 +3422,6 @@ export function AiChat({
         ...current,
         streamDone: true,
         status: current.text ? "streaming" : "done",
-        thoughtFor:
-          current.thoughtFor ?? (current.sawReasoning || current.reasoning ? seconds() : undefined),
       }));
       if (!findReply(active)?.text) finish(active, "done");
     } catch (error) {
@@ -3602,16 +3434,11 @@ export function AiChat({
         text: current.text.slice(0, current.shown),
         marks: undefined,
         streamDone: true,
+        stopping: false,
         tools: current.tools.map((tool) =>
           tool.status === "running" ? { ...tool, status: "error" } : tool,
         ),
-        toolCalls: current.toolCalls.map((call) =>
-          call.status === "running"
-            ? { ...call, status: "error", message }
-            : call.status === "approval"
-              ? { ...call, status: "denied", message: "已停止 · 未执行" }
-              : call,
-        ),
+        publicTools: settlePublicToolCalls(current.publicTools, "error"),
         approvals: current.approvals.map((item) =>
           item.status === "pending" ? { ...item, status: "cancelled" } : item,
         ),
@@ -3624,24 +3451,34 @@ export function AiChat({
     const active = streamRef.current;
     if (!active) return;
     const trace = findReply(active)?.trace;
-    if (trace?.status === "running") {
-      // 先登记显式停止，再断读。界面立即停止接收，网络异常也不会卡住会话。
-      const disconnect = () => active.controller.abort();
+    const awaitingCancel = trace?.status === "running";
+    if (awaitingCancel && trace) {
+      // 先登记显式停止，再断读。界面立即进入停止中并等待回执，网络异常也不会卡住会话。
+      const disconnect = () => {
+        active.controller.abort();
+        const targetId =
+          chatsRef.current.find((item) => item.id === active.chatId)?.id ??
+          chatsRef.current.find((item) => Boolean(item.thread.turns[active.turnId]))?.id;
+        if (!targetId) return;
+        updateThread(targetId, (thread) =>
+          withReply(thread, active.turnId, active.versionId, (reply) =>
+            reply.stopping ? { ...reply, stopping: false } : reply,
+          ),
+        );
+      };
       void api
         .cancelRun(trace.session_id, trace.run_id, AbortSignal.timeout(600))
         .then(disconnect, disconnect);
     } else {
       active.controller.abort();
     }
-    const seconds = Math.max(1, Math.round((performance.now() - active.started) / 1000));
     updateThread(active.chatId, (thread) =>
       withReply(thread, active.turnId, active.versionId, (reply) => ({
         ...reply,
         status: "stopped",
+        stopping: awaitingCancel,
         text: reply.text.slice(0, reply.shown),
         streamDone: true,
-        thoughtFor:
-          reply.thoughtFor ?? (reply.sawReasoning || reply.reasoning ? seconds : undefined),
         tools: reply.tools.map((tool) =>
           tool.status === "running"
             ? {
@@ -3652,13 +3489,7 @@ export function AiChat({
               }
             : tool,
         ),
-        toolCalls: reply.toolCalls.map((call) =>
-          call.status === "running"
-            ? { ...call, status: "error", message: "已停止" }
-            : call.status === "approval"
-              ? { ...call, status: "denied", message: "已停止 · 未执行" }
-              : call,
-        ),
+        publicTools: settlePublicToolCalls(reply.publicTools, "stopped"),
         approvals: reply.approvals.map((item) =>
           item.status === "pending" ? { ...item, status: "cancelled" } : item,
         ),
@@ -3850,22 +3681,19 @@ export function AiChat({
                 ? { ...item, status: approved ? "approved" : "rejected" }
                 : item,
             ),
-            toolCalls: matched
-              ? reply.toolCalls.map((call) =>
-                  call.id === matched.callId && call.status === "approval"
-                    ? {
-                        ...call,
-                        status: approved ? "running" : "denied",
-                        observedAt: Date.now(),
-                        message: approved ? undefined : "已拒绝，未执行",
-                      }
-                    : call,
-                )
-              : reply.toolCalls,
+            publicTools: matched
+              ? applyPublicToolEvent(reply.publicTools, {
+                  type: "approval_resolved",
+                  approval_id: approvalId,
+                  call_id: matched.callId,
+                  tool: matched.tool,
+                  approved,
+                })
+              : reply.publicTools,
           };
         }),
       );
-      announce(approved ? "已批准工具执行" : "已拒绝工具执行");
+      announce(approved ? "已确认审批，等待工具执行结果" : "已拒绝工具执行");
     },
     copied: (ok) => announce(ok ? "Copied to clipboard" : "Could not copy"),
   };
@@ -3888,10 +3716,43 @@ export function AiChat({
 
   const sendRef = useRef({ send });
   const resumeRef = useRef<typeof resumeStudy | null>(null);
+  const openLatestTimelineRef = useRef<() => boolean>(() => false);
   useLayoutEffect(() => {
     sendRef.current = { send };
     resumeRef.current = resumeStudy;
+    openLatestTimelineRef.current = () => {
+      const next = resolveLatestTimelineTarget({
+        sessionId: timelineSessionId,
+        turns: turns.map(({ turn, version }) => {
+          const reply = version.reply;
+          const isTurnLive =
+            (reply.status === "thinking" || reply.status === "streaming") && !reply.streamDone;
+          return {
+            turnId: turn.id,
+            versionId: version.id,
+            assistantId: reply.assistantId ?? reply.id,
+            runId: reply.trace?.run_id,
+            live: isTurnLive,
+            hasData: Boolean(reply.trace) || reply.publicTools.length > 0,
+          };
+        }),
+        archiveRows: sessionArchiveRows,
+      });
+      if (!next) {
+        announce("当前会话暂无可查看的任务时间线");
+        return false;
+      }
+      openTimeline(next, null);
+      return true;
+    };
   });
+
+  useEffect(() => {
+    if (!onRegisterTimelineOpener) return;
+    onRegisterTimelineOpener(() => openLatestTimelineRef.current());
+    return () => onRegisterTimelineOpener(null);
+  }, [onRegisterTimelineOpener]);
+
   const resumeFrom = useCallback(
     (prompt: string, meta: unknown, id: string) => resumeRef.current?.(prompt, meta, id),
     [],
@@ -4102,254 +3963,273 @@ export function AiChat({
   const title = chat.title || "新对话";
 
   return (
-    <section ref={rootRef} className={cx(styles.root, className)} aria-label="对话">
-      <header className={styles.header}>
-        <DropdownMenu.Root modal={false}>
-          <DropdownMenu.Trigger
-            className={styles.titleButton}
-            title={title}
-            aria-label={`会话列表，当前：${title}`}
-          >
-            <Swap swapKey={`${chat.id}:${title}`} reduced={reduced} className={styles.titleSwap}>
-              <span className={styles.titleText}>{title}</span>
-            </Swap>
-            <ChevronDown
-              className={styles.chipChevron}
-              size={14}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              className={cx(styles.menu, styles.chatMenu)}
-              align="start"
-              sideOffset={6}
-              collisionPadding={12}
-              loop
+    <TimelineContext.Provider value={timelineController}>
+      <section ref={rootRef} className={cx(styles.root, className)} aria-label="对话">
+        <header className={styles.header}>
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger
+              className={styles.titleButton}
+              title={title}
+              aria-label={`会话列表，当前：${title}`}
             >
-              <DropdownMenu.Item className={styles.menuItem} onSelect={newChat}>
-                <SquarePen size={15} strokeWidth={1.75} aria-hidden="true" />
-                <span className={styles.menuName}>新对话</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className={styles.menuSeparator} />
-              {groups.map((group) => (
-                <DropdownMenu.RadioGroup key={group.name} value={chat.id} onValueChange={openChat}>
-                  <DropdownMenu.Label className={styles.menuLabel}>{group.name}</DropdownMenu.Label>
-                  {group.chats.map((item) => (
-                    <DropdownMenu.RadioItem
-                      key={item.id}
-                      value={item.id}
-                      className={styles.menuItem}
-                    >
-                      <span className={styles.menuName}>{item.title || "未命名对话"}</span>
-                      <span className={styles.menuCheck}>
-                        <DropdownMenu.ItemIndicator>
-                          <Check size={15} strokeWidth={1.75} aria-hidden="true" />
-                        </DropdownMenu.ItemIndicator>
-                      </span>
-                    </DropdownMenu.RadioItem>
-                  ))}
-                </DropdownMenu.RadioGroup>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+              <Swap swapKey={`${chat.id}:${title}`} reduced={reduced} className={styles.titleSwap}>
+                <span className={styles.titleText}>{title}</span>
+              </Swap>
+              <ChevronDown
+                className={styles.chipChevron}
+                size={14}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className={cx(styles.menu, styles.chatMenu)}
+                align="start"
+                sideOffset={6}
+                collisionPadding={12}
+                loop
+              >
+                <DropdownMenu.Item className={styles.menuItem} onSelect={newChat}>
+                  <SquarePen size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span className={styles.menuName}>新对话</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator className={styles.menuSeparator} />
+                {groups.map((group) => (
+                  <DropdownMenu.RadioGroup
+                    key={group.name}
+                    value={chat.id}
+                    onValueChange={openChat}
+                  >
+                    <DropdownMenu.Label className={styles.menuLabel}>
+                      {group.name}
+                    </DropdownMenu.Label>
+                    {group.chats.map((item) => (
+                      <DropdownMenu.RadioItem
+                        key={item.id}
+                        value={item.id}
+                        className={styles.menuItem}
+                      >
+                        <span className={styles.menuName}>{item.title || "未命名对话"}</span>
+                        <span className={styles.menuCheck}>
+                          <DropdownMenu.ItemIndicator>
+                            <Check size={15} strokeWidth={1.75} aria-hidden="true" />
+                          </DropdownMenu.ItemIndicator>
+                        </span>
+                      </DropdownMenu.RadioItem>
+                    ))}
+                  </DropdownMenu.RadioGroup>
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
 
-        <span className={styles.spacer} />
+          <span className={styles.spacer} />
 
-        {/* 模型选择放在输入区那一行，标题栏只留会话名与两个动作 */}
-        <Tooltip content="新对话" side="bottom">
-          <button type="button" className={styles.iconButton} aria-label="新对话" onClick={newChat}>
-            <SquarePen size={18} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </Tooltip>
-
-        {onOpenSettings ? (
-          <Tooltip content="模型设置" side="bottom">
+          {/* 模型选择放在输入区那一行，标题栏只留会话名与两个动作 */}
+          <Tooltip content="新对话" side="bottom">
             <button
               type="button"
               className={styles.iconButton}
-              aria-label="模型设置"
-              onClick={onOpenSettings}
+              aria-label="新对话"
+              onClick={newChat}
             >
-              <Settings2 size={18} strokeWidth={1.75} aria-hidden="true" />
+              <SquarePen size={18} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </Tooltip>
-        ) : null}
-      </header>
 
-      <div className={styles.body}>
-        <div ref={scrollerRef} className={styles.scroller}>
-          <div ref={contentRef} className={styles.content}>
-            <AnimatePresence mode="wait" initial={false}>
-              <ChatPane
-                key={chat.id}
-                id={chat.id}
-                reduced={reduced}
-                onShow={(id) => {
-                  const scroller = scrollerRef.current;
-                  if (!scroller) return;
-                  const memory = scrollMemory.current.get(id);
-                  if (!memory || memory.bottom) {
-                    scroller.scrollTop = scroller.scrollHeight;
-                    pinned.current = true;
-                    setStuck(false);
-                  } else {
-                    scroller.scrollTop = memory.top;
-                    pinned.current = false;
-                    setStuck(scroller.scrollHeight - scroller.clientHeight - memory.top > 8);
-                  }
+          {onOpenSettings ? (
+            <Tooltip content="模型设置" side="bottom">
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="模型设置"
+                onClick={onOpenSettings}
+              >
+                <Settings2 size={18} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          ) : null}
+        </header>
+
+        <div className={styles.body}>
+          <div ref={scrollerRef} className={styles.scroller}>
+            <div ref={contentRef} className={styles.content}>
+              <AnimatePresence mode="wait" initial={false}>
+                <ChatPane
+                  key={chat.id}
+                  id={chat.id}
+                  reduced={reduced}
+                  onShow={(id) => {
+                    const scroller = scrollerRef.current;
+                    if (!scroller) return;
+                    const memory = scrollMemory.current.get(id);
+                    if (!memory || memory.bottom) {
+                      scroller.scrollTop = scroller.scrollHeight;
+                      pinned.current = true;
+                      setStuck(false);
+                    } else {
+                      scroller.scrollTop = memory.top;
+                      pinned.current = false;
+                      setStuck(scroller.scrollHeight - scroller.clientHeight - memory.top > 8);
+                    }
+                  }}
+                >
+                  <UnansweredRuns
+                    attached={turns.map(({ version }) => version.reply.trace?.run_id)}
+                  />
+                  {turns.length ? (
+                    <div className={styles.thread}>
+                      {turns.map(({ turn, version }, index) => (
+                        <Turn
+                          key={turn.id}
+                          sessionId={timelineSessionId}
+                          turn={turn}
+                          version={version}
+                          model={resolveModel(version.reply.model)}
+                          last={index === turns.length - 1}
+                          busy={busy}
+                          reduced={reduced}
+                          actions={stableActions}
+                          renderRefs={renderRefs}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={styles.empty}>
+                      {greeting ? <h2 className={styles.greeting}>{greeting}</h2> : null}
+                      <ul className={styles.suggestions} aria-label="快捷提问">
+                        {suggestions.map((suggestion) => {
+                          const Icon = SUGGESTION_ICONS[suggestion.icon ?? "search"];
+                          return (
+                            <li key={suggestion.label}>
+                              <button
+                                type="button"
+                                className={styles.suggestion}
+                                onClick={() => send(suggestion.prompt ?? suggestion.label, [])}
+                              >
+                                <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                                <span className={styles.suggestionText}>{suggestion.label}</span>
+                                <ChevronRight
+                                  size={14}
+                                  strokeWidth={1.75}
+                                  className={styles.suggestionArrow}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </ChatPane>
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {stuck ? (
+              <motion.button
+                key="jump"
+                type="button"
+                className={styles.jump}
+                aria-label="回到最新"
+                initial={{ opacity: 0, y: 4 * (reduced ? 0 : 1) }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{
+                  opacity: 0,
+                  y: 4 * (reduced ? 0 : 1),
+                  transition: { duration: 0.1 },
+                }}
+                transition={{ duration: 0.16, ease: [...ENTER] }}
+                onClick={() => {
+                  pinned.current = true;
+                  setStuck(false);
+                  scrollerRef.current?.scrollTo({
+                    top: scrollerRef.current.scrollHeight,
+                    behavior: reduced ? "auto" : "smooth",
+                  });
                 }}
               >
-                <UnansweredRuns
-                  attached={turns.map(({ version }) => version.reply.trace?.run_id)}
-                />
-                {turns.length ? (
-                  <div className={styles.thread}>
-                    {turns.map(({ turn, version }, index) => (
-                      <Turn
-                        key={turn.id}
-                        turn={turn}
-                        version={version}
-                        model={resolveModel(version.reply.model)}
-                        last={index === turns.length - 1}
-                        busy={busy}
-                        reduced={reduced}
-                        actions={stableActions}
-                        renderRefs={renderRefs}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className={styles.empty}>
-                    {greeting ? <h2 className={styles.greeting}>{greeting}</h2> : null}
-                    <ul className={styles.suggestions} aria-label="快捷提问">
-                      {suggestions.map((suggestion) => {
-                        const Icon = SUGGESTION_ICONS[suggestion.icon ?? "search"];
-                        return (
-                          <li key={suggestion.label}>
-                            <button
-                              type="button"
-                              className={styles.suggestion}
-                              onClick={() => send(suggestion.prompt ?? suggestion.label, [])}
-                            >
-                              <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
-                              <span className={styles.suggestionText}>{suggestion.label}</span>
-                              <ChevronRight
-                                size={14}
-                                strokeWidth={1.75}
-                                className={styles.suggestionArrow}
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-              </ChatPane>
-            </AnimatePresence>
-          </div>
+                <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
+              </motion.button>
+            ) : null}
+          </AnimatePresence>
         </div>
 
-        <AnimatePresence>
-          {stuck ? (
-            <motion.button
-              key="jump"
-              type="button"
-              className={styles.jump}
-              aria-label="回到最新"
-              initial={{ opacity: 0, y: 4 * (reduced ? 0 : 1) }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{
-                opacity: 0,
-                y: 4 * (reduced ? 0 : 1),
-                transition: { duration: 0.1 },
-              }}
-              transition={{ duration: 0.16, ease: [...ENTER] }}
-              onClick={() => {
-                pinned.current = true;
-                setStuck(false);
-                scrollerRef.current?.scrollTo({
-                  top: scrollerRef.current.scrollHeight,
-                  behavior: reduced ? "auto" : "smooth",
-                });
-              }}
-            >
-              <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
-            </motion.button>
-          ) : null}
-        </AnimatePresence>
-      </div>
+        <div className={styles.composerDock}>
+          {!stream && pausedContent && (
+            <ResumeChat.Provider value={resumeFrom}>{pausedContent}</ResumeChat.Provider>
+          )}
+          <Composer
+            sessionKey={chat.id}
+            value={input}
+            busy={busy}
+            waitingApproval={waitingApproval}
+            placeholder={placeholder}
+            attachments={attachments}
+            inputRef={inputRef}
+            reduced={reduced}
+            models={models}
+            model={model}
+            simulated={simulated}
+            missingModelNotice={showMissingModel}
+            onDismissMissingModel={() => setMissingModelRequested(false)}
+            onOpenSettings={onOpenSettings}
+            onModelPick={(id) => {
+              const next = models.find((item) => item.id === id);
+              if (!next || next.id === modelId) return;
+              setModelId(next.id);
+              onModelChange?.(next);
+              announce(`${next.name} selected. New replies use it.`);
+            }}
+            effort={effort}
+            onEffortPick={changeEffort}
+            composerScope={composerScope}
+            composerBanner={composerBanner}
+            slashItems={slashItems}
+            onSlashSelect={onSlashSelect}
+            onSlashMenuOpenChange={onSlashMenuOpenChange}
+            onRegisterComposerFocus={onRegisterComposerFocus}
+            onChange={(value) => {
+              stopAutoplay();
+              setInput(value);
+            }}
+            onSubmit={() => send(input)}
+            onStop={stopReply}
+            onAttach={(files) => {
+              stopAutoplay();
+              setAttachments((current) =>
+                [
+                  ...current,
+                  ...files.map((file) => ({
+                    id: nextId("file"),
+                    name: file.name,
+                    size: file.size,
+                    type: file.type,
+                  })),
+                ].slice(0, 4),
+              );
+              announce(`${files.length === 1 ? files[0].name : `${files.length} files`} attached`);
+            }}
+            onRemove={(id) => setAttachments((current) => current.filter((file) => file.id !== id))}
+          />
+        </div>
 
-      <div className={styles.composerDock}>
-        {!stream && pausedContent && (
-          <ResumeChat.Provider value={resumeFrom}>{pausedContent}</ResumeChat.Provider>
-        )}
-        <Composer
-          sessionKey={chat.id}
-          value={input}
-          busy={busy}
-          waitingApproval={waitingApproval}
-          placeholder={placeholder}
-          attachments={attachments}
-          inputRef={inputRef}
-          reduced={reduced}
-          models={models}
-          model={model}
-          simulated={simulated}
-          missingModelNotice={showMissingModel}
-          onDismissMissingModel={() => setMissingModelRequested(false)}
-          onOpenSettings={onOpenSettings}
-          onModelPick={(id) => {
-            const next = models.find((item) => item.id === id);
-            if (!next || next.id === modelId) return;
-            setModelId(next.id);
-            onModelChange?.(next);
-            announce(`${next.name} selected. New replies use it.`);
-          }}
-          effort={effort}
-          onEffortPick={(next) => changePrefs({ effort: next, thinking })}
-          thinking={thinking}
-          onThinking={() => changePrefs({ effort, thinking: !thinking })}
-          composerScope={composerScope}
-          composerBanner={composerBanner}
-          slashItems={slashItems}
-          onSlashSelect={onSlashSelect}
-          onSlashMenuOpenChange={onSlashMenuOpenChange}
-          onRegisterComposerFocus={onRegisterComposerFocus}
-          onChange={(value) => {
-            stopAutoplay();
-            setInput(value);
-          }}
-          onSubmit={() => send(input)}
-          onStop={stopReply}
-          onAttach={(files) => {
-            stopAutoplay();
-            setAttachments((current) =>
-              [
-                ...current,
-                ...files.map((file) => ({
-                  id: nextId("file"),
-                  name: file.name,
-                  size: file.size,
-                  type: file.type,
-                })),
-              ].slice(0, 4),
-            );
-            announce(`${files.length === 1 ? files[0].name : `${files.length} files`} attached`);
-          }}
-          onRemove={(id) => setAttachments((current) => current.filter((file) => file.id !== id))}
+        <p className={styles.srOnly} role="status" aria-live="polite">
+          {live.text}
+          {live.n % 2 ? "\u00a0" : ""}
+        </p>
+        <TimelineFloat
+          target={activeTimelineTarget}
+          turnData={resolvedTimelineTurnData}
+          archivedRun={resolvedTimelineArchivedRun}
+          onClose={closeTimeline}
+          onReturnFocus={returnTimelineFocus}
         />
-      </div>
-
-      <p className={styles.srOnly} role="status" aria-live="polite">
-        {live.text}
-        {live.n % 2 ? "\u00a0" : ""}
-      </p>
-    </section>
+      </section>
+    </TimelineContext.Provider>
   );
 }
 

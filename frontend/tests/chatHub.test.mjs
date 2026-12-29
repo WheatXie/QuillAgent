@@ -427,3 +427,56 @@ test("会话草稿隔离：切会话不串写正文与附件，首轮转正不�
   assert.equal(store.has("chat-new"), false);
   assert.deepEqual(store.get("sess-real-1"), { text: "追问草稿", attachments: [] });
 });
+
+test("斜杠 /timeline 定位任务时间线，中英文匹配、状态徽标与未发草稿无损保留", () => {
+  const idleItems = buildSlashItems({
+    scope: "file",
+    mode: "agent",
+    paperName: "paper.pdf",
+    fileCount: 2,
+    team: false,
+    memoryEnabled: true,
+    memoryHasBrief: false,
+    hasTimeline: false,
+    timelineRunning: false,
+    skills: [],
+    skillsStatus: "ready",
+  });
+  const idleEntry = filterAndSortSlashItems(idleItems, "timeline")[0];
+  assert.equal(idleEntry?.id, "capability-timeline");
+  assert.equal(idleEntry?.action.kind, "open-timeline");
+  assert.equal(idleEntry?.available, false);
+  assert.equal(idleEntry?.badge, "暂无记录");
+
+  const activeItems = buildSlashItems({
+    scope: "project",
+    mode: "agent",
+    paperName: "paper.pdf",
+    fileCount: 2,
+    team: false,
+    memoryEnabled: true,
+    memoryHasBrief: false,
+    hasTimeline: true,
+    timelineRunning: true,
+    skills: [],
+    skillsStatus: "ready",
+  });
+  for (const query of ["timeline", "时间线", "过程", "trace"]) {
+    const matched = filterAndSortSlashItems(activeItems, query)[0];
+    assert.equal(matched?.id, "capability-timeline", query);
+    assert.equal(matched?.available, true, query);
+    assert.equal(matched?.badge, "进行中", query);
+  }
+
+  // 输入 /timeline 后仍保留后面未发草稿；通过 / 按钮打开时也完整保留草稿
+  const draft = "/timeline 保留这段未发草稿\n第二行";
+  const trigger = parseSlashTrigger(draft, 9, 9);
+  assert.deepEqual(stripLeadingSlashToken(draft, trigger), {
+    text: "保留这段未发草稿\n第二行",
+    caret: 0,
+  });
+  assert.deepEqual(stripLeadingSlashToken("已有草稿内容", null), {
+    text: "已有草稿内容",
+    caret: 6,
+  });
+});

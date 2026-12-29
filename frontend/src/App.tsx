@@ -99,7 +99,6 @@ function Shell() {
   const [modelIds, setModelIds] = useState<string[]>([]);
   const [modelId, setModelId] = useState("");
   const [effort, setEffort] = useState<ChatEffort>("balanced");
-  const [thinking, setThinking] = useState(true);
   // 问答检索范围：默认锁在当前文献，切到 project 时跨全项目检索且不锁死单篇
   const [chatScope, setChatScope] = useState<ChatScope>("file");
   const chatScopeRef = useRef<ChatScope>(chatScope);
@@ -257,10 +256,10 @@ function Shell() {
   }, [syncModelCatalog, fail]);
 
   // 偏好放 ref：改它不该让已经在跑的对话换掉 respond 的身份
-  const prefs = useRef({ effort, thinking });
+  const prefs = useRef({ effort });
   useEffect(() => {
-    prefs.current = { effort, thinking };
-  }, [effort, thinking]);
+    prefs.current = { effort };
+  }, [effort]);
   const sessionsRef = useRef(sessions);
   useEffect(() => {
     sessionsRef.current = sessions;
@@ -324,7 +323,6 @@ function Shell() {
             content: text,
             effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
             resume_id: options.resumeId,
-            show_reasoning: preference.thinking,
             ...(options.model?.id ? { model: options.model.id } : {}),
             ...(paperId ? { file_id: paperId } : {}),
             ...(turnScope ? { scope: turnScope } : {}),
@@ -339,7 +337,6 @@ function Shell() {
             approvalSessionsRef.current.delete(event.approval_id);
           if (
             event.type === "trace" ||
-            event.type === "reasoning" ||
             event.type === "text" ||
             event.type === "tool_call" ||
             event.type === "tool_result" ||
@@ -966,11 +963,8 @@ function Shell() {
                   onCreate={() => void sessions.create()}
                   onRefSelect={(target) => void jumpToRef(target)}
                   onModel={setModelId}
-                  preferences={{ effort, thinking }}
-                  onPrefs={(next) => {
-                    setEffort(next.effort);
-                    setThinking(next.thinking);
-                  }}
+                  preferences={{ effort }}
+                  onPrefs={(next) => setEffort(next.effort)}
                   onOpenSettings={() => setSettingsOpen(true)}
                   skillsRefreshKey={skillsRefreshKey}
                 />
@@ -1045,11 +1039,7 @@ function Shell() {
         modelId={modelId}
         onModelId={setModelId}
         effort={effort}
-        thinking={thinking}
-        onPrefs={(next) => {
-          setEffort(next.effort);
-          setThinking(next.thinking);
-        }}
+        onPrefs={(next) => setEffort(next.effort)}
       />
       {prompt && <PromptDialog key={prompt.id} request={prompt} onClose={() => setPrompt(null)} />}
     </div>

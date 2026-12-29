@@ -1,75 +1,85 @@
-import { useContext, useEffect, useId, useState } from "react";
-import { Activity, ChevronRight, Download, Trash2 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
-import { api, ApiFailure, type ResearchContext, type ResearchRun, type RunDetail } from "@/api";
-import { AgentTimeline } from "@/components/arc/agent-timeline/agent-timeline";
-import { motionTokens } from "@/components/arc/lib/motion-tokens";
-import { ToolCall } from "@/components/arc/tool-call/tool-call";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
-  attention,
-  diagnostic,
-  durationLabel,
-  elapsed,
-  explainStatus,
-  localSnapshot,
-  observedSteps,
-  recordedSteps,
-  runHistory,
-  teamTiming,
-  type TimedCall,
-} from "./runTrace";
+  AlertCircle,
+  Check,
+  CircleDashed,
+  ListTree,
+  Pause,
+  ShieldQuestion,
+  Square,
+  X,
+} from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import type { ResearchContext, ResearchRun, RunDetail } from "@/api";
+import { elapsed, explainStatus, recordedSteps, runHistory } from "./runTrace";
 import { RunArchive } from "./useRunArchive";
-import { runUsage, tokenLabel, usageLabel } from "./runUsage";
+import { TimelineContext } from "./TimelineContext";
+import {
+  buildTimelineSteps,
+  deriveInlineSummary,
+  isSameTimelineTarget,
+  matchArchivedRun,
+  timelineTargetKey,
+  type InlineTone,
+  type PublicToolCall,
+  type TimelineTarget,
+} from "./timelineModel";
 import s from "./ResearchTimeline.module.css";
 
 type Team = NonNullable<ResearchContext["team"]>;
 
 interface Props {
+  sessionId?: string;
+  turnId?: string;
+  versionId?: string;
   assistantId?: string;
   trace?: RunDetail;
-  calls?: TimedCall[];
+  calls?: PublicToolCall[];
   live?: boolean;
   stopped?: boolean;
+  stopping?: boolean;
   team?: Team;
   resumed?: boolean;
+  refCount?: number;
 }
 
-type Usage = NonNullable<ReturnType<typeof runUsage>>;
+const shortTime = (ms: number) =>
+  ms < 1000
+    ? `${Math.round(ms)}ms`
+    : ms < 60_000
+      ? `${(ms / 1000).toFixed(1)}s`
+      : `${Math.floor(ms / 60_000)}m ${Math.floor((ms / 1000) % 60)}s`;
 
-function Breakdown({ usage }: { usage: Usage }) {
-  const { total, main, helpers, unknown, history, rewrite } = usage;
-  const missing = total.calls - total.pending - total.reported;
-  const split = !!(helpers.calls || unknown.calls);
-  const row = (label: string, meter: Usage["main"]) =>
-    meter.calls > 0 && (
-      <span>
-        {label} {meter.calls} 次 · {tokenLabel(meter)}
-      </span>
+function ToneIcon({ tone, reduced }: { tone: InlineTone; reduced: boolean }) {
+  if (tone === "running") {
+    return (
+      <CircleDashed
+        size={13}
+        strokeWidth={1.9}
+        className={reduced ? undefined : s.spin}
+        aria-hidden="true"
+      />
     );
-  if (!split && !history.calls && !rewrite.calls && missing <= 0) return null;
-  return (
-    <div className={s.breakdown}>
-      {split && row("主流程", main)}
-      {row("协作助手", helpers)}
-      {row("未归类", unknown)}
-      {row("其中主流程筛选历史", history)}
-      {row("其中主流程改写检索词", rewrite)}
-      {missing > 0 && total.calls > 1 && <span>{missing} 次调用未返回用量</span>}
-    </div>
-  );
+  }
+  if (tone === "waiting") {
+    return <ShieldQuestion size={13} strokeWidth={1.9} aria-hidden="true" />;
+  }
+  if (tone === "stopping") {
+    return <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" />;
+  }
+  if (tone === "success") {
+    return <Check size={13} strokeWidth={2} aria-hidden="true" />;
+  }
+  if (tone === "warning") {
+    return <Pause size={12} strokeWidth={1.9} aria-hidden="true" />;
+  }
+  if (tone === "danger") {
+    return <AlertCircle size={13} strokeWidth={1.9} aria-hidden="true" />;
+  }
+  return <X size={13} strokeWidth={1.9} aria-hidden="true" />;
 }
 
-function TeamResult({
-  team,
-  timing,
-  receipt,
-  previous,
-}: {
-  team: Team;
-  timing?: ReturnType<typeof teamTiming>;
-  receipt?: boolean;
-  previous?: boolean;
-}) {
+function CompactTeamWarning({ team }: { team: Team }) {
   const labels = {
     completed: "已完成",
     failed: "失败",
@@ -79,145 +89,53 @@ function TeamResult({
   };
   const partial = team.evidence_scout !== "completed" || team.claim_reviewer !== "completed";
   return (
-    <div className={s.team} data-partial={partial || undefined}>
+    <div className={s.teamInline} data-partial={partial || undefined}>
       <span>
-        找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]}
+        协作核对：找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]} · 登记{" "}
+        {team.registered} 条依据
       </span>
-      <span>
-        {previous ? "接续前的助手" : "助手"}登记 {team.registered} 条依据
-      </span>
-      {receipt && (
-        <span>
-          助手回执 · {team.calls} 次模型调用 ·{" "}
-          {team.tokens != null
-            ? "已返回 " + team.tokens.toLocaleString("zh-CN") + "\u00a0tokens"
-            : "用量未返回"}
-        </span>
-      )}
-      {timing && (
-        <span>
-          并行用时 {durationLabel(timing.elapsed)} · 分支合计 {durationLabel(timing.combined)}
-        </span>
-      )}
     </div>
   );
 }
 
-function download(detail: RunDetail) {
-  const payload = JSON.stringify(diagnostic(detail, Date.now()), null, 2);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
-  link.download = "quillagent-diagnostic.json";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-function RunActions({ run, detail }: { run: ResearchRun; detail?: RunDetail }) {
-  const archive = useContext(RunArchive);
-  const [confirm, setConfirm] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
-  async function clear() {
-    if (pending || run.status === "running") return;
-    setPending(true);
-    try {
-      await api.clearRun(run.session_id, run.run_id);
-      archive?.remove(run.run_id);
-    } catch (error) {
-      if (error instanceof ApiFailure && error.status === 404) archive?.remove(run.run_id);
-      else setMessage("记录未清除，请稍后重试。");
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <div
-      className={s.controls}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !pending) setConfirm(false);
-      }}
-    >
-      {confirm ? (
-        <>
-          <span>仅清除本轮运行记录，问答和研究进度会保留。</span>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => {
-              setConfirm(false);
-              setMessage("");
-            }}
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            className={s.danger}
-            disabled={pending}
-            onClick={() => void clear()}
-          >
-            {pending ? "清除中" : "确认清除"}
-          </button>
-        </>
-      ) : (
-        <>
-          {detail && (
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  download(detail);
-                  setMessage("已准备诊断文件，仅含相对时间、步骤和计数。");
-                } catch {
-                  setMessage("导出失败，请重试。");
-                }
-              }}
-            >
-              <Download size={13} aria-hidden />
-              {detail.status === "running" ? "导出当前脱敏快照" : "导出脱敏诊断"}
-            </button>
-          )}
-          {archive && run.status !== "running" && (
-            <button type="button" onClick={() => setConfirm(true)}>
-              <Trash2 size={13} aria-hidden /> 清除记录
-            </button>
-          )}
-        </>
-      )}
-      {message && <span role="status">{message}</span>}
-    </div>
-  );
-}
-
-function Timeline({
-  run,
+/** 回答流内的精简摘要卡：只留极短动作摘要、可读状态、受控依据和独立图标文字按钮，点击打开独立浮窗 */
+export function ResearchTimeline({
+  sessionId,
+  turnId,
+  versionId,
+  assistantId,
   trace,
   calls = [],
-  live,
-  stopped,
+  live = false,
+  stopped = false,
+  stopping = false,
   team,
-  resumed = false,
-  date,
-}: Props & { run?: ResearchRun; date?: string }) {
-  const id = useId();
-  const reduced = useReducedMotion();
-  const [userOpen, setOpen] = useState<boolean>();
-  const [loaded, setLoaded] = useState<RunDetail>();
-  const [failure, setFailure] = useState(false);
-  const [request, setRequest] = useState(0);
+  refCount = 0,
+}: Props) {
+  const archive = useContext(RunArchive);
+  const timeline = useContext(TimelineContext);
+  const reduced = useReducedMotion() ?? false;
+  const openBtnRef = useRef<HTMLButtonElement>(null);
   const [clock, setClock] = useState<number | null>(null);
+
+  const effectiveSessionId = sessionId ?? trace?.session_id ?? archive?.sessionId;
+  const restored = archive
+    ? matchArchivedRun(archive.rows, {
+        sessionId: effectiveSessionId,
+        runId: trace?.run_id,
+        assistantId,
+      })
+    : undefined;
+  const run = live ? trace : (restored ?? trace);
+  const removed = Boolean(run && archive?.removed.has(run.run_id));
+
   const stale = !live && trace?.status === "running";
-  const snapshot = stale ? undefined : trace;
-  const last = loaded?.status === "running" && run?.status !== "running" ? undefined : loaded;
-  const offline =
-    stale && failure && run?.status === "running" && (!last || last.status === "running");
-  const detail = offline ? localSnapshot(last ?? trace, !!stopped) : (snapshot ?? last);
+  const detail = stale ? undefined : trace;
   const current = detail ?? run;
-  const active = current ? current.status === "running" && !stale : Boolean(live);
-  const open = userOpen ?? active;
+  const active = current ? current.status === "running" && !stale : live;
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || removed) return;
     const tick = () => setClock(Date.now());
     const start = window.setTimeout(tick, 0);
     const timer = window.setInterval(tick, 500);
@@ -225,145 +143,181 @@ function Timeline({
       window.clearTimeout(start);
       window.clearInterval(timer);
     };
-  }, [active]);
+  }, [active, removed]);
 
-  useEffect(() => {
-    if ((!open && !stale) || snapshot || !run) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    api
-      .runDetail(run.session_id, run.run_id, signal)
-      .then((row) => {
-        if (signal.aborted) return;
-        setLoaded(row);
-        setFailure(false);
-      })
-      .catch(() => {
-        if (!signal.aborted) setFailure(true);
-      });
-    return () => controller.abort();
-  }, [open, snapshot, run, stale, request]);
+  if (removed) return null;
+  if (!run && calls.length === 0) {
+    return team ? <CompactTeamWarning team={team} /> : null;
+  }
 
-  const steps = detail
-    ? recordedSteps(detail, active ? clock : null)
-    : observedSteps(calls, active ? clock : null);
-  const usage = detail && runUsage(detail);
-  const previous =
-    resumed && detail && !detail.truncated && !steps.some((step) => step.kind === "agent");
-  const { active: now, failed, longest, stopped: halted } = attention(steps);
+  const traceSteps = detail ? recordedSteps(detail, active ? clock : null) : [];
+  const steps = buildTimelineSteps({
+    traceSteps,
+    detail,
+    calls,
+    now: active ? clock : null,
+    live,
+  });
   const duration = current ? elapsed(current, active ? clock : null) : null;
-  const status =
-    current?.status ??
-    (active ? "running" : stopped ? "cancelled" : failed ? "failed" : "completed");
-  const waiting = now?.kind === "approval";
-  const title =
-    current?.mode === "rag" ? "检索过程" : current?.mode === "chat" ? "回答过程" : "研究过程";
-  const label =
-    active && now
-      ? waiting
-        ? "等待确认"
-        : now.label
-      : stale && status === "running"
-        ? stopped
-          ? "等待停止回执"
-          : "连接中断"
-        : explainStatus(status, current?.reason ?? null);
-  const issue = halted ?? failed;
-  const failedAt = issue && !active && !open ? " · " + issue.label + (halted ? "" : "失败") : "";
+  const summary = deriveInlineSummary({
+    run,
+    detail,
+    steps,
+    calls,
+    live,
+    stopped,
+    stopping,
+    durationMs: duration,
+    refCount,
+  });
+
+  const targetKey = timelineTargetKey({
+    runId: run?.run_id,
+    turnId,
+    versionId,
+    assistantId,
+  });
+  const candidateTarget: TimelineTarget | null =
+    targetKey && effectiveSessionId
+      ? {
+          sessionId: effectiveSessionId,
+          key: targetKey,
+          runId: run?.run_id,
+          assistantId,
+          turnId,
+          versionId,
+          source: "inline",
+        }
+      : null;
+  const isOpen = isSameTimelineTarget(timeline?.activeTarget ?? null, candidateTarget);
+  const partialTeam =
+    team && (team.evidence_scout !== "completed" || team.claim_reviewer !== "completed");
+
+  function openFloat() {
+    if (!timeline || !candidateTarget) return;
+    timeline.open(candidateTarget, openBtnRef.current);
+  }
 
   return (
-    <section className={s.root} aria-label={title} data-open={open || undefined}>
-      <button
-        type="button"
-        className={s.summary}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
+    <section
+      className={s.strip}
+      aria-label="执行摘要"
+      data-tone={summary.tone}
+      data-active={isOpen || undefined}
+    >
+      <div
+        className={s.mainRow}
+        onClick={(event) => {
+          if ((event.target as HTMLElement | null)?.closest("button")) return;
+          if (window.getSelection()?.toString()) return;
+          openFloat();
+        }}
       >
-        <Activity size={15} aria-hidden />
-        <span className={s.title}>{date ?? title}</span>
-        <span
-          className={s.state}
-          role="status"
-          data-status={waiting && active ? "waiting" : status}
-        >
-          {label}
-          {failedAt}
+        <span className={s.iconCell} data-tone={summary.tone} aria-hidden="true">
+          <ToneIcon tone={summary.tone} reduced={reduced} />
         </span>
-        {duration !== null && <span className={s.time}>{durationLabel(duration)}</span>}
-        <motion.span
-          className={s.chevron}
-          initial={false}
-          animate={{ rotate: open ? 90 : 0 }}
-          transition={reduced ? { duration: 0 } : motionTokens.spring.snappy}
+
+        <span className={s.textGroup}>
+          <span className={s.statusWord} data-tone={summary.tone} role="status">
+            {summary.statusLabel}
+          </span>
+          <span className={s.headline} title={summary.headline}>
+            {summary.headline}
+          </span>
+        </span>
+
+        {summary.durationMs !== null ? (
+          <span className={s.duration}>{shortTime(summary.durationMs)}</span>
+        ) : null}
+
+        <button
+          ref={openBtnRef}
+          type="button"
+          className={s.openBtn}
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          aria-label={`打开任务时间线（${summary.statusLabel}）`}
+          onClick={openFloat}
         >
-          <ChevronRight size={14} aria-hidden />
-        </motion.span>
-        {usage && <span className={s.usage}>{usageLabel(usage, resumed)}</span>}
-      </button>
-      {open && usage && <Breakdown usage={usage} />}
-      {team &&
-        (open || team.evidence_scout !== "completed" || team.claim_reviewer !== "completed") && (
-          <TeamResult
-            team={team}
-            timing={open ? teamTiming(steps) : undefined}
-            receipt={!detail && (!run || failure)}
-            previous={previous}
-          />
-        )}
-      {open && (
-        <motion.div
-          id={id}
-          className={s.panel}
-          initial={reduced ? false : { opacity: 0, y: -3 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={reduced ? { duration: 0 } : motionTokens.spring.snappy}
-        >
-          {failure && (
-            <button type="button" className={s.retry} onClick={() => setRequest((n) => n + 1)}>
-              读取步骤失败，重试
-            </button>
-          )}
-          {!failure && run && !detail && <p role="status">正在读取步骤…</p>}
-          {steps.length > 0 && (
-            <AgentTimeline
-              steps={steps}
-              duration={duration}
-              active={now}
-              failed={failed}
-              longest={longest}
-              stopped={halted}
-            />
-          )}
-          {detail && !steps.length && <p>{active ? "等待第一步…" : "本轮没有详细步骤。"}</p>}
-          {current?.truncated && <p>步骤较多，仅保留了部分记录。</p>}
-          {calls.length > 0 && (
-            <details className={s.tools}>
-              <summary>工具参数与结果 · {calls.length}</summary>
-              {calls.map((call) => (
-                <ToolCall key={call.id} {...call} showInlineApprovalActions={false} />
-              ))}
-            </details>
-          )}
-          {current && (detail || failure) && (
-            <RunActions run={offline ? run : current} detail={detail} />
-          )}
-        </motion.div>
-      )}
+          <ListTree size={13} strokeWidth={1.85} aria-hidden="true" />
+          <span>时间线</span>
+        </button>
+      </div>
+
+      {summary.evidenceBadges.length > 0 ? (
+        <div className={s.evidenceRow} aria-label="关联依据">
+          <span className={s.evidenceLead}>依据</span>
+          {summary.evidenceBadges.map((badge) => (
+            <span key={badge} className={s.evidenceChip}>
+              {badge}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {partialTeam && team ? <CompactTeamWarning team={team} /> : null}
     </section>
   );
 }
 
-export function ResearchTimeline(props: Props) {
-  const archive = useContext(RunArchive);
-  const { trace, assistantId, calls, live, team } = props;
-  const restored = archive?.rows.find((row) =>
-    trace ? row.run_id === trace.run_id : row.assistant_id === assistantId,
+function UnansweredEntry({ run }: { run: ResearchRun }) {
+  const timeline = useContext(TimelineContext);
+  const reduced = useReducedMotion() ?? false;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const key = `run:${run.run_id}`;
+  const isOpen = timeline?.activeKey === key;
+  const date = new Date(run.started_at).toLocaleString("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const tone: InlineTone =
+    run.status === "running"
+      ? "running"
+      : run.status === "paused" || run.status === "rejected"
+        ? "warning"
+        : run.status === "failed" || run.status === "interrupted" || run.status === "disconnected"
+          ? "danger"
+          : "neutral";
+  const label = explainStatus(run.status, run.reason);
+
+  return (
+    <div className={s.archiveRow} data-tone={tone} data-active={isOpen || undefined}>
+      <span className={s.iconCell} data-tone={tone} aria-hidden="true">
+        <ToneIcon tone={tone} reduced={reduced} />
+      </span>
+      <span className={s.archiveMeta}>
+        <span className={s.archiveDate}>{date}</span>
+        <span className={s.archiveState} data-tone={tone}>
+          {label}
+        </span>
+      </span>
+      <span className={s.duration}>{shortTime(run.duration_ms)}</span>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={s.openBtn}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-label={`查看 ${date} 未生成回答的运行时间线`}
+        onClick={() => {
+          timeline?.open(
+            {
+              sessionId: run.session_id,
+              key,
+              runId: run.run_id,
+              source: "unanswered",
+            },
+            buttonRef.current,
+          );
+        }}
+      >
+        <ListTree size={13} strokeWidth={1.85} aria-hidden="true" />
+        <span>时间线</span>
+      </button>
+    </div>
   );
-  const run = live ? trace : (restored ?? trace);
-  if (run && archive?.removed.has(run.run_id)) return null;
-  if (!run && !calls?.length) return team ? <TeamResult team={team} receipt /> : null;
-  return <Timeline key={run?.run_id} {...props} run={run} />;
 }
 
 export function UnansweredRuns({ attached }: { attached: (string | undefined)[] }) {
@@ -373,28 +327,21 @@ export function UnansweredRuns({ attached }: { attached: (string | undefined)[] 
   const rows = archive.rows.filter((item) => !item.assistant_id && !attached.includes(item.run_id));
   if (!rows.length && !archive.failed) return null;
   const { current, previous, filtered, issueCount } = runHistory(rows, onlyIssues);
-  function entry(run: ResearchRun) {
-    const date = new Date(run.started_at).toLocaleString("zh-CN", {
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    return <Timeline key={run.run_id} run={run} date={date} />;
-  }
+
   return (
     <aside className={s.unanswered} aria-label="未生成回答的运行记录">
-      {archive.failed && (
+      {archive.failed ? (
         <button type="button" className={s.retry} onClick={archive.retry}>
           读取运行记录失败，重试
         </button>
-      )}
-      {current.map(entry)}
-      {previous.length > 0 && (
-        <details>
+      ) : null}
+      {current.map((run) => (
+        <UnansweredEntry key={run.run_id} run={run} />
+      ))}
+      {previous.length > 0 ? (
+        <details className={s.unansweredFold}>
           <summary>未生成回答的记录 · {previous.length}</summary>
-          {issueCount > 0 && issueCount < previous.length && (
+          {issueCount > 0 && issueCount < previous.length ? (
             <label className={s.filter}>
               <input
                 type="checkbox"
@@ -403,10 +350,14 @@ export function UnansweredRuns({ attached }: { attached: (string | undefined)[] 
               />
               只看失败与意外中断 · {issueCount}
             </label>
-          )}
-          {filtered.map(entry)}
+          ) : null}
+          <div className={s.archiveList}>
+            {filtered.map((run) => (
+              <UnansweredEntry key={run.run_id} run={run} />
+            ))}
+          </div>
         </details>
-      )}
+      ) : null}
     </aside>
   );
 }

@@ -68,8 +68,8 @@ export interface SessionsPanelProps {
   onSelect: (id: string) => void;
   onCreate: () => void;
   onModel: (id: string) => void;
-  preferences: { effort: ChatEffort; thinking: boolean };
-  onPrefs: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
+  preferences: { effort: ChatEffort };
+  onPrefs: (prefs: { effort: ChatEffort }) => void;
   onOpenSettings: () => void;
   /** 设置弹窗关闭后递增，触发当前项目 Skill 列表同步 */
   skillsRefreshKey?: number;
@@ -114,6 +114,8 @@ const IDLE_ACTIVITY: AiChatActivity = {
   waitingApproval: false,
   activeTools: 0,
   activeMeta: undefined,
+  hasTimeline: false,
+  timelineRunning: false,
 };
 
 const EMPTY_SKILLS: readonly Skill[] = [];
@@ -205,6 +207,10 @@ export function SessionsPanel({
   const restoreComposerFocus = useCallback(() => {
     restoreComposerFocusRef.current?.();
   }, []);
+  const openTimelineRef = useRef<(() => boolean) | null>(null);
+  const registerTimelineOpener = useCallback((opener: (() => boolean) | null) => {
+    openTimelineRef.current = opener;
+  }, []);
 
   // 发问那一刻的活动文件、范围、模式与协作意图随本轮定格：中途切换不污染正在执行的回合
   const snapshotRef = useRef({
@@ -229,6 +235,8 @@ export function SessionsPanel({
       prev.busy === next.busy &&
       prev.waitingApproval === next.waitingApproval &&
       prev.activeTools === next.activeTools &&
+      prev.hasTimeline === next.hasTimeline &&
+      prev.timelineRunning === next.timelineRunning &&
       Object.is(prev.activeMeta, next.activeMeta)
         ? prev
         : next,
@@ -259,6 +267,11 @@ export function SessionsPanel({
   const memoryEnabled = session?.memory?.enabled ?? true;
   const memoryHasBrief = Boolean(session?.memory?.brief);
 
+  const hasTimeline = Boolean(activity.hasTimeline || archive.rows.length > 0);
+  const timelineRunning = Boolean(
+    activity.timelineRunning || archive.rows.some((row) => row.status === "running"),
+  );
+
   const slashItems = useMemo(
     () =>
       buildSlashItems({
@@ -269,6 +282,8 @@ export function SessionsPanel({
         team,
         memoryEnabled,
         memoryHasBrief,
+        hasTimeline,
+        timelineRunning,
         skills: projectSkills,
         skillsStatus: projectSkillsStatus,
       }),
@@ -280,6 +295,8 @@ export function SessionsPanel({
       team,
       memoryEnabled,
       memoryHasBrief,
+      hasTimeline,
+      timelineRunning,
       projectSkills,
       projectSkillsStatus,
     ],
@@ -319,6 +336,14 @@ export function SessionsPanel({
           nextValue: context.trigger ? stripped.text : context.value,
           nextCaret: context.trigger ? stripped.caret : undefined,
           keepFocus: false,
+        };
+      }
+      if (action.kind === "open-timeline") {
+        const opened = openTimelineRef.current?.() ?? false;
+        return {
+          nextValue: context.trigger ? stripped.text : context.value,
+          nextCaret: context.trigger ? stripped.caret : undefined,
+          keepFocus: !opened,
         };
       }
       if (action.kind === "open-skill-settings") {
@@ -502,6 +527,7 @@ export function SessionsPanel({
             onSlashSelect={handleSlashSelect}
             onSlashMenuOpenChange={handleSlashMenuOpenChange}
             onRegisterComposerFocus={registerComposerFocus}
+            onRegisterTimelineOpener={registerTimelineOpener}
             captureMeta={() => {
               const snap = snapshotRef.current;
               if (snap.team) setTeamFor(null);

@@ -479,8 +479,7 @@ export interface SettingsContentProps {
   modelId: string;
   onModelId: (id: string) => void;
   effort: ChatEffort;
-  thinking: boolean;
-  onPrefs: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
+  onPrefs: (prefs: { effort: ChatEffort }) => void;
 }
 
 export function SettingsContent({
@@ -490,7 +489,6 @@ export function SettingsContent({
   modelId,
   onModelId,
   effort,
-  thinking,
   onPrefs,
 }: SettingsContentProps) {
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -609,31 +607,13 @@ export function SettingsContent({
                           EFFORTS.findIndex((item) => item.value === effort),
                         )}
                         onValueChange={(next) =>
-                          onPrefs({ effort: EFFORTS[next]?.value ?? "balanced", thinking })
+                          onPrefs({ effort: EFFORTS[next]?.value ?? "balanced" })
                         }
                         min={0}
                         max={EFFORTS.length - 1}
                         step={1}
                         marks={EFFORTS.map((item, at) => ({ value: at, label: item.label }))}
                         format={(next) => EFFORTS[next]?.label ?? ""}
-                      />
-                    </div>
-
-                    <div className="settingRow">
-                      <div className="settingRowText">
-                        <span className="settingLabel">显示思考内容</span>
-                        <span className="settingHint">
-                          模型返回思考内容时可展开查看。关闭后仍按原模型运行。
-                        </span>
-                      </div>
-                      <SegmentedControl
-                        label="显示思考内容"
-                        value={thinking ? "on" : "off"}
-                        onValueChange={(value) => onPrefs({ effort, thinking: value === "on" })}
-                        options={[
-                          { value: "off", label: "关" },
-                          { value: "on", label: "开" },
-                        ]}
                       />
                     </div>
                   </div>

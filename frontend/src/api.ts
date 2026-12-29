@@ -436,7 +436,16 @@ export interface StreamDelta {
   delta: string;
 }
 
-/** 流式回合的所有事件：推理、正文、工具调用与结果、人工审批、出错或完成落库 */
+export interface ToolLocation {
+  evidence_id: string;
+  file_id: string;
+  parse_revision?: number;
+  page?: number;
+  line_start?: number;
+  line_end?: number;
+}
+
+/** 流式回合的所有事件：追踪、正文、工具调用与结果、人工审批、出错或完成落库 */
 export type StreamEvent =
   | TraceEvent
   | StreamDelta
@@ -445,6 +454,7 @@ export type StreamEvent =
       call_id: string;
       name: string;
       arguments: Record<string, unknown>;
+      summary?: string;
     }
   | {
       type: "tool_result";
@@ -454,6 +464,7 @@ export type StreamEvent =
       summary: string;
       output?: string;
       evidence_ids?: string[];
+      locations?: ToolLocation[];
       duration_ms?: number;
       error?: string | null;
     }
@@ -464,6 +475,7 @@ export type StreamEvent =
       tool: string;
       arguments: Record<string, unknown>;
       reason: string;
+      preview?: unknown;
     }
   | {
       type: "approval_resolved";
