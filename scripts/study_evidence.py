@@ -329,8 +329,10 @@ _FEEDBACK133_CHECKPOINTS = (
 
 def _feedback133(report: Record, *, hashes: Record) -> Record:
     """Project the synthetic lifecycle after history verifies the report hash."""
+    experiment = OBSERVATIONS["feedback133-99c1abf"]
+    source = f"eval/runs/{experiment.batch}/{experiment.files[0]}"
     _check(
-        set(hashes) == {"feedback133-99c1abf/experiment.json"}
+        set(hashes) == {source}
         and report["revision"] == "99c1abf"
         and report["protocol"] == "procedure_lifecycle.1"
         and report["source"] == "local_http_sse_synthetic_model_sqlite"

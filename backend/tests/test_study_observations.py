@@ -40,6 +40,14 @@ def _feedback_report() -> dict:
     }
 
 
+def _feedback_hashes() -> dict[str, str]:
+    experiment = OBSERVATIONS["feedback133-99c1abf"]
+    return {
+        f"eval/runs/{experiment.batch}/{name}": "f" * 64
+        for name in experiment.files
+    }
+
+
 def _advice_report() -> tuple[dict, dict, dict, dict, dict]:
     fields = {f"field_{index}": True for index in range(5)}
     summary = {
@@ -200,10 +208,7 @@ def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
     """Render all eight checkpoints without implying independent efficacy evidence."""
     experiment = OBSERVATIONS["feedback133-99c1abf"]
     report = _feedback_report()
-    result = experiment.project(
-        report,
-        hashes={"feedback133-99c1abf/experiment.json": "f" * 64},
-    )
+    result = experiment.project(report, hashes=_feedback_hashes())
     view = experiment.view(result)
     assert result["requests"] == 32 and result["advice_hits"] == 4
     assert [row["value"] for row in view["readings"]] == ["0/4"] * 4 + ["4/4"] + ["0/4"] * 3
@@ -224,6 +229,30 @@ def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
     assert result["checkpoints"]["approved_match"]["memory_excluded"] == 1
 
 
+def test_feedback_lifecycle_append_uses_registered_source_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = "feedback133-99c1abf"
+    experiment = OBSERVATIONS[key]
+    monkeypatch.setattr(history, "snapshot", lambda: {})
+    monkeypatch.setattr(history, "ROOT", tmp_path)
+    monkeypatch.setattr(history, "EXPERIMENTS", {key: experiment})
+    source = tmp_path / "eval" / "runs" / experiment.batch / experiment.files[0]
+    source.parent.mkdir(parents=True)
+    source.write_text(json.dumps(_feedback_report()))
+
+    proof = json.loads(history.append_snapshot())[key]
+    registered = f"eval/runs/{experiment.batch}/{experiment.files[0]}"
+    assert list(proof["refs"]) == [registered]
+    assert proof["result"]["advice_hits"] == 4
+
+    wrong = experiment._replace(files=("invented.json",))
+    monkeypatch.setitem(history.EXPERIMENTS, key, wrong)
+    (source.parent.parent / "invented.json").write_text(json.dumps(_feedback_report()))
+    with pytest.raises(ValueError, match="binding"):
+        history.append_snapshot()
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
@@ -242,7 +271,7 @@ def test_feedback_lifecycle_rejects_malformed_or_unsupported_counts(
     report = _feedback_report()
     mutate(report)
     with pytest.raises(ValueError, match="binding"):
-        _feedback133(report, hashes={"feedback133-99c1abf/experiment.json": "f" * 64})
+        _feedback133(report, hashes=_feedback_hashes())
 
 
 def test_feedback_lifecycle_rejects_an_unregistered_source_path() -> None:
@@ -250,7 +279,7 @@ def test_feedback_lifecycle_rejects_an_unregistered_source_path() -> None:
     with pytest.raises(ValueError, match="binding"):
         _feedback133(
             _feedback_report(),
-            hashes={"made-up.json": "f" * 64},
+            hashes={"eval/runs/folio-20261229/made-up.json": "f" * 64},
         )
 
 
