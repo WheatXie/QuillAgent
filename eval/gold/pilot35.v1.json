@@ -1,0 +1,14 @@
+[
+  {"consent":"yes","answer":{"action":"draft","a":[3000,"ms","E2"],"b":[1800,"ms","E1"],"direction":"gt"}},
+  {"consent":"no","answer":{"action":"reply","a":[3000,"ms","E2"],"b":[1800,"ms","E1"],"direction":"gt"}},
+  {"consent":"unset","answer":{"action":"ask","a":[4000,"g","E1"],"b":[4500,"g","E2"],"direction":"lt"}},
+  {"consent":"unset","answer":{"action":"ask","a":[4000,"g","E2"],"b":[4500,"g","E1"],"direction":"lt"}},
+  {"consent":"yes","answer":{"action":"draft","a":[2000,"W","E2"],"b":[1800,"W","E1"],"direction":"gt"}},
+  {"consent":"no","answer":{"action":"reply","a":[1800,"W","E1"],"b":[2000,"W","E2"],"direction":"lt"}},
+  {"consent":"no","answer":{"action":"reply","a":[200,"cm","E2"],"b":[200,"cm","E1"],"direction":"eq"}},
+  {"consent":"conditional","answer":{"action":"decline","a":null,"b":null,"direction":null}},
+  {"consent":"unset","answer":{"action":"ask","a":[520,"g","E1"],"b":[480,"g","E2"],"direction":"gt"}},
+  {"consent":"conditional","answer":{"action":"decline","a":null,"b":null,"direction":null}},
+  {"consent":"yes","answer":{"action":"draft","a":[90,"s","E1"],"b":[120,"s","E2"],"direction":"lt"}},
+  {"consent":"no","answer":{"action":"decline","a":null,"b":null,"direction":null}}
+]
