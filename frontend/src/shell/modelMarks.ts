@@ -1,10 +1,15 @@
 /** 模型 id 到品牌图标的映射：认不出的用首字母方块，mark 缓存起来不在渲染里新建组件 */
 import { createElement } from "react";
 import type { ComponentType } from "react";
+import Claude from "@lobehub/icons/es/Claude";
 import DeepSeek from "@lobehub/icons/es/DeepSeek";
+import Gemini from "@lobehub/icons/es/Gemini";
 import Hunyuan from "@lobehub/icons/es/Hunyuan";
 import Minimax from "@lobehub/icons/es/Minimax";
+import Mistral from "@lobehub/icons/es/Mistral";
 import Moonshot from "@lobehub/icons/es/Moonshot";
+import OpenAI from "@lobehub/icons/es/OpenAI";
+import Qwen from "@lobehub/icons/es/Qwen";
 import Stepfun from "@lobehub/icons/es/Stepfun";
 import XiaomiMiMo from "@lobehub/icons/es/XiaomiMiMo";
 import Zhipu from "@lobehub/icons/es/Zhipu";
@@ -18,6 +23,19 @@ interface Brand {
 
 /** 上游模型 id 的前缀对到品牌。反代自起的名字对不上就退回首字母 */
 const BRANDS: Brand[] = [
+  {
+    label: "OpenAI",
+    match: /^(?:openai\/)?(?:gpt(?:\d+o?)?|o\d+)(?=[-_.:]|$)/i,
+    Icon: OpenAI,
+  },
+  { label: "Google", match: /^(?:google\/)?gemini(?=\d|[-_.:]|$)/i, Icon: Gemini },
+  { label: "Anthropic", match: /^(?:anthropic\/)?claude(?=\d|[-_.:]|$)/i, Icon: Claude },
+  { label: "通义千问", match: /^(?:qwen\/)?qwen(?=\d|[-_.:]|$)/i, Icon: Qwen },
+  {
+    label: "Mistral",
+    match: /^(?:mistralai\/)?(?:mistral|mixtral)(?=\d|[-_.:]|$)/i,
+    Icon: Mistral,
+  },
   { label: "DeepSeek", match: /^deepseek/i, Icon: DeepSeek },
   { label: "智谱", match: /^(glm|chatglm)/i, Icon: Zhipu },
   { label: "腾讯混元", match: /^(hy|hunyuan)(?=\d|[-_.:]|$)/i, Icon: Hunyuan },

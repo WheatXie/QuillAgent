@@ -32,3 +32,50 @@ test("未知模型取代号首字母，不把相似名称当作混元", () => {
   assert.equal(providerLabel(id), "其他");
   assert.match(renderToStaticMarkup(createElement(markFor(id))), />HY<\/text>/);
 });
+
+test("模型与匹配的供应商前缀使用同一品牌，选择值保留原样", () => {
+  for (const [id, label] of [
+    ["openai/gpt-4o-mini", "OpenAI"],
+    ["gpt-5", "OpenAI"],
+    ["o1", "OpenAI"],
+    ["openai/o3-mini", "OpenAI"],
+    ["o4-mini", "OpenAI"],
+    ["google/gemini-2.5-pro", "Google"],
+    ["anthropic/claude-sonnet-4", "Anthropic"],
+    ["Qwen/Qwen3-Embedding-8B", "通义千问"],
+    ["mistralai/mistral-large-latest", "Mistral"],
+    ["mixtral-8x7b", "Mistral"],
+  ]) {
+    const name = id.split("/").at(-1);
+    const model = toChatModel(id);
+    assert.equal(model.id, id);
+    assert.equal(model.name, id);
+    assert.equal(model.note, label);
+    assert.equal(providerLabel(name.toUpperCase()), label);
+    assert.equal(model.mark, markFor(id));
+    assert.equal(model.mark, markFor("cn:" + id));
+    const svg = renderToStaticMarkup(createElement(model.mark));
+    assert.equal(svg, renderToStaticMarkup(createElement(markFor(name))));
+    assert.match(svg, /<path\b/);
+    assert.doesNotMatch(svg, /<text\b/);
+  }
+});
+
+test("相似词、未知代理及错配的供应商前缀保留首字母", () => {
+  for (const id of [
+    "gptlike",
+    "openai/gptlike",
+    "mycustomxxx",
+    "o3proxy",
+    "geminimal",
+    "claudette",
+    "qwenish",
+    "mistralike",
+    "proxy/gpt-4o",
+    "google/claude-3",
+  ]) {
+    assert.equal(providerLabel(id), "其他");
+    const svg = renderToStaticMarkup(createElement(markFor(id)));
+    assert.ok(svg.includes(">" + id.slice(0, 2).toUpperCase() + "</text>"));
+  }
+});
