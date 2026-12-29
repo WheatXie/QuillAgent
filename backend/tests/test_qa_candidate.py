@@ -161,8 +161,9 @@ def test_strict_cannot_promote_frozen_only(tmp_path: Path) -> None:
     assert code == 1 and result["status"] == "passed"
     assert not result["candidate_gate"]["candidate_passed"]
     assert not result["candidate_gate"]["run_failures"]
-    assert result["coverage"]["agent-reliability"]["reason"] == "snapshot_only"
-    assert not result["coverage"]["agent-reliability"]["per_case_available"]
+    coverage = result["coverage"]["agent-reliability"]
+    assert coverage["execution_source"] == "frozen_replay"
+    assert coverage["reason"] is None and coverage["per_case_available"]
     summary = tmp_path / result["summary_json"]
     assert _cli("compare", str(summary), "--strict")[1]["gate"]["archive_passed"]
     assert "gate" not in _cli("compare", str(summary))[1]

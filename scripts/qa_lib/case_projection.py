@@ -24,7 +24,7 @@ _REASONS = {
     "not_run",
     "invalid_result",
 }
-_MEASUREMENTS = {"latency_ms", "duration_ms", "throughput"}
+_MEASUREMENTS = {"latency_ms", "duration_ms", "throughput", "ndcg_at_10"}
 
 
 class GapError(ValueError):
@@ -48,6 +48,7 @@ class Group:
     controls: dict[str, str] = field(default_factory=dict)
     grading_source: str = "local_execution"
     comparability_key: str | None = None
+    scope: str = "offline"
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,7 @@ def _trial(group: Group, item: Row) -> tuple[Row, Row]:
     require(
         all(type(n) in (int, float) and math.isfinite(n) and n >= 0 for n in measurements.values())
     )
+    require(measurements.get("ndcg_at_10", 0) <= 1)
     row: Row = {
         "task_id": task,
         "attempt": item.get("attempt", 1),
@@ -94,6 +96,22 @@ def _counts(rows: list[Row], *, control: bool) -> Row:
 
 def project_group(group: Group) -> Row:
     """先核对计划与来源，再交给台账核验尝试序号、判分与失败证据。"""
+    require(
+        group.scope
+        in {
+            "offline",
+            "D16.original",
+            "D16.posthoc",
+            "H32.original",
+            "H32.posthoc",
+            "abstracts",
+            "positive.112",
+            "positive.32",
+            "selection",
+            "confirmation",
+            "eight-by-three",
+        }
+    )
     require(group.source in OFFLINE and group.grading_source in OFFLINE)
     require(group.controls.keys() <= group.tasks.keys())
     require(all(LABEL.fullmatch(d) and not SECRET.search(d) for d in group.controls.values()))
@@ -105,7 +123,7 @@ def project_group(group: Group) -> Row:
         "version": group.version,
         "variant": group.variant,
         "source": group.source,
-        "scope": "offline",
+        "scope": group.scope,
         "environment": "offline",
         "unit": "trial",
         "comparability_key": group.comparability_key or group.dataset,

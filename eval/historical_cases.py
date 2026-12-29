@@ -137,15 +137,31 @@ def _reliability(out: Record) -> None:
     _pair(out, "reliability.c4ae3db", "reliability.208dbaa")
 
 
-def build_archive(*, memory: bool = False) -> Record:
-    """以独立台账保留每组执行来源、口径、切分和版本。"""
-    out: Record = {
+def _empty_archive() -> Record:
+    return {
         "schema_version": "historical-cases.v1",
         "intent": "historical_replay",
         "ledgers": {},
         "pairs": {},
         "summaries": {},
     }
+
+
+def build_frozen(suite: str) -> Record:
+    """仅复算指定历史套件，QA 不加载其他套件的数据或运行可选策略。"""
+    out = _empty_archive()
+    {
+        "rag-transfer": _transfer,
+        "industry": _industry,
+        "rag-scifact": _scifact_qa,
+        "agent-reliability": _reliability,
+    }[suite](out)
+    return out
+
+
+def build_archive(*, memory: bool = False) -> Record:
+    """以独立台账保留每组执行来源、口径、切分和版本。"""
+    out = _empty_archive()
     _reliability(out)
     _transfer(out)
     _scifact(out)
@@ -217,6 +233,43 @@ def _transfer(out: Record) -> None:
             _pair(out, f"{split}.rrf.{strategy}", f"{split}.convex.{strategy}")
 
 
+def _scifact_qa(out: Record) -> None:
+    """QA 加列选型九档。原全量历史索引仍只收录确认集。"""
+    out["ndcg_by_task"] = {}
+    _scifact(out)
+    digest = "bae8846855242e8701be0d37a8729e97c931e786fc916690c7fadd7142abb101"
+    choice = _read(BASE / "baselines/rag-choice.json", digest)
+    protocol = _read(rag_score.PROTOCOL, choice["protocol"])
+    weights = protocol["bm25_weights"]
+    grid = choice["grid"]
+    weight, means = rag_score.choose(grid, weights)
+    if weight != choice["weight"] or any(
+        abs(a - b) > 1e-14 for a, b in zip(means, choice["scores"], strict=True)
+    ):
+        raise ValueError("unexpected SciFact selection")
+    for index, w in enumerate(weights):
+        name = f"scifact.selection.bm25_{w}"
+        trials = []
+        scores = {}
+        for task, row in grid.items():
+            metrics = rag_score.metrics(row[index])
+            trials.append(_trial(task, metrics["complete_10"], "retrieval", [task, w, row[index]]))
+            scores[task] = metrics[rag_score.PRIMARY]
+        out["ndcg_by_task"][name] = scores
+        _record(
+            out,
+            name,
+            trials,
+            809,
+            dataset="rag-scifact-v1",
+            digest=digest,
+            scope="selection",
+            metric="complete.at10",
+            variant=f"bm25_{w}",
+            ndcg_at_10=fmean(scores.values()),
+        )
+
+
 def _scifact(out: Record) -> None:
     # 用锁定的确认集顺序与原打分函数。无需重新执行十万次置换。
     digest = "a9dca0ebd4f8e55d49b3cf32a8389acd76dfcb37251edaee30a1bfc0ce96bb65"
@@ -225,11 +278,13 @@ def _scifact(out: Record) -> None:
         raise ValueError("unexpected rank order")
     for index, system in enumerate(rag_score.SYSTEMS, start=1):
         trials = []
-        scores = []
+        scores = {}
         for task, row in snapshot["rows"].items():
             metrics = rag_score.metrics(row[index])
             trials.append(_trial(task, metrics["complete_10"], "retrieval", [row[0], row[index]]))
-            scores.append(metrics[rag_score.PRIMARY])
+            scores[task] = metrics[rag_score.PRIMARY]
+        if "ndcg_by_task" in out:
+            out["ndcg_by_task"][f"scifact.{system}"] = scores
         _record(
             out,
             f"scifact.{system}",
@@ -240,7 +295,7 @@ def _scifact(out: Record) -> None:
             scope="confirmation",
             metric="complete.at10",
             variant=system,
-            ndcg_at_10=fmean(scores),
+            ndcg_at_10=fmean(scores.values()),
         )
     _pair(out, "scifact.rrf", "scifact.convex")
 
