@@ -389,6 +389,79 @@ def test_hard_limit_preserves_the_requested_units_and_entire_tail() -> None:
     assert error.value.code == ErrorCode.CONTEXT_FULL
 
 
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "本结论仅适用于干燥层流工况，不包括高湿样本。",
+        "仅当样本完成预干燥且处于稳态层流并排除异常漂移后，才在压差低于 0.25 MPa 时成立。",
+        "Applies only to dry laminar flow; wet batches are excluded. ",
+        "Not valid for high-humidity ambient storage specimens when pressure exceeds 0.25 MPa. ",
+        "These estimates apply only to e.g. cooled dry samples. ",
+        "Valid only for dry batches, i.e. cooled sealed samples. ",
+    ],
+)
+def test_compact_preserves_distant_qualifiers_and_decimal_conditions(prefix: str) -> None:
+    """普通折叠与硬预算均应完整保留远距适用/排除条件与含小数限定句。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "固定规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1, prefix=prefix)
+    _add(messages, registry, 2)
+    snapshot = deepcopy(messages)
+    hard_messages = deepcopy(messages[:4])
+
+    normal = compact_window(
+        messages,
+        registry,
+        question=QUESTION,
+        bindings={"c1": ["E1"], "c2": ["E2"]},
+        trigger_chars=1000,
+        budget=5000,
+    )
+    hard = compact_window(
+        hard_messages, registry, question=QUESTION, bindings={"c1": ["E1"]}, budget=900
+    )
+    assert messages == snapshot
+    assert hard_messages == snapshot[:4]
+    assert "c2" not in normal.state["summaries"]
+    assert message_chars(hard.messages) <= 900
+    expected = prefix.strip()
+    for window, base in ((normal, messages), (hard, hard_messages)):
+        assert window.changed
+        summary = window.state["summaries"]["c1"]
+        assert expected in summary and "1.27 kPa" in summary
+        assert window.messages[:3] == base[:3]
+        tool_msg = window.messages[3]
+        assert tool_msg["role"] == "tool" and tool_msg.get("tool_call_id") == "c1"
+
+
+def test_long_qualifier_sentence_raises_context_full_instead_of_truncating() -> None:
+    """超长限定句不得被静默截断，预算不足时应抛出 CONTEXT_FULL。"""
+    long_scope = "本结论仅适用于" + "高纯干燥层流工况且排除含水杂质与异常扰动" * 40 + "。"
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "固定规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1, prefix=long_scope)
+    snapshot = deepcopy(messages)
+
+    with pytest.raises(ApiError) as error:
+        compact_window(messages, registry, question=QUESTION, bindings={"c1": ["E1"]}, budget=800)
+    assert error.value.code == ErrorCode.CONTEXT_FULL
+    assert messages == snapshot
+
+    window = compact_window(
+        messages, registry, question=QUESTION, bindings={"c1": ["E1"]}, budget=1600
+    )
+    assert window.changed and message_chars(window.messages) <= 1600
+    assert long_scope in window.state["summaries"]["c1"]
+    assert window.messages[:3] == messages[:3]
+    assert window.messages[3]["role"] == "tool" and window.messages[3].get("tool_call_id") == "c1"
+
+
 def test_visual_data_never_enters_tool_context() -> None:
     """小裁剪由独立视觉通路处理，不能与工具消息并入同一压缩请求。"""
     messages: list[ToolChatMessage] = [
@@ -459,6 +532,7 @@ def _steered_state() -> graph.AgentState:
     prefix = (
         "资源占用和实验条件见附录。" * 20
         + "仅在静置条件下有效，排除剧烈晃动。"
+        + "静置后用偏振镜观察。"
         + "设备在继续运转。" * 30
         + "样品必须避光保存，冷藏会使涂层剥落。"
     )
@@ -481,7 +555,8 @@ def test_applied_focus_reselects_raw_excerpt_only_for_dispatch() -> None:
     state = _steered_state()
     before = deepcopy(state)
     cached = state["window"]["summaries"]["c1"]
-    assert "静置" not in cached and "避光" not in cached
+    assert "仅在静置条件下有效，排除剧烈晃动。" in cached
+    assert "偏振镜" not in cached and "避光" not in cached
     for instructions in (
         [],
         ["继续"],
@@ -493,7 +568,8 @@ def test_applied_focus_reselects_raw_excerpt_only_for_dispatch() -> None:
         assert graph._model_view(state, instructions).messages[2]["content"] == cached
     first = "请关注静置条件，禁止写笔记"
     second = "改查避光保存要求"
-    assert "排除剧烈晃动" in str(graph._model_view(state, [first]).messages[2])
+    first_summary = str(graph._model_view(state, [first]).messages[2])
+    assert "偏振镜" in first_summary and "排除剧烈晃动" in first_summary
     view = graph._model_view(state, [first, second, "继续"])
     summary = view.messages[2]["content"] or ""
     assert all(

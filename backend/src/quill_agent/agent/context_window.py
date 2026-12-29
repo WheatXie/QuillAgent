@@ -144,16 +144,45 @@ def restore_observation(
     return body
 
 
-def _quantities(text: str) -> list[str]:
-    """在原文提取数值邻域，重叠则合并。保留正负号、条件与原单位，不做换算。"""
-    spans: list[tuple[int, int]] = []
-    for match in re.finditer(r"\d+(?:[.,]\d+)*", text):
-        start = max(0, match.start() - 28)
-        end = min(len(text), match.end() + 32)
-        if spans and start <= spans[-1][1]:
-            start = spans.pop()[0]
-        spans.append((start, end))
-    return [text[start:end] for start, end in spans]
+_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_SENTENCE_END = re.compile(
+    r"(?:[。！？!?]+|(?<!\.)(?<!\b(?:e\.g|i\.e))\.(?!\.|\d|(?<=\be\.)g\.|(?<=\bi\.)e\.))"
+    r"[\"'\u201d\u2019)\]\uff09]{0,3}|\r?\n+",
+    re.IGNORECASE,
+)
+_QUALIFIER_PATTERNS = (
+    r"仅适用|只适用|不适用|适用范围|不包括|不纳入|排除|除外|仅当|仅限于|只限于|局限于|仅在|仅针对|不成立",
+    r"\b(?:appl(?:y|ies)|applicable)\s+only\s+to\b",
+    r"\bonly\s+(?:appl(?:y|ies)|applicable)\s+to\b",
+    r"\b(?:does|do)\s+not\s+apply\b",
+    r"\bnot\s+(?:applicable|valid|included|suitable\s+for|intended\s+for)\b",
+    r"\b(?:valid\s+only|only\s+valid)\s+(?:for|when|if|in|under)\b",
+    r"\b(?:invalid\s+for|inapplicable|(?:limited|restricted)\s+to)\b",
+    r"\b(?:only\s+(?:when|if)|exclud(?:ed|es|ing)|except\s+(?:for|when))\b",
+)
+_QUALIFIER_RE = re.compile("|".join(_QUALIFIER_PATTERNS), re.IGNORECASE)
+
+
+def _protected_spans(text: str) -> list[str]:
+    """提取数值邻域与范围限定/排除原句，按原文顺序合并重叠区间。"""
+    spans = [
+        (max(0, m.start() - 28), min(len(text), m.end() + 32)) for m in _NUMBER_RE.finditer(text)
+    ]
+    pos = 0
+    for sep in _SENTENCE_END.finditer(text):
+        end = sep.end()
+        if _QUALIFIER_RE.search(text, pos, end):
+            spans.append((pos, end))
+        pos = end
+    if pos < len(text) and _QUALIFIER_RE.search(text, pos):
+        spans.append((pos, len(text)))
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return [text[start:end].strip() for start, end in merged]
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,7 +269,7 @@ class _Projection:
             if excerpt:
                 rendered.append(excerpt)
             rendered.extend(
-                "…" + span + "…" for span in _quantities(content) if span not in excerpt
+                "…" + span + "…" for span in _protected_spans(content) if span not in excerpt
             )
         if separator:
             rendered.append(separator + footer)
