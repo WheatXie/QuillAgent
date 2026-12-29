@@ -52,16 +52,16 @@ function steeringStatusMeta(entry: SteeringEntry): {
     case "received":
       return {
         label: "已接收 · 待下一步",
-        title: "服务端已收到追加指令，等待下一步模型请求纳入",
+        title: "已收到追加指令，等待下一步处理",
         tone: "accent",
       };
     case "applied":
       return {
-        label: entry.step != null ? `已纳入第 ${entry.step} 步` : "已纳入请求",
+        label: entry.step != null ? `已纳入第 ${entry.step} 步` : "已纳入本轮判断",
         title:
           entry.step != null
-            ? `已纳入第 ${entry.step} 步模型请求，不代表模型必然照做`
-            : "已纳入后续模型请求，不代表模型必然照做",
+            ? `已纳入第 ${entry.step} 步的判断，不代表操作已完成`
+            : "已纳入本轮判断，不代表操作已完成",
         tone: "success",
       };
     case "unapplied":
@@ -69,7 +69,7 @@ function steeringStatusMeta(entry: SteeringEntry): {
         label: entry.missing_sequence
           ? `缺少第 ${entry.missing_sequence} 条，未采用`
           : "结束未采用",
-        title: "本轮结束前未能纳入模型请求",
+        title: "本轮已结束，未采用这条追加指令",
         tone: "warning",
       };
     case "failed":
@@ -101,7 +101,13 @@ function InlineSteeringItem({
     <div className={s.steeringRow} data-status={entry.status}>
       <div className={s.steeringHead}>
         <span className={s.steeringLead}>追加</span>
-        <span className={s.steeringState} data-tone={meta.tone} title={meta.title} role="status">
+        <span
+          className={s.steeringState}
+          data-tone={meta.tone}
+          title={meta.title}
+          role="status"
+          aria-label={entry.status === "applied" ? meta.title : undefined}
+        >
           {meta.label}
         </span>
         {entry.sequence !== undefined ? (
