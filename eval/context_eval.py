@@ -4,6 +4,7 @@
 """
 
 import argparse
+import hashlib
 import json
 import re
 from collections.abc import Sequence
@@ -178,10 +179,12 @@ def _grade(
     }
 
 
-def compare() -> dict[str, Any]:
+def compare(*, qa: bool = False) -> dict[str, Any]:
     """在每一道题上分别比较等输入下的成本与可见证据。"""
-    dataset = parse_dataset(json.loads(DATASET.read_text(encoding="utf-8")))
-    snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    benchmark = DATASET.read_bytes()
+    dataset = parse_dataset(json.loads(benchmark))
+    tools = SNAPSHOT.read_bytes()
+    snapshot = json.loads(tools)
     questions = {q.id: q for q in dataset.questions}
     result = {}
     for policy in POLICIES:
@@ -223,6 +226,11 @@ def compare() -> dict[str, Any]:
             },
             "questions": rows,
         }
+    if qa:
+        result["inputs"] = {
+            "dataset_sha256": hashlib.sha256(benchmark).hexdigest(),
+            "tools_sha256": hashlib.sha256(tools).hexdigest(),
+        }
     return result
 
 
@@ -230,7 +238,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--qa-stdout", action="store_true")
     args = parser.parse_args()
-    artifact = compare()
+    artifact = compare(qa=args.qa_stdout)
     if args.qa_stdout:
         print(json.dumps(artifact))
         raise SystemExit(0)

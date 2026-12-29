@@ -168,6 +168,18 @@ import json, re, sys
 from itertools import groupby
 from pathlib import Path
 
+def redacted_failure(*_):
+    print("invalid replay input",file=sys.stderr)
+
+sys.excepthook = redacted_failure
+if len(sys.argv) != 3:
+    raise ValueError
+q_map = json.load(sys.stdin)
+snap = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+if not isinstance(q_map, dict) or not q_map or q_map.keys() != snap["questions"].keys():
+    raise ValueError
+if not all(isinstance(q, str) and q.strip() for q in q_map.values()):
+    raise ValueError
 src = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(src))
 import quill_agent.agent.graph as g
@@ -178,8 +190,6 @@ if not loaded.is_relative_to(src):
     raise RuntimeError(f"旧版隔离导入失败：{loaded}")
 
 fid_re = re.compile(r"^- file_id=(\S+)", re.MULTILINE)
-snap = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-q_map = json.loads(sys.argv[3])
 sys_prompt = g._build_system_prompt("project", None, None)
 rows = {}
 for qid, case in snap["questions"].items():
@@ -208,7 +218,7 @@ for qid, case in snap["questions"].items():
                 tot_id += len(ids)
                 vis_id += sum(fid in (m.get("content") or "") for fid in ids)
     rows[qid] = {
-        "final_messages": msgs,
+        "final_messages": [m if m["role"]=="tool" else {"role":m["role"]} for m in msgs],
         "counters": {
             "peak_tool_chars": peak, "aliases": 0, "anchor_marks": 0, "anchor_note_steps": 0,
             "limit_truncated_steps": 0, "tool_chars": vol, "approx_tokens": tok,
@@ -303,14 +313,14 @@ def _replay_legacy_commit(
                 _LEGACY_WORKER,
                 str(src_root),
                 str(tools_path),
-                json.dumps(dict(questions_text), ensure_ascii=False),
             ],
+            input=json.dumps(dict(questions_text), ensure_ascii=False),
             capture_output=True,
             text=True,
             check=False,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"旧版隔离子进程重放失败：{proc.stderr.strip()}")
+            raise RuntimeError(f"旧版隔离子进程重放失败，退出码 {proc.returncode}")
         return cast(dict[str, Any], json.loads(proc.stdout))
 
 
@@ -844,9 +854,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.verify_snapshot is not None:
         _require_file(args.verify_snapshot, "冻结数字复算记录")
-        payload = verify_snapshot(
-            json.loads(args.verify_snapshot.read_text(encoding="utf-8")), dataset_path=args.dataset
-        )
+        raw = args.verify_snapshot.read_bytes()
+        payload = verify_snapshot(json.loads(raw), dataset_path=args.dataset)
+        payload["snapshot_sha256"] = hashlib.sha256(raw).hexdigest()
     else:
         payload = run_paired_eval(
             dataset_path=args.dataset, tools_path=args.tools, old_commit=args.old_commit
