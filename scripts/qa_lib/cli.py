@@ -190,6 +190,11 @@ def _badcase_args(p_cases: argparse.ArgumentParser) -> None:
 def _evidence_args(sub: argparse._SubParsersAction) -> None:
     p_attach = sub.add_parser("attachments", help="只读核验所选子集的附件一致性")
     p_attach.add_argument("summary_path", type=Path)
+    p_attach.add_argument(
+        "--require-chunk-stages",
+        action="store_true",
+        help="要求切块脱敏凭据，复核题次计划与指标，仅供审计",
+    )
     p_attach.add_argument("--json", action="store_true", help="以 JSON 输出")
 
     p_accept = sub.add_parser("acceptance", help="离线全套四项验收，退出 0 仅表示离线通过")
@@ -379,7 +384,7 @@ def _strict_compare(target: Path, baseline: Path) -> dict[str, Any]:
 
 
 def _handle_attachments(args: argparse.Namespace) -> int:
-    result = verify_attachments(args.summary_path)
+    result = verify_attachments(args.summary_path, require_chunk_stages=args.require_chunk_stages)
     if args.json:
         _print_json(result)
     else:

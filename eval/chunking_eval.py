@@ -38,6 +38,7 @@ for _path in (EVAL_DIR, _BACKEND_SRC):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+from chunk_stage_signals import stage_signals  # noqa: E402
 from papers import PAPERS  # noqa: E402 引导 eval 目录路径后导入
 from quill_agent.blocks import BlocksDoc, upgrade_doc  # noqa: E402 引导仓库源码路径后导入
 from quill_agent.chunking import (  # noqa: E402 引导仓库源码路径后导入
@@ -1497,10 +1498,14 @@ def run_stage_truncated(
     )
 
 
+def _artifact_bytes(payload: object) -> bytes:
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
 def _write_json(path: Path, payload: object) -> None:
     """以 UTF-8 格式化写入 JSON 产物。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_bytes(_artifact_bytes(payload))
 
 
 def chunks_artifact_to_dict(artifact: ChunksArtifact) -> dict[str, object]:
@@ -1556,8 +1561,7 @@ def chunks_artifact_to_dict(artifact: ChunksArtifact) -> dict[str, object]:
 
 def chunks_artifact_to_bytes(artifact: ChunksArtifact) -> bytes:
     """返回与旧 chunks.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
-    payload = chunks_artifact_to_dict(artifact)
-    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    return _artifact_bytes(chunks_artifact_to_dict(artifact))
 
 
 def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
@@ -1737,8 +1741,7 @@ def truncated_artifact_to_dict(artifact: TruncatedArtifact) -> dict[str, object]
 
 def truncated_artifact_to_bytes(artifact: TruncatedArtifact) -> bytes:
     """返回与旧 truncated_context.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
-    payload = truncated_artifact_to_dict(artifact)
-    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    return _artifact_bytes(truncated_artifact_to_dict(artifact))
 
 
 def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
@@ -1996,9 +1999,10 @@ def _run_single_strategy(
     token_budget: int,
     top_n: int,
     from_stage: StageName,
-    persist: bool,
+    audit: dict[Strategy, object] | None,
 ) -> ScoredArtifact:
     """按指定起始阶段执行或重放单个策略的四段管线。"""
+    persist = audit is None
     start_idx = STAGE_ORDER.index(from_stage)
     chunks_path = strategy_dir / "chunks.json"
     retrieved_path = strategy_dir / "retrieved.json"
@@ -2027,8 +2031,12 @@ def _run_single_strategy(
         truncated_art = load_truncated_artifact(truncated_path)
 
     scored_art = score_strategy(dataset, chunks_art, retrieved_art, truncated_art)
-    if persist:
+    if audit is None:
         save_scored_artifact(scored_path, scored_art)
+    else:
+        audit[strategy] = stage_signals(
+            chunks_art, retrieved_art, truncated_art, scored_art, estimate_tokens
+        )
     return scored_art
 
 
@@ -2047,6 +2055,7 @@ def run_pipeline(
     """单跑保留阶段重放文件，QA 模式只向管道输出汇总。"""
     if qa_stdout and from_stage != "chunks":
         raise ValueError("QA 模式须从切块开始，不读取已有阶段文件")
+    audit: dict[Strategy, object] = {}
     results: dict[Strategy, ScoredArtifact] = {}
     for strategy in strategies:
         results[strategy] = _run_single_strategy(
@@ -2057,7 +2066,7 @@ def run_pipeline(
             token_budget=token_budget,
             top_n=top_n,
             from_stage=from_stage,
-            persist=not qa_stdout,
+            audit=audit if qa_stdout else None,
         )
 
     effective_budget = next(iter(results.values())).token_budget if results else token_budget
@@ -2082,6 +2091,7 @@ def run_pipeline(
             json.dumps(
                 {
                     **summary_payload,
+                    "stage_signals": audit,
                     "dataset": dataset_path.name,
                     **input_fingerprints(dataset_path, runs_dir),
                     "parent_target_chars": PARENT_TARGET_CHARS,
