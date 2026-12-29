@@ -94,21 +94,24 @@ def _count_review(counters: Record, review: Record | None) -> None:
     )
 
 
-def _character_values(group: str, projection: Record) -> Record:
-    if group == "18.tools":
+def _measurements(group: str, projection: Record) -> Record:
+    """只提取本次实际记录的计数，缺项不补零。"""
+    values = {}
+    signals = projection.get("signals")
+    if group in {"18.tools", "18.skill"}:
         usage = projection.get("usage")
-        value = _integer(usage.get("input_chars")) if isinstance(usage, dict) else None
-        return {"input_chars": value} if value is not None else {}
-    if group == "19.compression":
-        signals = projection.get("signals")
-        if isinstance(signals, dict):
-            raw_chars = _integer(signals.get("raw_chars"))
-            context_chars = _integer(signals.get("context_chars"))
-            return {
-                **({"input_chars": raw_chars} if raw_chars is not None else {}),
-                **({"context_chars": context_chars} if context_chars is not None else {}),
-            }
-    return {}
+        if isinstance(usage, dict):
+            values["input_chars"] = _integer(usage.get("input_chars"))
+    if isinstance(signals, dict):
+        if group == "19.compression":
+            values["input_chars"] = _integer(signals.get("raw_chars"))
+            values["context_chars"] = _integer(signals.get("context_chars"))
+        elif group == "18.skill":
+            values["scope_delta"] = _integer(signals.get("scope_delta"))
+            if (attached := signals.get("skill_attached")) is not None:
+                _require(type(attached) is bool)
+                values["skill_attached"] = int(attached)
+    return {key: value for key, value in values.items() if value is not None}
 
 
 def _arm_counts(
@@ -126,23 +129,22 @@ def _arm_counts(
         "mechanism_mismatches": 0,
         "negative_control_errors": 0,
     }
-    char_totals: dict[str, int] = {}
-    char_counts: dict[str, int] = {}
+    totals: dict[str, int] = {}
+    measured: dict[str, int] = {}
     for case_key in sorted(cases):
         observation = observations[(case_key, arm)]
-        review = reviews.get((case_key, arm))
-        _count_review(
-            counters,
-            review if observation.get("attempt_state") == "projected" else None,
-        )
+        # _index_reviews 仅接受有投影的记录。适配器错误仍计入缺失。
+        _count_review(counters, reviews.get((case_key, arm)))
+        if group == "19.compression" and observation.get("attempt_state") == "adapter_error":
+            counters["adapter_errors"] = counters.get("adapter_errors", 0) + 1
         projection = observation.get("projection")
         if isinstance(projection, dict):
-            for name, value in _character_values(group, projection).items():
-                char_totals[name] = char_totals.get(name, 0) + value
-                char_counts[name] = char_counts.get(name, 0) + 1
-    for name, count in char_counts.items():
+            for name, value in _measurements(group, projection).items():
+                totals[name] = totals.get(name, 0) + value
+                measured[name] = measured.get(name, 0) + 1
+    for name, count in measured.items():
         if count == counters["total"]:
-            counters[name] = char_totals[name]
+            counters[name] = totals[name]
     _require(sum(counters[key] for key in ("passed", "failed", "missing")) == counters["total"])
     return counters
 

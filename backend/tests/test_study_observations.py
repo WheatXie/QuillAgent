@@ -175,7 +175,7 @@ def test_catalog_append(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_runtime_observation_catalog_is_fixed_to_nine_experiments() -> None:
-    """Nine grouped experiments preserve all fourteen admitted batch sources."""
+    """Nine grouped experiments preserve all fifteen admitted batch sources."""
     keys = {
         "tools95-fbb5b85-b3d77cc",
         "skill95-fbb5b85",
@@ -188,8 +188,8 @@ def test_runtime_observation_catalog_is_fixed_to_nine_experiments() -> None:
         "collaboration100-c48f7ff-c7a8527",
     }
     selected = {key: OBSERVATIONS[key] for key in keys}
-    assert sum(len(experiment.files) for experiment in selected.values()) == 14
-    assert all("b0f0145" not in " ".join(experiment.files) for experiment in selected.values())
+    assert sum(len(experiment.files) for experiment in selected.values()) == 15
+    assert selected["compression96-c48f7ff-b3d77cc"].files[1] == "runtime96-b0f0145/19-compression-02/batch.json"
     assert all("runtime98-21aae93" not in " ".join(experiment.files) for experiment in selected.values())
     assert OBSERVATIONS["memory97-c48f7ff-4f98203"].topic == "memory"
     assert OBSERVATIONS["steering98-b3d77cc"].node == "steering-delivery"
@@ -335,6 +335,41 @@ def test_skill_missing_reviews_are_not_rendered_as_zero_success_rate() -> None:
     )
     values = [row["value"] for row in experiment.view(result)["readings"]]
     assert values == ["通过 0 · 失败 0 · 缺失 4 / 4"] * 2
+
+
+def test_skill_signals_require_complete_coverage_independently_of_reviews() -> None:
+    """仅累计四次均有记录的字段，人工风格评审仍然缺失。"""
+    experiment = OBSERVATIONS["skill95-fbb5b85"]
+    batch = _runtime_batch("18.skill", ("off", "on"), status="missing_unknown")
+    for i, row in enumerate(batch["observations"]):
+        row["projection"]["signals"] = {"skill_attached": i % 2 == 0, "scope_delta": 1}
+    signals = batch["observations"][0]["projection"]["signals"]
+    del signals["skill_attached"]
+    hashes = dict.fromkeys(experiment.files, "f" * 64)
+    result = experiment.project(batch, hashes=hashes)
+    off, on = result["batch_0"].values()
+    assert "skill_attached" not in off and off["scope_delta"] == 4
+    assert on["missing"] == 4 and on["input_chars"] == 46
+    assert [row["value"] for row in experiment.view(result)["readings"][1::2]] == ["缺测", "2/4"]
+    signals["skill_attached"] = 1
+    with pytest.raises(ValueError, match="binding"):
+        experiment.project(batch, hashes=hashes)
+
+
+def test_compression_adapter_errors_are_unscored_with_unknown_usage() -> None:
+    """适配器整臂出错时不显示零分或零消耗。"""
+    experiment = OBSERVATIONS["compression96-c48f7ff-b3d77cc"]
+    arms = ("rolling", "protected", "clear_only", "raw")
+    valid = _runtime_batch("19.compression", arms)
+    errors = _runtime_batch("19.compression", arms)
+    errors["reviewed_observations"] = []
+    for row in errors["observations"]:
+        row.update(attempt_state="adapter_error", projection=None)
+    result = experiment.project(
+        valid, errors, valid, hashes=dict.fromkeys(experiment.files, "f" * 64)
+    )
+    rows = experiment.view(result)["readings"][4:8]
+    assert [(row["value"], row["note"]) for row in rows] == [("适配器错误 4 次", "未评分，消耗未知")] * 4
 
 
 def test_selection_pairing() -> None:
