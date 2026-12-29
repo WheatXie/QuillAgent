@@ -1,10 +1,12 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { createElement, useContext, useEffect, useId, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, Copy, Download, Lock, RotateCcw, Trash2, X } from "lucide-react";
 import { api, ApiFailure, type ResearchContext, type ResearchRun, type RunDetail } from "@/api";
 import { AgentTimeline } from "@/components/arc/agent-timeline/agent-timeline";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import { markFor } from "./modelMarks";
+import { timelineRun } from "./timelineRun";
 import {
   attention,
   diagnostic,
@@ -67,6 +69,7 @@ export interface TimelineTurnData {
   calls: PublicToolCall[];
   team?: Team;
   resumed?: boolean;
+  modelId?: string;
   live: boolean;
   stopped: boolean;
   stopping: boolean;
@@ -307,6 +310,32 @@ export function TimelineFloat({
     ) ??
     steps.at(-1);
 
+  const chartLive = Boolean(active && !stale);
+  const rawModelId = turnData?.modelId?.trim();
+  const strippedModelId = rawModelId?.replace(/^cn:/i, "");
+  const displayModel =
+    rawModelId &&
+    strippedModelId &&
+    rawModelId.length <= 64 &&
+    /^[A-Za-z0-9][A-Za-z0-9.:_/-]*$/.test(strippedModelId) &&
+    strippedModelId.toLowerCase() !== "local" &&
+    !/^(?:sk|pk|rk)[-_]/i.test(strippedModelId) &&
+    !/^AIza/.test(strippedModelId)
+      ? strippedModelId
+      : undefined;
+
+  const chartRun = detail ? timelineRun(steps, duration, chartLive) : null;
+  if (chartRun) {
+    chartRun.title = `${modeTitle(current?.mode)} · ${steps.length} 步`;
+    const startedAt = chartLive && detail?.started_at ? Date.parse(detail.started_at) : Number.NaN;
+    if (Number.isFinite(startedAt)) chartRun.startedAt = startedAt;
+    const leadAgent = chartRun.agents[0];
+    if (displayModel && leadAgent) {
+      leadAgent.model = displayModel;
+      leadAgent.mark = createElement(markFor(displayModel));
+    }
+  }
+
   const showAdvanced = advancedFor === targetKey;
   const showDeleteConfirm = confirmDeleteFor === targetKey;
   const deletableRun = offline ? targetRun : current;
@@ -362,6 +391,80 @@ export function TimelineFloat({
   }
 
   const instant = { duration: 0 } as const;
+  const hasDetails = Boolean(usageText || team || steps.length > 0);
+
+  function moveStep(
+    event: { key: string; preventDefault: () => void; currentTarget: HTMLButtonElement },
+    index: number,
+  ) {
+    const last = steps.length - 1;
+    const nextIndex =
+      event.key === "ArrowDown"
+        ? Math.min(index + 1, last)
+        : event.key === "ArrowUp"
+          ? Math.max(index - 1, 0)
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : -1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    const targetButton = event.currentTarget
+      .closest("ol")
+      ?.querySelectorAll<HTMLButtonElement>("button")[nextIndex];
+    const targetStep = steps[nextIndex];
+    if (targetButton && targetStep) {
+      targetButton.focus();
+      setSelection({ targetKey, stepId: targetStep.id });
+    }
+  }
+
+  const detailsBody = hasDetails ? (
+    <>
+      {usageText ? <p className={s.usageText}>{usageText}</p> : null}
+      {team ? (
+        <TeamSummary
+          className={s.teamStrip}
+          team={team}
+          timing={timing}
+          receipt={!detail && (!targetRun || fetchFailed)}
+          previous={previousTeam}
+        />
+      ) : null}
+      {steps.length > 0 ? (
+        <ol className={s.stepList} aria-label="逐步执行过程">
+          {steps.map((step, index) => {
+            const pinned = selectedId === step.id;
+            return (
+              <li key={step.id} className={s.stepItem}>
+                <button
+                  type="button"
+                  className={s.stepButton}
+                  aria-pressed={pinned}
+                  data-active={selectedStep?.id === step.id ? "true" : undefined}
+                  data-status={step.status}
+                  onClick={() => setSelection({ targetKey, stepId: pinned ? null : step.id })}
+                  onKeyDown={(event) => moveStep(event, index)}
+                >
+                  <span className={s.stepIndex} aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span className={s.stepLabel}>{step.label}</span>
+                  <span className={s.stepMeta}>
+                    <span className={s.stepStatus}>{step.statusLabel}</span>
+                    {step.duration !== null ? (
+                      <span className={s.stepDuration}>{durationLabel(step.duration)}</span>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <DialogPrimitive.Root
@@ -434,9 +537,14 @@ export function TimelineFloat({
                   <div className={s.headerMain}>
                     <div className={s.titleRow}>
                       <DialogPrimitive.Title className={s.title}>任务时间线</DialogPrimitive.Title>
-                      <span className={s.modeTag}>{modeTitle(current?.mode)}</span>
+                      {!chartRun && current?.mode ? (
+                        <span className={s.modeTag}>{modeTitle(current.mode)}</span>
+                      ) : null}
                       {readOnly ? (
-                        <span className={s.readOnlyTag} title="历史记录只读，不可重放或重新审批">
+                        <span
+                          className={s.readOnlyTag}
+                          title="仅回放已记录的过程，不会重新执行或审批"
+                        >
                           <Lock size={11} strokeWidth={1.8} aria-hidden="true" />
                           <span>只读</span>
                         </span>
@@ -449,7 +557,7 @@ export function TimelineFloat({
                       {summaryHeadline ? (
                         <span className={s.headline}>{summaryHeadline}</span>
                       ) : null}
-                      {duration !== null ? (
+                      {!chartRun && duration !== null ? (
                         <span className={s.totalDuration}>{durationLabel(duration)}</span>
                       ) : null}
                     </DialogPrimitive.Description>
@@ -463,36 +571,25 @@ export function TimelineFloat({
                   </DialogPrimitive.Close>
                 </header>
 
-                <div className={s.overview}>
-                  <div className={s.overviewRow}>
-                    <span>{steps.length > 0 ? `共 ${steps.length} 步` : "暂无细分步骤"}</span>
-                    {usageText ? <span className={s.usageText}>{usageText}</span> : null}
+                {steeringSummaryLabel || summary.tone === "waiting" || current?.truncated ? (
+                  <div className={s.overview}>
+                    {steeringSummaryLabel ? (
+                      <p className={s.steeringNote} role="status">
+                        {steeringSummaryLabel}
+                      </p>
+                    ) : null}
+                    {summary.tone === "waiting" ? (
+                      <p className={s.policyNote}>
+                        审批预演与批准/拒绝操作在对话内进行，时间线仅同步状态。
+                      </p>
+                    ) : null}
+                    {current?.truncated ? (
+                      <p className={s.policyNote}>步骤较多，服务端仅保留前段关键节点。</p>
+                    ) : null}
                   </div>
-                  {steeringSummaryLabel ? (
-                    <p className={s.steeringNote} role="status">
-                      {steeringSummaryLabel}
-                    </p>
-                  ) : null}
-                  {summary.tone === "waiting" ? (
-                    <p className={s.policyNote}>
-                      审批预演与批准/拒绝操作在对话内进行，时间线仅同步状态。
-                    </p>
-                  ) : null}
-                  {current?.truncated ? (
-                    <p className={s.policyNote}>步骤较多，服务端仅保留前段关键节点。</p>
-                  ) : null}
-                </div>
+                ) : null}
 
                 <div className={s.scrollArea} tabIndex={-1}>
-                  {team ? (
-                    <TeamSummary
-                      className={s.teamStrip}
-                      team={team}
-                      timing={timing}
-                      receipt={!detail && (!targetRun || fetchFailed)}
-                      previous={previousTeam}
-                    />
-                  ) : null}
                   {fetchFailed ? (
                     <div className={s.stateBox} role="alert">
                       <span>读取步骤失败{offline ? "，当前显示本机最后快照" : ""}</span>
@@ -519,19 +616,30 @@ export function TimelineFloat({
                     </p>
                   ) : null}
 
-                  {steps.length > 0 ? (
+                  {chartRun ? (
                     <AgentTimeline
-                      key={targetKey}
-                      steps={steps}
-                      duration={duration}
-                      selectedStep={selectedStep}
-                      onSelect={(stepId, toggle = true) =>
+                      key={`${targetKey}:${active ? "live" : "done"}`}
+                      run={chartRun}
+                      live={chartLive}
+                      onSpanSelect={(span) =>
                         setSelection({
                           targetKey,
-                          stepId: toggle && selectedId === stepId ? null : stepId,
+                          stepId:
+                            span?.id && steps.some((step) => step.id === span.id) ? span.id : null,
                         })
                       }
                     />
+                  ) : null}
+
+                  {detailsBody ? (
+                    chartRun ? (
+                      <details key={targetKey} className={s.details}>
+                        <summary className={s.detailsSummary}>查看步骤与用量</summary>
+                        <div className={s.detailsBody}>{detailsBody}</div>
+                      </details>
+                    ) : (
+                      <div className={s.plainDetails}>{detailsBody}</div>
+                    )
                   ) : null}
                 </div>
 
@@ -669,7 +777,7 @@ export function TimelineFloat({
                       </span>
                     ) : (
                       <span className={s.kbdHint} aria-hidden="true">
-                        ↑↓ 逐项核查 · Esc 关闭
+                        方向键选择 · Esc 关闭
                       </span>
                     )}
                   </div>

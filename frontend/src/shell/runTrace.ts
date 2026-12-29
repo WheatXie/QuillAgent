@@ -193,11 +193,16 @@ function quantitySummary(check: CitationAudit["quantities"]) {
   return "逐句核对 " + checked + " 个数值，" + result + "。数值相同不能证明说法正确。";
 }
 
-export function elapsed(row: ResearchRun | RunNode, now: number | null) {
-  const start = Date.parse(row.started_at);
-  if (now !== null && row.status === "running" && Number.isFinite(start))
-    return Math.max(row.duration_ms, now - start, 0);
-  return row.duration_ms;
+export function elapsed(row: ResearchRun | RunNode, now: number | null): number | null {
+  const dur =
+    typeof row.duration_ms === "number" && Number.isFinite(row.duration_ms) && row.duration_ms >= 0
+      ? row.duration_ms
+      : null;
+  if (row.status === "running" && now !== null && Number.isFinite(now)) {
+    const start = Date.parse(row.started_at);
+    if (Number.isFinite(start)) return Math.max(dur ?? 0, now - start, 0);
+  }
+  return dur;
 }
 
 function offset(run: ResearchRun, node: RunNode) {
