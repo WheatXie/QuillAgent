@@ -896,3 +896,76 @@ def test_compact_rounds_require_registered_codes_and_unique_pairs() -> None:
     ):
         with pytest.raises(ValueError, match="binding"):
             observations._compact_arm([rows[0] | patch, *rows[1:]], scene, "production", 10)
+
+
+def _memory212_fixture() -> tuple[dict, dict, dict[str, str]]:
+    states = ("conflict", "stale", "removed", "first", "other_first", "other_last", "foreign")
+    base = {"accepted": [], "enabled": 1, "history": [], "normalized_bound": 1, "recalled": 0,
+            "receipt": [], "receipt_count": 0, "recent": 0, "rows": 1, "states": {}, "visible": []}
+    variants = {
+        "conflict": {"normalized_bound": 2, "rows": 2}, "removed": {"normalized_bound": 0, "rows": 0},
+        "other_first": {"accepted": ["B"], "receipt": ["B"], "receipt_count": 1, "visible": ["B"]},
+        "other_last": {"accepted": ["B"], "receipt": ["B"], "receipt_count": 1, "visible": ["B"]},
+    }
+    expected = {
+        f"{branch}.{state}": 404 if state == "foreign" else base | variants.get(state, {})
+        for branch in ("revision", "deletion") for state in states
+    }
+    expected["revision.unrelated"] = base | {"accepted": ["K"], "history": ["K"], "receipt": ["K"], "receipt_count": 1, "recent": 1, "visible": ["K"]}
+    reg_hash, result_hash, observer_hash = "a" * 64, "b" * 64, "c" * 64
+    register = {
+        "schema": "source_bound_term.212.v1",
+        "status": "frozen-before-run",
+        "observer_sha256": observer_hash,
+        "design": {"run_count": 1, "model_calls": 0},
+        "expected": expected,
+    }
+    result = {
+        "status": "observed",
+        "registration_sha256": reg_hash,
+        "observer_sha256": observer_hash,
+        "missing": [],
+        "mismatches": [],
+        "observed": json.loads(json.dumps(expected)),
+    }
+    paths = (
+        "eval/runs/folio-20261229/memory212-bc1f4c8/register.json",
+        "eval/runs/folio-20261229/memory212-bc1f4c8/results.json",
+    )
+    hashes = {paths[0]: reg_hash, paths[1]: result_hash}
+    return register, result, hashes
+
+
+def test_memory212_projection_counts_registered_lifecycle_boundaries() -> None:
+    """Project branch boundaries and reject source or type mismatches."""
+    register, result, hashes = _memory212_fixture()
+    experiment = OBSERVATIONS["memory212-bc1f4c8"]
+    projected = experiment.project(register, result, hashes=hashes)
+    assert projected == {
+        "checkpoints": 15,
+        "revision_checkpoints": 8,
+        "deletion_checkpoints": 7,
+        "conflict_no_injection": 2,
+        "current_source_stale_no_injection": 2,
+        "explicit_forget_cleared": 2,
+        "unrelated_revision_unaffected": 1,
+        "same_key_alias_normalized": 2,
+        "other_project_views": 4,
+        "cross_project_refused": 2,
+    }
+    view = OBSERVATIONS["memory212-bc1f4c8"].view(projected)
+    assert view["readings"][0]["value"] == "15 项"
+    assert "不代表独立问题数" in view["scope"]
+    for invalid in ("hash", "missing", "bool", "value"):
+        changed = json.loads(json.dumps(result))
+        changed_hashes = dict(hashes)
+        if invalid == "hash":
+            changed["registration_sha256"] = "d" * 64
+        elif invalid == "missing":
+            del changed["observed"]["revision.conflict"]
+        elif invalid == "bool":
+            changed["observed"]["revision.conflict"]["enabled"] = True
+        else:
+            changed["observed"]["revision.conflict"]["enabled"] = 2
+        with pytest.raises(ValueError, match="binding"):
+            experiment.project(register, changed, hashes=changed_hashes)
