@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses, reading, tracing
+from quill_agent.agent import pauses, reading, tracing, vision
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
@@ -56,6 +56,7 @@ from quill_agent.parse import load_blocks
 from quill_agent.reading_doc import SourceLocator
 from quill_agent.retrieval.hybrid import PgHybridRetriever, has_searchable_chunks
 from quill_agent.retrieval.protocol import RetrievedChunk, SearchRequest, SearchResult
+from quill_agent.studio import source
 
 from . import retrieval
 
@@ -1328,6 +1329,7 @@ class _AgentRunContext:
     user_refs: list[schemas.MessageRef]
     receipt: schemas.ResearchContext
     scope: pauses.RunScope
+    local_reply: str | None = None
 
     def checkpoints(self) -> CheckpointHooks:
         """断点随会话记忆开关启用。执行审批操作前始终核对来源。"""
@@ -1414,12 +1416,46 @@ def _attach_sources(
     if paper:
         receipt["file_revision"] = paper.parse_revision
     if snapshot and snapshot.payload:
-        initial["reading_payload"] = snapshot.payload
-        initial["explain_marks"] = snapshot.explain
+        if not snapshot.visual:
+            initial["reading_payload"] = snapshot.payload
+            initial["explain_marks"] = snapshot.explain
         receipt["reading_marks"] = snapshot.marks
         receipt["reading_stamp"] = snapshot.stamp
         receipt["reading_chars"] = len(snapshot.payload)
         receipt["reading_truncated"] = snapshot.truncated
+
+
+async def _graph_for_turn(
+    initial: AgentState,
+    project_id: str,
+    snapshot: reading.Snapshot | None,
+    settings: ModelSettings,
+) -> tuple[ResearchGraph, str | None]:
+    """授权不传给工具或协作者，未获授权的图像问题本地回答。"""
+    tool_ctx = ToolContext(
+        project_id=project_id,
+        session_factory=SessionFactory,
+        derived_dir=DERIVED_DIR,
+        retriever_factory=_build_retriever,
+        reading=replace(snapshot, visual=None) if snapshot and snapshot.visual else snapshot,
+    )
+    if not snapshot or not snapshot.visual:
+        return _build_agent_graph(tool_ctx, settings), None
+    if isinstance(snapshot.visual, str):
+        return _build_agent_graph(tool_ctx, settings), snapshot.visual
+    if not settings.supports_vision:
+        return _build_agent_graph(tool_ctx, settings), vision.NO_CAPABILITY
+    async with SessionFactory() as db:
+        file = await reading.recheck(db, project_id, snapshot)
+        path = await source.pdf_path(db, file)
+    initial["explain_marks"] = "crop"
+    initial["team"] = False
+    graph = build_research_graph(
+        tool_ctx=tool_ctx,
+        settings=settings,
+        model_caller=vision.Once(path, snapshot.source_hash, snapshot.visual),
+    )
+    return graph, None
 
 
 @tracing.span("prepare")
@@ -1440,17 +1476,10 @@ async def _prepare_agent_run(
         tracing.pause_available()
     # 选择器只收问题片段，在读取历史的事务结束后调用。
     restored = scope.pause.payload if scope.pause and choice.resume_id else {}
-    if "step" not in restored:
+    if "step" not in restored and not (choice.snapshot and choice.snapshot.visual):
         memory = await _select_agent_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
-    )
-    tool_ctx = ToolContext(
-        project_id=project_id,
-        session_factory=SessionFactory,
-        derived_dir=DERIVED_DIR,
-        retriever_factory=_build_retriever,
-        reading=choice.snapshot,
     )
     cfg = AgentRunConfig(
         project_id=project_id,
@@ -1472,6 +1501,7 @@ async def _prepare_agent_run(
         initial["completed_step"] = restored["step"]
         initial["recalled_questions"] = _restore_questions(memory, receipt["recalled_ids"])
     _attach_sources(initial, receipt, paper, choice.snapshot)
+    graph, local_reply = await _graph_for_turn(initial, project_id, choice.snapshot, settings)
     if selected.names:
         receipt["skills"] = list(selected.names)
     if selected.skipped:
@@ -1479,7 +1509,8 @@ async def _prepare_agent_run(
     if choice.resume_id:
         receipt["resumed_steps"] = int(restored.get("step", {}).get("step_count", 0))
     return _AgentRunContext(
-        graph=_build_agent_graph(tool_ctx, settings),
+        graph=graph,
+        local_reply=local_reply,
         thread_id=f"{session_id}:{new_id()}",
         initial_input=dict(initial),
         first_turn=first_turn,
@@ -1619,6 +1650,13 @@ async def _drive_agent_loop(
     ctx: _AgentRunContext,
 ) -> AsyncGenerator[dict[str, object]]:
     """驱动 stream_agent_run，支持同连接内一次或多次人工审批挂起与恢复。"""
+    if ctx.local_reply:
+        async with aclosing(
+            _emit_agent_final(session_id, content, ctx, {"answer": ctx.local_reply})
+        ) as events:
+            async for event in events:
+                yield event
+        return
     initial_input: Mapping[str, Any] | None = ctx.initial_input
     resume_decision: Mapping[str, Any] | None = None
 
