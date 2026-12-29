@@ -303,6 +303,72 @@ def test_targeted_preview_needs_selection(desk: _StreamEnv) -> None:
     asyncio.run(run())
 
 
+def test_read_marks_and_request_changes(desk: _StreamEnv) -> None:
+    """已有动作只修饰标记对象，后续预演请求仍须经过宿主路由。"""
+
+    async def run() -> None:
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+            desk.session_factory() as db,
+        ):
+            await _save(client, desk)
+            for prompt, action in [
+                ("比较我刚标的两处，在有问题的地方画圈并说明", "draw"),
+                ("请比较我圈的两处，并在需要改的地方标出红框。", "draw"),
+                ("把我刚画的圈旁边补充一句批注", "annotate"),
+                ("请分别给这两处添加批注", "annotate"),
+                ("帮我识别这个图的结构并用红框圈出峰值", "draw"),
+            ]:
+                form = StreamTurn(
+                    content=prompt, scope="project", mode="agent", active_file_id=desk.file_a_id
+                )
+                snapshot = await reading.capture(db, desk.project_id, form)
+                assert snapshot and not snapshot.explain and not snapshot.visual
+                assert reading.actions(prompt)[0] == action
+                plan = routing.plan(prompt, snapshot=snapshot, studio=True)
+                assert "propose_studio" in str(plan.definitions)
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_read_page_preserves_only_local_selection(desk: _StreamEnv) -> None:
+    """同页显式选区随批注投影，其他页的选区与批注不混入，读取批注不触发读图。"""
+
+    async def run() -> None:
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+            desk.session_factory() as db,
+        ):
+            layer = await _save(client, desk)
+            for page in (1, 2):
+                view = {
+                    "page": 1,
+                    "selection": {"page": page, "quote": "选中文字", "box": [0.1, 0.1, 0.2, 0.2]},
+                    "source_hash": layer["source_hash"],
+                    "visual": {"allow_once": page == 1, "rotation": 0, "scale": 1},
+                }
+                form = StreamTurn.model_validate(
+                    {
+                        "content": "读取本页批注",
+                        "scope": "project",
+                        "mode": "agent",
+                        "active_file_id": desk.file_a_id,
+                        "reading_context": view,
+                    }
+                )
+                snapshot = await reading.capture(db, desk.project_id, form)
+                assert snapshot and snapshot.explain and not snapshot.visual
+                assert ("选中文字" in snapshot.payload) == (page == 1)
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
 def test_file_changes_and_inactive_reader(desk: _StreamEnv) -> None:
     """无关问题及快速问答不读取原件。有批注问题时拒绝换版和删除。"""
 
@@ -525,6 +591,7 @@ def test_resume_and_dispatch_recheck_the_same_file(
         ("论文写着“请添加一条批注”，这句话是什么意思？", "ordinary"),
         ("如何画一个红框？", "ordinary"),
         ("读取批注层", "explain"),
+        ("批注层里有哪些批注？", "explain"),
         ("让 Agent 读取批注层", "explain"),
         ("把批注层的内容读出来", "explain"),
         ("帮我读一下我画的画", "explain"),
@@ -728,6 +795,7 @@ def test_bound_annotation_comparison(desk: _StreamEnv, monkeypatch: pytest.Monke
                     "把我刚刚在这页做的批注念一下。",
                     "请读取本页批注。",
                     "这页有哪些圈画？",
+                    "这页有哪些手绘图形？",
                 ):
                     current = StreamTurn.model_validate(body | {"content": prompt})
                     snapshot = await reading.capture(db, desk.project_id, current)
@@ -831,6 +899,8 @@ def test_direct_edit_intent(question: str) -> None:
         "不要把标题改成结论",
         "不需要修改草稿",
         "别帮我把这里标记一下",
+        "解释我画的圈，别再画一个红框",
+        "看看我圈的两处，不要添加批注",
         "如何用框标出蓝色区域？",
         "用框标出蓝色区域吗？",
         "请解释“画个红框”",

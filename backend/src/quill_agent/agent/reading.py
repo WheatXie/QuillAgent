@@ -41,16 +41,17 @@ _ACTION = (
 _DRAWN = rf"{_ACTION}{_QUANTITY}(?:{_SHAPE}|地方|区域|画|内容)?"
 _SUBJECT = rf"{_OWNER}(?:{_QUANTITY}{_MARK}|{_DRAWN})"
 _REQUEST = r"(?:能否|能|可以)?请?(?:帮我)?"
+_READ_KIND = rf"(?:批注层|圈画|手绘图形|{_MARK_NOUN})"
 _READ_OBJECT = (
     rf"{_OWNER}(?:在{_CURRENT}上?)?"
-    rf"(?:(?:做的|写的|加的)?{_QUANTITY}(?:批注层|圈画|{_MARK_NOUN})|{_DRAWN})(?:[里中]?的?内容)?"
+    rf"(?:(?:做的|写的|加的)?{_QUANTITY}{_READ_KIND}|{_DRAWN})(?:[里中]?的?内容)?"
 )
 _READ_VERB = r"(?:读取|读一读|读|念)(?:一下|出来)?"
 _EXPLAIN = re.compile(
     rf"{_REQUEST}(?:让\s*Agent\s*)?(?:只|仅)?(?:"
     rf"(?:(?:解释|比较|对比|总结|概括|梳理|解读|说明|看看|查看|列出)(?:一下)?|{_READ_VERB})"
     rf"{_READ_OBJECT}(?:之间的关系|的区别|的意思)?|[把将]{_READ_OBJECT}{_READ_VERB}|"
-    rf"{_READ_OBJECT}[里中]?有(?:哪些|什么)|{_CURRENT}有(?:哪些|什么){_READ_OBJECT})"
+    rf"{_READ_OBJECT}[里中]?有(?:哪些|什么){_READ_KIND}?|{_CURRENT}有(?:哪些|什么){_READ_OBJECT})"
     r"(?:吗|吧|呢)?(?:[，,](?:不要|不用|无需|别)(?:新增|添加|修改|写入)(?:批注|标记)?)?[。？！?!]*|"
     r"(?:please )?(?:explain|summari[sz]e|compare|describe) (?:my |these |the )?"
     r"(?:annotations?|highlights?|markings?|circled areas?)[?.!]*",
@@ -126,7 +127,7 @@ def actions(question: str, view: schemas.ReadingContext | None = None) -> list[s
     """粗分预演能力，宿主只接受与用户明确要求相符的工具。"""
     instruction = _without_quotes(question)
     if asks_about_marks(question) or re.search(
-        r"不要|不必|不用|不需要|不许|别|禁止|只读|无需|不修改|怎么|如何|是否|原文(?:提到|说|写道)|"
+        r"不要|不必|不用|不需要|不许|(?<![特分区辨识个])别|禁止|只读|无需|不修改|怎么|如何|是否|原文(?:提到|说|写道)|"
         r"\b(?:do not|don't|never)\b",
         instruction,
         re.I,
@@ -149,8 +150,8 @@ def _require_target(view: schemas.ReadingContext, *, box: bool) -> None:
 
 
 def _mark_actions(instruction: str) -> list[str]:
-    if re.search(rf"{_ACTION}|(?:做|写|加)的批注", instruction):
-        return []
+    # 去掉描述既有标记的动词，保留同一句中明确要求的新操作。
+    instruction = re.sub(rf"{_ACTION}|(?:做|写|加)的(?=批注)", "…", instruction)
     if _DRAW.search(instruction):
         return ["draw", "annotate"]
     if _ART.search(instruction):
@@ -346,7 +347,8 @@ async def _read_scope(
         if not view.page:
             raise ApiError(ErrorCode.LAYER_INVALID, "请先打开要读取的页面")
         notes = Notes(items=[m for m in notes.items if m.page == view.page])
-        view = view.model_copy(update={"selection": None})
+        if view.selection and view.selection.page != view.page:
+            view = view.model_copy(update={"selection": None, "visual": None})
     return notes, digest, version, view
 
 
