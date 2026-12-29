@@ -1005,3 +1005,213 @@ def test_edit_cannot_redirect_current_page(
         await desk.engine.dispose()
 
     asyncio.run(run())
+
+
+_KEEP_BLUE = "保留蓝色那个，只改另一处"
+
+
+async def _colored_marks(desk: _StreamEnv, ink: str) -> None:
+    async with _studio_client(desk) as paper:
+        layer = (await paper.post("notes/open")).raise_for_status().json()
+        items = [
+            {
+                "kind": "ellipse",
+                "page": 1,
+                "id": "keep",
+                "ink": "azure",
+                "points": [[0.1, 0.2], [0.3, 0.4]],
+                "text": "保护内容",
+            },
+            {
+                "kind": "box",
+                "page": 1,
+                "id": "change",
+                "ink": ink,
+                "points": [[0.5, 0.3], [0.7, 0.5]],
+                "text": "目标内容",
+            },
+        ]
+        (
+            await paper.put(
+                "notes",
+                json={"version": layer["version"], "content": {"kind": "notes", "items": items}},
+            )
+        ).raise_for_status()
+
+
+def _hold_first_decision(
+    monkeypatch: pytest.MonkeyPatch,
+    update: str,
+    *,
+    allowed: bool,
+    initial: ToolCompletion | None = None,
+    next_action: str = "draw",
+) -> tuple[asyncio.Event, asyncio.Event]:
+    first, release = asyncio.Event(), asyncio.Event()
+    intermediate = next_action in {"list_files", "read_annotations"}
+
+    async def respond(
+        _settings: object,
+        messages: list[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        nonlocal intermediate
+        if not first.is_set():
+            first.set()
+            await release.wait()
+            return initial or (
+                _call("list_files") if allowed else ToolCompletion("完成", "", (), USAGE)
+            )
+        assert messages[-1]["content"] == update
+        offered = {item["function"]["name"]: item["function"] for item in tools or ()}
+        assert ("propose_studio" in offered) is allowed
+        if allowed:
+            props = offered["propose_studio"]["parameters"]["properties"]
+            assert props["action"]["enum"] == ["draw"]
+        if intermediate:
+            intermediate = False
+            return _call(next_action)
+        return _call("propose_studio", action="annotate" if next_action == "annotate" else "draw")
+
+    monkeypatch.setattr(graph, "complete_with_tools", respond)
+
+    return first, release
+
+
+async def _steer_before_decision(
+    api: httpx.AsyncClient,
+    body: dict[str, Any],
+    update: str,
+    first: asyncio.Event,
+    release: asyncio.Event,
+) -> tuple[asyncio.Task[httpx.Response], str]:
+    task = asyncio.create_task(api.post("turns/stream?trace=true", json=body))
+    await first.wait()
+    path = "runs/" + (await api.get("runs")).json()[0]["run_id"] + "/steer"
+    form = {"client_id": "keep", "content": update}
+    assert (await api.post(path, json=form)).json()["status"] == "received"
+    release.set()
+    return task, path
+
+
+@pytest.mark.parametrize(
+    ("ink", "points", "expected"),
+    [
+        ("rose", [[0.48, 0.28], [0.72, 0.52]], "preview"),
+        ("rose", [[0.5, 0.3], [0.7, 0.5]], "box"),
+        ("rose", [[0.5, 0.3], [0.7, 0.5]], "annotate"),
+        ("rose", [[0.12, 0.21], [0.28, 0.39]], "blocked"),
+        ("rose", [[0.8, 0.8], [0.9, 0.9]], "blocked"),
+        ("rose", [[0.25, 0.28], [0.95, 0.52]], "blocked"),
+        ("azure", [[0.48, 0.28], [0.72, 0.52]], "clarify"),
+    ],
+)
+def test_redirect_only_other_mark(
+    desk: _StreamEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    ink: str,
+    points: list[list[float]],
+    expected: str,
+) -> None:
+    """运行中收窄目标，只发送另一处给规划器。实际几何越界或同色时不开放审批。"""
+    shape = "box" if expected == "box" else "ellipse"
+    question = _COMPARE_CIRCLE.replace("画圈", "画框") if expected == "box" else _COMPARE_CIRCLE
+    first, release = _hold_first_decision(
+        monkeypatch,
+        _KEEP_BLUE,
+        allowed=True,
+        initial=ToolCompletion("候选", "", (), USAGE) if expected == "box" else None,
+        next_action={
+            "preview": "list_files",
+            "box": "read_annotations",
+            "annotate": "annotate",
+        }.get(expected, "draw"),
+    )
+    sent = _mock(monkeypatch, _tool({"op": "draw", "shape": shape, "points": points}))
+
+    async def run() -> None:
+        await _colored_marks(desk, ink)
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with (
+            _streaming_client(desk, queue) as api,
+            _studio_client(desk) as paper,
+            asyncio.timeout(6),
+        ):
+            body = _body(desk, question) | {"reading_context": {"page": 1}}
+            task, path = await _steer_before_decision(api, body, _KEEP_BLUE, first, release)
+            if expected in {"preview", "box"}:
+                event = await queue.get()
+                assert event["preview"]["steps"][0]["shape"] == shape
+                await api.post("approvals/" + event["approval_id"], json={"approved": False})
+            result = (await task).raise_for_status().text
+            assert ("approval_required" in result) == (expected in {"preview", "box"})
+            assert (await api.get(path)).json()[0]["status"] == "applied"
+            if expected == "clarify":
+                assert not sent and "请选中" in result
+                nodes = (await api.get(path.removesuffix("/steer"))).json()["nodes"]
+                assert sum(n["kind"] == "model" for n in nodes) == 1
+            elif expected == "annotate":
+                assert not sent and "studio_invalid" in result
+            else:
+                assert (
+                    len(sent) == 1 and "目标内容" in str(sent[0]) and "保护内容" not in str(sent[0])
+                )
+                assert "image_png_base64" not in str(sent)
+            assert (await paper.get("notes/archive")).json()["version"] == 2
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("question", "update"),
+    [
+        ("比较我刚标的两处", _KEEP_BLUE),
+        ("只读，" + _COMPARE_CIRCLE, _KEEP_BLUE),
+        ("请修改标题，比较我刚标的两处并画框", _KEEP_BLUE),
+        (_COMPARE_CIRCLE, "不要再画圈，只读"),
+        (_COMPARE_CIRCLE, "取消，" + _KEEP_BLUE),
+        (_COMPARE_CIRCLE, "保留蓝色那个"),
+    ],
+)
+def test_steering_does_not_grant_studio(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, question: str, update: str
+) -> None:
+    """没有单一、明确且仍有效的绘图请求，强行调用也不能生成预演。"""
+    first, release = _hold_first_decision(monkeypatch, update, allowed=False)
+    sent = _mock(monkeypatch)
+
+    async def run() -> None:
+        await _colored_marks(desk, "rose")
+        async with _client(desk) as api, asyncio.timeout(6):
+            body = _body(desk, question) | {"reading_context": {"page": 1}}
+            task, path = await _steer_before_decision(api, body, update, first, release)
+            result = (await task).raise_for_status().text
+            assert "approval_required" not in result and not sent
+            assert (await api.get(path)).json()[0]["status"] == "applied"
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_pending_redirect_blocks_stale_proposal(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """旧决策返回时收到新指令，撤销旧提议，不启动旧规划或自动采纳新指令。"""
+    first, release = _hold_first_decision(
+        monkeypatch, _KEEP_BLUE, allowed=True, initial=_call("propose_studio", action="draw")
+    )
+    sent = _mock(monkeypatch)
+
+    async def run() -> None:
+        await _colored_marks(desk, "rose")
+        async with _client(desk) as api, asyncio.timeout(6):
+            body = _body(desk, _COMPARE_CIRCLE) | {"reading_context": {"page": 1}}
+            task, path = await _steer_before_decision(api, body, _KEEP_BLUE, first, release)
+            result = (await task).raise_for_status().text
+            assert "approval_required" not in result and not sent and "studio_revoked" in result
+            assert (await api.get(path)).json()[0]["status"] == "unapplied"
+        await desk.engine.dispose()
+
+    asyncio.run(run())
