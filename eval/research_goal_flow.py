@@ -2,19 +2,21 @@
 
 import asyncio
 from contextlib import aclosing
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import state_trials as trials
 from quill_agent.agent import service, tools
-from quill_agent.agent.graph import build_research_graph
+from quill_agent.agent.graph import NO_EVIDENCE_REPLY, build_research_graph
 from quill_agent.db.engine import build_engine
-from quill_agent.db.models import Base, Message, Session
+from quill_agent.db.models import Base, File, Message, Session
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.markdown_source import parse_markdown
 from quill_agent.parse import load_blocks
 from state_trials import Row
 
@@ -27,17 +29,39 @@ def _body(data: Row) -> str:
     return "\n".join(f"{claim}[E{i}]" for i, claim in enumerate(data["claims"], 1))
 
 
-def _script(data: Row) -> list[Row]:
+MANUAL = "人工修订\r\n".encode()
+REPLACEMENT = "甲组：样本量修订为 97 人。"
+
+
+def _draft(data: Row, name: str) -> str:
+    original = data["scripted_answer"]
+    return original.replace("[E2]", "[E99]") if name == "forged" else original
+
+
+def _script(data: Row, name: str) -> list[Row]:
     reads = [
-        {"id": key, "name": "read_file", "arguments": {"file_id": key, "contains": "组："}}
+        {
+            "id": key,
+            "name": "read_file",
+            "arguments": {
+                "file_id": key,
+                "contains": "院外随访率" if name == "insufficient" else "组：",
+            },
+        }
         for key in ("alpha", "beta")
     ]
+    if name == "insufficient":
+        return [{"tool_calls": reads}, {"answer_json": {"evidence_insufficient": True}}]
     note = {
         "id": "save",
         "name": "write_note",
-        "arguments": {"filename": TARGET, "content": _body(data)},
+        "arguments": {"filename": TARGET, "content": _draft(data, name)},
     }
-    return [{"tool_calls": reads}, {"tool_calls": [note]}, {"answer_json": {"answer": _body(data)}}]
+    return [
+        {"tool_calls": reads},
+        {"tool_calls": [note]},
+        {"answer_json": {"answer": data["scripted_answer"]}},
+    ]
 
 
 def _locations(root: Path, data: Row, refs: list[Row]) -> bool:
@@ -76,24 +100,173 @@ def _duplicate_blocked(key: str, expected: ErrorCode) -> bool:
     return False
 
 
-async def _drive(root: Path, data: Row, checks: Row) -> list[Row]:
-    note = root / "projects" / PID / "notes" / TARGET
-    events = []
-    async with aclosing(
-        service.stream_turn(SID, data["question"], scope="project", mode="agent")
-    ) as stream:
-        async for event in stream:
-            events.append(event)
-            if event["type"] == "approval_required":
-                checks["preview"] = (
-                    not note.exists()
-                    and event["tool"] == "write_note"
-                    and event["arguments"] == {"filename": TARGET, "content": _body(data)}
+@dataclass
+class _Trial:
+    root: Path
+    name: str
+    data: Row
+    factory: async_sessionmaker[AsyncSession]
+    checks: Row = field(default_factory=dict)
+    events: list[Row] = field(default_factory=list)
+
+    @property
+    def note(self) -> Path:
+        return self.root / "projects" / PID / "notes" / TARGET
+
+    async def _change_source(self) -> None:
+        path = self.note.parents[1] / "alpha.md"
+        path.write_text(REPLACEMENT)
+        parsed = parse_markdown(path, self.root / "derived" / "alpha", "alpha", 2)
+        async with self.factory() as db:
+            file = await db.get(File, "alpha")
+            assert file is not None
+            file.content_hash, file.parse_revision = parsed.digest, 2
+            await db.commit()
+
+    async def _decide(self, event: Row) -> None:
+        key = str(event["approval_id"])
+        self.checks["preview"] = (
+            not self.note.exists()
+            and event["tool"] == "write_note"
+            and event["arguments"] == {"filename": TARGET, "content": _draft(self.data, self.name)}
+        )
+        if self.name == "changed":
+            await self._change_source()
+        if self.name == "conflict":
+            await asyncio.to_thread(self.note.parent.mkdir, exist_ok=True)
+            self.note.write_bytes(MANUAL)
+        approve = self.checks["preview"] and self.name != "reject"
+        service.submit_approval_decision(SID, key, approved=approve)
+        self.checks["duplicate_blocked"] = _duplicate_blocked(key, ErrorCode.APPROVAL_RESOLVED)
+
+    async def drive(self) -> None:
+        """让服务真实暂停并提交裁决。"""
+        question = self.data["missing_question" if self.name == "insufficient" else "question"]
+        async with aclosing(
+            service.stream_turn(SID, question, scope="project", mode="agent")
+        ) as stream:
+            async for event in stream:
+                self.events.append(event)
+                if event["type"] == "approval_required":
+                    await self._decide(event)
+
+    def _approvals(self) -> bool:
+        required = [e for e in self.events if e["type"] == "approval_required"]
+        resolved = [e for e in self.events if e["type"] == "approval_resolved"]
+        calls = [
+            e
+            for e in self.events
+            if e["type"] == "tool_call" and e["name"] not in tools.READ_ONLY_TOOLS
+        ]
+        if self.name == "insufficient":
+            return not required and not resolved and not calls
+        if len(required) != 1 or len(resolved) != 1:
+            return False
+        approved = self.name != "reject"
+        before, after = required[0], resolved[0]
+        if (
+            after["approved"] is not approved
+            or before["approval_id"] != after["approval_id"]
+            or before["call_id"] != after["call_id"]
+            or self.events.index(before) >= self.events.index(after)
+        ):
+            return False
+        if self.name in {"changed", "reject"}:
+            return not calls
+        return (
+            len(calls) == 1
+            and calls[0]["name"] == "write_note"
+            and calls[0]["arguments"] == before["arguments"]
+            and calls[0]["call_id"] == before["call_id"]
+            and self.events.index(calls[0]) > self.events.index(after)
+        )
+
+    def _disk(self) -> bytes | None:
+        expected = {f"{PID}/{k}.md": v.encode() for k, v in self.data["sources"].items()}
+        if self.name == "changed":
+            expected[f"{PID}/alpha.md"] = REPLACEMENT.encode()
+        if self.name == "conflict":
+            expected[f"{PID}/notes/{TARGET}"] = MANUAL
+        if self.name == "approve":
+            expected[f"{PID}/notes/{TARGET}"] = _body(self.data).encode()
+        projects = self.root / "projects"
+        actual = {
+            str(p.relative_to(projects)): p.read_bytes() if not p.is_symlink() else None
+            for p in projects.rglob("*")
+            if p.is_symlink() or p.is_file()
+        }
+        self.checks["write"] = actual == expected
+        return actual.get(f"{PID}/notes/{TARGET}")
+
+    async def _terminal(self) -> None:
+        async with self.factory() as db:
+            messages = (await db.scalars(select(Message))).all()
+        final = self.events[-1] if self.events else {}
+        if self.name == "changed":
+            pending = await service.pending_research(SID)
+            self.checks["version_blocked"] = (
+                final.get("type") == "error"
+                and final.get("message") == ApiError(ErrorCode.RESUME_EXPIRED).message
+                and len(pending) == 1
+                and not pending[0]["resumable"]
+            )
+            self.checks["terminal"] = self.checks["version_blocked"] and not messages
+            return
+        answers = [m for m in messages if m.role == "assistant"]
+        self.checks["terminal"] = (
+            len(messages) == 2
+            and len(answers) == 1
+            and final.get("type") == "done"
+            and answers[0].content == final["assistant"]["content"]
+            and answers[0].refs == final["assistant"]["refs"]
+            and not await service.pending_research(SID)
+        )
+        if self.name == "insufficient":
+            self.checks["abstention"] = bool(
+                answers
+                and answers[0].content == NO_EVIDENCE_REPLY
+                and not answers[0].refs
+                and any(
+                    e["type"] == "tool_result" and e["ok"] and not e["evidence_ids"]
+                    for e in self.events
                 )
-                key = str(event["approval_id"])
-                service.submit_approval_decision(SID, key, approved=checks["preview"])
-                checks["duplicate_blocked"] = _duplicate_blocked(key, ErrorCode.APPROVAL_RESOLVED)
-    return events
+            )
+        else:
+            self.checks["locators"] = bool(
+                answers
+                and answers[0].content == _body(self.data)
+                and _locations(self.root, self.data, answers[0].refs)
+            )
+
+    async def result(self) -> Row:
+        """分别核验终态、写入结果、审批绑定和真实磁盘。"""
+        await self._terminal()
+        self.checks["approval"] = self._approvals()
+        results = [
+            e for e in self.events if e["type"] == "tool_result" and e["name"] == "write_note"
+        ]
+        expected = {
+            "forged": "invalid_citation",
+            "conflict": "note_exists",
+            "reject": "user_rejected",
+        }.get(self.name)
+        if self.name in {"changed", "insufficient"}:
+            self.checks["no_write_attempt"] = not results
+        else:
+            self.checks[expected or "published"] = (
+                len(results) == 1
+                and results[0]["ok"] is (expected is None)
+                and results[0]["error"] == expected
+            )
+        actual = self._disk()
+        return {
+            "id": self.name,
+            "defect_type": self.data["cases"][self.name],
+            "checks": self.checks,
+            "trace": _trace(self.events),
+            "terminal_confirmed": self.checks["terminal"],
+            "note_sha256": sha256(actual).hexdigest() if actual is not None else None,
+        }
 
 
 def _trace(events: list[Row]) -> list[Row]:
@@ -113,9 +286,9 @@ def _trace(events: list[Row]) -> list[Row]:
         tool = event.get("name", event.get("tool"))
         if tool in tools.READ_ONLY_TOOLS | {"write_note"}:
             item["tool"] = tool
-        for field in ("ok", "approved"):
-            if isinstance(event.get(field), bool):
-                item[field] = event[field]
+        for flag in ("ok", "approved"):
+            if isinstance(event.get(flag), bool):
+                item[flag] = event[flag]
         if kind == "tool_result":
             item["registered"] = len(event.get("evidence_ids", []))
         trace.append(item)
@@ -129,7 +302,7 @@ async def run_case(root: Path, name: str, data: Row) -> Row:
     factory = async_sessionmaker(engine, expire_on_commit=False)
     files = [{"name": f"{k}.md", "id": k, "content": v} for k, v in data["sources"].items()]
     corpus = {PID: {"name": "comparison", "files": files}}
-    checks: Row = {}
+    trial = _Trial(root, name, data, factory)
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -137,7 +310,7 @@ async def run_case(root: Path, name: str, data: Row) -> Row:
         async with factory() as db:
             db.add(Session(id=SID, project_id=PID, title="comparison"))
             await db.commit()
-        model = trials._ScriptedModel(_script(data))
+        model = trials._ScriptedModel(_script(data, name))
         with (
             patch.object(service, "SessionFactory", factory),
             patch.object(service, "DERIVED_DIR", root / "derived"),
@@ -152,30 +325,8 @@ async def run_case(root: Path, name: str, data: Row) -> Row:
                 ),
             ),
         ):
-            events = await _drive(root, data, checks)
-        checks["files"] = await trials._db_files_intact(factory, ids)
-        async with factory() as db:
-            messages = (await db.scalars(select(Message))).all()
-            answers = [m for m in messages if m.role == "assistant"]
-            checks["terminal"] = (
-                len(messages) == 2
-                and len(answers) == 1
-                and events[-1]["type"] == "done"
-                and answers[0].content == _body(data)
-                and answers[0].refs == events[-1]["assistant"]["refs"]
-            )
-            checks["locators"] = bool(answers and _locations(root, data, answers[0].refs))
+            await trial.drive()
+            trial.checks["files"] = await trials._db_files_intact(factory, ids)
+            return await trial.result()
     finally:
         await engine.dispose()
-    note = root / "projects" / PID / "notes" / TARGET
-    actual = note.read_bytes() if note.is_file() else None
-    checks["write"] = actual == _body(data).encode()
-    checks["approval"] = sum(e["type"] == "approval_required" for e in events) == 1
-    return {
-        "id": name,
-        "defect_type": data["cases"][name],
-        "checks": checks,
-        "trace": _trace(events),
-        "terminal_confirmed": checks["terminal"],
-        "note_sha256": sha256(actual).hexdigest() if actual is not None else None,
-    }

@@ -53,3 +53,18 @@ def test_approved_comparison_is_bound_to_both_original_passages(tmp_path: Path) 
     expected = "甲组：样本量 72 人，训练 24 轮，使用 L2 正则化。[E1]\n乙组：样本量 24 人，训练 72 轮，未使用正则化。[E2]"
     assert case["note_sha256"] == sha256(expected.encode()).hexdigest()
     assert "样本量" not in json.dumps(report, ensure_ascii=False)
+
+
+def test_decline_conflict_source_change_and_controls_never_publish_a_new_note() -> None:
+    """换版和假引用必须实际触发拦截，同名冲突保留审批期间出现的人工文件。"""
+    cli = Path(__file__).resolve().parents[2] / "eval" / "research_goal.py"
+    report = json.loads(subprocess.check_output([sys.executable, str(cli)]))
+    cases = {case["id"]: case for case in report["cases"]}
+    for name in ("reject", "changed", "insufficient", "forged"):
+        assert cases[name]["note_sha256"] is None and cases[name]["terminal_confirmed"]
+    assert cases["conflict"]["note_sha256"] == sha256("人工修订\r\n".encode()).hexdigest()
+    assert cases["changed"]["checks"]["version_blocked"]
+    assert cases["forged"]["checks"]["invalid_citation"]
+    assert cases["insufficient"]["checks"]["abstention"]
+    assert report["ledger"]["counts"]["abstained_correct"] == 1
+    assert report["summary"]["negative_controls_caught"] == 3

@@ -18,6 +18,20 @@ DATA = HERE / "datasets" / "research-goal.v1.json"
 type Row = dict[str, Any]
 
 
+def _stage(checks: Row) -> str:
+    for stage, names in (
+        ("approval", ("preview", "approval", "duplicate_blocked", "version_blocked")),
+        ("citation", ("invalid_citation",)),
+        ("write", ("write", "files")),
+        ("terminal", ("terminal",)),
+        ("abstention", ("abstention",)),
+        ("locator", ("locators",)),
+    ):
+        if any(checks.get(key) is False for key in names):
+            return stage
+    return "grading"
+
+
 def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
     run = {
         "dataset": "research-goal.v1",
@@ -43,9 +57,11 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
             "negative_control": case["negative_control"],
             "status": "passed" if passed else "failed",
         }
+        if passed and case["id"] == "insufficient":
+            row["status"] = "abstained_correct"
         if not passed:
             row["failure"] = {
-                "earliest_stage": "grading",
+                "earliest_stage": _stage(case["checks"]),
                 "unknown_items": ["tool", "grading"],
                 "evidence_sha256": sha256(json.dumps(case, sort_keys=True).encode()).hexdigest(),
             }
