@@ -42,6 +42,7 @@ import {
   type AttachedMark,
   type AttachedSelection,
   type ReaderBinding,
+  type StudioPreviewTarget,
 } from "@/shell/readingContext";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
 import { LibraryDialog, type LibraryRequest } from "@/shell/LibraryDialog";
@@ -152,13 +153,7 @@ function Shell() {
         page?: number | null;
         box?: NormalizedBox | null;
       }
-    | {
-        kind: "locate";
-        fileId: string;
-        layerKind?: "notes" | "draft";
-        page: number;
-        box?: NormalizedBox | null;
-      }
+    | { kind: "locate"; target: StudioPreviewTarget }
     | null
   >(null);
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
@@ -878,19 +873,9 @@ function Shell() {
   );
 
   const handleLocatePreview = useCallback(
-    (target: {
-      fileId: string;
-      kind: "notes" | "draft";
-      page: number | null;
-      box?: NormalizedBox | null;
-    }) => {
-      const targetPage = target.page ?? 1;
+    (target: StudioPreviewTarget) => {
       if (readingRef.current?.id === target.fileId && studioRef.current) {
-        studioRef.current.locateBox({
-          page: targetPage,
-          box: target.box,
-          kind: target.kind,
-        });
+        studioRef.current.locateBox(target);
         return;
       }
       const file = treeRef.current.files.find((item) => item.id === target.fileId);
@@ -898,13 +883,7 @@ function Shell() {
         toast({ type: "info", title: "目标文献已删除或不在当前项目" });
         return;
       }
-      pendingStudioAction.current = {
-        kind: "locate",
-        fileId: target.fileId,
-        layerKind: target.kind,
-        page: targetPage,
-        box: target.box,
-      };
+      pendingStudioAction.current = { kind: "locate", target };
       openFile(file, true);
     },
     [openFile, toast],
@@ -995,8 +974,9 @@ function Shell() {
   // 跨文件预演定位或采纳后重载：等目标文献阅读器挂载完成立即落位
   useEffect(() => {
     const action = pendingStudioAction.current;
-    if (!action || !current || current.id !== action.fileId || !studioRef.current) return;
-    if (action.kind === "locate" && !readerReady && action.layerKind !== "draft") return;
+    if (!action || !current || !studioRef.current) return;
+    if (current.id !== (action.kind === "locate" ? action.target.fileId : action.fileId)) return;
+    if (action.kind === "locate" && !readerReady && action.target.kind !== "draft") return;
     pendingStudioAction.current = null;
     if (action.kind === "reload") {
       void studioRef.current.reloadLayer(action.layerKind, {
@@ -1004,11 +984,7 @@ function Shell() {
         box: action.box,
       });
     } else {
-      studioRef.current.locateBox({
-        page: action.page,
-        box: action.box,
-        kind: action.layerKind,
-      });
+      studioRef.current.locateBox(action.target);
     }
   }, [current, readerReady]);
 

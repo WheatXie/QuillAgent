@@ -1041,6 +1041,23 @@
 }
 
 @container (max-width: 200px) {
+  .countLabel {
+    display: none;
+  }
+
+  .selectionHint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .studioSelectAllBtn {
+    min-width: calc(4em + 12px);
+    text-align: right;
+  }
+
   .header {
     gap: 4px;
   }

@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ApiFailure, type NormalizedBox, type StudioPreview } from "@/api";
+import { ApiFailure, type StudioPreview } from "@/api";
 import { CodeBlock } from "@/components/arc/code-block/code-block";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { inkColor, type Ink } from "@/studio/ink";
@@ -41,9 +41,11 @@ import {
   normalizeAcceptedSteps,
   resolveStudioApprovalOutcome,
   studioOperationLabel,
+  studioPreviewTarget,
   studioShapeLabel,
   supportsStepSelection,
   toggleStepSelection,
+  type StudioPreviewTarget,
 } from "./readingContext";
 import styles from "./AgentApprovalCard.module.css";
 
@@ -76,12 +78,7 @@ export interface AgentApprovalCardProps {
   fileName?: string;
   onApprove: (approvalId: string, acceptedSteps?: number[]) => Promise<void>;
   onDeny: (approvalId: string) => Promise<void>;
-  onLocatePreview?: (target: {
-    fileId: string;
-    kind: "notes" | "draft";
-    page: number | null;
-    box?: NormalizedBox | null;
-  }) => void;
+  onLocatePreview?: (target: StudioPreviewTarget) => void;
   onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
 }
 
@@ -152,6 +149,7 @@ function DecisionButton({
   disabled,
   reduced,
   shortcut,
+  countLabel,
   onClick,
   children,
 }: {
@@ -160,6 +158,7 @@ function DecisionButton({
   disabled?: boolean;
   reduced: boolean;
   shortcut?: string;
+  countLabel?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -184,6 +183,9 @@ function DecisionButton({
       className={tone === "primary" ? styles.approveBtn : styles.denyBtn}
       data-loading={loading || undefined}
       aria-busy={loading || undefined}
+      aria-label={
+        countLabel && typeof children === "string" ? `${children} ${countLabel}` : undefined
+      }
       disabled={disabled}
       style={disabled ? undefined : { scale }}
       onPointerDown={(event) => {
@@ -200,7 +202,10 @@ function DecisionButton({
       onClick={onClick}
     >
       {loading ? <span className={styles.btnSpinner} aria-hidden="true" /> : null}
-      <span className={styles.btnLabel}>{children}</span>
+      <span className={styles.btnLabel}>
+        {children}
+        {countLabel ? <span className={styles.countLabel}>{countLabel}</span> : null}
+      </span>
       {shortcut && !loading ? (
         <kbd className={styles.shortcutHint} aria-hidden="true">
           {shortcut}
@@ -218,25 +223,30 @@ function toolMeta(
   title: string;
   shortTitle: string;
   approveLabel: string;
+  countLabel?: string;
   icon: ReactNode;
 } {
   if (tool === "propose_studio") {
     const isDraft = preview?.kind === "draft";
     const count = preview?.steps.length ?? 0;
-    let approveLabel = count > 1 ? `采纳本组 ${count} 项` : "采纳本组改动";
+    let approveLabel = count > 1 ? "采纳本组" : "采纳本组改动";
+    let countLabel = count > 1 ? `${count} 项` : undefined;
     if (selection?.enabled && count > 0) {
       if (selection.selectedCount === 0) {
         approveLabel = "请选择改动项";
+        countLabel = undefined;
       } else if (selection.selectedCount === count) {
-        approveLabel = count > 1 ? `采纳全部 ${count} 项` : "采纳此项";
+        approveLabel = count > 1 ? "采纳全部" : "采纳此项";
       } else {
-        approveLabel = `采纳所选 ${selection.selectedCount}/${count} 项`;
+        approveLabel = "采纳所选";
+        countLabel = `${selection.selectedCount}/${count} 项`;
       }
     }
     return {
       title: isDraft ? "编辑稿修改预演" : "批注与图示预演",
       shortTitle: isDraft ? "编辑稿预演" : "批注预演",
       approveLabel,
+      countLabel,
       icon: isDraft ? (
         <FilePen size={14} strokeWidth={1.75} aria-hidden="true" />
       ) : (
@@ -553,6 +563,7 @@ function StudioPreviewPayload({
         {preview.steps.map((step, index) => {
           const opLabel = studioOperationLabel(step.operation);
           const shapeLabel = studioShapeLabel(step.shape);
+          const target = studioPreviewTarget(preview, step);
           const beforeText = describeStudioDiffText(step, step.before);
           const afterText = describeStudioDiffText(step, step.after);
           const locationText =
@@ -637,14 +648,12 @@ function StudioPreviewPayload({
                       type="button"
                       className={styles.studioLocateBtn}
                       title={`定位到${locationText}`}
-                      onClick={() =>
-                        onLocatePreview({
-                          fileId: preview.file_id,
-                          kind: preview.kind,
-                          page: step.page,
-                          box: step.box,
-                        })
+                      aria-label={
+                        target.outline
+                          ? `定位到${locationText}，仅预览${shapeLabel}轮廓`
+                          : `定位到${locationText}`
                       }
+                      onClick={() => onLocatePreview(target)}
                     >
                       <MapPin size={11} strokeWidth={1.9} aria-hidden="true" />
                       <span>{locationText}</span>
@@ -1140,6 +1149,7 @@ export function AgentApprovalCard({
                     loading={submittingAction === "approve"}
                     disabled={isFrozen || submittingAction !== null || approveBlocked}
                     reduced={reduced}
+                    countLabel={meta.countLabel}
                     shortcut={approveBlocked ? undefined : "⌘↵"}
                     onClick={() => void submit("approve")}
                   >

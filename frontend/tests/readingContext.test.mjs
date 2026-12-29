@@ -17,6 +17,7 @@ import {
   resolveStudioApprovalOutcome,
   resolveVisionForModelForm,
   stripVisualFromMeta,
+  studioPreviewTarget,
   supportsStepSelection,
   toggleAttachedMark,
   toggleStepSelection,
@@ -263,6 +264,31 @@ test("#52 视觉设置按模型与地址绑定，绝不继承旧授权", () => {
     }),
     false,
   );
+});
+
+test("#150 仅定位明确的图示轮廓，其他预演沿用页码和范围", () => {
+  const preview = { file_id: "f2", kind: "notes" };
+  const box = [0.1, 0.2, 0.4, 0.3];
+  const step = { operation: "draw", page: 2, box, shape: "ellipse", ink: "rose", after: "备注" };
+  for (const shape of ["ellipse", "box"]) {
+    assert.deepEqual(studioPreviewTarget(preview, { ...step, shape }), {
+      fileId: "f2",
+      kind: "notes",
+      page: 2,
+      box,
+      outline: { shape, ink: "rose" },
+    });
+  }
+  for (const patch of [
+    { operation: "annotate" },
+    { shape: "arrow" },
+    { page: null },
+    { box: null },
+    { box: [0, 0, 0, 1] },
+  ]) {
+    assert.equal(studioPreviewTarget(preview, { ...step, ...patch }).outline, undefined);
+  }
+  assert.equal(studioPreviewTarget({ ...preview, kind: "draft" }, step).outline, undefined);
 });
 
 test("#17 propose_studio 预演安全校验与审批终态严格以 tool_result.ok 为准", () => {
