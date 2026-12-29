@@ -332,6 +332,15 @@ def _runtime_view(
             for arm_index, arm in enumerate(arms):
                 counts = batch[f"arm_{arm_index}"]
                 row_label = f"{version} · {arm}"
+                if counts.get("adapter_errors") == counts["total"]:
+                    readings.append(
+                        _row(
+                            row_label,
+                            f"适配器错误 {counts['adapter_errors']} 次",
+                            "未评分，消耗未知",
+                        )
+                    )
+                    continue
                 note = (
                     f"通过 {counts['passed']}，失败 {counts['failed']}，缺失 {counts['missing']}，"
                     f"总数 {counts['total']}；机制不符 {counts['mechanism_mismatches']}，"
@@ -349,6 +358,19 @@ def _runtime_view(
                     f"缺失 {counts['missing']} / {counts['total']}"
                 )
                 readings.append(_row(row_label, value, note))
+                if "skill_attached" in counts or "scope_delta" in counts:
+                    attached = (
+                        f"{counts['skill_attached']}/{counts['total']}"
+                        if "skill_attached" in counts
+                        else "缺测"
+                    )
+                    readings.append(
+                        _row(
+                            f"{row_label} · 实际附加",
+                            attached,
+                            f"权限增量 {counts.get('scope_delta', '缺测')}",
+                        )
+                    )
         return _view(label, scope, readings, [])
 
     return render
@@ -676,18 +698,20 @@ OBSERVATIONS = {
         "18.skill",
         (("v1", ("off", "on")),),
         "技能条件评审状态",
-        "off/on 仅作分臂；分开显示 reviewed status，不推断回答质量或挂载率。",
+        "人工风格评审缺失。实际附加、权限增量与累计输入字符来自运行记录，不代表回答质量。",
     ),
     "compression96-c48f7ff-b3d77cc": _runtime_observation(
         "compression-runtime",
         "#96",
         (
             "runtime96-c48f7ff/19-compression-01/batch.json",
+            "runtime96-b0f0145/19-compression-02/batch.json",
             "runtime96-b3d77cc/19-compression-03/batch.json",
         ),
         "19.compression",
         (
             ("v1", ("rolling", "protected", "clear_only", "raw")),
+            ("v2", ("rolling", "protected", "clear_only", "raw")),
             ("v3", ("rolling", "protected", "clear_only", "raw")),
         ),
         "压缩运行观察",
