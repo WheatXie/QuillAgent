@@ -275,6 +275,20 @@ class TeamMeter(TypedDict):
     stop: NotRequired[Literal["budget", "timeout"]]
 
 
+TeamStrategy = Literal["single", "parallel", "dependent"]
+TeamFallback = Literal["simple", "budget", "timeout", "steering", "unavailable", "stale"]
+
+
+class BranchReport(TypedDict):
+    """证据编号是主图重编的指针，不携带原句或模型输出。"""
+
+    role: str
+    status: TeamStatus
+    depends_on: list[str]
+    evidence_ids: list[int]
+    meter: TeamMeter
+
+
 class TeamReport(TypedDict):
     """协作核对回执，只保留各分支结果与总量。"""
 
@@ -286,6 +300,11 @@ class TeamReport(TypedDict):
     searches: int
     reads: int
     tool_errors: int
+    strategy: NotRequired[TeamStrategy]
+    fallback: NotRequired[TeamFallback]
+    branches: NotRequired[list[BranchReport]]
+    duplicates: NotRequired[int]
+    conflicts: NotRequired[list[list[int]]]
 
 
 class ResearchContext(TypedDict):

@@ -16,6 +16,8 @@ from quill_agent.model_providers.settings import ModelSettings
 if TYPE_CHECKING:
     from quill_agent.agent.graph import ModelCaller
 
+_MIN_CALLS = 2 + 2
+_MIN_TOOLS = 2 * 2 + 2
 LIMITS: schemas.TeamLimits = {
     "calls": 4,
     "tools": 8,
@@ -100,3 +102,43 @@ async def decide(
         meter["stop"] = "budget"
         return ToolCompletion("", "", (), usage)
     return reply
+
+
+def allocate(meter: schemas.TeamMeter, timeout: float) -> schemas.TeamLimits:
+    """固定两支，一支一请求、至多两工具。至少为主助手保留两请求、两工具及一半时间。"""
+    limits = meter["limits"]
+    remaining = limits["seconds"] - meter["elapsed_ms"] / 1000
+    chars = (limits["input_chars"] - meter["input_chars"]) // 6
+    enough = (
+        limits["calls"] - meter["calls"] >= _MIN_CALLS
+        and limits["tools"] - meter["tools"] >= _MIN_TOOLS
+        and remaining > 0
+        and chars > 0
+    )
+    return {
+        "calls": int(enough),
+        "tools": 2,
+        "seconds": min(timeout, max(0, remaining / 4)),
+        "input_chars": max(0, chars),
+        "output_tokens": limits["output_tokens"],
+    }
+
+
+def combine(
+    meter: schemas.TeamMeter, branches: list[schemas.BranchReport], elapsed: float
+) -> schemas.TeamMeter:
+    """并行分支的墙钟时间只算一次。"""
+    total: schemas.TeamMeter = {**meter, "outputs": list(meter["outputs"])}
+    for branch in branches:
+        item = branch["meter"]
+        total["calls"] += item["calls"]
+        total["tools"] += item["tools"]
+        total["input_chars"] += item["input_chars"]
+        total["outputs"].extend(item["outputs"])
+        total["tokens"] = (
+            total["tokens"] + item["tokens"]
+            if total["tokens"] is not None and item["tokens"] is not None
+            else None
+        )
+    total["elapsed_ms"] += round(elapsed * 1000)
+    return total

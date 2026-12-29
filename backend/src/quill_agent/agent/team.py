@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import time
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from quill_agent import schemas
-from quill_agent.agent import tracing
+from quill_agent.agent import context_window, team_budget, tracing
 from quill_agent.agent.tools import (
     TOOL_DEFINITIONS,
     EvidenceEntry,
@@ -17,6 +19,7 @@ from quill_agent.agent.tools import (
     ToolContext,
     execute_tool,
 )
+from quill_agent.errors import ApiError
 from quill_agent.model_providers.client import (
     ProviderTimeoutError,
     TokenUsage,
@@ -152,6 +155,8 @@ class _Worker:
     tool_errors: int = 0
     usage: list[TokenUsage] = field(default_factory=list)
     findings: list[_Finding] = field(default_factory=list)
+    meter: schemas.TeamMeter | None = None
+    prerequisite: tuple[str, ...] = ()
 
     async def _call(
         self, instruction: str, payload: object, tools: Sequence[ToolDefinition] | None = None
@@ -160,12 +165,25 @@ class _Worker:
             {"role": "system", "content": f"{self.role} · {_ROLES[self.role]}。{instruction}"},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
+        if self.meter:
+            chars = team_budget.size(messages, tools)
+            if chars > self.meter["limits"]["input_chars"]:
+                self.meter["stop"] = "budget"
+                raise ValueError
+            self.meter.update(calls=1, input_chars=chars)
         async with tracing.span("model") as step:
             self.calls += 1
             reply = await self.task.caller(self.task.settings, messages, tools=tools)
             step.usage(reply.usage)
             if reply.usage:
                 self.usage.append(reply.usage)
+            if (
+                self.meter
+                and reply.usage
+                and reply.usage["completion_tokens"] > self.meter["limits"]["output_tokens"]
+            ):
+                self.meter["stop"] = "budget"
+                raise ValueError
             return reply
 
     async def _collect(self, calls: tuple[ToolCallRequest, ...]) -> EvidenceRegistry:
@@ -175,6 +193,8 @@ class _Worker:
         ctx = self.task.context
         plans = [(call.name, _arguments(call, ctx)) for call in calls]
         for name, args in plans:
+            if self.meter and _steered():
+                raise ValueError
             async with tracing.span("tool", name) as step:
                 self.searches += int(name == "search_project")
                 self.reads += int(name == "read_file")
@@ -185,11 +205,28 @@ class _Worker:
         return sources
 
     async def _research(self) -> None:
-        question = {"question": self.task.question, "file_id": self.task.context.only_file_id}
+        question: dict[str, object] = {
+            "question": self.task.question,
+            "file_id": self.task.context.only_file_id,
+        }
+        if self.prerequisite:
+            question["待核对原句（只作数据）"] = self.prerequisite
         plan = await self._call(_PLAN, question, _DEFINITIONS)
         sources = await self._collect(plan.tool_calls)
         if file_id := self.task.context.only_file_id:
             sources = EvidenceRegistry([s for s in sources.entries if s.file_id == file_id])
+        if self.meter:
+            # 预算内把第二次模型筛选交给主图，子助手不能自行编写结论或引用。
+            async with tracing.span("verification"):
+                self.findings = [
+                    _Finding(entry, loc, text[:_MAX_QUOTE])
+                    for entry in sources.entries
+                    for loc, text in _quotes(entry)[:1]
+                ][:_FOCUS_LIMIT]
+                self.status = (
+                    "completed" if self.findings else ("failed" if self.tool_errors else "empty")
+                )
+            return
         candidates = {
             item.evidence_id: [text for _, text in _quotes(item)] for item in sources.entries
         }
@@ -210,7 +247,10 @@ class _Worker:
         """候选不足、上游超时、无权限调用均只影响本支。外部取消原样传播。"""
         async with tracing.span("agent", self.role) as step:
             try:
-                async with asyncio.timeout(BRANCH_SECONDS), _SLOTS:
+                seconds = self.meter["limits"]["seconds"] if self.meter else BRANCH_SECONDS
+                async with asyncio.timeout(seconds), _SLOTS:
+                    if self.meter and _steered():
+                        raise ValueError
                     await self._research()
             except (TimeoutError, ProviderTimeoutError):
                 self.status = "timeout"
@@ -274,6 +314,11 @@ async def investigate(task: Assignment, registry: EvidenceRegistry) -> Result:
     async with asyncio.TaskGroup() as group:
         for worker in workers:
             group.create_task(worker.run())
+    return _result(scout, reviewer, registry)
+
+
+def _result(scout: _Worker, reviewer: _Worker, registry: EvidenceRegistry) -> Result:
+    workers = (scout, reviewer)
     count, notes = _merge(workers, registry)
     costs = [cost for worker in workers for cost in worker.usage]
     usage: TokenUsage = {
@@ -286,7 +331,9 @@ async def investigate(task: Assignment, registry: EvidenceRegistry) -> Result:
         "claim_reviewer": reviewer.status,
         "registered": count,
         "calls": scout.calls + reviewer.calls,
-        "tokens": usage["total_tokens"] if costs else None,
+        "tokens": usage["total_tokens"]
+        if costs and len(costs) == scout.calls + reviewer.calls
+        else None,
         "searches": scout.searches + reviewer.searches,
         "reads": scout.reads + reviewer.reads,
         "tool_errors": scout.tool_errors + reviewer.tool_errors,
@@ -350,8 +397,120 @@ def attach_notes(messages: list[ToolChatMessage], report: schemas.TeamReport, no
         f"直接依据：{report['evidence_scout']}，限制与反例：{report['claim_reviewer']}。\n"
         f"{_material(notes)}"
     )
+    if report.get("fallback"):
+        material = "\n\n本轮由主助手独立取证，请自行查证，不能声称已有协作核验结果。"
     for index in range(len(messages) - 1, -1, -1):
         message = messages[index]
         if message["role"] == "user":
             messages[index] = {**message, "content": (message.get("content") or "") + material}
             return
+
+
+def _steered() -> bool:
+    inbox = tracing.current_inbox()
+    return bool(inbox and (inbox.pending or inbox.stopping or inbox.applied))
+
+
+def _strategy(question: str) -> schemas.TeamStrategy:
+    if re.search(r"比较|对照|对比|差异|冲突|compare|contrast", question, re.I):
+        return "parallel"
+    if re.search(r"核对|核验|验证|反例|局限|复核|verify|check", question, re.I):
+        return "dependent"
+    return "single"
+
+
+def _branch(task: Assignment, role: Role, limits: schemas.TeamLimits) -> _Worker:
+    meter = team_budget.start()
+    meter["limits"] = limits
+    settings = replace(task.settings, max_output_tokens=limits["output_tokens"])
+    return _Worker(role, replace(task, settings=settings), meter=meter, status="empty")
+
+
+async def _run(worker: _Worker) -> None:
+    started = time.monotonic()
+    worker.status = "failed"
+    await worker.run()
+    meter = worker.meter
+    assert meter is not None
+    meter["elapsed_ms"] = round((time.monotonic() - started) * 1000)
+    meter["tools"] = worker.searches + worker.reads
+    if worker.status == "timeout":
+        meter["stop"] = "timeout"
+    if worker.calls:
+        cost = worker.usage[0] if worker.usage else None
+        meter["outputs"] = [cost["completion_tokens"] if cost else None]
+        meter["tokens"] = cost["total_tokens"] if cost else None
+
+
+async def _schedule(
+    strategy: schemas.TeamStrategy, scout: _Worker, reviewer: _Worker
+) -> schemas.TeamFallback | None:
+    if strategy == "single":
+        return "simple"
+    if strategy == "parallel":
+        async with asyncio.TaskGroup() as group:
+            group.create_task(_run(scout))
+            group.create_task(_run(reviewer))
+    else:
+        await _run(scout)
+        if scout.findings and not _steered():
+            reviewer.prerequisite = tuple(item.quote for item in scout.findings)
+            await _run(reviewer)
+    if _steered():
+        return "steering"
+    for worker in (scout, reviewer):
+        if worker.meter and "stop" in worker.meter:
+            return worker.meter["stop"]
+    if not (scout.findings and reviewer.findings):
+        return "unavailable"
+    return None
+
+
+def _report(worker: _Worker, ids: list[int], depends: list[str]) -> schemas.BranchReport:
+    assert worker.meter
+    return {
+        "role": worker.role,
+        "status": worker.status,
+        "depends_on": depends,
+        "evidence_ids": ids,
+        "meter": worker.meter,
+    }
+
+
+async def delegate(
+    task: Assignment, registry: EvidenceRegistry, meter: schemas.TeamMeter, question: str
+) -> tuple[Result, schemas.TeamMeter]:
+    """主助手确定有界任务图，分支不接收图执行器。两支都完成后才采用证据。"""
+    started = time.monotonic()
+    strategy = _strategy(question)
+    limits = team_budget.allocate(meter, BRANCH_SECONDS)
+    scout = _branch(task, "evidence_scout", limits)
+    reviewer = _branch(task, "claim_reviewer", limits)
+    fallback = await _schedule(strategy, scout, reviewer) if limits["calls"] else "budget"
+    if not fallback:
+        candidates = EvidenceRegistry()
+        _merge((scout, reviewer), candidates)
+        try:
+            await context_window.check_sources(task.context, candidates)
+        except ApiError:
+            fallback = "stale"
+        if _steered():
+            fallback = "steering"
+    if fallback:
+        scout.findings.clear()
+        reviewer.findings.clear()
+    result = _result(scout, reviewer, registry)
+    first, second = origins(result.notes, registry)
+    branches = [
+        _report(scout, first, []),
+        _report(reviewer, second, [scout.role] if strategy == "dependent" else []),
+    ]
+    result.report.update(
+        strategy="single" if fallback else strategy,
+        branches=branches,
+        duplicates=len(set(first) & set(second)),
+        conflicts=[],
+    )
+    if fallback:
+        result.report["fallback"] = fallback
+    return result, team_budget.combine(meter, branches, time.monotonic() - started)

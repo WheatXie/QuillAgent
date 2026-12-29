@@ -1287,11 +1287,7 @@ def _route_after_think(state: AgentState) -> Literal["policy_gate", "finalize"]:
 
 def _route_after_prepare(state: AgentState) -> Literal["think", "collaborate"]:
     """只派发显式请求且尚未完整执行的核对。"""
-    return (
-        "collaborate"
-        if state.get("team") and not state.get("turn_budget") and not state.get("team_report")
-        else "think"
-    )
+    return "collaborate" if state.get("team") and not state.get("team_report") else "think"
 
 
 async def _collaborate_node(
@@ -1303,8 +1299,16 @@ async def _collaborate_node(
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     messages = state.get("messages", [])
     question = (messages[-1].get("content") if messages else None) or state.get("question", "")
-    result = await team.investigate(team.Assignment(question, context, settings, caller), registry)
+    task = team.Assignment(question, context, settings, caller)
+    extra: AgentState = {}
+    if meter := state.get("turn_budget"):
+        result, extra["turn_budget"] = await team.delegate(
+            task, registry, meter, state.get("question", "")
+        )
+    else:
+        result = await team.investigate(task, registry)
     return {
+        **extra,
         "team_report": result.report,
         "team_notes": result.notes,
         "evidence_registry": registry.to_dict(),
