@@ -41,14 +41,20 @@ test("反馈只选同会话有有效来源的回答，提交时只带指针、�
   };
   const messages = [
     row,
-    { ...row, session_id: "other" },
-    { ...row, refs: [] },
-    { ...row, refs: [{ ...ref, parse_revision: 2 }] },
+    { ...row, id: "before-enable" },
+    { ...row, id: "write" },
+    { ...row, id: "previous-generation" },
+    { ...row, id: "user", role: "user" },
+    { ...row, id: "cross", session_id: "other" },
+    { ...row, id: "no-source", refs: [] },
+    { ...row, id: "old", refs: [{ ...ref, parse_revision: 2 }] },
   ];
-  assert.deepEqual(
-    feedbackAnswers(messages, [{ id: "f", status: "ready", parse_revision: 1 }], "s"),
-    [row],
-  );
+  const files = [{ id: "f", status: "ready", parse_revision: 1 }];
+  assert.deepEqual(feedbackAnswers(messages, files, "s"), []);
+  assert.deepEqual(feedbackAnswers(messages, files, "s", []), []);
+  const eligible = ["m", "user", "cross", "no-source", "old"];
+  assert.deepEqual(feedbackAnswers(messages, files, "s", eligible), [row]);
+  assert.deepEqual(feedbackAnswers(messages, [{ ...files[0], status: "stale" }], "s", ["m"]), []);
   const body = { message_id: "m", signal: "correction", behavior: "source_before_claim" };
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(url, "/api/sessions/s/procedures/feedback");
