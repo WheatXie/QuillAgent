@@ -174,7 +174,10 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_public_progress.py",
             "backend/tests/test_model_client.py",
         ),
-        frontend_tests=("frontend/tests/panel-modules.test.mjs",),
+        frontend_tests=(
+            "frontend/tests/panel-modules.test.mjs",
+            "frontend/tests/chatHub.test.mjs",
+        ),
     ),
     ModuleSpec(
         name="team",
