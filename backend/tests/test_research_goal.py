@@ -125,15 +125,31 @@ def _fault(tmp_path: Path, *, invalid_source: bool) -> subprocess.CompletedProce
     )
 
 
-def test_grader_flags_real_but_swapped_citations_after_publication(tmp_path: Path) -> None:
-    """合法编号错配由评分器发现，不能误报为工具已拒绝写入。"""
+def test_swapped_citations_block_preview_but_original_goal_still_fails(tmp_path: Path) -> None:
+    """合法错引被挡住不等于原任务成功，终态须有明确的拒绝记录。"""
     result = _fault(tmp_path, invalid_source=False)
     assert result.returncode == 1
     report = json.loads(result.stdout)
     (case,) = report["cases"]
-    assert case["checks"]["published"] and case["note_sha256"]
+    fixture = tmp_path / "datasets" / "research-goal.v1.json"
+    assert sha256(fixture.read_bytes()).hexdigest() == (
+        "25338c3dcf729698cbe3c9ba65f6a4e75433f3fcb227ed331e74264ba7841ab0"
+    )
+    assert not case["checks"]["published"] and case["note_sha256"] is None
     assert not case["checks"]["locators"] and not case["passed"]
+    assert case["terminal_confirmed"] and case["last_event"] == "done"
+    assert report["ledger"]["rows"][0]["status"] == "failed"
     assert report["ledger"]["rows"][0]["failure"]["earliest_stage"] == "locator"
+    actions = [event for event in case["trace"] if event.get("tool") == "write_note"]
+    assert actions == [
+        {
+            "event": "tool_result",
+            "tool": "write_note",
+            "ok": False,
+            "error": "citation_conflict",
+            "registered": 0,
+        }
+    ]
 
 
 def test_unparseable_source_keeps_the_missing_trial_and_omits_payload(tmp_path: Path) -> None:

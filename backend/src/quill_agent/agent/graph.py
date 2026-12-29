@@ -44,6 +44,7 @@ from quill_agent.agent.tools import (
     ToolContext,
     ToolOutput,
     execute_tool,
+    review_note,
 )
 from quill_agent.model_providers.client import (
     TokenUsage,
@@ -774,6 +775,16 @@ def _policy_gate_node(state: AgentState) -> AgentState:
         if name in APPROVAL_REQUIRED_TOOLS:
             approval_id = call["approval_id"]
             reason = _approval_reason(name, parsed_args)
+            details: dict[str, Any] = {}
+            if name == "write_note":
+                registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+                review = review_note(parsed_args.get("content"), registry)
+                if review.error in {"citation_conflict", "content_too_large"}:
+                    decisions.append({**call, "parsed_args": parsed_args, "blocked": review.error})
+                    continue
+                if lines := review.unverified_lines:
+                    details["unverified_lines"] = list(lines)
+                    reason += f"。引文支持情况未核，请复核第 {'、'.join(map(str, lines))} 行"
             resume_val = interrupt(
                 {
                     "approval_id": approval_id,
@@ -781,6 +792,7 @@ def _policy_gate_node(state: AgentState) -> AgentState:
                     "tool": name,
                     "arguments": parsed_args,
                     "reason": reason,
+                    **details,
                 }
             )
             approved = _parse_approved_decision(resume_val)
@@ -847,6 +859,24 @@ async def _execute_single_decision(
                 "evidence_ids": [],
             },
             {"role": "tool", "name": name, "tool_call_id": call_id, "content": notice},
+        )
+
+    if (error := decision.get("blocked")) in {"citation_conflict", "content_too_large"}:
+        error = str(error)
+        notice = NOTE_WRITE_FAILURES[error]
+        failure = {
+            "call_id": call_id,
+            "name": name,
+            "ok": False,
+            "summary": notice,
+            "evidence_ids": [],
+            "duration_ms": 0,
+            "error": error,
+        }
+        _emit_custom({"type": "tool_result", **failure, "output": notice})
+        return (
+            {**failure, "step": step_num, "arguments": parsed_args},
+            {"role": "tool", "tool_call_id": call_id, "name": name, "content": notice},
         )
 
     if not bool(decision.get("approved", False)):
@@ -954,6 +984,8 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
             )
             if decision.get("over_limit"):
                 step.status, step.reason = "skipped", "over_limit"
+            elif decision.get("blocked") or trace.get("error") == "citation_conflict":
+                step.status, step.reason = "skipped", "invalid_input"
             elif trace.get("approved") is False:
                 step.status, step.reason = "rejected", "user_rejected"
             elif not trace["ok"]:
