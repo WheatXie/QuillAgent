@@ -7,16 +7,22 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from sqlalchemy import update
-from test_agent_approval_stream import _parse_sse_text, _setup_env, _StreamEnv, _write_blocks
+from sqlalchemy import select, update
+from test_agent_approval_stream import (
+    SETTINGS,
+    _parse_sse_text,
+    _setup_env,
+    _StreamEnv,
+    _write_blocks,
+)
 from test_agent_graph import _make_doc, _paper_b_blocks
 from test_run_traces import _client
 from test_steering import DONE, FORM
 
 from quill_agent.agent import graph, service
-from quill_agent.agent.context_window import compact_window, restore_observation
+from quill_agent.agent.context_window import compact_window, message_chars, restore_observation
 from quill_agent.agent.tools import EvidenceRegistry
-from quill_agent.db.models import File
+from quill_agent.db.models import File, ResearchPause
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import ToolCallRequest, ToolChatMessage, ToolCompletion
 
@@ -287,3 +293,130 @@ def test_changed_source_stops_next_request(tmp_path: Path, monkeypatch: pytest.M
 
     asyncio.run(scenario())
     assert requests == 2
+
+
+def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """从数据库恢复原始观察；复用时仅发送短观察，完成后移除断点。"""
+    env = _long_env(tmp_path, monkeypatch)
+    transcript: list[list[ToolChatMessage]] = []
+    draft = ToolCallRequest(
+        id="draft", name="write_note", arguments='{"filename":"demo.md","content":"draft"}'
+    )
+    script = [
+        _page(1, env.file_b_id, 1),
+        _list(),
+        ToolCompletion(text="", reasoning="PRIVATE", usage=None, tool_calls=(draft,)),
+        DONE,
+    ]
+
+    async def provider(
+        _settings: object, messages: list[ToolChatMessage], **_kw: object
+    ) -> ToolCompletion:
+        transcript.append(messages)
+        return script.pop(0)
+
+    monkeypatch.setattr(graph, "complete_with_tools", provider)
+
+    async def scenario() -> None:
+        stream = service.stream_turn(env.session_id, FORM["content"], scope="project", mode="agent")
+        async for event in stream:
+            if event["type"] == "approval_required":
+                break
+        await stream.aclose()
+        async with env.session_factory() as db:
+            pause = await db.scalar(select(ResearchPause))
+            assert pause and "PRIVATE" not in str(pause.payload)
+            step = pause.payload["step"]
+            raw = restore_observation(
+                step["messages"],
+                EvidenceRegistry.from_dict(step["evidence_registry"]),
+                {t["call_id"]: t["evidence_ids"] for t in step["tool_trace"]},
+                "E1",
+            )
+            assert "internal fragmentation" in raw and "snapshot=E1" not in raw
+            assert "snapshot=E1" in step["window"]["summaries"]["page1"]
+            resume_id = pause.id
+        await env.engine.dispose()
+        async with _client() as client:
+            response = await client.post(
+                f"/api/sessions/{env.session_id}/turns/stream",
+                json={**FORM, "resume_id": resume_id},
+            )
+            assert _parse_sse_text(response.text)[-1]["type"] == "done"
+        assert not await service.pending_research(env.session_id)
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+    assert "snapshot=E1" in str(transcript[-1]) and "draft" not in str(
+        [m for m in transcript[-1] if m["role"] == "tool"]
+    )
+
+
+def test_hard_limit_preserves_the_requested_units_and_entire_tail() -> None:
+    """仅在超过硬预算时允许压缩最新一批，所有新增提示纳入同一预算。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "固定规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1)
+    messages.append({"role": "user", "content": "只给出对比，禁止落盘。"})
+    window = compact_window(
+        messages, registry, question=QUESTION, bindings={"c1": ["E1"]}, budget=800
+    )
+    assert window.changed and message_chars(window.messages) <= 800
+    assert "1.27 kPa" in window.state["summaries"]["c1"]
+    assert window.messages[-1] == messages[-1]
+    with pytest.raises(ApiError) as error:
+        compact_window(
+            messages,
+            registry,
+            question=QUESTION,
+            bindings={"c1": ["E1"]},
+            previous=window.state,
+            budget=message_chars(window.messages) - 1,
+        )
+    assert error.value.code == ErrorCode.CONTEXT_FULL
+
+
+def test_visual_data_never_enters_tool_context() -> None:
+    """小裁剪由独立视觉通路处理，不能与工具消息并入同一压缩请求。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "user", "content": QUESTION, "image_png_base64": "dummy"}
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1)
+    with pytest.raises(ApiError) as error:
+        compact_window(messages, registry, question=QUESTION, bindings={"c1": ["E1"]})
+    assert error.value.code == ErrorCode.CONTEXT_LOST
+
+
+def test_dispatch_counts_last_minute_fold() -> None:
+    """观察刚好未超限，附加强制收尾提示才触发压缩，也要保留计数与短观察。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1)
+    messages[0]["content"] = "规" * (graph.TOOL_VIEW_CHARS - message_chars(messages) + 2)
+    assert message_chars(messages) == graph.TOOL_VIEW_CHARS
+    state: graph.AgentState = {
+        "question": QUESTION,
+        "messages": messages,
+        "force_final": True,
+        "evidence_registry": registry.to_dict(),
+        "tool_trace": [{"call_id": "c1", "evidence_ids": ["E1"]}],
+    }
+
+    async def provider(
+        _settings: object, view: list[ToolChatMessage], **_kw: object
+    ) -> ToolCompletion:
+        assert message_chars(view) <= graph.TOOL_VIEW_CHARS
+        assert view[-1]["content"] == graph.AGENT_FORCE_FINAL_INSTRUCTION
+        return DONE
+
+    result = asyncio.run(graph._think_node(state, settings=SETTINGS, caller=provider))
+    assert result["compressed_count"] == 1 and "c1" in result["window"]["summaries"]

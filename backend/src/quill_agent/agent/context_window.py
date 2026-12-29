@@ -209,6 +209,8 @@ def compact_window(  # noqa: PLR0913 纯函数显式提供预算与本次任务�
     queries: Mapping[str, str] | None = None,
 ) -> Window:
     """两次有界处理。先处理早期观察，仍超硬上限才处理尾批，绝不滚动改写已有摘要。"""
+    if any("image_png_base64" in message for message in messages):
+        raise ApiError(ErrorCode.CONTEXT_LOST)
     indices, tail = _pairs(messages)
     summaries = dict(previous["summaries"]) if previous else {}
     if summaries.keys() - indices.keys() or (
@@ -220,7 +222,7 @@ def compact_window(  # noqa: PLR0913 纯函数显式提供预算与本次任务�
     for key, summary in summaries.items():
         view[indices[key]] = projection.cached(key, view[indices[key]], summary)
     initial = len(summaries)
-    if sum(len(view[i].get("content") or "") for i in indices.values()) > trigger_chars:
+    if sum(len(messages[i].get("content") or "") for i in indices.values()) > trigger_chars:
         start = indices.get(previous["tail_start"], 0) if previous and summaries else 0
         batch = {key: i for key, i in indices.items() if start <= i < indices.get(tail, 0)}
         _fold(view, batch, summaries, projection, minimal=False)

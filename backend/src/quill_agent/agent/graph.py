@@ -705,7 +705,7 @@ def _project(
     )
 
 
-def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[ToolChatMessage]:
+def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> context_window.Window:
     """先加入真正派发的用户指令，再核算完整输入。旧观察只从原始消息投影。"""
     call_messages = list(state.get("messages", []))
     if report := state.get("team_report"):
@@ -723,34 +723,44 @@ def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[Too
         call_messages.append({"role": "user", "content": text})
     window = _project(state, call_messages, TOOL_VIEW_CHARS)
     if not state.get("step_count") or window.state["summaries"]:
-        return window.messages
+        return window
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     marked = mark_anchors(compact_duplicates(window.messages, registry), registry)
-    return marked if context_window.message_chars(marked) <= TOOL_VIEW_CHARS else window.messages
+    return (
+        replace(window, messages=marked)
+        if context_window.message_chars(marked) <= TOOL_VIEW_CHARS
+        else window
+    )
 
 
 async def _decide(
     state: AgentState, settings: ModelSettings, caller: ModelCaller
-) -> tuple[ToolCompletion, dict[str, int]]:
+) -> tuple[ToolCompletion, AgentState]:
     """未公开的候选终答可让位一次。只累计实际请求，不额外增加工具步数。"""
     tools = None if state.get("force_final") else TOOL_DEFINITIONS
     inbox = tracing.current_inbox()
     steps = state.get("step_count", 0)
     can_continue = tools is not None and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
-    usage = state.get("usage")
+    updates: AgentState = {}
 
     def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
-        return caller(settings, _model_view(state, instructions), tools=tools)
+        window = _model_view({**state, **updates}, instructions)
+        if window.changed:
+            updates["window"] = window.state
+            updates["compressed_count"] = (
+                updates.get("compressed_count", state.get("compressed_count", 0)) + 1
+            )
+        return caller(settings, window.messages, tools=tools)
 
     while True:
         async with tracing.span("model") as call_step:
             completion = await inbox.decide(steps + 1, request) if inbox else await request()
             call_step.usage(completion.usage)
-        usage = _merge_usage(usage, completion.usage)
+        updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), completion.usage)
         if not inbox or (completion.tool_calls and tools is not None):
-            return completion, usage
+            return completion, updates
         if not await inbox.settle(allow_follow_up=can_continue):
-            return completion, usage
+            return completion, updates
 
 
 async def _think_node(
@@ -764,7 +774,7 @@ async def _think_node(
     force_final = bool(state.get("force_final", False))
     step_count = int(state.get("step_count", 0))
 
-    completion, usage = await _decide(state, settings, caller)
+    completion, updates = await _decide(state, settings, caller)
 
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
@@ -800,7 +810,7 @@ async def _think_node(
         return {
             "messages": [*messages, assistant_msg],
             "pending_tool_calls": pending,
-            "usage": usage,
+            **updates,
         }
 
     final_msg: ToolChatMessage = {"role": "assistant", "content": completion.text}
@@ -808,7 +818,7 @@ async def _think_node(
         "messages": [*messages, final_msg],
         "pending_tool_calls": [],
         "raw_answer": completion.text,
-        "usage": usage,
+        **updates,
     }
 
 
@@ -1189,10 +1199,11 @@ def build_research_graph(
         return await _collaborate_node(state, tool_ctx=tool_ctx, settings=settings, caller=caller)
 
     async def think(state: AgentState) -> AgentState:
-        if (window := state.get("window")) and window["summaries"]:
-            await context_window.check_sources(
-                tool_ctx, EvidenceRegistry.from_dict(state.get("evidence_registry"))
-            )
+        # 追加指令可能在实际派发时才触发硬上限，先核验所有已获取来源。
+        if state.get("step_count") and (
+            registry := EvidenceRegistry.from_dict(state.get("evidence_registry"))
+        ):
+            await context_window.check_sources(tool_ctx, registry)
         return await _think_node(state, settings=settings, caller=caller)
 
     async def run_tools(state: AgentState) -> AgentState:
