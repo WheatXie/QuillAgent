@@ -56,6 +56,7 @@ SEARCH_TEXT_LIMIT = 2400
 DEFAULT_READ_END_PAGE = 2
 MAX_NOTE_BYTES = 64 * 1024
 NOTE_WRITE_FAILURES = {
+    "invalid_citation": "笔记含本轮无法定位的引用，未保存。请核对证据编号。",
     "note_exists": "同名笔记已存在，原文件未改动。如需另存，请换个文件名再申请写入。",
     "note_unavailable": "无法确认笔记已保存。请检查目录权限、可用空间和文件系统的硬链接支持。",
 }
@@ -1072,7 +1073,19 @@ def _write_note_sync(notes_dir: Path, safe_name: str, encoded: bytes) -> None:
             ) from exc
 
 
-async def _tool_write_note(args: Mapping[str, Any], ctx: ToolContext) -> ToolOutput:
+def _validate_note_citations(content: str, registry: EvidenceRegistry) -> None:
+    """普通手记无需引用。带编号的研究笔记必须逐个有本轮定位依据。"""
+    for token in re.findall(r"\[([Ee]\d+)\]", content):
+        entry = registry.get(token.upper())
+        if not entry or not entry.source_locators:
+            raise _ToolValidationError(
+                NOTE_WRITE_FAILURES["invalid_citation"], code="invalid_citation"
+            )
+
+
+async def _tool_write_note(
+    args: Mapping[str, Any], ctx: ToolContext, registry: EvidenceRegistry
+) -> ToolOutput:
     """将 Markdown 笔记安全写入项目 notes/ 目录，严防路径穿越与符号链接覆盖。"""
     safe_name = _validate_note_filename(args.get("filename"))
     content = args.get("content")
@@ -1086,6 +1099,7 @@ async def _tool_write_note(args: Mapping[str, Any], ctx: ToolContext) -> ToolOut
             code="content_too_large",
         )
 
+    _validate_note_citations(content, registry)
     notes_dir = ctx.resolve_projects_dir() / ctx.project_id / "notes"
     try:
         await asyncio.to_thread(_write_note_sync, notes_dir, safe_name, encoded)
@@ -1126,7 +1140,7 @@ async def _dispatch_tool(
         "search_project": lambda: _tool_search_project(args, ctx, registry),
         "read_file": lambda: _tool_read_file(args, ctx, registry),
         "run_python": lambda: _tool_run_python(args, ctx),
-        "write_note": lambda: _tool_write_note(args, ctx),
+        "write_note": lambda: _tool_write_note(args, ctx, registry),
     }
     handler = handlers.get(name)
     if handler is None:
