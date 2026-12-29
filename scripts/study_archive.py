@@ -1,10 +1,16 @@
 """只读重建旧学习资料的待审本地投影。"""
 
+import argparse
+import hashlib
+import json
+import os
 import posixpath
 import re
+import sys
 from dataclasses import dataclass, field
 from html import escape
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -118,13 +124,19 @@ class Parser(HTMLParser):
         """记录开始标签位置。"""
         self.seq += 1
         node = Node(tag, {k: v or "" for k, v in attrs}, self.seq)
+        if self.page == "studio" and (tag == "blockquote" or ("lang" in node.attrs and tag == "p")):
+            self.redacted.append(self.seq)
         if self.page == "industry" and tag == "details" and "id" in node.attrs:
             self.redacted.append(self.seq)
         if self.page == "qa" and (
             tag == "pre" or (tag in {"p", "summary"} and self.stack[-1].tag == "details")
         ):
             self.redacted.append(self.seq)
-        if not self.redacted or self.redacted[-1] == self.seq:
+        if (
+            not self.redacted
+            or self.redacted[-1] == self.seq
+            or (self.page == "studio" and tag == "button")
+        ):
             self.stack[-1].children.append(node)
         if tag not in VOID:
             self.stack.append(node)
@@ -162,6 +174,39 @@ def _chapters(page: str, root: Node) -> list[Node]:
         if any(n.tag == "dl" for n in items):
             chapters.append(Node("terms", {"id": f"terms-{page}"}, dialog.seq, items))
     return chapters
+
+
+def _rag(node: Node) -> str:
+    if node.tag == "details" and node.attrs.get("class") == "module":
+        return " data-module"
+    if node.attrs.get("data-panel") in {"H", "D"}:
+        return f' data-panel="{node.attrs["data-panel"]}"'
+    return ""
+
+
+def _review(node: Node) -> bool:
+    return node.tag in {
+        "p",
+        "li",
+        "h1",
+        "h2",
+        "h3",
+        "summary",
+        "pre",
+        "td",
+        "dd",
+        "blockquote",
+        "svg",
+        "small",
+        "figcaption",
+    } and bool(policy.REVIEW.search(node.plain()))
+
+
+def _counts(html: str) -> Record:
+    return {
+        tag: len(re.findall(f"<{tag}(?=[ >])", html))
+        for tag in ("h1", "h2", "p", "table", "details", "svg", "meter", "pre")
+    }
 
 
 class Projection:
@@ -267,6 +312,8 @@ class Projection:
     def samples(self, page: str, node: Node) -> str | None:
         """仅输出已知阅读标签。"""
         tag = node.tag
+        if page == "studio" and (tag == "blockquote" or ("lang" in node.attrs and tag == "p")):
+            return self.exclude(page, node, "excerpt")
         if page == "industry" and tag == "details" and "id" in node.attrs:
             return self.item(node)
         if page == "qa" and tag in {"details", "pre"}:
@@ -290,7 +337,10 @@ class Projection:
         ):
             return self.exclude(page, node, cause)
         if not tag:
-            return escape(node.text)
+            value, n = policy.RESOURCE.subn(f"〔{page}·{node.seq}〕", node.text)
+            if n:
+                self.exclude(page, node, "path")
+            return escape(value)
         if tag not in TAGS | policy.SVG | {"root", "html", "body", "main"}:
             return self.exclude(page, node, "shell")
         return None
@@ -310,14 +360,32 @@ class Projection:
         target = self.ids.get((page, node.seq))
         attrs = f' id="{target}"' if target else ""
         attrs += policy.attributes(tag, node.attrs)
+        if _review(node):
+            attrs += f' data-review-seq="{node.seq}"'
         if page == "rag":
-            if tag == "details" and node.attrs.get("class") == "module":
-                attrs += " data-module"
-            if node.attrs.get("data-panel") in {"H", "D"}:
-                attrs += f' data-panel="{node.attrs["data-panel"]}"'
+            attrs += _rag(node)
+        if tag == "i" and not content and (bar := policy.meter(node.attrs.get("style", ""))):
+            return bar
         if tag == "a":
             attrs += self.href(page, node.attrs.get("href", ""))
         return "<br>" if tag == "br" else f"<{tag}{attrs}>{content}</{tag}>"
+
+    def audit(self, page: str, node: Node, slug: str, body: str) -> None:
+        """章节、留存量、需复核段落和逐节映射均通过顺序号定位。"""
+        sections = []
+        for child in node.walk():
+            if child.tag in {"h1", "h2", "section"} and ("id" in child.attrs or page == "qa"):
+                target = self.ids.get((page, child.seq), slug)
+                sections.append({"seq": child.seq, "tag": child.tag, "target": target})
+        self.articles[slug].update(
+            {
+                "seq": node.seq,
+                "sections": sections,
+                "retained": _counts(body),
+                "review": [int(n) for n in re.findall(' data-review-seq="([0-9]+)"', body)],
+                "state": "editorial-review",
+            }
+        )
 
     def inventory(self, page: str, node: Node, slug: str) -> None:
         """为替代控件记录来源、字段和可安全投影的枚举。"""
@@ -337,13 +405,17 @@ class Projection:
     def article(self, page: str, node: Node, slug: str) -> str:
         """生成离线阅读器消费的局部片段。"""
         self.inventory(page, node, slug)
+        start = len(self.excluded)
         title = next(n.plain() for n in node.walk() if n.tag in {"h1", "h2"})
-        if policy.reason(title):
+        if policy.reason(title) or policy.RESOURCE.search(title):
             title = slug
         group = GROUPS.get(page, "评测归档")
         alias = self.ids.get((page, node.seq), slug)
         body = f'<span id="{alias}"></span>' if alias != slug else ""
         body += "".join(self.render(page, c) for c in node.children)
+        for excluded in self.excluded[start:]:
+            excluded["article"] = slug
+        self.audit(page, node, slug, body)
         return f'<article data-study-article="{slug}" id="{slug}" data-title="{escape(title)}" data-group="{group}" hidden>{body}</article>'
 
 
@@ -369,3 +441,126 @@ def project(pages: dict[str, str]) -> tuple[str, Record]:
         "controls": bundle.controls,
         "missing": bundle.missing,
     }
+
+
+def _read(path: Path) -> bytes:
+    if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError("path")
+    return path.read_bytes()
+
+
+def _sources(root: Path) -> dict[str, str]:
+    manifest = json.loads(_read(root / "sha256.json"))
+    pages = {}
+    for key, relative in PAGES.items():
+        data = _read(root / "study" / relative)
+        if manifest[relative] != [len(data), hashlib.sha256(data).hexdigest()]:
+            raise ValueError("digest")
+        pages[key] = data.decode("utf-8")
+    return pages
+
+
+def _validate(html: str, ledger: Record) -> None:
+    ids = re.findall(' id="([^"]+)"', html)
+    links = re.findall(' href="#([^"]+)"', html)
+    if len(ids) != len(set(ids)) or set(links) - set(ids):
+        raise ValueError("anchors")
+    if any(row["target"] not in ids for row in ledger["anchors"].values()):
+        raise ValueError("targets")
+    if re.search(r"<(?:script|iframe|style|form|button|input)\b|<[^>]*\son[a-z]+=", html, re.I):
+        raise ValueError("active")
+    if set(PAGES) != {row["source"].split("#")[0] for row in ledger["articles"].values()}:
+        raise ValueError("missing")
+
+
+def verify_baseline(html: str, ledger: Record) -> None:
+    """固定旧版快照的结构下限，不能用七个空壳代替原章和匿名条目。"""
+    articles = ledger["articles"]
+    chapters = {f"m{i:02}" for i in range(1, 25)}
+    if not chapters <= articles.keys() or any(
+        not articles[key]["retained"]["p"] for key in chapters
+    ):
+        raise ValueError("baseline")
+    counts = _counts(html)
+    shell = ledger["shell"].values()
+    checks = (
+        len(articles) == 59,
+        counts["svg"] == 48,
+        counts["table"] == 88,
+        counts["meter"] == 52,
+        ledger["industry"] == {"items": 128, "archives": 96},
+        html.count(' data-result="fail"') == 4,
+        html.count(" data-module") == 16,
+        html.count(' data-panel="D"') == html.count(' data-panel="H"') == 2,
+        sum(len(v["controls"]) for v in shell) + len(ledger["controls"]) == 173,
+        sum(row["reason"] == "screenshot" for row in ledger["excluded"]) == 31,
+        len(ledger["anchors"]) + sum(len(v["anchors"]) for v in shell) == 485,
+    )
+    if not all(checks):
+        raise ValueError("baseline")
+
+
+def _files(root: Path, baseline: bool) -> dict[str, bytes]:
+    pages = _sources(root)
+    html, ledger = project(pages)
+    _validate(html, ledger)
+    if baseline:
+        verify_baseline(html, ledger)
+    ledger["status"] = "awaiting-editorial-review"
+    ledger["pages"] = {
+        key: {"source": PAGES[key], "sha256": hashlib.sha256(src.encode()).hexdigest()}
+        for key, src in pages.items()
+    }
+    ledger["html_sha256"] = hashlib.sha256(html.encode()).hexdigest()
+    return {
+        "articles.html": html.encode(),
+        "ledger.json": json.dumps(ledger, ensure_ascii=False, indent=2).encode(),
+    }
+
+
+def _check(folder: Path, files: dict[str, bytes]) -> None:
+    if folder.stat().st_mode & 0o777 != 0o700 or {p.name for p in folder.iterdir()} != files.keys():
+        raise ValueError("directory")
+    for name, data in files.items():
+        path = folder / name
+        if _read(path) != data or path.stat().st_mode & 0o777 != 0o600:
+            raise ValueError("mismatch")
+
+
+def rebuild(root: Path, folder: Path, *, check: bool = False, baseline: bool = False) -> None:
+    """从清单中的七页复建。核验时只读，比对每个字节和本地权限。"""
+    if (
+        folder.resolve() != folder
+        or folder.is_relative_to(root)
+        or folder.is_relative_to(Path(__file__).resolve().parents[1])
+    ):
+        raise ValueError("path")
+    files = _files(root, baseline)
+    if not check:
+        folder.mkdir(mode=0o700)
+        for name, data in files.items():
+            with (folder / name).open("xb") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write(data)
+    _check(folder, files)
+
+
+def main() -> None:
+    """仅向私有暂存目录写入，不向标准输出或错误输出传递原文。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--build", type=Path)
+    mode.add_argument("--check", type=Path)
+    args = parser.parse_args()
+    folder = args.build or args.check
+    if folder.parent != Path("/private/tmp/folio-20261229") or folder.parent.stat().st_mode & 0o077:
+        sys.exit("private_workspace_required")
+    root = Path.home() / ".local/share/folio/backups/20261229-study-6e4ca82"
+    rebuild(root, folder, check=args.check is not None, baseline=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, IndexError, TypeError, RecursionError, StopIteration):
+        sys.exit("invalid_projection")

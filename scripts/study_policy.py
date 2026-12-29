@@ -121,3 +121,26 @@ def control(tag: str, attrs: dict[str, str]) -> dict[str, str | None]:
         return {"field": key}
     name = attrs.get("class", "")
     return {"field": name if name in {"zoom", "shot", "mark", "terms"} else tag}
+
+
+REVIEW = re.compile(
+    r"前端|界面|按钮|布局|鼠标|点击|拖动|拖拽|快捷键|右上角|面板|侧栏|手绘|排版|样式|工具栏|双击|\bui\b",
+    re.I,
+)
+PERCENT = r"(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)"
+
+
+def meter(style: str) -> str:
+    """仅将有限百分数转成原生刻度，不复制样式或请求资源。"""
+    match = re.fullmatch(rf"(?:left:({PERCENT})%;)?width:({PERCENT})%", style)
+    if not match:
+        return ""
+    left, width = match.groups()
+    offset = f' data-left="{left}"' if left else ""
+    return f'<meter min="0" max="100" value="{width}"{offset}>{width}%</meter>'
+
+
+RESOURCE = re.compile(
+    r"(?:[a-zA-Z0-9_.-]+/)+[a-zA-Z0-9_.-]+\.(?:py|jsonl?|md|txt|html|csv|xml|yaml|toml|ipynb|sh)\b",
+    re.I,
+)

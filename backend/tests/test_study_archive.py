@@ -1,5 +1,10 @@
 """只用合成旧页检验本机学习投影。"""
 
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
 from scripts import study_archive as archive
 
 
@@ -94,3 +99,85 @@ def test_non_chapter_terms_and_shell_have_explicit_destinations() -> None:
     assert 'id="start"' in html and "<dt>甲</dt><dd>乙</dd>" in html
     assert ledger["shell"]["studio"]["anchors"] == ["menu"]
     assert ledger["shell"]["studio"]["svg"] == 1
+
+
+def test_build_refuses_clobber_and_verifies_both_source_and_delivery(tmp_path: Path) -> None:
+    """单向隔离写入，重建对照捕获旧件或新件漂移，拒绝链接替身。"""
+    root = tmp_path.resolve() / "backup"
+    out = tmp_path.resolve() / "private"
+    records = {}
+    for key, relative in archive.PAGES.items():
+        path = root / "study" / relative
+        path.parent.mkdir(parents=True)
+        tag = "article" if key == "guide" else "section"
+        raw = f'<{tag} id="m01"><h1>样例</h1><p>内容</p></{tag}>'.encode()
+        path.write_bytes(raw)
+        records[relative] = [len(raw), hashlib.sha256(raw).hexdigest()]
+    (root / "sha256.json").write_text(json.dumps(records))
+    archive.rebuild(root, out)
+    archive.rebuild(root, out, check=True)
+    assert (out.stat().st_mode & 0o777) == 0o700
+    assert {f.name for f in out.iterdir()} == {"articles.html", "ledger.json"}
+    assert all((f.stat().st_mode & 0o777) == 0o600 for f in out.iterdir())
+    with pytest.raises(FileExistsError):
+        archive.rebuild(root, out)
+    (out / "articles.html").write_text("tamper")
+    with pytest.raises(ValueError, match="mismatch"):
+        archive.rebuild(root, out, check=True)
+    guide = root / "study" / archive.PAGES["guide"]
+    guide.write_text("tamper")
+    with pytest.raises(ValueError, match="digest"):
+        archive.rebuild(root, out.with_name("changed"))
+    link = root.with_name("link")
+    link.symlink_to(root)
+    with pytest.raises(ValueError, match="path"):
+        archive.rebuild(link, out.with_name("linked"))
+
+
+def test_chapter_coverage_bar_values_and_review_flags_survive() -> None:
+    """安全复建静态条形图，混合教学段待审，不压扁后台文字。"""
+    html, ledger = archive.project(
+        {
+            "rag": """<section id="one"><h1>图</h1>
+    <p>界面仅展示后台记录，事务负责幂等。</p><i style="width:12.5%"></i>
+    <i style="width:20%;background:url(https://unsafe)"></i>
+    <section id="two"><h2>下一节</h2><p>更多</p></section></section>"""
+        }
+    )
+    assert "事务负责幂等" in html and "unsafe" not in html
+    assert '<meter min="0" max="100" value="12.5">' in html
+    row = ledger["articles"]["legacy-rag"]
+    assert row["retained"]["p"] == 2 and len(row["review"]) == 1
+    assert len(row["sections"]) == 2 and row["sections"][1]["target"] == "two"
+
+
+def test_paths_and_excerpt_demos_do_not_leave_the_source() -> None:
+    """替换资源路径，保留相邻机制，隔离工作台选文。"""
+    html, ledger = archive.project(
+        {
+            "studio": """<section id="a"><h1>主题</h1>
+    <p>证据见 <code>runs/local/example.json</code>，同时校验版本。</p>
+    <blockquote>privateText</blockquote><p lang="en">privateText</p></section>"""
+        }
+    )
+    assert "example.json" not in html and "校验版本" in html
+    assert "privateText" not in html and any(x["reason"] == "path" for x in ledger["excluded"])
+
+
+def test_buttons_inside_omitted_demonstrations_keep_only_their_contract() -> None:
+    """摘录不进入正文，控件数和匿名位置仍可查证。"""
+    html, ledger = archive.project(
+        {
+            "studio": """<section id="x"><h1>标题</h1>
+    <p lang="en"><button id="a">do-not-print</button></p></section>"""
+        }
+    )
+    assert len(ledger["controls"]) == 1 and "do-not-print" not in html + str(ledger)
+    assert "a" in ledger["shell"]["studio"]["anchors"]
+
+
+def test_fixed_baseline_cannot_pass_with_a_token_chapter_only() -> None:
+    """目录齐全之前不放行这次快照的正式构建。"""
+    html, ledger = archive.project({"guide": '<article id="m01"><h1>空章</h1></article>'})
+    with pytest.raises(ValueError, match="baseline"):
+        archive.verify_baseline(html, ledger)
