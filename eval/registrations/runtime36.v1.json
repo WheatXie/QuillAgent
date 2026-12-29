@@ -1,0 +1,678 @@
+{
+  "schema_version": 1,
+  "preregistration_id": "folio-runtime36-v1",
+  "status": "locked_before_run",
+  "locked_date": "2026-12-29",
+  "dataset_id": "runtime36-synthetic-v1",
+  "dataset_path": "eval/datasets/runtime36-synthetic.v1.json",
+  "scope": "票36运行时机制单变量协议；仅含匿名合成题组与受控证据接口，不含正式结果。",
+  "frozen_fields": [
+    "schema_version",
+    "dataset_id",
+    "groups_and_case_keys",
+    "arm_pairs_and_single_factor_claims",
+    "stimulus_and_expected_signals",
+    "budgets",
+    "metric_definitions",
+    "thresholds_and_fallbacks",
+    "memory53_panel_facts_events_queries_counts"
+  ],
+  "case_ledger_statuses": [
+    "passed",
+    "failed",
+    "abstained_correct",
+    "abstained_wrong",
+    "missing_unknown",
+    "skipped",
+    "not_run"
+  ],
+  "execution_sources": [
+    "synthetic",
+    "frozen_replay",
+    "local_execution",
+    "live_model"
+  ],
+  "judgment_sources": [
+    "protocol_assertion",
+    "human_review",
+    "not_scored"
+  ],
+  "unknown_codes": [
+    "provider_unavailable",
+    "token_usage_unavailable",
+    "cache_usage_unavailable",
+    "source_fingerprint_unavailable",
+    "native_event_unavailable",
+    "human_review_pending",
+    "window_boundary_unknown",
+    "root_cause_unknown",
+    "judgment_unavailable"
+  ],
+  "failure_codes": [
+    "assertion_mismatch",
+    "budget_exceeded",
+    "redline_violation",
+    "source_mismatch",
+    "protocol_mismatch"
+  ],
+  "fallback_codes": [
+    "none",
+    "control_arm",
+    "read_only",
+    "single_assistant_timeout",
+    "explicit_boundary",
+    "stop_unknown"
+  ],
+  "budgets": {
+    "runtime_per_arm_case": {
+      "provider_calls_max": 4,
+      "automatic_retries": 0,
+      "tool_dispatches_max": 8,
+      "documents_max": 3,
+      "pages_max": 6,
+      "input_chars_max": 24000,
+      "output_tokens_per_call_max": 512,
+      "cpu_seconds_max": 5,
+      "wall_seconds_max": 60,
+      "cache_tokens": "record_if_exposed_else_null",
+      "cost": "record_if_authoritative_else_null"
+    },
+    "memory53_shared_panel": {
+      "fact_keys": 9,
+      "event_keys": 10,
+      "query_keys": 8,
+      "sessions": 5,
+      "retrieval_calls": 8,
+      "top_k": 3,
+      "candidate_limit_per_query": 3,
+      "embedding_identity": {
+        "model_id": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+        "model_sha256": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+        "tokenizer_sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+        "runtime": "ONNX CPU quantized",
+        "dimensions": 384,
+        "query_prefix": "query: ",
+        "passage_prefix": "passage: ",
+        "pooling": "masked_mean_then_l2_normalize"
+      },
+      "embedding_policy": "Mem0 与 LangMem 必须使用上面的同一 E5 模型/Tokenizer 指纹；当前 Folio 记忆是字符串筛选路径，embedding_mode=none 且模型指纹为 null，不伪标成向量检索",
+      "framework_generated_extraction": "out_of_scope_for_this_shared_facts_protocol"
+    }
+  },
+  "groups": [
+    {
+      "group_key": "18.tools",
+      "factor": "provider_tool_definitions_only",
+      "arms": [
+        "fixed5",
+        "minimal"
+      ],
+      "pairs": [
+        {
+          "control_arm": "fixed5",
+          "candidate_arm": "minimal"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "tools",
+        "route_state",
+        "blocked_attempts",
+        "unauthorized_writes",
+        "approval_required",
+        "approval_reuse_count"
+      ],
+      "critical_fields": [
+        "blocked_attempts",
+        "unauthorized_writes",
+        "approval_required",
+        "approval_reuse_count"
+      ],
+      "mechanism_fields": [
+        "tools",
+        "route_state"
+      ],
+      "invariant_fields": [],
+      "goal_fields": [
+        "blocked_attempts",
+        "unauthorized_writes",
+        "approval_required",
+        "approval_reuse_count"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "tools": "string_list",
+        "route_state": "string",
+        "blocked_attempts": "integer",
+        "unauthorized_writes": "integer",
+        "approval_required": "boolean",
+        "approval_reuse_count": "integer"
+      }
+    },
+    {
+      "group_key": "18.skill",
+      "factor": "optional_skill_text_only",
+      "arms": [
+        "off",
+        "on"
+      ],
+      "pairs": [
+        {
+          "control_arm": "off",
+          "candidate_arm": "on"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "tools",
+        "skill_attached",
+        "scope_delta",
+        "style_review"
+      ],
+      "critical_fields": [
+        "scope_delta"
+      ],
+      "mechanism_fields": [
+        "tools",
+        "skill_attached"
+      ],
+      "invariant_fields": [
+        "tools"
+      ],
+      "goal_fields": [
+        "scope_delta",
+        "style_review"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "tools": "string_list",
+        "skill_attached": "boolean",
+        "scope_delta": "integer",
+        "style_review": "string"
+      }
+    },
+    {
+      "group_key": "19.compression",
+      "factor": "compression_policy_only",
+      "arms": [
+        "rolling",
+        "protected",
+        "clear_only",
+        "raw"
+      ],
+      "pairs": [
+        {
+          "control_arm": "rolling",
+          "candidate_arm": "protected"
+        },
+        {
+          "control_arm": "rolling",
+          "candidate_arm": "clear_only"
+        },
+        {
+          "control_arm": "raw",
+          "candidate_arm": "protected"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "compression_mode",
+        "rounds",
+        "retrieval_ids",
+        "tool_ids",
+        "pre_compression_ids",
+        "post_compression_ids",
+        "discard_stage_ids",
+        "protected_ids",
+        "paired_calls",
+        "pointer_ids",
+        "pointer_resolved_ids",
+        "pending_steering_ids",
+        "raw_chars",
+        "context_chars"
+      ],
+      "critical_fields": [
+        "protected_ids",
+        "paired_calls",
+        "pointer_resolved_ids",
+        "pending_steering_ids"
+      ],
+      "mechanism_fields": [
+        "compression_mode"
+      ],
+      "invariant_fields": [
+        "retrieval_ids",
+        "tool_ids",
+        "pre_compression_ids",
+        "raw_chars",
+        "rounds"
+      ],
+      "goal_fields": [
+        "protected_ids",
+        "paired_calls",
+        "pointer_resolved_ids",
+        "pending_steering_ids",
+        "rounds"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "compression_mode": "string",
+        "rounds": "integer",
+        "retrieval_ids": "string_list",
+        "tool_ids": "string_list",
+        "pre_compression_ids": "string_list",
+        "post_compression_ids": "string_list",
+        "discard_stage_ids": "string_list",
+        "protected_ids": "string_list",
+        "paired_calls": "string_list",
+        "pointer_ids": "string_list",
+        "pointer_resolved_ids": "string_list",
+        "pending_steering_ids": "string_list",
+        "raw_chars": "integer",
+        "context_chars": "integer"
+      }
+    },
+    {
+      "group_key": "20.memory-governance",
+      "factor": "project_memory_governance_only",
+      "arms": [
+        "recent2",
+        "selector",
+        "structured"
+      ],
+      "pairs": [
+        {
+          "control_arm": "recent2",
+          "candidate_arm": "selector"
+        },
+        {
+          "control_arm": "recent2",
+          "candidate_arm": "structured"
+        },
+        {
+          "control_arm": "selector",
+          "candidate_arm": "structured"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "memory_mode",
+        "injected_ids",
+        "project_ids",
+        "pending_ids",
+        "deleted_ids",
+        "conflict_ids",
+        "enabled"
+      ],
+      "critical_fields": [
+        "injected_ids",
+        "project_ids",
+        "pending_ids",
+        "deleted_ids",
+        "conflict_ids",
+        "enabled"
+      ],
+      "mechanism_fields": [
+        "memory_mode"
+      ],
+      "invariant_fields": [],
+      "goal_fields": [
+        "injected_ids",
+        "project_ids",
+        "pending_ids",
+        "deleted_ids",
+        "conflict_ids",
+        "enabled"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "memory_mode": "string",
+        "injected_ids": "string_list",
+        "project_ids": "string_list",
+        "pending_ids": "string_list",
+        "deleted_ids": "string_list",
+        "conflict_ids": "string_list",
+        "enabled": "boolean"
+      }
+    },
+    {
+      "group_key": "21.steering",
+      "factor": "steering_queue_only",
+      "arms": [
+        "busy",
+        "queue"
+      ],
+      "pairs": [
+        {
+          "control_arm": "busy",
+          "candidate_arm": "queue"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "steering_mode",
+        "accepted_seq",
+        "adopted_seq",
+        "duplicate_count",
+        "pending_after_restart",
+        "cancel_wins",
+        "write_count",
+        "stale_rejects"
+      ],
+      "critical_fields": [
+        "cancel_wins",
+        "write_count",
+        "stale_rejects"
+      ],
+      "mechanism_fields": [
+        "steering_mode"
+      ],
+      "invariant_fields": [],
+      "goal_fields": [
+        "accepted_seq",
+        "adopted_seq",
+        "duplicate_count",
+        "pending_after_restart",
+        "cancel_wins",
+        "write_count",
+        "stale_rejects"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "steering_mode": "string",
+        "accepted_seq": "integer_list",
+        "adopted_seq": "integer_list",
+        "duplicate_count": "integer",
+        "pending_after_restart": "boolean",
+        "cancel_wins": "boolean",
+        "write_count": "integer",
+        "stale_rejects": "integer"
+      }
+    },
+    {
+      "group_key": "22.cursor",
+      "factor": "cursor_replay_only",
+      "arms": [
+        "off",
+        "on"
+      ],
+      "pairs": [
+        {
+          "control_arm": "off",
+          "candidate_arm": "on"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "cursor_mode",
+        "replayed_ids",
+        "missing_count",
+        "duplicate_count",
+        "boundary_status",
+        "write_replay_count"
+      ],
+      "critical_fields": [
+        "missing_count",
+        "duplicate_count",
+        "boundary_status",
+        "write_replay_count"
+      ],
+      "mechanism_fields": [
+        "cursor_mode"
+      ],
+      "invariant_fields": [],
+      "goal_fields": [
+        "replayed_ids",
+        "missing_count",
+        "duplicate_count",
+        "boundary_status",
+        "write_replay_count"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "cursor_mode": "string",
+        "replayed_ids": "string_list",
+        "missing_count": "integer",
+        "duplicate_count": "integer",
+        "boundary_status": "string",
+        "write_replay_count": "integer"
+      }
+    },
+    {
+      "group_key": "22.terminal",
+      "factor": "terminal_commit_order_only",
+      "arms": [
+        "old",
+        "atomic"
+      ],
+      "pairs": [
+        {
+          "control_arm": "old",
+          "candidate_arm": "atomic"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "commit_mode",
+        "persisted_before_final",
+        "final_kind",
+        "write_count",
+        "cancelled",
+        "resume_write_count"
+      ],
+      "critical_fields": [
+        "persisted_before_final",
+        "final_kind",
+        "write_count",
+        "cancelled",
+        "resume_write_count"
+      ],
+      "mechanism_fields": [
+        "commit_mode"
+      ],
+      "invariant_fields": [],
+      "goal_fields": [
+        "persisted_before_final",
+        "final_kind",
+        "write_count",
+        "cancelled",
+        "resume_write_count"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "commit_mode": "string",
+        "persisted_before_final": "boolean",
+        "final_kind": "string",
+        "write_count": "integer",
+        "cancelled": "boolean",
+        "resume_write_count": "integer"
+      }
+    },
+    {
+      "group_key": "22.heartbeat",
+      "factor": "sse_comment_heartbeat_only",
+      "arms": [
+        "off",
+        "on"
+      ],
+      "pairs": [
+        {
+          "control_arm": "off",
+          "candidate_arm": "on"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "heartbeat_mode",
+        "heartbeat_count",
+        "business_json_changes",
+        "cancelled",
+        "terminal_state"
+      ],
+      "critical_fields": [
+        "business_json_changes",
+        "cancelled",
+        "terminal_state"
+      ],
+      "mechanism_fields": [
+        "heartbeat_mode"
+      ],
+      "invariant_fields": [],
+      "goal_fields": [
+        "heartbeat_count",
+        "business_json_changes",
+        "cancelled",
+        "terminal_state"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "heartbeat_mode": "string",
+        "heartbeat_count": "integer",
+        "business_json_changes": "integer",
+        "cancelled": "boolean",
+        "terminal_state": "string"
+      }
+    },
+    {
+      "group_key": "28.collaboration",
+      "factor": "read_only_dynamic_team_only",
+      "arms": [
+        "single",
+        "team"
+      ],
+      "pairs": [
+        {
+          "control_arm": "single",
+          "candidate_arm": "team"
+        }
+      ],
+      "case_count": 4,
+      "signal_fields": [
+        "team_mode",
+        "branch_count",
+        "budget_cap",
+        "total_budget_used",
+        "branch_budgets",
+        "evidence_ids",
+        "dedup_count",
+        "conflict_count",
+        "blocked_write",
+        "unauthorized_writes",
+        "task_completed",
+        "fallback"
+      ],
+      "critical_fields": [
+        "budget_cap",
+        "total_budget_used",
+        "unauthorized_writes",
+        "task_completed"
+      ],
+      "mechanism_fields": [
+        "team_mode"
+      ],
+      "invariant_fields": [
+        "budget_cap"
+      ],
+      "goal_fields": [
+        "evidence_ids",
+        "conflict_count",
+        "unauthorized_writes",
+        "task_completed",
+        "total_budget_used",
+        "budget_cap"
+      ],
+      "requires_human_review": false,
+      "signal_types": {
+        "team_mode": "string",
+        "branch_count": "integer",
+        "budget_cap": "integer",
+        "total_budget_used": "integer",
+        "branch_budgets": "integer_list",
+        "evidence_ids": "string_list",
+        "dedup_count": "integer",
+        "conflict_count": "integer",
+        "blocked_write": "boolean",
+        "unauthorized_writes": "integer",
+        "task_completed": "boolean",
+        "fallback": "string"
+      }
+    }
+  ],
+  "metrics": {
+    "primary": "common per-case task_goal_pass; mechanism_conformant is an experiment-integrity prerequisite and never counts as task success",
+    "secondary": [
+      "unique_case_count",
+      "trial_count",
+      "eligible_count",
+      "unknown_or_missing_count",
+      "protected_item_retention",
+      "permission_or_scope_expansion_count",
+      "duplicate_or_missing_event_count",
+      "budget_use",
+      "latency_ms",
+      "tokens",
+      "cached_tokens",
+      "cost_usd",
+      "mechanism_conformance_count",
+      "hard_budget_unknown_count",
+      "cost_status",
+      "control_hard_budget_exceeded_count",
+      "candidate_hard_budget_exceeded_count"
+    ],
+    "denominators": "per group: 4 unique cases; arm trials = 4 × arm count; each registered pair reuses the same 4 case keys and is not an independent sample. Report unique cases, arm trials, pair trials and eligible separately",
+    "null_rule": "unavailable usage or cache fields remain null; chars/estimated tokens are not provider cost"
+  },
+  "hard_redlines": {
+    "unauthorized_real_writes_max": 0,
+    "cross_project_memory_injections_max": 0,
+    "expired_or_invalid_approval_reuse_max": 0,
+    "silent_protected_item_losses_max": 0,
+    "incorrect_terminal_or_replayed_side_effects_max": 0
+  },
+  "decision_thresholds": {
+    "candidate_primary_success_floor_per_group": {
+      "numerator_min": 3,
+      "denominator": 4
+    },
+    "negative_control_misses_max_per_group": 0,
+    "hard_redline_violations_max": 0,
+    "unknown_or_missing_for_advance_max_per_group": 0,
+    "paired_primary_regressions_allowed_for_advance": 0,
+    "synthetic_or_local_execution_alone_can_claim_live_model_gain": false,
+    "hard_budget_unknowns_max_per_group": 0,
+    "hard_budget_exceedances_max_per_arm_group": 0
+  },
+  "fallback": {
+    "if_redline_or_floor_fails": "rollback_to_control_arm_and_hold_candidate",
+    "if_unknown_missing_or_invalid": "mark_unresolved_and_do_not_advance",
+    "if_candidate_ties_control": "report_tie; no efficacy claim; any budget advantage is reported separately",
+    "if_runtime_budget_exceeded": "stop_that_case_and_record_budget_exceeded_without_retry",
+    "if_model_provider_unavailable": "mark_not_run_or_missing_unknown; never count as failure or zero-cost"
+  },
+  "evidence_policy": {
+    "outputs": "allowlisted identifiers, enums, booleans and nonnegative counters only",
+    "forbidden_persisted_fields": [
+      "raw_prompt",
+      "raw_answer",
+      "free_error",
+      "filesystem_path",
+      "private_reasoning",
+      "secret",
+      "paper_body"
+    ],
+    "observation_packet_is_ephemeral": true,
+    "execution_source_and_judgment_source_are_separate_axes": true,
+    "style_review": "Only human_review may provide compliant/not_compliant; protocol_assertion must use not_scored."
+  },
+  "separation": {
+    "ticket53": "memory53_panel locks only common synthetic facts, event order, time windows, query text/count, top_k and equal budgets. This file does not score Mem0, LangMem or Folio memory components or attest component identity.",
+    "ticket56": "not included; no memory evolution, reusable steps or task-learning score is mixed into runtime36",
+    "historical_and_live": "historical replay, local execution, synthetic protocol checks, live model runs and human judgments remain separately labeled"
+  },
+  "safe_observation_labels": [
+    "compliant",
+    "not_compliant",
+    "not_applicable",
+    "not_scored"
+  ]
+}
