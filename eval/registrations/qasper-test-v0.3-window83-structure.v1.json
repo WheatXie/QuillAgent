@@ -1,0 +1,53 @@
+{
+  "receipt_id": "qasper-test-v0.3-window83-structure.v1",
+  "checked_at_utc": "2026-12-29T09:37:33Z",
+  "status": "shape_and_mapping_ok",
+  "frozen_registration_commit": "4780e4c",
+  "registration_canonical_sha256": "6cf828dfb37219d9a299d306338113dcadc6ae2fa38ddf906acc7d59f8e4d271",
+  "source": {
+    "archive_bytes": 3865061,
+    "archive_sha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+    "selected_member": "qasper-test-v0.3.json",
+    "selected_member_bytes": 18078957,
+    "selected_member_sha256": "6e29ad410e6e39aa1936017fb965b30a20eb2e7751997f55b97c9d281aa884e5",
+    "train_dev_identity_projection_sha256": "997fa6993d3291f40623ff1d34c9be8b1ec009fe12b9a6247677b60ed5ab9e27"
+  },
+  "split_disjointness": {
+    "test_train_dev_paper_id_intersections": 0,
+    "test_train_dev_normalized_title_intersections": 0
+  },
+  "fixed_groups": {
+    "papers": 416,
+    "questions": 1451,
+    "group_count": 52,
+    "papers_per_group_min": 8,
+    "papers_per_group_max": 8
+  },
+  "qualification_mapping": {
+    "eligible_questions": 1289,
+    "mutually_exclusive_exclusions": {
+      "ambiguous_only": 3,
+      "float_only": 30,
+      "mixed_without_usable_set": 0,
+      "no_answer_or_empty_evidence": 13,
+      "unanswerable_only": 98,
+      "unmapped_only": 18
+    },
+    "mapped_paragraphs": 19817,
+    "usable_reference_sets": 2785,
+    "partial_alignment_sets": 114,
+    "unmapped_evidence_items": 222,
+    "ambiguous_evidence_items": 10,
+    "float_evidence_items": 459,
+    "mixed_text_float_annotations": 183
+  },
+  "execution_boundary": {
+    "real_sample_retrievals": 0,
+    "real_sample_scores": 0,
+    "external_model_calls": 0,
+    "pdf_downloads_or_parses": 0,
+    "question_text_or_question_id_accessed": false,
+    "source_text_or_raw_identifiers_emitted_or_persisted": false,
+    "old_train_dev_measurements_read_or_modified": false
+  }
+}
