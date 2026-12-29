@@ -76,6 +76,18 @@ def _snapshot(report: Row) -> Row:
     return snapshot
 
 
+def paragraph_readings(ranked: list[int], references: list[list[int]]) -> dict[str, int]:
+    """按标注分别取最大召回，并列沿用首项。首命中可来自另一份标注。"""
+    top = list(dict.fromkeys(ranked))[:5]
+    refs = [set(ref) for ref in references if ref]
+    require(bool(refs) and bool(top))
+    hits, n = max(
+        ((len(ref.intersection(top)), len(ref)) for ref in refs), key=lambda pair: pair[0] / pair[1]
+    )
+    first = next((i for i, p in enumerate(top, 1) if any(p in ref for ref in refs)), 0)
+    return {"reference_hits": hits, "reference_size": n, "first_hit": first}
+
+
 def _project_variant_rows(cases: list[Row], ledger: Row, arm: str) -> list[Row]:
     raw_rows = ledger.get("rows")
     if not isinstance(raw_rows, list) or len(raw_rows) != _QUESTIONS:
@@ -97,7 +109,13 @@ def _project_variant_rows(cases: list[Row], ledger: Row, arm: str) -> list[Row]:
         latency = case["latency_ms"][arm]
         require(type(latency) in (float, int) and latency >= 0)
         row["measurements"] = {"latency_ms": latency}
-        if not is_eligible:
+        if is_eligible:
+            row["measurements"].update(
+                paragraph_readings(
+                    case["ranked_paragraph_ids"][arm], case["reference_paragraph_ids"]
+                )
+            )
+        else:
             row["reason"] = "excluded"
         if "failure" in source_row:
             row["failure"] = source_row["failure"]
