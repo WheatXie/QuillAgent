@@ -11,11 +11,12 @@ from qa_lib.attribution import (
     digest,
     require,
     summarize,
+    validate_links,
     validate_trials,
 )
 from qa_lib.catalog import RESEARCH_GOAL
 from qa_lib.coverage import inventory
-from qa_lib.goal_observations import ACTIONS, NOTE_HASHES, verified
+from qa_lib.goal_observations import ACTIONS, NOTE_HASHES, verified, verified_native
 
 _METRICS = {
     "trials_passed": {"unit": "trial", "denominator": 5, "minimum": 5, "tolerance": 0},
@@ -78,7 +79,11 @@ def _run_ok(summary: Row) -> bool:
 def _trial_status(goal: Row, task: str) -> str:
     try:
         (row,) = (r for r in goal["ledger"]["rows"] if r["task_id"] == task)
-        if row["status"] in ("missing_unknown", "not_run", "skipped"):
+        if "native_trace_version" not in goal or row["status"] in (
+            "missing_unknown",
+            "not_run",
+            "skipped",
+        ):
             return "missing"
         (case,) = (c for c in goal["cases"] if c["id"] == task)
         require(
@@ -91,6 +96,9 @@ def _trial_status(goal: Row, task: str) -> str:
                 "id",
                 "trial_id",
                 "trace_id",
+                "native_runs",
+                "native_sha256",
+                "native_status",
                 "negative_control",
                 "defect_type",
                 "passed",
@@ -113,6 +121,8 @@ def _trial_status(goal: Row, task: str) -> str:
             return "missed"
         require(case["observation_sha256"] == digest(case["observation"]))
         require(verified(task, case["observation"]))
+        validate_links([case])
+        require(verified_native(case))
     except _ERRORS:
         return "invalid"
     return "caught" if task in CONTROLS else "passed"
@@ -120,6 +130,11 @@ def _trial_status(goal: Row, task: str) -> str:
 
 def _quality(summary: Row, step: Row, goal: Row) -> list[str]:
     failures = []
+    if (
+        "native_trace_version" not in goal
+        and goal.get("schema_version") == HEADER["schema_version"]
+    ):
+        failures.append("legacy_native_evidence_unavailable")
     if (
         digest(step.get("registry")) != digest(PROTOCOL)
         or step.get("comparability_key") != RUN["comparability_key"]
@@ -132,6 +147,7 @@ def _quality(summary: Row, step: Row, goal: Row) -> list[str]:
         require(digest({k: goal[k] for k in HEADER}) == digest(HEADER))
         require(len(goal["cases"]) == len(CHECKS))
         validate_trials(goal["ledger"])
+        validate_links(goal["cases"])
         actual = summarize(goal["ledger"]["rows"])
         require(digest(actual) == digest(goal["summary"]))
         require(actual["eligible"] == len(CHECKS))
