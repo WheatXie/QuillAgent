@@ -641,3 +641,29 @@ def test_strict_requires_all_controls_even_if_baseline_also_missed_one() -> None
     next(m for m in step["metrics"] if m["key"] == "caught")["value"] = 3
     result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
     assert any("负控" in reason and "3/4" in reason for reason in result["gate"]["failures"])
+
+
+@pytest.mark.parametrize("invalid", ['{"steps": [', '{"steps": [null]}', '{"steps":[],"steps":[]}'])
+def test_strict_reports_malformed_or_duplicate_json(
+    invalid: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """不允许同名字段静默覆盖，输入错误保留可读的 JSON 诊断。"""
+    path = tmp_path / "summary.json"
+    path.write_text(invalid)
+    assert qa_main(["compare", str(path), "--strict", "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["error"]
+
+
+@pytest.mark.parametrize("field", ["comparability_key", "data_version", "dataset"])
+def test_strict_scope_disagreement_never_computes_delta(field: str) -> None:
+    """新报告若显式携带范围元数据，不允许与归档矛盾。"""
+    step = _archive_step("memory-paired-v1")
+    data = load_baselines()
+    base = next(e for e in data["entries"] if e["id"] == step["baseline_id"])
+    if field == "comparability_key":
+        base["scope"][field] = step[field] = ""
+    else:
+        step[field] = "different"
+    result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
+    assert not result["gate"]["archive_passed"]
+    assert result["comparisons"][0]["metrics"] == []

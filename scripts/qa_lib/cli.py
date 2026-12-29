@@ -284,6 +284,21 @@ def _handle_plan_or_run(args: argparse.Namespace, *, is_plan: bool) -> int:
     return exit_code
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("重复 JSON 字段")
+    return fields
+
+
+def _strict_compare(target: Path, baseline: Path) -> dict[str, Any]:
+    summary = json.loads(target.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+    entries = json.loads(baseline.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+    result = compare_run_to_baselines(summary, entries, strict=True)
+    json.dumps(result, allow_nan=False)
+    return result
+
+
 def _handle_compare(args: argparse.Namespace) -> int:
     target = args.summary_path or find_latest_summary(args.out_dir)
     if target is None or not target.is_file():
@@ -293,9 +308,16 @@ def _handle_compare(args: argparse.Namespace) -> int:
         else:
             print(msg, file=sys.stderr)
         return 2
-    run_summary = json.loads(target.read_text(encoding="utf-8"))
-    baselines = load_baselines(args.baseline)
-    result = compare_run_to_baselines(run_summary, baselines, strict=args.strict)
+    if args.strict:
+        try:
+            result = _strict_compare(target, args.baseline)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+            return _emit_error(
+                "严格对比无法读取报告或基线，请检查 JSON 结构、重复字段和数值。", as_json=args.json
+            )
+    else:
+        run_summary = json.loads(target.read_text(encoding="utf-8"))
+        result = compare_run_to_baselines(run_summary, load_baselines(args.baseline))
     if args.json:
         _print_json(result)
     else:

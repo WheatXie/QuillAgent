@@ -64,14 +64,20 @@ def _clean_counts(counts: dict[str, Any]) -> bool:
     )
 
 
+def scope_error(scope: dict[str, Any], step: dict[str, Any]) -> str | None:
+    """旧报告仅携带口径键，额外声明的来源与范围也必须一致。"""
+    if not _present(scope.get("comparability_key")) or not _present(scope.get("denominator")):
+        return "缺少口径或样本范围，禁止计算涨幅"
+    for field in ("dataset", "data_version", "denominator"):
+        if field in step and step[field] != scope.get(field):
+            return f"{field} 与归档不符，禁止计算涨幅"
+    return None
+
+
 def check_keys(base: dict[str, Any], step: dict[str, Any]) -> list[str]:
     """校验基线要求的全部指标，禁止以重复项覆盖。"""
     failures = []
     bid = base["id"]
-    if not _present(step.get("comparability_key")) or not _present(
-        base["scope"].get("denominator")
-    ):
-        failures.append(f"{bid}: 缺少口径或样本范围")
     expected = Counter(m.get("key") for m in base.get("metrics", []))
     actual = Counter(m.get("key") for m in step.get("metrics", []))
     if not expected:

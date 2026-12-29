@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from qa_lib.archive_gate import archive_verdict, check_keys, check_run, metric_error
+from qa_lib.archive_gate import archive_verdict, check_keys, check_run, metric_error, scope_error
 from qa_lib.catalog import BASELINE_PATH, DEFAULT_QA_OUT_ROOT
 from qa_lib.parsers import format_denominator
 
@@ -120,13 +120,15 @@ def compare_run_to_baselines(
             failures.extend(check_keys(base_entry, step))
         base_key = base_entry["scope"]["comparability_key"]
         run_key = step.get("comparability_key")
-        if run_key != base_key:
+        error = scope_error(base_entry["scope"], step) if strict else None
+        if error or run_key != base_key:
             comparisons.append(
                 {
                     "baseline_id": bid,
                     "title": base_entry["title"],
                     "comparable": False,
-                    "reason": (
+                    "reason": error
+                    or (
                         f"范围/数据口径不同（基线 {base_key} vs 新报告 {run_key}），禁止直接计算涨幅"
                     ),
                     "metrics": [],
