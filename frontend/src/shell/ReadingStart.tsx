@@ -12,7 +12,7 @@ interface StartProps {
   files: FileNode[];
   busy: boolean;
   open: (file: FileNode) => void;
-  upload: (file: File) => void;
+  upload: (files: File[]) => void;
   create: () => void;
 }
 
@@ -98,12 +98,12 @@ export function ReadingStart({ project, files, upload, busy, create, open }: Sta
       return;
     }
     const file = list[0];
-    if (list.length > 1 || (!file.name.toLowerCase().endsWith(".pdf") && !isMarkdown(file.name))) {
-      setError("请一次选择一份 PDF 或 Markdown（.md）文件");
+    if (list.length === 1 && !file.name.toLowerCase().endsWith(".pdf") && !isMarkdown(file.name)) {
+      setError("请选择 PDF 或 Markdown（.md）文件");
       return;
     }
     setError("");
-    upload(file);
+    upload(Array.from(list));
   };
   return (
     <div
@@ -163,6 +163,7 @@ export function ReadingStart({ project, files, upload, busy, create, open }: Sta
               type="file"
               hidden
               ref={pick}
+              multiple
               accept={SOURCE_ACCEPT}
               onChange={(e) => {
                 select(e.target.files);
@@ -173,7 +174,7 @@ export function ReadingStart({ project, files, upload, busy, create, open }: Sta
               <ArrowUpFromLine size={15} />
               {busy ? "正在导入…" : "导入文献"}
             </button>
-            <span className={s.hint}>可直接拖入 PDF 或 Markdown（.md）</span>
+            <span className={s.hint}>可多选或拖入 PDF 或 Markdown（.md）</span>
           </>
         ) : (
           <button className={s.import} onClick={create}>

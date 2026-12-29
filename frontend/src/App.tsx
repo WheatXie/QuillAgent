@@ -43,6 +43,7 @@ import {
   type ReaderBinding,
 } from "@/shell/readingContext";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
+import { LibraryDialog, type LibraryRequest } from "@/shell/LibraryDialog";
 import { SidePanel } from "@/shell/SidePanel";
 import { anchorTopPercent, clipBox, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
@@ -171,6 +172,7 @@ function Shell() {
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [library, setLibrary] = useState<LibraryRequest | null>(null);
   const [uploadDir, setUploadDir] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
   const seq = useRef(0);
@@ -568,6 +570,7 @@ function Shell() {
     activeProject.current = next.id;
     rememberPosition(next.id);
     treeRequest.current += 1;
+    setLibrary(null);
     setProject(next);
     setTree({ dirs: [], files: [] });
     setRepair(null);
@@ -1133,8 +1136,21 @@ function Shell() {
     });
   }
 
-  async function upload(file: File, dirId: string | null) {
-    if (!project) return;
+  function refreshTree() {
+    if (project) void loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+  }
+
+  function openPapers(trigger: Element | null = document.activeElement) {
+    setLibrary({ view: "papers", trigger });
+  }
+
+  async function upload(files: File[], dirId: string | null) {
+    if (!project || !files.length) return;
+    if (files.length > 1) {
+      setLibrary({ view: "queue", batch: { files, dirId }, trigger: document.activeElement });
+      return;
+    }
+    const [file] = files;
     setBusy(true);
     try {
       const row = await api.upload(project.id, dirId, file);
@@ -1316,12 +1332,11 @@ function Shell() {
                   onCreateDir={createDir}
                   onRenameDir={renameDir}
                   onRemoveDir={removeDir}
-                  onUpload={(file, dirId) => void upload(file, dirId)}
+                  onUpload={(files, dirId) => void upload(files, dirId)}
+                  onPapers={openPapers}
+                  onQueue={(trigger) => setLibrary({ view: "queue", trigger })}
                   onMove={(file, dirId) => void move(file, dirId)}
-                  onRefresh={() => {
-                    if (project)
-                      loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
-                  }}
+                  onRefresh={refreshTree}
                   onRename={rename}
                   onRemove={remove}
                 />
@@ -1398,7 +1413,7 @@ function Shell() {
                 project={project}
                 files={tree.files}
                 busy={busy}
-                upload={(file) => void upload(file, null)}
+                upload={(files) => void upload(files, null)}
                 open={openFile}
                 create={createProject}
               />
@@ -1467,6 +1482,16 @@ function Shell() {
         effort={effort}
         onPrefs={(next) => setEffort(next.effort)}
       />
+      {library && project && (
+        <LibraryDialog
+          key={project.id}
+          project={project}
+          tree={tree}
+          request={library}
+          onRefresh={refreshTree}
+          onClose={() => setLibrary(null)}
+        />
+      )}
       {prompt && <PromptDialog key={prompt.id} request={prompt} onClose={() => setPrompt(null)} />}
     </div>
   );
