@@ -49,6 +49,9 @@ class ErrorCode(IntEnum):
     EXPERIMENT_CONFLICT = 40917
     EXPERIMENT_STALE = 40918
     EXPERIMENT_LIMIT = 40919
+    STEERING_CLOSED = 40941
+    STEERING_CONFLICT = 40942
+    STEERING_LIMIT = 40943
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -58,6 +61,7 @@ class ErrorCode(IntEnum):
     SETTINGS_UNREADABLE = 50001
     PROVIDER_REJECTED = 50201
     PROVIDER_UNREACHABLE = 50202
+    STEERING_UNAVAILABLE = 50341
     PROVIDER_TIMEOUT = 50401
 
     @property
@@ -85,6 +89,9 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.EXPERIMENT_CONFLICT: "实验状态已变化，请刷新记录",
     ErrorCode.EXPERIMENT_STALE: "原文已改变，请重新选择依据并审阅方案",
     ErrorCode.EXPERIMENT_LIMIT: "实验记录已满，请先导出并删除不再需要的记录",
+    ErrorCode.STEERING_CLOSED: "本轮已无法接收追加指令，请保留文字",
+    ErrorCode.STEERING_CONFLICT: "同一提交标识已用于其他指令，请保留文字",
+    ErrorCode.STEERING_LIMIT: "本轮追加指令已达上限，请保留文字",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
@@ -109,6 +116,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SETTINGS_UNREADABLE: "模型设置读不出来",
     ErrorCode.PROVIDER_REJECTED: "模型服务拒绝了这次请求",
     ErrorCode.PROVIDER_UNREACHABLE: "连不上模型服务",
+    ErrorCode.STEERING_UNAVAILABLE: "追加指令暂时无法保存，请保留文字",
     ErrorCode.PROVIDER_TIMEOUT: "模型服务超时",
 }
 

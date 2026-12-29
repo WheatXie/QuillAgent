@@ -14,7 +14,7 @@ from typing import cast, get_args
 
 from pydantic import TypeAdapter
 
-from quill_agent.agent import trace_store
+from quill_agent.agent import steering, trace_store
 from quill_agent.agent.numeric_evidence import MAX_CHECKED, MAX_SOURCE_IDS, QuantityCounts
 from quill_agent.agent.trace_store import Detail, Factory, Kind, Mode, Node, Run, Status, Timing
 from quill_agent.db.models import new_id
@@ -192,6 +192,7 @@ class _Trace:
         self.session_id = session_id
         self.mode: Mode = mode
         self.emit = emit
+        self.inbox: steering.Inbox | None = None
         self.truncated = False
         self.event_count = 0
         self.dropped_count = 0
@@ -342,7 +343,9 @@ class _Trace:
             self.finish(Step("paused" if self.paused else why, why))
         self.events.put_nowait(None)
 
-    def _terminal(self, event: Event) -> None:
+    async def _terminal(self, event: Event) -> None:
+        if self.inbox:
+            await self.inbox.close()
         if self.ended.is_set():
             return  # 上游在回执后的清理异常不能再发第二个终态。
         if event["type"] == "done":
@@ -360,16 +363,18 @@ class _Trace:
             async with aclosing(source) as stream:
                 async for event in stream:
                     if event["type"] in {"done", "error"}:
-                        self._terminal(event)
+                        await self._terminal(event)
                         return
                     self.events.put_nowait(event)
                     await self.resume.wait()
                     self.resume.clear()
-            self._terminal({"type": "error", "message": "回答未完成"})
+            await self._terminal({"type": "error", "message": "回答未完成"})
         except Exception as exc:  # noqa: BLE001  流已建立，保留失败位置，不把异常原文发给客户端
             self.failure = _reason(exc)
-            self._terminal({"type": "error", "message": "回答未完成，请重试"})
+            await self._terminal({"type": "error", "message": "回答未完成，请重试"})
         finally:
+            if self.inbox:
+                await self.inbox.close()
             _context.reset(token)
 
     def _write_failed(self) -> None:
@@ -462,6 +467,33 @@ async def span(kind: Kind, name: str = "") -> AsyncIterator[Step]:
         trace.end(node_id, step)
 
 
+def open_inbox(factory: Factory) -> steering.Inbox | None:
+    """只有实际持有会话执行锁的研究任务能收件。"""
+    if context := _context.get():
+        trace = context[0]
+        trace.inbox = steering.Inbox(factory, trace.session_id, trace.id, trace.events.put_nowait)
+        return trace.inbox
+    return None
+
+
+def current_inbox() -> steering.Inbox | None:
+    """只读本次主图所绑定的运行。"""
+    return context[0].inbox if (context := _context.get()) else None
+
+
+def find_inbox(session_id: str, run_id: str) -> steering.Inbox | None:
+    """终止请求生效后立即停止投递。"""
+    trace = _active.get(run_id)
+    if (
+        not trace
+        or trace.session_id != session_id
+        or trace.cancel_requested
+        or trace.ended.is_set()
+    ):
+        return None
+    return trace.inbox
+
+
 def pause_available() -> None:
     """只记录已有断点，不复制断点里的任何内容。"""
     if context := _context.get():
@@ -480,7 +512,7 @@ async def observe(
     try:
         while (event := await trace.events.get()) is not None:
             yield event
-            if event["type"] != "trace":
+            if event["type"] not in {"trace", "steering"}:
                 trace.resume.set()
     finally:
         if not trace.producer.done() and not trace.ended.is_set():
@@ -497,6 +529,8 @@ def cancel(session_id: str, run_id: str) -> None:
     if not trace or trace.session_id != session_id or trace.ended.is_set():
         raise ApiError(ErrorCode.RUN_MISSING)
     trace.cancel_requested = True
+    if trace.inbox:
+        trace.inbox.stopping = True
     if trace.producer:
         trace.producer.cancel()
 

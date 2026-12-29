@@ -698,6 +698,23 @@ def _model_view(state: AgentState) -> list[ToolChatMessage]:
     return call_messages
 
 
+async def _decide(
+    state: AgentState, settings: ModelSettings, caller: ModelCaller
+) -> ToolCompletion:
+    messages = _model_view(state)
+    tools = None if state.get("force_final") else TOOL_DEFINITIONS
+
+    async def request() -> ToolCompletion:
+        return await caller(settings, messages, tools=tools)
+
+    if not (inbox := tracing.current_inbox()):
+        return await request()
+    completion = await inbox.decide(state.get("step_count", 0) + 1, messages, request)
+    if tools is None or not completion.tool_calls:
+        await inbox.close()
+    return completion
+
+
 async def _think_node(
     state: AgentState,
     *,
@@ -709,11 +726,8 @@ async def _think_node(
     force_final = bool(state.get("force_final", False))
     step_count = int(state.get("step_count", 0))
 
-    call_messages = _model_view(state)
     async with tracing.span("model") as call_step:
-        completion = await caller(
-            settings, call_messages, tools=None if force_final else TOOL_DEFINITIONS
-        )
+        completion = await _decide(state, settings, caller)
         call_step.usage(completion.usage)
     usage = _merge_usage(state.get("usage"), completion.usage)
 
@@ -834,6 +848,20 @@ def _policy_gate_node(state: AgentState) -> AgentState:
     return {"approved_decisions": decisions}
 
 
+async def _allow_decision(decision: Mapping[str, Any]) -> bool:
+    if not decision.get("approved"):
+        return False
+    if decision["name"] not in APPROVAL_REQUIRED_TOOLS:
+        return True
+    inbox = tracing.current_inbox()
+    if inbox and not await inbox.allow_action():
+        return False
+    if hooks := get_runtime(CheckpointHooks).context:
+        await hooks.before_action()
+    # 核验来源和写入保护标记也会让出执行权，必须在实际分发前再次检查。
+    return not inbox or await inbox.allow_action()
+
+
 async def _execute_single_decision(
     decision: Mapping[str, Any],
     *,
@@ -882,7 +910,7 @@ async def _execute_single_decision(
             {"role": "tool", "tool_call_id": call_id, "name": name, "content": notice},
         )
 
-    if not bool(decision.get("approved", False)):
+    if not await _allow_decision(decision):
         _emit_custom(
             {
                 "type": "tool_result",
@@ -917,8 +945,6 @@ async def _execute_single_decision(
         }
         return trace, msg
 
-    if name in APPROVAL_REQUIRED_TOOLS and (hooks := get_runtime(CheckpointHooks).context):
-        await hooks.before_action()
     _emit_custom(
         {
             "type": "tool_call",
