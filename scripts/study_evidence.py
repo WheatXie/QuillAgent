@@ -316,36 +316,21 @@ def _steer106(obs: Record, *, hashes: Record) -> Record:
 
 
 _FEEDBACK133_CHECKPOINTS = (
-    "before_opt_in",
-    "source_session_a",
-    "source_session_b",
-    "pending",
-    "approved_match",
-    "approved_different_intent",
-    "revoked",
-    "forgotten",
+    ("before_opt_in", "启用前", "提交被拒", 0, False, False),
+    ("source_session_a", "来源会话 A", "不回灌建议", 0, False, True),
+    ("source_session_b", "来源会话 B", "不回灌建议", 0, False, True),
+    ("pending", "待审核", "未命中", 0, False, True),
+    ("approved_match", "已批准且同意图", "命中", 4, True, False),
+    ("approved_different_intent", "已批准但不同意图", "未命中", 0, False, True),
+    ("revoked", "撤销后", "未命中", 0, False, True),
+    ("forgotten", "遗忘后", "未命中", 0, False, True),
 )
 
 
-def _feedback133_counts(report: Record) -> Record:
-    """Check the published mechanism summary and retain each checkpoint."""
+def _feedback133(report: Record, *, hashes: Record) -> Record:
+    """Project the synthetic lifecycle after history verifies the report hash."""
     _check(
-        type(report) is dict
-        and report.keys()
-        == {
-            "revision",
-            "protocol",
-            "source",
-            "inputs",
-            "grade",
-            "sessions",
-            "comparisons",
-            "assay",
-            "read_only_tools",
-            "ledger",
-            "submission_before_optin",
-            "hashes",
-        }
+        set(hashes) == {"feedback133-99c1abf/experiment.json"}
         and report["revision"] == "99c1abf"
         and report["protocol"] == "procedure_lifecycle.1"
         and report["source"] == "local_http_sse_synthetic_model_sqlite"
@@ -354,100 +339,49 @@ def _feedback133_counts(report: Record) -> Record:
         and type(report["sessions"]) is int
         and report["sessions"] == 2
         and report["comparisons"] == "sequential_not_randomized"
-        and report["read_only_tools"] == ["list_files", "search_project", "read_file"]
-        and type(report["hashes"]) is dict
-        and set(report["hashes"]) == {
-            "provider.log",
-            "observed.json",
-            "../provider-132.py",
-            "../work-132b.py",
-        }
-        and all(
-            type(value) is str
-            and len(value) == 64
-            and all(char in "0123456789abcdef" for char in value)
-            for value in report["hashes"].values()
-        )
         and type(report["submission_before_optin"]) is int
         and report["submission_before_optin"] == 409
     )
-    ledger = report["ledger"]
+    ledger, assay = report["ledger"], report["assay"]
     _check(
-        type(ledger) is dict
-        and ledger.keys() == {"feedback_remaining", "decisions_remaining"}
+        ledger.keys() == {"feedback_remaining", "decisions_remaining"}
         and all(type(value) is int and value == 0 for value in ledger.values())
+        and assay.keys() == {step[0] for step in _FEEDBACK133_CHECKPOINTS}
     )
-    assay = report["assay"]
-    _check(type(assay) is dict and assay.keys() == set(_FEEDBACK133_CHECKPOINTS))
-    projected = {}
-    for name in _FEEDBACK133_CHECKPOINTS:
-        checkpoint = assay[name]
+    checkpoints = {}
+    for name, _, _, hits, excluded, receipt in _FEEDBACK133_CHECKPOINTS:
+        row = assay[name]
         _check(
-            type(checkpoint) is dict
-            and checkpoint.keys()
-            == {"requests", "advice_hits", "memory_excluded", "feedback_receipt"}
+            row.keys() == {"requests", "advice_hits", "memory_excluded", "feedback_receipt"}
+            and type(row["requests"]) is int
+            and row["requests"] == 4
+            and type(row["advice_hits"]) is int
+            and 0 <= row["advice_hits"] <= row["requests"]
+            and row["advice_hits"] == hits
+            and type(row["memory_excluded"]) is bool
+            and row["memory_excluded"] is excluded
+            and type(row["feedback_receipt"]) is bool
+            and row["feedback_receipt"] is receipt
         )
-        _check(
-            type(checkpoint["requests"]) is int
-            and checkpoint["requests"] == 4
-            and type(checkpoint["advice_hits"]) is int
-            and 0 <= checkpoint["advice_hits"] <= checkpoint["requests"]
-            and type(checkpoint["memory_excluded"]) is bool
-            and type(checkpoint["feedback_receipt"]) is bool
-        )
-        projected[name] = dict(checkpoint)
-    _check(
-        all(
-            projected[name]["advice_hits"] == 0
-            for name in _FEEDBACK133_CHECKPOINTS
-            if name != "approved_match"
-        )
-        and projected["approved_match"]["advice_hits"] == 4
-        and projected["approved_match"]["memory_excluded"] is True
-        and projected["approved_match"]["feedback_receipt"] is False
-        and all(
-            projected[name]["memory_excluded"] is False
-            for name in _FEEDBACK133_CHECKPOINTS
-            if name != "approved_match"
-        )
-        and projected["before_opt_in"]["feedback_receipt"] is False
-        and all(
-            projected[name]["feedback_receipt"] is True
-            for name in _FEEDBACK133_CHECKPOINTS
-            if name not in {"before_opt_in", "approved_match"}
-        )
-    )
+        checkpoints[name] = dict(row)
     return {
         "sessions": report["sessions"],
-        "requests": sum(row["requests"] for row in projected.values()),
-        "advice_hits": sum(row["advice_hits"] for row in projected.values()),
-        "checkpoints": projected,
+        "requests": sum(row["requests"] for row in checkpoints.values()),
+        "advice_hits": sum(row["advice_hits"] for row in checkpoints.values()),
+        "checkpoints": checkpoints,
         "ledger": dict(ledger),
         "submission_before_optin": report["submission_before_optin"],
     }
 
 
-def _feedback133(report: Record, *, hashes: Record) -> Record:
-    _check(type(hashes) is dict and set(hashes) == {"feedback133-99c1abf/experiment.json"})
-    return _feedback133_counts(report)
-
-
 def _feedback133_view(result: Record) -> Record:
-    descriptions = (
-        ("启用前", f"提交返回 {result['submission_before_optin']}"),
-        ("来源会话 A", "不回灌建议"),
-        ("来源会话 B", "不回灌建议"),
-        ("待审核", "未命中"),
-        ("已批准且同意图", "命中"),
-        ("已批准但不同意图", "未命中"),
-        ("撤销后", "未命中"),
-        ("遗忘后", "未命中"),
-    )
     readings = []
-    for key, (label, boundary) in zip(_FEEDBACK133_CHECKPOINTS, descriptions, strict=True):
+    for key, label, boundary, *_ in _FEEDBACK133_CHECKPOINTS:
         row = result["checkpoints"][key]
-        state = [boundary, "记忆排除" if row["memory_excluded"] else "保留记忆"]
+        state = [boundary, "记忆排除" if row["memory_excluded"] else "无排除标记"]
         state.append("有回执" if row["feedback_receipt"] else "无回执")
+        if key == "before_opt_in":
+            state[0] += f"，提交返回 {result['submission_before_optin']}"
         readings.append(_row(label, f"{row['advice_hits']}/{row['requests']}", "；".join(state)))
     return _view(
         "建议生命周期机制观察",

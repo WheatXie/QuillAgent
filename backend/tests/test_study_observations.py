@@ -11,7 +11,6 @@ from scripts.study_evidence import (
     EXPERIMENTS,
     OBSERVATIONS,
     _feedback133,
-    _feedback133_counts,
     _memory57,
     _sandbox92,
     _steer106,
@@ -30,18 +29,14 @@ def _feedback_report() -> dict:
         "assay": {
             name: {
                 "requests": 4,
-                "advice_hits": 4 if name == "approved_match" else 0,
-                "memory_excluded": name == "approved_match",
-                "feedback_receipt": name not in {"before_opt_in", "approved_match"},
+                "advice_hits": hits,
+                "memory_excluded": excluded,
+                "feedback_receipt": receipt,
             }
-            for name in _FEEDBACK133_CHECKPOINTS
+            for name, _, _, hits, excluded, receipt in _FEEDBACK133_CHECKPOINTS
         },
-        "read_only_tools": ["list_files", "search_project", "read_file"],
         "ledger": {"feedback_remaining": 0, "decisions_remaining": 0},
         "submission_before_optin": 409,
-        "hashes": dict.fromkeys(
-            ("provider.log", "observed.json", "../provider-132.py", "../work-132b.py"), "a" * 64
-        ),
     }
 
 
@@ -164,9 +159,7 @@ def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
     report = _feedback_report()
     result = experiment.project(
         report,
-        hashes={
-            "feedback133-99c1abf/experiment.json": "f" * 64
-        },
+        hashes={"feedback133-99c1abf/experiment.json": "f" * 64},
     )
     view = experiment.view(result)
     assert result["requests"] == 32 and result["advice_hits"] == 4
@@ -180,6 +173,7 @@ def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
     assert "顺序" in view["scope"]
     assert view["readings"][2]["label"] == "来源会话 B"
     assert "非独立" in view["scope"]
+    assert "无排除标记" in view["readings"][0]["note"]
     assert "记忆排除" in view["readings"][4]["note"]
     assert "回执" in view["readings"][6]["note"]
     assert "409" in view["readings"][0]["note"]
@@ -203,7 +197,7 @@ def test_feedback_lifecycle_rejects_malformed_or_unsupported_counts(
     report = _feedback_report()
     mutate(report)
     with pytest.raises(ValueError, match="binding"):
-        _feedback133_counts(report)
+        _feedback133(report, hashes={"feedback133-99c1abf/experiment.json": "f" * 64})
 
 
 def test_feedback_lifecycle_rejects_an_unregistered_source_path() -> None:
