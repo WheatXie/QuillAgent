@@ -86,6 +86,7 @@ class View(agreements.Revision):
 
     enabled: bool
     items: list[Item]
+    eligible_message_ids: list[str] = Field(default_factory=list)
 
 
 class Consent(Record):
@@ -145,6 +146,79 @@ def capture(
     return None
 
 
+def _receipt(current: agreements.View, generation: str, answer: Message) -> dict[str, Any] | None:
+    receipt = answer.procedure_receipt
+    context = answer.research_context or {}
+    live = {i.id for i in current.items if i.status == "confirmed"}
+    if (
+        not receipt
+        or receipt["generation"] != generation
+        or not set(context.get("agreement_ids", [])).issubset(live)
+    ):
+        return None
+    return receipt
+
+
+def _active(session: Session, receipt: dict[str, Any]) -> bool:
+    return session.memory_epoch == receipt["epoch"] and schemas.memory_out(session)["enabled"]
+
+
+def _matches(file: File, answer: Message, receipt: dict[str, Any]) -> bool:
+    return (
+        not file.deleted_at
+        and file.updated_at <= answer.created_at
+        and file.status in ("ready", "enriching", "done")
+        and any(
+            ref.get("file_id") == file.id
+            and ref.get("block_id") == receipt["block_id"]
+            and ref.get("parse_revision") == file.parse_revision
+            and ref.get("file_hash") == file.content_hash
+            and receipt["evidence_id"] in ref.get("evidence_ids", [])
+            and ref.get("locatable")
+            for ref in answer.refs
+        )
+    )
+
+
+async def _eligible_ids(
+    db: AsyncSession, current: agreements.View, session: Session, generation: str
+) -> list[str]:
+    """只在显式审阅时检查本会话最近 40 份回执，不读取回答正文。"""
+    if not generation:
+        return []
+    answers = (
+        await db.scalars(
+            select(Message)
+            .options(defer(Message.content))
+            .where(
+                Message.session_id == session.id,
+                Message.role == "assistant",
+                Message.memory_excluded.is_(False),
+                Message.procedure_receipt.is_not(None),
+            )
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(40)
+        )
+    ).all()
+    candidates = [
+        (answer, receipt)
+        for answer in answers
+        if (receipt := _receipt(current, generation, answer)) and _active(session, receipt)
+    ]
+    ids = {receipt["file_id"] for _, receipt in candidates}
+    if not ids:
+        return []
+    files = await db.scalars(
+        select(File).where(File.project_id == session.project_id, File.id.in_(ids))
+    )
+    by_id = {f.id: f for f in files}
+    return [
+        answer.id
+        for answer, receipt in candidates
+        if (file := by_id.get(receipt["file_id"])) and _matches(file, answer, receipt)
+    ]
+
+
 async def _source(
     db: AsyncSession, current: agreements.View, project: Project, generation: str, signal: SignalRef
 ) -> Source | None:
@@ -161,40 +235,14 @@ async def _source(
     )
     if not answer:
         return None
-    receipt = answer.procedure_receipt
-    context = answer.research_context or {}
-    live = {i.id for i in current.items if i.status == "confirmed"}
-    if (
-        not receipt
-        or receipt["generation"] != generation
-        or not set(context.get("agreement_ids", [])).issubset(live)
-    ):
+    receipt = _receipt(current, generation, answer)
+    if not receipt:
         return None
     session = await db.get(Session, answer.session_id)
-    if (
-        not session
-        or session.project_id != project.id
-        or session.memory_epoch != receipt["epoch"]
-        or not schemas.memory_out(session)["enabled"]
-    ):
+    if not session or session.project_id != project.id or not _active(session, receipt):
         return None
     file = await db.get(File, receipt["file_id"])
-    if (
-        not file
-        or file.project_id != project.id
-        or file.deleted_at
-        or file.updated_at > answer.created_at
-        or file.status not in ("ready", "enriching", "done")
-        or not any(
-            ref.get("file_id") == file.id
-            and ref.get("block_id") == receipt["block_id"]
-            and ref.get("parse_revision") == file.parse_revision
-            and ref.get("file_hash") == file.content_hash
-            and receipt["evidence_id"] in ref.get("evidence_ids", [])
-            and ref.get("locatable")
-            for ref in answer.refs
-        )
-    ):
+    if not file or file.project_id != project.id or not _matches(file, answer, receipt):
         return None
     return Source(
         session_id=session.id,
@@ -313,6 +361,7 @@ async def review(
     project = await db.get_one(Project, session.project_id)
     view, ledger, generation = await snapshot(db, current, project, session, gate)
     if not form:
+        view.eligible_message_ids = await _eligible_ids(db, current, session, generation)
         return view
     if (
         not current.active
