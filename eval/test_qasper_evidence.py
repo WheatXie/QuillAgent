@@ -90,3 +90,20 @@ def test_snapshot_validator_rejects_injected_question_text() -> None:
 
     with pytest.raises(ValueError, match="raw QASPER text"):
         qasper.validate_snapshot(snapshot)
+
+
+def test_snapshot_validator_accepts_absent_attempt_history() -> None:
+    """A future run can omit earlier attempts instead of inheriting this run's history."""
+    snapshot = qasper.load_snapshot()
+    snapshot.pop("execution_attempts", None)
+
+    qasper.validate_snapshot(snapshot)
+
+
+def test_snapshot_validator_rejects_fabricated_attempt_history() -> None:
+    """A saved historical recovery log cannot claim that an aborted run emitted scores."""
+    snapshot = qasper.load_snapshot()
+    snapshot["execution_attempts"][0]["scores_saved_or_emitted"] = True
+
+    with pytest.raises(ValueError, match="unverified QASPER execution history"):
+        qasper.validate_snapshot(snapshot)

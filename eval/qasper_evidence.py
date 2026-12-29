@@ -530,22 +530,6 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
             "retrieval_latency_ms_by_arm": arm_timings,
             "elapsed_wall_ms": elapsed_ms,
         },
-        "execution_attempts": [
-            {
-                "attempt": 1,
-                "result": "aborted_before_snapshot",
-                "phase": "case-ledger-validation",
-                "error": "ValueError: invalid measurement; skipped rows cannot carry latency_ms",
-                "scores_saved_or_emitted": False,
-                "elapsed_ms": None,
-            },
-            {
-                "attempt": 2,
-                "result": "completed",
-                "change": "removed latency_ms from skipped rows only",
-                "scoring_or_selection_changed": False,
-            },
-        ],
         "metrics": {
             "body": body,
             "section_context": section,
@@ -579,6 +563,22 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
         raise ValueError("QASPER dataset hash mismatch")
     if snapshot.get("source") != "local_execution":
         raise ValueError("QASPER snapshot must retain its original execution source")
+    attempts = snapshot.get("execution_attempts")
+    if attempts is not None:
+        if not isinstance(attempts, list) or len(attempts) != 2:
+            raise ValueError("invalid recorded QASPER execution history")
+        first, final = attempts
+        if (
+            not isinstance(first, Mapping)
+            or not isinstance(final, Mapping)
+            or first.get("attempt") != 1
+            or first.get("result") != "aborted_before_snapshot"
+            or first.get("scores_saved_or_emitted") is not False
+            or final.get("attempt") != 2
+            or final.get("result") != "completed"
+            or final.get("scoring_or_selection_changed") is not False
+        ):
+            raise ValueError("unverified QASPER execution history")
     cases = snapshot.get("cases")
     if not isinstance(cases, list) or len(cases) != protocol["selection"]["expected_unique_questions"]:
         raise ValueError("QASPER snapshot case denominator mismatch")
