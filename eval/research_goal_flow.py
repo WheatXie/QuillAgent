@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import aclosing
 from dataclasses import dataclass, field
@@ -381,7 +382,14 @@ def run_case(root: Path, name: str, data: Row) -> Row:
     return asyncio.run(_execute(root, name, data, previous))
 
 
-async def _execute(root: Path, name: str, data: Row, previous: Row | None = None) -> Row:
+async def _execute(
+    root: Path,
+    name: str,
+    data: Row,
+    previous: Row | None = None,
+    *,
+    drive: Callable[[_Trial], Awaitable[None]] = _Trial.drive,
+) -> Row:
     """建立独立数据库，真实解析两份 Markdown，以服务回执和持久状态双重核验。"""
     engine = build_engine(f"sqlite+aiosqlite:///{root / 'flow.db'}")
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -418,7 +426,7 @@ async def _execute(root: Path, name: str, data: Row, previous: Row | None = None
             ),
         ):
             if previous is None:
-                await trial.drive()
+                await drive(trial)
                 if name == "restart":
                     return {"events": trial.events, "checks": trial.checks}
             if name in {"restart", "reconnect"}:
