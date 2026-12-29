@@ -253,6 +253,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_parent_target_protocol.py",
             "backend/tests/test_parent_target_run.py",
             "backend/tests/test_parent_target_window83.py",
+            "backend/tests/test_parent_target_window84.py",
             "backend/tests/test_hybrid_eval.py",
             "backend/tests/test_agent_eval.py",
             "backend/tests/test_research_goal.py",
