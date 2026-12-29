@@ -156,12 +156,26 @@ def test_qa_pipe_matches_standalone_without_report_files(
         standalone += ("--out-dir", str(out))
     run(standalone)
     old = (out / filename).read_bytes()
-    if suite not in {"search-bench", "edit-bench", "chunking"}:
-        assert json.loads(pipe) == json.loads(old)
+    _compare_report(suite, folder, pipe, old)
     if suite == "memory-arena-blind":
         assert json.loads(pipe)["llm_returned"] == 0
         assert json.loads(pipe)["rows"][0]["llm_error"] is True
     _compare_metrics(suite, pipe, old, count)
+
+
+def _compare_report(suite: str, folder: Path, pipe: bytes, old: bytes) -> None:
+    if suite not in {"search-bench", "edit-bench", "chunking"}:
+        payload = json.loads(pipe)
+        if suite == "compression":
+            assert payload.pop("inputs") == {
+                "dataset_sha256": hashlib.sha256(
+                    (folder / "datasets/research-benchmark.v2.json").read_bytes()
+                ).hexdigest(),
+                "tools_sha256": hashlib.sha256(
+                    (folder / "report/context/tools.json").read_bytes()
+                ).hexdigest(),
+            }
+        assert payload == json.loads(old)
 
 
 def _compare_metrics(suite: str, pipe: bytes, old: bytes, count: int) -> None:
