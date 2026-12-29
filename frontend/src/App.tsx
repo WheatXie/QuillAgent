@@ -101,8 +101,6 @@ function Shell() {
   // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
-  const [metaHidden, setMetaHidden] = useState(false);
-  const [expandRequest, setExpandRequest] = useState<{ id: string } | null>(null);
   const [modelIds, setModelIds] = useState<string[]>([]);
   const [modelId, setModelId] = useState("");
   const [savedModelSpec, setSavedModelSpec] = useState<{
@@ -1284,12 +1282,7 @@ function Shell() {
 
   return (
     <div className="app">
-      <ResizablePanels
-        label="工作区"
-        className="split"
-        expandRequest={expandRequest}
-        onCollapsedChange={(ids) => setMetaHidden(ids.includes("meta"))}
-      >
+      <ResizablePanels label="工作区" className="split">
         <ResizablePanel
           id="shelf"
           label="文件与会话"
@@ -1398,7 +1391,7 @@ function Shell() {
           </aside>
         </ResizablePanel>
 
-        <ResizablePanel id="reader" label="阅读区" defaultSize={53} minSize={380}>
+        <ResizablePanel id="reader" label="阅读区" defaultSize={73} minSize={380}>
           <ReaderPanel
             start={
               <ReadingStart
@@ -1419,8 +1412,36 @@ function Shell() {
             revealPdf={revealPdf}
             onViewportReady={viewportReady}
             highlight={highlight}
-            metaHidden={metaHidden}
-            onShowMeta={() => setExpandRequest({ id: "meta" })}
+            meta={(close) => (
+              <MetaPanel
+                onClose={close}
+                summary={
+                  <ProjectOverview
+                    files={tree.files}
+                    sessions={sessions.sessions}
+                    onSession={(id) => {
+                      close();
+                      sessions.select(id);
+                      setShelf("sessions");
+                    }}
+                  />
+                }
+                reading={current}
+                blocks={blocks}
+                outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
+                onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
+                repair={repair}
+                onRepair={(file, kind) => void repairFile(file, kind)}
+                rows={rows}
+                activeKey={activeKey}
+                onRename={rename}
+                onRemove={remove}
+                onJumpOutline={(entry) => {
+                  close();
+                  jumpOutline(entry);
+                }}
+              />
+            )}
             studioRef={studioRef}
             onPageChange={handleReaderPageChange}
             onNotesMetaChange={setNotesMeta}
@@ -1430,39 +1451,6 @@ function Shell() {
             onToggleAttachedMark={handleToggleAttachedMark}
             onPruneAttachedMarks={handlePruneAttachedMarks}
             onDraftInChat={handleDraftInChat}
-          />
-        </ResizablePanel>
-
-        <ResizablePanel
-          id="meta"
-          label="文献信息"
-          defaultSize={20}
-          minSize={228}
-          maxSize={380}
-          collapsible
-        >
-          <MetaPanel
-            summary={
-              <ProjectOverview
-                files={tree.files}
-                sessions={sessions.sessions}
-                onSession={(id) => {
-                  sessions.select(id);
-                  setShelf("sessions");
-                }}
-              />
-            }
-            reading={current}
-            blocks={blocks}
-            outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
-            onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
-            repair={repair}
-            onRepair={(file, kind) => void repairFile(file, kind)}
-            rows={rows}
-            activeKey={activeKey}
-            onRename={rename}
-            onRemove={remove}
-            onJumpOutline={jumpOutline}
           />
         </ResizablePanel>
       </ResizablePanels>
