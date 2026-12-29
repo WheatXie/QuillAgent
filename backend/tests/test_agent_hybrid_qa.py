@@ -366,6 +366,7 @@ def test_project_scope_cross_paper_qa_persists_exact_line_refs(
                     ).all()
                 )
             assert len(rows) == 2
+            assert rows[0].model_id is None and rows[1].model_id == SETTINGS.model
             by_file = {ref["file_id"]: ref for ref in rows[1].refs}
             assert set(by_file) == {f1, f2}
             _assert_ref_matches(
@@ -535,6 +536,7 @@ def test_stream_endpoint_project_scope_returns_done_with_line_locators(
             assert status == 200
             assert [event["type"] for event in events] == ["text", "done"]
             done = events[-1]
+            assert done["assistant"]["model_id"] == SETTINGS.model
             refs = done["assistant"]["refs"]
             assert {ref["file_id"] for ref in refs} == {f1, f2}
             for ref in refs:
@@ -586,6 +588,7 @@ def test_project_scope_without_index_or_blocks_returns_no_evidence(
             assert status == 200
             assert [event["type"] for event in events] == ["text", "done"]
             assert events[0]["delta"] == service.NO_EVIDENCE_REPLY
+            assert "model_id" not in events[-1]["assistant"]
             assert events[-1]["assistant"]["content"] == service.NO_EVIDENCE_REPLY
             assert events[-1]["assistant"]["refs"] == []
         finally:

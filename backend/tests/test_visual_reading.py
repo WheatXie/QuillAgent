@@ -171,6 +171,7 @@ def test_no_remote_call_on_ambiguous_or_forbidden_area(
                 assert "crop_response" not in response.text
                 done = _parse_sse_text(response.raise_for_status().text)[-1]
                 assert expected in done["assistant"]["content"]
+                assert "model_id" not in done["assistant"]
                 assert not requests_seen
         await desk.engine.dispose()
 

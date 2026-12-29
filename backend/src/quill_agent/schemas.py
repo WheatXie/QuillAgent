@@ -79,6 +79,9 @@ class CreateTurn(BaseModel):
         return value
 
 
+_MAX_MODEL_ID = 200
+
+
 class SaveModelSettings(BaseModel):
     """保存模型设置的请求体。
 
@@ -87,7 +90,7 @@ class SaveModelSettings(BaseModel):
     """
 
     base_url: str = Field(min_length=1, max_length=2048)
-    model: str = Field(min_length=1, max_length=200)
+    model: str = Field(min_length=1, max_length=_MAX_MODEL_ID)
     api_key: str | None = None
     supports_vision: bool | None = Field(default=None, strict=True)
 
@@ -360,6 +363,18 @@ def contains_credential(value: str) -> bool:
     return bool(_CREDENTIAL.search(value))
 
 
+def public_model_id(value: str | None) -> str | None:
+    """只允许已知供应商使用一层命名空间，避免把相对路径当作模型。"""
+    if not value or len(value) > _MAX_MODEL_ID or ".." in value:
+        return None
+    provider, separator, slug = value.rpartition("/")
+    if separator and provider not in {"openai", "google", "qwen", "mistralai"}:
+        return None
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]*", slug):
+        return None
+    return None if contains_credential(provider) or contains_credential(slug) else value
+
+
 def evidence_labels(values: list[object]) -> list[str]:
     """消息引用与实时工具进展只能关联本轮 E 编号。"""
     return [x for x in values if isinstance(x, str) and re.fullmatch(r"E[1-9][0-9]{0,5}", x)]
@@ -401,6 +416,7 @@ class MessageOut(TypedDict):
     role: str
     content: str
     refs: list[MessageRef]
+    model_id: NotRequired[str]
     research_context: ResearchContext | None
     created_at: str
 
@@ -673,7 +689,7 @@ def session_out(row: Session) -> SessionOut:
 
 def message_out(row: Message) -> MessageOut:
     """拼消息的对外字段。"""
-    return {
+    message: MessageOut = {
         "id": row.id,
         "session_id": row.session_id,
         "role": row.role,
@@ -682,6 +698,9 @@ def message_out(row: Message) -> MessageOut:
         "research_context": research_receipt.validate_python(row.research_context, strict=True),
         "created_at": iso(row.created_at),
     }
+    if row.role == "assistant" and (model_id := public_model_id(row.model_id)):
+        message["model_id"] = model_id
+    return message
 
 
 def turn_out(session: Session, user: Message, assistant: Message) -> TurnOut:
