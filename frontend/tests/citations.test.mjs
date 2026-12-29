@@ -156,3 +156,36 @@ test("显式样本量允许短整数，页码、年份及否定表述不标", ()
   assert.deepEqual(focusPairs("误差不等于 24%。", ["误差为 24%。"]), []);
   assert.deepEqual(focusPairs("Accuracy was 43%.", ["Accuracy wasn't 43%."]), []);
 });
+
+function e1Focus(markdown, snippet) {
+  const html = renderWithSources(markdown);
+  const bodies = html.matchAll(/<span\b[^>]*data-evidence="\[E1\]"[^>]*>(.*?)<\/span>/gs);
+  return Array.from(bodies).flatMap(([, body]) =>
+    focusPairs(body.replace(/<[^>]+>/g, ""), [snippet]),
+  );
+}
+
+test("不同单位不能退成裸数互标", () => {
+  assert.deepEqual(focusPairs("浓度为 0.5 ppm。", ["浓度为 0.5 ppb。"]), []);
+  assert.deepEqual(focusPairs("压力为 125 psi。", ["压力为 125 bar。"]), []);
+});
+
+test("粗体内的句号隔开前句，乙组证据不得指向甲组数字", () => {
+  const text = "**甲组 84%。** 乙组 91.5%[E1]";
+  assert.deepEqual(e1Focus(text, "乙组 84%。"), []);
+  assert.deepEqual(e1Focus(text, "乙组 91.5%。"), [["91.5%", 0]]);
+});
+
+test("粗体里的外链保留原目标，不能再套来源跳转", () => {
+  const html = renderWithSources("**[84%](https://example.invalid)** [E1]");
+  assert.match(html, /<a href="https:\/\/example\.invalid">84%<\/a>/);
+  for (const [, body] of html.matchAll(/<span\b[^>]*data-evidence=[^>]*>(.*?)<\/span>/gs)) {
+    assert.doesNotMatch(body, /<a\b/);
+  }
+});
+
+test("普通粗体中的量值和完整短句仍能指向摘录", () => {
+  assert.deepEqual(e1Focus("压力为 **125 kPa** [E1]", "压力为 125 kPa。"), [["125 kPa", 0]]);
+  const quote = "复测时保持恒温";
+  assert.deepEqual(e1Focus("**复测时保持恒温** [E1]", quote), [[quote, 0]]);
+});

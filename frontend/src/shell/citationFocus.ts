@@ -5,7 +5,7 @@ export interface CitationHit {
 }
 
 const EN_UNIT =
-  "(?:°[CF]|[%％‰℃°]|min|hrs?|[KMGT]iB|dB|px|pt|fps|rpm|lb|oz|ml|[PTGMKkcmμµunp]?(?:Hz|Pa|Wh|bps|mol|[sgmLWVAJNKBh]))";
+  "(?:°[CF]|[%％‰℃°]|min|hrs?|[KMGT]iB|dB|px|pt|fps|rpm|lb|oz|ml|ppm|ppb|psi|bar|[PTGMKkcmμµunp]?(?:Hz|Pa|Wh|bps|mol|[sgmLWVAJNKBh]))";
 const ZH_UNIT =
   "(?:万亿元|[万亿](?:美元|[元人次个吨米台件])|千瓦时|平方米|立方米|百分点|小时|分钟|个月|公里|公斤|赫兹|字节|像素|[纳毫微千厘兆][秒米克升瓦]|[亿万元秒天周季年岁米克斤吨升度瓦伏安倍折成个项条次名人例份篇组批轮步级层类种家台套件笔单])";
 const DENOM = "(?:/(?:min|ml|[kcmμµ]?[smgLhB]|小时|[天日月年次人个吨米批]))?";
@@ -44,6 +44,9 @@ function scanNumbers(s: string) {
     if (
       BAD_PREV.test(prev) ||
       BAD_NEXT.test(next) ||
+      /[\u0370-\u03ff\u00b5\u2126\u212b\u00c5\u3300-\u33ff°℃℉]/.test(next) ||
+      (!unit &&
+        /^[ \t]*[A-Za-z\u0370-\u03ff\u00b5\u2126\u212b\u00c5\u3300-\u33ff°℃℉%％‰]/.test(tail)) ||
       ((next === "." || next === "×") && /\d/.test(s[end + 1] ?? "")) ||
       (prev === "×" && /\d/.test(s[start - 2] ?? "")) ||
       UNIT_DIV.test(tail)
@@ -94,10 +97,21 @@ function uniqueSource(sets: readonly Set<string>[], key: string): number {
   return src;
 }
 
+function lastSentenceStart(text: string): number {
+  let end = text.length;
+  while (end > 0 && /[\s"'”’」』》）)\]】。！？!?；;.]/.test(text[end - 1])) end--;
+  let offset = 0;
+  for (const m of text.slice(0, end).matchAll(/[。！？!?；;\n]|\.(?=\s)/gu)) {
+    offset = m.index + 1;
+  }
+  return offset;
+}
+
 export function citationFocus(text: string, snippets: readonly string[]): CitationHit[] {
   if (!text || !snippets.length) return [];
-  if (/\d/.test(text)) {
-    const tokens = scanNumbers(text).filter((t) => t.valid);
+  const offset = lastSentenceStart(text);
+  if (/\d/.test(text.slice(offset))) {
+    const tokens = scanNumbers(text).filter((t) => t.valid && t.start >= offset);
     if (!tokens.length) return [];
     const sets = snippets.map(
       (s) =>
