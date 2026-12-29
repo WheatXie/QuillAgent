@@ -15,6 +15,7 @@ from scripts.study_evidence import (
     _feedback133,
     _focus162,
     _memory57,
+    _parse,
     _sandbox92,
     _steer106,
 )
@@ -678,3 +679,96 @@ def test_preamble169_projects_only_reviewed_counts() -> None:
         pair[0] = invalid
         with pytest.raises(ValueError, match="binding"):
             exp.project(data, hashes=hashes)
+
+
+def _parse_recovery_report(engine: str, hits: tuple[int, int], location_denominator: int) -> dict:
+    sample_specs = (
+        ("doc1V", "scored", hits[0], 2, 2, 2, 2, location_denominator),
+        ("doc1R", "empty_result", hits[1], 2, 0, 2, 0, 0),
+    )
+    samples = []
+    for sample, status, exact, expected, _pages, page_total, page_content, location_den in sample_specs:
+        samples.append(
+            {
+                "sample": sample,
+                "status": status,
+                "metrics": {
+                    "segment": {
+                        "exact_text_hits": exact,
+                        "expected_segments": expected,
+                        "missing_segments": expected - exact,
+                        "location_hits": min(exact, location_den),
+                        "location_failures": location_den - min(exact, location_den),
+                    },
+                    "page": {"pages_with_content": page_content, "expected_pages": page_total},
+                },
+            }
+        )
+    return {
+        "engine": engine,
+        "registration": "parse-recovery179.v1",
+        "registration_short": "fixture",
+        "planned_runs": 2,
+        "attempted_runs": 2,
+        "not_run": 0,
+        "samples": samples,
+        "metrics": {
+            "document": {"empty_result_runs": 1, "visible_error_runs": 0},
+            "page": {"pages_with_content": sum(row[6] for row in sample_specs), "expected_pages": 4},
+            "segment": {
+                "exact_text_hits": sum(hits),
+                "missing_segments": 4 - sum(hits),
+                "measured_segment_observations": 4,
+                "location_hits": min(hits[0], location_denominator),
+                "location_denominator": location_denominator,
+            },
+        },
+    }
+
+
+def _nonnegative_tree(value: object) -> bool:
+    return (type(value) is int and value >= 0) or (
+        isinstance(value, dict) and all(_nonnegative_tree(child) for child in value.values())
+    )
+
+
+def test_parse_recovery179_keeps_text_scan_and_zero_location_denominators_separate() -> None:
+    """Retain strict hits and page counts by registered V/R sample suffix."""
+    key = "parse179-2c498cd"
+    exp = OBSERVATIONS[key]
+    assert key not in EXPERIMENTS and exp.files == (
+        "parse179-2c498cd/fast.json",
+        "parse179-2c498cd/mineru.json",
+    )
+    fast = _parse_recovery_report("fast_parse", (2, 0), 2)
+    mineru = _parse_recovery_report("mineru_basic", (1, 0), 0)
+    hashes = dict.fromkeys(exp.files, "a" * 64)
+
+    result = exp.project(fast, mineru, hashes=hashes)
+    assert _nonnegative_tree(result)
+    assert result["fast_parse"]["vector_text"] == {
+        "exact_text_hits": 2,
+        "expected_segments": 2,
+        "pages_with_content": 2,
+        "expected_pages": 2,
+        "empty_result_runs": 0,
+        "location_hits": 2,
+        "location_denominator": 2,
+    }
+    assert result["fast_parse"]["raster_scan"]["empty_result_runs"] == 1
+    assert result["mineru_basic"]["location_denominator"] == 0
+    view = exp.view(result)
+    assert "扫描版严格命中" in str(view)
+    assert "无法判定" in str(view)
+    assert "0/0" not in str(view)
+    assert exp.day == "2026-12-30" and exp.node == "parse-recovery"
+    with pytest.raises(ValueError, match="binding"):
+        _parse(fast, mineru, hashes=hashes)
+
+
+def test_parse91_default_registration_does_not_accept_recovery_source() -> None:
+    """The original parser keeps its exact registration default."""
+    fast = _parse_recovery_report("fast_parse", (1, 0), 1)
+    mineru = _parse_recovery_report("mineru_basic", (1, 0), 1)
+    with pytest.raises(ValueError, match="binding"):
+        _parse(fast, mineru, hashes={"fast": "a" * 64, "mineru": "b" * 64})

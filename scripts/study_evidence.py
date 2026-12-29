@@ -815,12 +815,84 @@ def _counts(row: Record, fields: str) -> Record:
     return values
 
 
-def _parse(fast: Record, mineru: Record, *, hashes: Record) -> Record:
+def _parse_recovery_metrics(report: Record, status: Counter, spans: Record) -> Record:
+    pages = _counts(report["metrics"]["page"], "pages_with_content expected_pages")
+    locations = _counts(report["metrics"]["segment"], "location_hits location_denominator")
+    _check(
+        pages["pages_with_content"] <= pages["expected_pages"]
+        and locations["location_hits"] <= locations["location_denominator"]
+        and status["empty_result"] == report["metrics"]["document"]["empty_result_runs"]
+    )
+    variants = {"vector_text": Counter(), "raster_scan": Counter()}
+    documents: dict[str, set[str]] = {}
+    variant_observations: Counter[tuple[str, str]] = Counter()
+    for sample in report["samples"]:
+        sample_id = sample["sample"]
+        _check(isinstance(sample_id, str) and sample_id[-1:] in {"V", "R"})
+        variant = "vector_text" if sample_id[-1] == "V" else "raster_scan"
+        documents.setdefault(sample_id[:-1], set()).add(sample_id[-1])
+        variant_observations[(sample_id[:-1], sample_id[-1])] += 1
+        sample_segments = _counts(
+            sample["metrics"]["segment"],
+            "exact_text_hits missing_segments expected_segments location_hits location_failures",
+        )
+        sample_segments["location_denominator"] = (
+            sample_segments["location_hits"] + sample_segments["location_failures"]
+        )
+        sample_pages = _counts(sample["metrics"]["page"], "pages_with_content expected_pages")
+        values = variants[variant]
+        values.update(sample_segments)
+        values.update(sample_pages)
+        values["empty_result_runs"] += int(sample["status"] == "empty_result")
+    _check(
+        bool(documents)
+        and all(versions == {"V", "R"} for versions in documents.values())
+        and all(count == 1 for count in variant_observations.values())
+    )
+    for values in variants.values():
+        _check(values["exact_text_hits"] + values["missing_segments"] == values["expected_segments"])
+    _check(
+        sum(v["exact_text_hits"] for v in variants.values()) == spans["exact_text_hits"]
+        and sum(v["missing_segments"] for v in variants.values()) == spans["missing_segments"]
+        and sum(v["pages_with_content"] for v in variants.values()) == pages["pages_with_content"]
+        and sum(v["expected_pages"] for v in variants.values()) == pages["expected_pages"]
+        and sum(v["empty_result_runs"] for v in variants.values()) == status["empty_result"]
+        and sum(v["location_hits"] for v in variants.values()) == locations["location_hits"]
+        and sum(v["location_denominator"] for v in variants.values())
+        == locations["location_denominator"]
+    )
+    return {
+        **pages,
+        **locations,
+        "empty_result_runs": status["empty_result"],
+        **{
+            variant: {
+                "exact_text_hits": values["exact_text_hits"],
+                "expected_segments": values["expected_segments"],
+                "pages_with_content": values["pages_with_content"],
+                "expected_pages": values["expected_pages"],
+                "empty_result_runs": values["empty_result_runs"],
+                "location_hits": values["location_hits"],
+                "location_denominator": values["location_denominator"],
+            }
+            for variant, values in variants.items()
+        },
+    }
+
+
+def _parse(
+    fast: Record,
+    mineru: Record,
+    *,
+    hashes: Record,
+    registration: str = "parse-quality91.v1",
+) -> Record:
     _check(len(hashes) == 2 and fast["registration_short"] == mineru["registration_short"])
+    _check(registration in {"parse-quality91.v1", "parse-recovery179.v1"})
     _check([s["sample"] for s in fast["samples"]] == [s["sample"] for s in mineru["samples"]])
     result = {}
     for engine, report in (("fast_parse", fast), ("mineru_basic", mineru)):
-        _check(report["engine"] == engine and report["registration"] == "parse-quality91.v1")
+        _check(report["engine"] == engine and report["registration"] == registration)
         runs = _counts(report, "planned_runs attempted_runs not_run")
         status = Counter(s["status"] for s in report["samples"])
         errors = status["visible_error"]
@@ -844,10 +916,55 @@ def _parse(fast: Record, mineru: Record, *, hashes: Record) -> Record:
         )
         if spans["measured_segment_observations"]:
             result[engine].update(spans)
+        if registration == "parse-recovery179.v1":
+            result[engine].update(_parse_recovery_metrics(report, status, spans))
     return result
 
 
+def _parse_recovery179(fast: Record, mineru: Record, *, hashes: Record) -> Record:
+    return _parse(fast, mineru, hashes=hashes, registration="parse-recovery179.v1")
+
+
 def _parse_view(r: Record) -> Record:
+    if "vector_text" in r["fast_parse"]:
+        rows = []
+        for name, title in (("fast_parse", "快速解析"), ("mineru_basic", "MinerU")):
+            arm = r[name]
+            rows.extend(
+                [
+                    _row(
+                        f"{title} 文字版严格命中",
+                        f"{arm['vector_text']['exact_text_hits']}/{arm['vector_text']['expected_segments']}",
+                        "逐段精确文本匹配",
+                    ),
+                    _row(
+                        f"{title} 扫描版严格命中",
+                        f"{arm['raster_scan']['exact_text_hits']}/{arm['raster_scan']['expected_segments']}",
+                        "逐段精确文本匹配",
+                    ),
+                    _row(
+                        f"{title} 有文字页 / 总页",
+                        f"{arm['pages_with_content']}/{arm['expected_pages']}",
+                        "内容页不等于精确段命中",
+                    ),
+                    _row(f"{title} 空结果件数", arm["empty_result_runs"], "按输入记录"),
+                    _row(
+                        f"{title} 定位命中 / 分母",
+                        (
+                            f"{arm['location_hits']}/{arm['location_denominator']}"
+                            if arm["location_denominator"] > 0
+                            else "无法判定"
+                        ),
+                        "定位分母为零时不作命中率判断",
+                    ),
+                ]
+            )
+        return _view(
+            "OCR 独立恢复观察",
+            "新登记 parse-recovery179.v1；本地 CPU + torch 结果。内容页不等于精确段，不与 #91 比较提升。",
+            rows,
+            [],
+        )
     rows = []
     for name, title in (("fast_parse", "快速解析"), ("mineru_basic", "MinerU")):
         arm = r[name]
@@ -1176,6 +1293,18 @@ OBSERVATIONS = {
         ("parse91-2c498cd/fast.json", "parse91-2c498cd/mineru.json"),
         _parse,
         _parse_view,
+    ),
+    "parse179-2c498cd": Experiment(
+        "parse-recovery",
+        "backend",
+        "#179",
+        "paired_parse_recovery",
+        "local_execution",
+        "strict_segment_and_page_counts",
+        ("parse179-2c498cd/fast.json", "parse179-2c498cd/mineru.json"),
+        _parse_recovery179,
+        _parse_view,
+        day="2026-12-30",
     ),
     "memory53-c7abf84": Experiment(
         "memory-candidates",
