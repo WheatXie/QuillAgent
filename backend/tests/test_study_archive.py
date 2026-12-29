@@ -123,7 +123,7 @@ def test_build_refuses_clobber_and_verifies_both_source_and_delivery(work: Path)
         path = root / "study" / relative
         path.parent.mkdir(parents=True)
         tag = "article" if key == "guide" else "section"
-        raw = f'<{tag} id="m01"><h1>样例</h1><p>内容</p></{tag}>'.encode()
+        raw = f'<{tag} id="m01"><h1>样例</h1><p>内容</p><p>亮色气泡</p></{tag}>'.encode()
         path.write_bytes(raw)
         records[relative] = [len(raw), hashlib.sha256(raw).hexdigest()]
     (root / "sha256.json").write_text(json.dumps(records))
@@ -328,15 +328,18 @@ def test_reject_stale_misbound_or_non_text_edits() -> None:
 
 def _check_edits(root: Path, out: Path) -> None:
     queue = json.loads((out / "edits.json").read_text())
-    assert len(queue) == 7 and "样例" not in str(queue)
+    assert len(queue) == 14 and "样例" not in str(queue)
     edited = out.with_name("edited")
     changes = out.with_name("changes.json")
     edit = {k: queue[0][k] for k in ("article", "seq", "anchor")} | {"text": "RAG"}
-    changes.write_text(json.dumps([edit]))
+    omit = {k: queue[1][k] for k in ("article", "seq", "anchor")} | {"omit": "frontend"}
+    changes.write_text(json.dumps([edit, omit]))
     changes.chmod(0o600)
     archive.rebuild(root, edited, edits=changes)
     archive.rebuild(root, edited, check=True, edits=changes)
     assert 'data-title="RAG"' in (edited / "articles.html").read_text()
+    assert (edited / "articles.html").read_text().count("亮色气泡") == 6
+    assert omit in json.loads((edited / "ledger.json").read_text())["applied"]
     with pytest.raises(ValueError, match="mismatch"):
         archive.rebuild(root, edited, check=True)
     changes.chmod(0o644)
@@ -363,3 +366,82 @@ def test_omitted_screenshots_leave_no_editable_captions() -> None:
         {"agent": "<h1>主题</h1><figure><img><figcaption>点击？</figcaption></figure>"}
     )
     assert len(ledger["edits"]) == 1
+
+
+def test_review_clues_do_not_automatically_remove_backend_facts() -> None:
+    """新词只参与复核，不参与整段或逐句删除。"""
+    terms = ("首屏", "气泡", "动画", "渲染", "亮色", "字号", "工作台", "动效", "画布", "图标")
+    terms += (
+        "标签页",
+        "视觉提示",
+        "OpenUI",
+        "拖拽",
+        "悬停",
+        "接管状态",
+        "滚动",
+        "打开页面",
+        "点开",
+        "视觉外观",
+    )
+    rows = [f"{term}对应的后台证据仍需核验。" for term in terms]
+    html, ledger = archive.project(
+        {"agent": "<h1>甲</h1>" + "".join(f"<p>{row}</p>" for row in rows)}
+    )
+    assert all(row in html for row in rows)
+    assert len(ledger["articles"]["legacy-agent"]["review"]) == len(rows)
+    assert not ledger["excluded"]
+
+
+def test_reviewed_omission_binds_only_one_plain_paragraph() -> None:
+    """整段排除不扩张文字替换权限，保留同文链接、锚点和审计信息。"""
+    paragraph = '<p class="note">亮色气泡<a href="#keep"><strong>配色</strong></a></p>'
+    pages = {"agent": '<h1 id="keep">标题</h1>' + paragraph * 2}
+    original, before = archive.project(pages)
+    row = before["edits"][1]
+    assert row["omittable"] and not row["editable"]
+    binding = {key: row[key] for key in ("article", "seq", "anchor")}
+    edit = {**binding, "omit": "frontend"}
+    html, after = archive.project(pages, edits=[edit])
+    assert original.count("亮色气泡") == 2 and html.count("亮色气泡") == 1
+    assert '<a href="#keep"><strong>配色</strong></a>' in html
+    assert after["edits"] == before["edits"] and after["anchors"] == before["anchors"]
+    assert after["excluded"] == [
+        {"article": "legacy-agent", "page": "agent", "seq": row["seq"], "reason": "frontend"}
+    ]
+    for bad in (
+        [edit, edit],
+        [edit | {"anchor": "0" * 64}],
+        [edit | {"omit": "other"}],
+        [edit | {"text": "甲"}],
+        [binding | {"text": "甲"}],
+    ):
+        with pytest.raises(ValueError, match="edit"):
+            archive.project(pages, edits=bad)
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "<p>为何保留？</p>",
+        "<h2>首屏</h2>",
+        '<p id="pin">首屏</p>',
+        '<p>首屏<a id="pin">链接</a></p>',
+        "<p>首屏<img></p>",
+        "<p>首屏<button>控件</button></p>",
+        "<p>首屏<code>样本</code></p>",
+        "<p>首屏<svg></svg></p>",
+        '<p>首屏<span onclick="x">交互</span></p>',
+        '<p>首屏<i style="width:30%"></i></p>',
+        "<details><p>首屏</p></details>",
+        "<table><tr><td><p>首屏</p></td></tr></table>",
+    ],
+)
+def test_omit_rejects_unreviewed_or_structured_elements(fragment: str) -> None:
+    """非混合段落、有锚点、结构化、交互或嵌套样本均不能手工排除。"""
+    pages = {"agent": "<h1>标题</h1>" + fragment}
+    _, ledger = archive.project(pages)
+    row = ledger["edits"][-1]
+    assert not row["omittable"]
+    binding = {key: row[key] for key in ("article", "seq", "anchor")}
+    with pytest.raises(ValueError, match="edit"):
+        archive.project(pages, edits=[{**binding, "omit": "frontend"}])
