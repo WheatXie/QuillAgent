@@ -73,7 +73,10 @@
   display: none;
 }
 .catalog {
-  width: 240px;
+  width: min(240px, calc(100vw - 36px));
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .catalog h4 {
   margin: 6px 9px;
@@ -85,7 +88,7 @@
   line-height: 1.5;
   color: var(--text-secondary);
 }
-.catalog button {
+.catalog > button {
   width: 100%;
 }
 .catalog span {
@@ -94,6 +97,8 @@
   display: grid;
   gap: 4px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 .catalog strong {
   font-size: 13px;
@@ -313,15 +318,21 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .catalogRow > button:first-child {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  width: auto;
+  overflow: hidden;
 }
 
 .catalogPick {
-  flex: none;
+  flex: 0 0 auto;
+  width: auto;
   height: 24px;
   padding: 0 7px;
   border: 1px solid var(--border-subtle);

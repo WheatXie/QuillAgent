@@ -411,12 +411,13 @@ export function buildTurnRequestPayload(input: StreamTurnInput): Record<string, 
 
 export function buildStreamTurnUrl(
   sessionId: string,
-  options: { trace?: boolean; resumable?: boolean },
+  options: { trace?: boolean; resumable?: boolean; activity?: boolean },
 ): string {
   const base = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
   const params = new URLSearchParams();
   if (options.resumable) params.set("resumable", "true");
   if (options.trace) params.set("trace", "true");
+  if (options.activity) params.set("activity", "true");
   const qs = params.toString();
   return qs ? `${base}?${qs}` : base;
 }
@@ -454,6 +455,7 @@ export async function* runResumableTurn(
   const url = buildStreamTurnUrl(sessionId, {
     trace: Boolean(input.trace || wantResumable),
     resumable: wantResumable,
+    activity: Boolean(input.activity),
   });
   const payloadBody = buildTurnRequestPayload(input);
 

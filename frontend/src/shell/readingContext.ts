@@ -1000,3 +1000,65 @@ export function resolveStudioApprovalOutcome(input: {
     message: "确认前原件与已有批注保持零修改",
   };
 }
+
+/* ------------------------------------------- visual re-consent prompt */
+
+const VISUAL_INTENT_PATTERN =
+  /(?:看图|读图|看下.{0,4}图|查看.{0,4}图|局部图|局部裁片|截图|热图|图表|图像|图示|图例|颜色|色阶|色块|配色|图中|画的是|看清.{0,4}(?:图|区|框|色)|视觉|heatmap|figure|plot|chart|color|legend|crop)/i;
+
+export interface VisualIntentPrompt {
+  /** 是否可以直接点击授权本次读图 */
+  canAuthorize: boolean;
+  /** 当模型未声明视觉能力时提示去设置 */
+  openSettings?: boolean;
+  /** 上次同一选区授权是否已自动复位 */
+  wasReset?: boolean;
+  message: string;
+}
+
+/**
+ * 同一选区二次读图授权自动复位后，若用户主动请求读取局部图但尚未授权，
+ * 给出非阻塞的明确授权入口提示；绝不拦截普通文字/批注自动读取，也绝不偷发截图。
+ */
+export function detectVisualIntentWithoutConsent(input: {
+  text: string;
+  binding: ReaderBinding | null;
+  visualConsent: boolean;
+  guard: VisualConsentGuard;
+  wasResetOnSameSelection?: boolean;
+}): VisualIntentPrompt | null {
+  const { text, binding, visualConsent, guard, wasResetOnSameSelection = false } = input;
+  if (!binding?.isPdf || visualConsent) return null;
+  if (!text.trim() || !VISUAL_INTENT_PATTERN.test(text)) return null;
+
+  if (guard.allowed) {
+    return {
+      canAuthorize: true,
+      wasReset: wasResetOnSameSelection,
+      message: wasResetOnSameSelection
+        ? "上次读图授权已自动复位；直接发送仅自动读取文字与批注，如需看局部图请先授权本次读图。"
+        : "本次未授权读图；直接发送仍会自动读取文字与批注，如需查看局部图请先允许本次读图。",
+    };
+  }
+  if (guard.reason === "no_capability") {
+    return {
+      canAuthorize: false,
+      openSettings: true,
+      message: "当前模型未声明视觉能力，发送后仅读取文字与批注，不会发送截图。",
+    };
+  }
+  if (guard.reason === "no_box") {
+    return {
+      canAuthorize: false,
+      message:
+        "如需查看局部图，请先在 PDF 页面框选单个区域并允许本次读图；直接发送仅读文字与批注。",
+    };
+  }
+  if (guard.message) {
+    return {
+      canAuthorize: false,
+      message: `${guard.message}（直接发送仍会自动读取文字与批注）`,
+    };
+  }
+  return null;
+}

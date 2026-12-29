@@ -31,6 +31,9 @@ export interface PublicToolCall {
   /** 仅当服务端明确返回 tool_result.ok === true 时为 true */
   resultOk?: boolean;
   errorCode?: string | null;
+  /** 仅 read_file 在后端校验通过后公开的整数页码范围 */
+  pageStart?: number;
+  pageEnd?: number;
   evidenceIds: string[];
   locations: ToolLocation[];
   durationMs?: number;
@@ -219,6 +222,47 @@ const CREDENTIAL_PATTERN =
 const EVIDENCE_ID_PATTERN = /^E\d{1,4}$/;
 const FILE_ID_PATTERN = /^[a-f0-9]{12}$/i;
 const APPROVAL_ID_PATTERN = /^apr_[a-f0-9]{32}$/;
+const MAX_PUBLIC_PAGE = 100_000;
+
+function extractPublicPageRange(
+  name: string,
+  record: Record<string, unknown>,
+): { pageStart?: number; pageEnd?: number } {
+  if (name !== "read_file") return {};
+  const rawStart = record.page_start;
+  const rawEnd = record.page_end;
+  let pageStart: number | undefined;
+  let pageEnd: number | undefined;
+  if (rawStart !== undefined) {
+    if (
+      typeof rawStart !== "number" ||
+      !Number.isInteger(rawStart) ||
+      rawStart < 1 ||
+      rawStart > MAX_PUBLIC_PAGE
+    ) {
+      return {};
+    }
+    pageStart = rawStart;
+  }
+  if (rawEnd !== undefined) {
+    if (
+      typeof rawEnd !== "number" ||
+      !Number.isInteger(rawEnd) ||
+      rawEnd < 1 ||
+      rawEnd > MAX_PUBLIC_PAGE
+    ) {
+      return {};
+    }
+    pageEnd = rawEnd;
+  }
+  if (pageStart !== undefined && pageEnd !== undefined && pageStart > pageEnd) {
+    return {};
+  }
+  return {
+    ...(pageStart !== undefined ? { pageStart } : {}),
+    ...(pageEnd !== undefined ? { pageEnd } : {}),
+  };
+}
 
 export function normalizeToolName(raw: unknown): string {
   return typeof raw === "string" && Object.hasOwn(TOOL_LABELS, raw) ? raw : "unknown";
@@ -376,6 +420,7 @@ export function applyPublicToolEvent(
     if (!callId) return [...calls];
     const name = normalizeToolName(record.name);
     const label = toolDisplayName(name);
+    const pageRange = extractPublicPageRange(name, record);
     const summary =
       sanitizePublicText(record.summary) ??
       (Object.hasOwn(TOOL_ACTIONS, name)
@@ -391,6 +436,7 @@ export function applyPublicToolEvent(
           label,
           status: "running",
           summary,
+          ...pageRange,
           evidenceIds: [],
           locations: [],
           observedAt: now,
@@ -411,6 +457,8 @@ export function applyPublicToolEvent(
       ...existing,
       name: existing.name === "unknown" ? name : existing.name,
       label: existing.name === "unknown" ? label : existing.label,
+      pageStart: existing.pageStart ?? pageRange.pageStart,
+      pageEnd: existing.pageEnd ?? pageRange.pageEnd,
       summary: existing.status === "approval" ? existing.summary : summary,
       observedAt: existing.observedAt ?? now,
     };
@@ -544,6 +592,8 @@ export function applyPublicToolEvent(
       approvalDecision: existing?.approvalDecision,
       resultOk: ok,
       errorCode,
+      pageStart: existing?.pageStart,
+      pageEnd: existing?.pageEnd,
       evidenceIds,
       locations,
       durationMs: durationMs ?? existing?.durationMs,

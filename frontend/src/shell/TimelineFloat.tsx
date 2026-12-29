@@ -39,7 +39,12 @@ import {
 } from "./runTrace";
 import { runUsage, tokenLabel, usageLabel } from "./runUsage";
 import { RunArchive } from "./useRunArchive";
-import { formatTimelineSteeringLabel, type TimelineSteeringSummary } from "./runControl";
+import { SteeringArchive } from "./useArchivedSteering";
+import {
+  formatTimelineSteeringLabel,
+  summarizeSteeringForTimeline,
+  type TimelineSteeringSummary,
+} from "./runControl";
 import {
   buildTimelineSteps,
   canDeleteTimelineRun,
@@ -222,6 +227,7 @@ export function TimelineFloat({
   onReturnFocus,
 }: TimelineFloatProps) {
   const archive = useContext(RunArchive);
+  const steeringArchive = useContext(SteeringArchive);
   const reduced = useReducedMotion() ?? false;
   const advancedId = useId();
   const open = target !== null;
@@ -301,6 +307,12 @@ export function TimelineFloat({
     };
   }, [open, active]);
 
+  useEffect(() => {
+    if (!open || !targetRun || targetRun.mode !== "agent") return;
+    if (turnData?.steeringSummary) return;
+    steeringArchive?.ensure(targetRun.run_id, targetRun.status);
+  }, [open, targetRun, turnData?.steeringSummary, steeringArchive]);
+
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
 
   const targetKey = target?.key ?? "";
@@ -330,8 +342,20 @@ export function TimelineFloat({
     durationMs: duration,
     refCount: turnData?.refCount ?? 0,
   });
-  const steeringSummaryLabel = turnData?.steeringSummary
-    ? formatTimelineSteeringLabel(turnData.steeringSummary)
+  const archivedSteeringEntries =
+    targetRun && targetRun.mode === "agent"
+      ? (steeringArchive?.get(targetRun.run_id).entries ?? [])
+      : [];
+  const effectiveSteeringSummary =
+    turnData?.steeringSummary ??
+    (archivedSteeringEntries.length > 0
+      ? summarizeSteeringForTimeline({
+          entries: archivedSteeringEntries,
+          receiptsBySeq: {},
+        })
+      : undefined);
+  const steeringSummaryLabel = effectiveSteeringSummary
+    ? formatTimelineSteeringLabel(effectiveSteeringSummary)
     : undefined;
 
   const readOnly = isHistoricalReadOnly({ live, status: current?.status });
@@ -526,7 +550,16 @@ export function TimelineFloat({
                       <span className={s.statusPill} data-tone={inlineSummary.tone}>
                         {inlineSummary.statusLabel}
                       </span>
-                      <span className={s.headline}>{inlineSummary.headline}</span>
+                      {inlineSummary.headline &&
+                      inlineSummary.headline !== inlineSummary.statusLabel ? (
+                        <span className={s.headline}>
+                          {inlineSummary.headline.startsWith(`${inlineSummary.statusLabel}，`)
+                            ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 1)
+                            : inlineSummary.headline.startsWith(`${inlineSummary.statusLabel} · `)
+                              ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 3)
+                              : inlineSummary.headline}
+                        </span>
+                      ) : null}
                       {duration !== null ? (
                         <span className={s.totalDuration}>{durationLabel(duration)}</span>
                       ) : null}
