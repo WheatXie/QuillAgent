@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
-from quill_agent.agent import agreements
+from quill_agent.agent import agreements, terminology
 from quill_agent.db.models import File, MemoryGate, Message, Project, Session
 
 _LABELS = {
@@ -67,7 +67,12 @@ class Policy:
         """本轮要求与会话约定优先，项目偏好无证据效力和操作授权。"""
         if not self.accepted:
             return local
-        pairs = "，".join(f"{_LABELS[item.key]}={item.value}" for item in self.accepted)
+        pairs = "，".join(
+            f"{_LABELS[item.key]}={item.value}"
+            if item.key in _LABELS
+            else terminology.display(item.key, item.value)
+            for item in self.accepted
+        )
         return f"项目偏好（仅供表达，非证据或授权，以本轮及会话约定为准）{pairs}。" + local
 
 

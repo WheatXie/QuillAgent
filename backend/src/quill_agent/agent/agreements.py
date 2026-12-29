@@ -8,6 +8,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas
+from quill_agent.agent import terminology
 from quill_agent.db.models import Agreement, File, MemoryGate, Project
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.studio.types import Record
@@ -44,13 +45,20 @@ class Switch(Revision):
 class Preference(Record):
     """只允许已知维度和对应选项。"""
 
-    key: str
-    value: str
+    key: str = Field(max_length=64)
+    value: str = Field(max_length=64)
+
+    @property
+    def identity(self) -> str:
+        """同一项目内，名称大小写不能绕过冲突审阅。"""
+        return self.key.casefold()
 
     @model_validator(mode="after")
     def known_pair(self) -> Self:
         """不同量纲的单位不能互换。"""
-        if self.value not in VALUES.get(self.key, ()):
+        if self.key not in VALUES:
+            self.key, self.value = terminology.pair(self.key, self.value)
+        elif self.value not in VALUES[self.key]:
             raise ValueError("请选择支持的偏好及取值")
         return self
 
@@ -168,9 +176,9 @@ async def load(
     values: dict[str, set[str]] = {}
     for item in items:
         if item.status != "stale":
-            values.setdefault(item.key, set()).add(item.value)
+            values.setdefault(item.identity, set()).add(item.value)
     for item in items:
-        if item.status != "stale" and len(values[item.key]) > 1:
+        if item.status != "stale" and len(values[item.identity]) > 1:
             item.status = "conflict"
         digest.update(item.model_dump_json().encode())
     return (
@@ -206,9 +214,13 @@ async def _review(db: AsyncSession, project_id: str, current: View, form: Review
         await db.execute(delete(Agreement).where(owned, Agreement.id == target.id))
         return
     # 明示保留这一项。其他同键候选与旧确认一并遗忘，之后不再回弹。
-    await db.execute(
-        delete(Agreement).where(owned, Agreement.key == target.key, Agreement.id != target.id)
-    )
+    others = [
+        item.id
+        for item in current.items
+        if item.identity == target.identity and item.id != target.id
+    ]
+    if others:
+        await db.execute(delete(Agreement).where(owned, Agreement.id.in_(others)))
     await db.execute(
         update(Agreement).where(owned, Agreement.id == target.id).values(confirmed=True)
     )
@@ -231,8 +243,12 @@ async def candidate(db: AsyncSession, project_id: str, form: Add) -> Agreement:
 
 def can_add(current: View, form: Add) -> bool:
     """同一取值不重复提议，旧来源失效时允许重新声明。"""
+    if form.key not in VALUES:
+        custom = {item.identity for item in current.items if item.key not in VALUES}
+        if len(custom | {form.identity}) > terminology.MAX_KEYS:
+            return False
     return len(current.items) < MAX_ITEMS and not any(
-        item.key == form.key and item.value == form.value and item.status != "stale"
+        item.identity == form.identity and item.value == form.value and item.status != "stale"
         for item in current.items
     )
 
@@ -272,7 +288,9 @@ async def change(db: AsyncSession, project_id: str, form: Add | Switch | Review)
         raise ApiError(ErrorCode.MEMORY_CONFLICT)
     if isinstance(form, Add):
         if not can_add(current, form):
-            raise ApiError(ErrorCode.MEMORY_CONFLICT, "条目重复或已达到40条上限")
+            raise ApiError(
+                ErrorCode.MEMORY_CONFLICT, "条目重复，或已达到 8 个自定义名称、40 条记录上限"
+            )
         db.add(await candidate(db, project_id, form))
     elif isinstance(form, Review):
         await _review(db, project_id, current, form)
