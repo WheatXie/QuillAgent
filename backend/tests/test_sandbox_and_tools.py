@@ -6,7 +6,7 @@ import asyncio
 import json
 import threading
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -506,6 +506,207 @@ def test_search_project_hybrid_fallback_and_cross_project_guard(
         await env.engine.dispose()
 
     asyncio.run(run_case())
+
+
+async def _seed_indexed_mine(env: _ToolEnv, f_mine: str, f_other: str) -> None:
+    """写入样例 blocks 并完成单文献离线 chunks 索引。"""
+    doc = _make_doc(f_mine, _sample_blocks())
+    _write_blocks(env.derived_dir, f_mine, doc)
+    await _seed_pair_files(
+        env, f_mine=f_mine, f_other=f_other, mine_name="flash.pdf", mine_hash="hash-m"
+    )
+    async with env.session_factory() as db:
+        await _offline_retriever().index_document(
+            db,
+            project_id=env.project_id,
+            file_id=f_mine,
+            blocks_doc=doc,
+            file_hash="hash-m",
+            doc_title="flash.pdf",
+        )
+
+
+@pytest.mark.parametrize("bad_mode", ["bogus", None, ["hybrid"]])
+def test_search_project_rejects_invalid_mode(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    bad_mode: object,
+) -> None:
+    """非法 mode（含 None 与列表）应返回 invalid_arguments 且不登记证据。"""
+    env = _setup_tool_env(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            reg = EvidenceRegistry()
+            out = await execute_tool(
+                "search_project", {"query": "A100", "mode": bad_mode}, _build_ctx(env), reg
+            )
+            assert out.ok is False and out.error == "invalid_arguments"
+            assert out.evidence_ids == () and reg.resolve_citations(["E1"]) == ([], ["E1"])
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_search_project_unindexed_modes_and_scope_guards(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """无索引时 semantic 不走 blocks、keyword 正常，并验证跨项目与 only_file_id 防护。"""
+    env = _setup_tool_env(tmp_path, monkeypatch)
+    f_mine, f_sib, f_other = new_id(), new_id(), new_id()
+    _write_blocks(env.derived_dir, f_mine, _make_doc(f_mine, _sample_blocks()))
+
+    async def scenario() -> None:
+        try:
+            await _seed_pair_files(
+                env, f_mine=f_mine, f_other=f_other, mine_name="flash.pdf", mine_hash="hash-m"
+            )
+            async with env.session_factory() as db:
+                db.add(
+                    FileRow(
+                        id=f_sib,
+                        project_id=env.project_id,
+                        name="sib.pdf",
+                        status="done",
+                        content_hash="hash-s",
+                        parse_revision=1,
+                    )
+                )
+                await db.commit()
+            scoped = replace(_build_ctx(env), only_file_id=f_mine)
+            reg_sem, reg_kw, reg_bad = EvidenceRegistry(), EvidenceRegistry(), EvidenceRegistry()
+            sem = await execute_tool(
+                "search_project", {"query": "A100 testbed", "mode": "semantic"}, scoped, reg_sem
+            )
+            assert sem.ok is False and sem.error == "semantic_unavailable"
+            assert sem.search_route == "语义不可用" and sem.evidence_ids == ()
+            assert "keyword" in sem.content and reg_sem.resolve_citations(["E1"]) == ([], ["E1"])
+
+            kw = await execute_tool(
+                "search_project",
+                {"query": "A100 testbed throughput", "mode": "keyword", "top_k": 2},
+                scoped,
+                reg_kw,
+            )
+            assert kw.ok is True and kw.search_route == "原文块关键词"
+            assert kw.content.startswith("[E1]") and "原文块关键词" in kw.content
+            refs, invalid = reg_kw.resolve_citations(kw.evidence_ids)
+            assert invalid == [] and refs and all(r["file_hash"] == "hash-m" for r in refs)
+
+            for bad_id in (f_other, f_sib):
+                denied = await execute_tool(
+                    "search_project", {"query": "A100", "file_ids": [bad_id]}, scoped, reg_bad
+                )
+                assert denied.ok is False and denied.error == "forbidden_file"
+            assert reg_bad.resolve_citations(["E1"]) == ([], ["E1"])
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_search_project_indexed_modes_and_call_guards(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """已索引项目：keyword 零向量/重排调用，semantic 纯向量，默认与显式 hybrid 兼容。"""
+    env = _setup_tool_env(tmp_path, monkeypatch)
+    f_mine, f_other = new_id(), new_id()
+    counts = {"embed": 0, "rerank": 0}
+
+    async def count_embed(texts: Sequence[str]) -> list[list[float]]:
+        counts["embed"] += 1
+        return await _mock_embed(texts)
+
+    async def count_rerank(query: str, docs: Sequence[str], top_n: int) -> list[RerankItem]:
+        counts["rerank"] += 1
+        return await _mock_rerank(query, docs, top_n)
+
+    async def scenario() -> None:
+        try:
+            await _seed_indexed_mine(env, f_mine, f_other)
+            ctx = replace(
+                _build_ctx(env),
+                retriever_factory=lambda: PgHybridRetriever(
+                    embed_fn=count_embed, rerank_fn=count_rerank, embedding_model_id="mock-embed"
+                ),
+            )
+            cases: tuple[tuple[dict[str, Any], str, int, int | None], ...] = (
+                ({"mode": "keyword"}, "关键词检索", 0, 0),
+                ({"mode": "semantic"}, "语义检索", 1, 0),
+                ({}, "混合检索", 2, None),
+                ({"mode": "hybrid"}, "混合检索", 3, None),
+            )
+            for extra, route, exp_embed, exp_rerank in cases:
+                reg = EvidenceRegistry()
+                out = await execute_tool(
+                    "search_project",
+                    {"query": "A100 testbed latency throughput", "top_k": 2, **extra},
+                    ctx,
+                    reg,
+                )
+                assert out.ok is True and out.error is None and out.search_route == route
+                assert out.content.startswith("[E1]") and route in out.content
+                assert counts["embed"] == exp_embed
+                assert exp_rerank is None or counts["rerank"] == exp_rerank
+                refs, invalid = reg.resolve_citations(out.evidence_ids)
+                assert invalid == [] and refs
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_search_project_vector_failure_isolation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """向量 ProviderResponseError：semantic 安全无证据不泄露，hybrid 降级 BM25 不冒充语义。"""
+    env = _setup_tool_env(tmp_path, monkeypatch)
+    f_mine, f_other = new_id(), new_id()
+    secret = "upstream-secret-token-999"
+
+    async def broken_embed(_texts: Sequence[str]) -> list[list[float]]:
+        raise ProviderResponseError(secret)
+
+    async def scenario() -> None:
+        try:
+            await _seed_indexed_mine(env, f_mine, f_other)
+            ctx = replace(
+                _build_ctx(env),
+                retriever_factory=lambda: PgHybridRetriever(
+                    embed_fn=broken_embed, rerank_fn=_mock_rerank, embedding_model_id="mock-embed"
+                ),
+            )
+            reg_sem, reg_hy = EvidenceRegistry(), EvidenceRegistry()
+            sem = await execute_tool(
+                "search_project",
+                {"query": "A100 testbed throughput", "mode": "semantic", "top_k": 2},
+                ctx,
+                reg_sem,
+            )
+            assert sem.ok is False and sem.error == "semantic_unavailable"
+            assert sem.search_route == "语义不可用" and sem.evidence_ids == ()
+            assert secret not in sem.content and "keyword" in sem.content
+            assert reg_sem.resolve_citations(["E1"]) == ([], ["E1"])
+
+            hy = await execute_tool(
+                "search_project",
+                {"query": "A100 testbed throughput", "mode": "hybrid", "top_k": 2},
+                ctx,
+                reg_hy,
+            )
+            assert hy.ok is True and hy.error is None and hy.search_route == "关键词检索"
+            assert hy.content.startswith("[E1]") and "关键词检索" in hy.content
+            assert "混合检索" not in hy.content and "语义检索" not in hy.content
+            refs, invalid = reg_hy.resolve_citations(hy.evidence_ids)
+            assert invalid == [] and refs and refs[0]["file_hash"] == "hash-m"
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
 
 
 def test_read_file_page_section_filter_and_cross_project_guard(
