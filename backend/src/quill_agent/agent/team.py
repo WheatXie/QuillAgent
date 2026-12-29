@@ -8,10 +8,11 @@ import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from itertools import combinations
 from typing import TYPE_CHECKING, Any, Literal
 
 from quill_agent import schemas
-from quill_agent.agent import context_window, team_budget, tracing
+from quill_agent.agent import context_window, numeric_evidence, team_budget, tracing
 from quill_agent.agent.tools import (
     TOOL_DEFINITIONS,
     EvidenceEntry,
@@ -397,6 +398,8 @@ def attach_notes(messages: list[ToolChatMessage], report: schemas.TeamReport, no
         f"直接依据：{report['evidence_scout']}，限制与反例：{report['claim_reviewer']}。\n"
         f"{_material(notes)}"
     )
+    if conflicts := report.get("conflicts"):
+        material += f"\n潜在冲突（编号对）{conflicts}。核实每项指标、条件和出处，保留不同结果，不能据此直接断言矛盾。"
     if report.get("fallback"):
         material = "\n\n本轮由主助手独立取证，请自行查证，不能声称已有协作核验结果。"
     for index in range(len(messages) - 1, -1, -1):
@@ -509,8 +512,51 @@ async def delegate(
         strategy="single" if fallback else strategy,
         branches=branches,
         duplicates=len(set(first) & set(second)),
-        conflicts=[],
+        conflicts=_conflicts(result.notes, registry),
     )
     if fallback:
         result.report["fallback"] = fallback
     return result, team_budget.combine(meter, branches, time.monotonic() - started)
+
+
+def _conflicts(notes: str, registry: EvidenceRegistry) -> list[list[int]]:
+    # 只比较可复核的完整原句。同名指标且单位可换算时，数值不一致才标为待核。
+    observed: dict[tuple[str, str], dict[int, set[object]]] = {}
+    for key, items in _by_source(notes).items():
+        entry = registry.get(key[1:-1])
+        if not entry:
+            continue
+        number = int(key[2:-1])
+        original = " ".join(entry.source_locators[0]["quote"].split())
+        if items[0]["原句"] != original:
+            continue
+        for label, (unit, value) in numeric_evidence.direct_measurements(original):
+            if label:
+                observed.setdefault((label, unit), {}).setdefault(number, set()).add(value)
+    pairs = {
+        (a, b)
+        for group in observed.values()
+        for a, b in combinations(sorted(group), 2)
+        if len(group[a]) == len(group[b]) == 1 and group[a] != group[b]
+    }
+    return [list(pair) for pair in sorted(pairs)]
+
+
+_FALLBACK = {
+    "timeout": "协作核对超时",
+    "budget": "协作配额不足",
+    "unavailable": "未能取得两组可核对的证据",
+    "stale": "协作来源已变化",
+    "steering": "研究指令已更新",
+}
+
+
+def notice(report: schemas.TeamReport | None, meter: schemas.TeamMeter | None, answer: str) -> str:
+    """不由模型代报降级状态，也不替未引用材料补造引用。"""
+    if meter and "stop" in meter:
+        return "本轮已达到时间或用量上限，未能完成核验。请缩小问题范围后再试。"
+    if report and (reason := _FALLBACK.get(report.get("fallback", ""))):
+        return f"{reason}，已改由主助手独立查证。可缩小文献范围后再试。\n\n{answer}"
+    if report and report.get("conflicts"):
+        return answer + "\n\n潜在冲突：不同来源中同名指标的数值不一致，请先核对实验条件再比较。"
+    return answer

@@ -1,11 +1,12 @@
 """动态协作走真实流式接口与临时 SQLite，模型只用离线脚本。"""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_agent_approval_stream import _patch_agent_model, _setup_env
+from test_agent_approval_stream import _patch_agent_model, _setup_env, line
 from test_research_team import FORM, _ask, _client, _TeamModel
 
 from quill_agent.agent import team, team_budget
@@ -15,7 +16,18 @@ def _turn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **overrides: Any
 ) -> tuple[dict[str, Any], _TeamModel]:
     env = _setup_env(tmp_path, monkeypatch)
+    if overrides.pop("conflict", False):
+        for file_id, score in ((env.file_a_id, 82), (env.file_b_id, 89)):
+            doc = env.derived_dir / file_id / "blocks.json"
+            data = json.loads(doc.read_text())
+            quote = f"准确率为 {score}%。"
+            data["blocks"][0].update(text=quote, lines=[line(70.0, 84.0, quote)])
+            doc.write_text(json.dumps(data))
+    if overrides.pop("duplicate", False):
+        overrides.update(scope="file", file_id=env.file_a_id)
     model = _TeamModel(env, overrides.pop("fault", ""))
+    if overrides.pop("sequential", False):
+        model.planned.set()
     _patch_agent_model(monkeypatch, model)
 
     async def run() -> dict[str, Any]:
@@ -27,7 +39,8 @@ def _turn(
                     {**FORM, "team_policy": "dynamic", **overrides},
                 )
                 assert events[-1]["type"] == "done"
-                return events[-1]["assistant"]["research_context"]
+                answer = events[-1]["assistant"]
+                return {**answer["research_context"], "answer": answer["content"]}
         finally:
             await env.engine.dispose()
 
@@ -84,3 +97,24 @@ def test_keep_parent_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     receipt, model = _turn(tmp_path, monkeypatch)
     assert model.child_calls == 0 and receipt["team"]["fallback"] == "budget"
     assert receipt["turn_budget"]["calls"] == 1
+
+
+def test_conflict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同指标不同值只标为待核，不直接断言结论矛盾。"""
+    receipt, model = _turn(tmp_path, monkeypatch, conflict=True)
+    assert receipt["team"]["conflicts"] == [[1, 2]]
+    assert "潜在冲突" in model.main_view
+    assert "潜在冲突" in receipt["answer"]
+    assert "准确率" not in json.dumps(receipt["team"], ensure_ascii=False)
+
+
+def test_dependent_duplicate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """单篇依赖复核不把同一处材料包装为两份。"""
+    receipt, model = _turn(
+        tmp_path, monkeypatch, duplicate=True, sequential=True, content="核验 GPU SRAM 的说法"
+    )
+    report = receipt["team"]
+    assert report["strategy"] == "dependent" and model.child_calls == 2
+    assert report["branches"][1]["depends_on"] == ["evidence_scout"]
+    assert report["duplicates"] == report["registered"] == 1
+    assert report["conflicts"] == [] and "[E2]" not in model.main_view

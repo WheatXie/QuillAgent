@@ -1274,7 +1274,9 @@ def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> Agent
         step=step,
     )
     return {
-        "final_answer": final_answer,
+        "final_answer": team.notice(
+            state.get("team_report"), state.get("turn_budget"), final_answer
+        ),
         "final_refs": final_refs,
         "forged_citations": forged,
     }
