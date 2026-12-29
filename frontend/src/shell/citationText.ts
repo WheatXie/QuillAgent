@@ -28,6 +28,15 @@ const text = (value: string): ElementNode => ({ type: "text", value });
 const markerId = /\[(E[1-9]\d{0,5})\]/gi;
 const inlineWrappers = new Set(["strong", "em", "del"]);
 
+function isSafeInline(node: ElementNode): boolean {
+  if (node.type === "text") return true;
+  return (
+    inlineWrappers.has(node.tagName ?? "") &&
+    !node.properties?.dataEvidence &&
+    (node.children?.every(isSafeInline) ?? true)
+  );
+}
+
 function hasText(nodes?: ElementNode[]): boolean {
   if (!nodes) return false;
   return nodes.some((node) =>
@@ -66,10 +75,7 @@ function join(
   }
   for (const child of nodes) {
     if (child.type !== "text") {
-      if (
-        inlineWrappers.has(child.tagName ?? "") &&
-        !child.children?.some((n) => n.properties?.dataEvidence)
-      ) {
+      if (isSafeInline(child)) {
         pending.push(child);
       } else {
         output.push(...pending, child);
