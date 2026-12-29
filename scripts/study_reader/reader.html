@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Folio 演进笔记</title>
+  <style>/*__STUDY_CSS__*/</style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button
+        type="button"
+        id="btn-sidebar-toggle"
+        class="icon-btn"
+        aria-label="展开或收起目录栏"
+        aria-controls="sidebar"
+        aria-expanded="true"
+      >
+        <svg class="icon-svg" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span class="btn-label-desktop">目录</span>
+      </button>
+      <div class="brand-group">
+        <span class="brand-title">Folio 演进笔记</span>
+        <span class="topbar-sep" aria-hidden="true">/</span>
+        <span id="topbar-context" class="topbar-context"></span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="btn-search-focus" class="tool-btn" aria-label="聚焦检索输入框">
+        <svg class="icon-svg" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+          <circle cx="8.8" cy="8.8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M13 13l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span class="tool-btn-text">检索</span>
+        <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+      </button>
+      <button type="button" id="btn-glossary" class="tool-btn" aria-haspopup="dialog" aria-controls="glossary-modal" hidden>
+        <span class="tool-btn-text">术语速查</span>
+      </button>
+      <button type="button" id="btn-print" class="tool-btn">
+        <span class="tool-btn-text">打印全书</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
+    <aside class="sidebar" id="sidebar" aria-label="书目与复习工具">
+      <div class="sidebar-header">
+        <div class="progress-block">
+          <div class="progress-meta">
+            <span class="progress-heading">阅读进度</span>
+            <span id="progress-label" class="progress-count">0 / 0</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="已读章节进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+            <div class="progress-fill" id="progress-bar-fill"></div>
+          </div>
+        </div>
+        <button type="button" id="btn-drawer-close" class="icon-btn drawer-close-btn" aria-label="关闭目录栏">
+          <svg class="icon-svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="search-panel">
+        <label class="sr-only" for="search-input">按主题或关键字检索正文</label>
+        <div class="search-field">
+          <svg class="search-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+            <circle cx="8.8" cy="8.8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M13 13l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="检索问题、方案或结论…"
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <button type="button" id="search-clear" class="search-clear-btn" aria-label="清空检索" hidden>清除</button>
+        </div>
+        <div id="filter-strip" class="filter-strip" role="group" aria-label="按主题筛选"></div>
+        <div id="search-status" class="search-status" hidden></div>
+      </div>
+
+      <div id="search-results" class="search-results" hidden aria-label="检索结果"></div>
+
+      <nav id="toc-nav" class="toc-nav" aria-label="手册书目"></nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="btn-unread-filter" class="sidebar-foot-btn" aria-pressed="false">仅看未读</button>
+        <button type="button" id="btn-reset-read" class="sidebar-foot-btn sidebar-foot-btn-subtle" data-confirm="idle">重置已读</button>
+      </div>
+    </aside>
+
+    <main class="main-col" id="main-content" tabindex="-1">
+      <div id="article-header-bar" class="article-header-bar" hidden></div>
+
+      <div id="node-view" class="node-view"></div>
+
+      <div id="study-articles-host" class="articles-host" hidden>
+<!--__STUDY_ARTICLES__-->
+      </div>
+
+      <nav id="chapter-pager" class="chapter-pager" aria-label="章节切换"></nav>
+    </main>
+
+    <aside class="evidence-rail" id="evidence-rail" aria-label="来源、读数与上下游"></aside>
+  </div>
+
+  <div id="print-book" class="print-book" aria-hidden="true"></div>
+
+  <div
+    id="glossary-modal"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="glossary-title"
+    hidden
+  >
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="glossary-title" class="modal-title">术语速查</h2>
+        <button type="button" id="btn-glossary-close" class="icon-btn" aria-label="关闭术语速查">
+          <svg class="icon-svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-search-wrap">
+        <label class="sr-only" for="glossary-search">筛选术语</label>
+        <input
+          type="search"
+          id="glossary-search"
+          class="search-input modal-search-input"
+          placeholder="输入术语或释义关键字…"
+          autocomplete="off"
+          spellcheck="false"
+        >
+      </div>
+      <div id="glossary-list" class="glossary-list"></div>
+    </div>
+  </div>
+
+  <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="application/json" id="study-payload">__STUDY_JSON__</script>
+  <script>/*__STUDY_JS__*/</script>
+</body>
+</html>
