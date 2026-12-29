@@ -293,8 +293,7 @@ def _cluster_bootstrap(
         if case["coverage_category"] != "eligible_text":
             continue
         grouped[str(case["paper_group_id"])].append(
-            float(case["scores"]["section_context"][metric])
-            - float(case["scores"]["body"][metric])
+            float(case["scores"]["section_context"][metric]) - float(case["scores"]["body"][metric])
         )
     cluster_values = list(grouped.values())
     if not cluster_values:
@@ -314,7 +313,15 @@ def _cluster_bootstrap(
 def _aggregate(cases: Sequence[Mapping[str, Any]], arm: str) -> dict[str, float | int]:
     eligible = [case for case in cases if case["coverage_category"] == "eligible_text"]
     if not eligible:
-        return {"eligible_questions": 0, "recall_at_5": 0.0, "hit_at_1": 0.0, "mrr_at_5": 0.0, "f1_at_5": 0.0, "union_hit_at_5": 0.0, "union_recall_at_5": 0.0}
+        return {
+            "eligible_questions": 0,
+            "recall_at_5": 0.0,
+            "hit_at_1": 0.0,
+            "mrr_at_5": 0.0,
+            "f1_at_5": 0.0,
+            "union_hit_at_5": 0.0,
+            "union_recall_at_5": 0.0,
+        }
     return {
         "eligible_questions": len(eligible),
         "recall_at_5": _mean([float(c["scores"][arm]["best_reference_recall"]) for c in eligible]),
@@ -466,7 +473,10 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
     coverage_counts = Counter(case["coverage_category"] for case in cases)
     if sum(coverage_counts.values()) != expected_questions:
         raise ValueError("QASPER coverage partition does not conserve denominator")
-    if any(case["coverage_category"] == "eligible_text" and not case["reference_paragraph_ids"] for case in cases):
+    if any(
+        case["coverage_category"] == "eligible_text" and not case["reference_paragraph_ids"]
+        for case in cases
+    ):
         raise ValueError("eligible QASPER case has no mapped text reference")
 
     body = _aggregate(cases, "body")
@@ -478,9 +488,7 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
     bootstrap = _cluster_bootstrap(cases, "best_reference_recall", seed=330033, samples=10000)
     interval = [_percentile(bootstrap, 2.5), _percentile(bootstrap, 97.5)]
     classification = _classify_delta(delta["recall_at_5"], interval[0], delta["hit_at_1"])
-    ledgers = {
-        arm: _make_ledger(cases, arm, data_sha) for arm in ("body", "section_context")
-    }
+    ledgers = {arm: _make_ledger(cases, arm, data_sha) for arm in ("body", "section_context")}
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     report: dict[str, Any] = {
         "schema": "qasper-evidence.snapshot.v1",
@@ -500,9 +508,16 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
         },
         "coverage": {
             "all_dev_questions": len(cases),
-            "partition": {key: coverage_counts.get(key, 0) for key in (
-                "eligible_text", "ambiguous_only", "unmapped_only", "float_only", "unanswerable_or_empty"
-            )},
+            "partition": {
+                key: coverage_counts.get(key, 0)
+                for key in (
+                    "eligible_text",
+                    "ambiguous_only",
+                    "unmapped_only",
+                    "float_only",
+                    "unanswerable_or_empty",
+                )
+            },
             "questions_with_any_textual_evidence": sum(
                 1 for case in cases if case["alignment_counts"]["text_evidence"] > 0
             ),
@@ -511,9 +526,13 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
             "annotation_counts": {
                 key: sum(int(case["alignment_counts"][key]) for case in cases)
                 for key in (
-                    "text_evidence", "unique_text_evidence", "float_evidence",
-                    "unmapped_text_evidence", "ambiguous_text_evidence",
-                    "unanswerable_annotations", "empty_annotations"
+                    "text_evidence",
+                    "unique_text_evidence",
+                    "float_evidence",
+                    "unmapped_text_evidence",
+                    "ambiguous_text_evidence",
+                    "unanswerable_annotations",
+                    "empty_annotations",
                 )
             },
         },
@@ -559,7 +578,10 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
     protocol = json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
     if snapshot.get("dataset", {}).get("protocol_sha256") != _sha256(PROTOCOL_PATH.read_bytes()):
         raise ValueError("QASPER protocol hash mismatch")
-    if snapshot.get("dataset", {}).get("dataset_sha256") != protocol["source"]["selected_member_sha256"]:
+    if (
+        snapshot.get("dataset", {}).get("dataset_sha256")
+        != protocol["source"]["selected_member_sha256"]
+    ):
         raise ValueError("QASPER dataset hash mismatch")
     if snapshot.get("source") != "local_execution":
         raise ValueError("QASPER snapshot must retain its original execution source")
@@ -580,7 +602,10 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
         ):
             raise ValueError("unverified QASPER execution history")
     cases = snapshot.get("cases")
-    if not isinstance(cases, list) or len(cases) != protocol["selection"]["expected_unique_questions"]:
+    if (
+        not isinstance(cases, list)
+        or len(cases) != protocol["selection"]["expected_unique_questions"]
+    ):
         raise ValueError("QASPER snapshot case denominator mismatch")
     coverage = snapshot.get("coverage")
     if not isinstance(coverage, dict):
@@ -592,7 +617,10 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
     if any(partition.get(key, 0) != expected_partition.get(key, 0) for key in partition):
         raise ValueError("QASPER snapshot coverage partition mismatch")
     for case in cases:
-        if any(key in case for key in ("question", "answer", "paragraph", "evidence", "title", "abstract")):
+        if any(
+            key in case
+            for key in ("question", "answer", "paragraph", "evidence", "title", "abstract")
+        ):
             raise ValueError("raw QASPER text field in sanitized snapshot")
         category = case.get("coverage_category")
         if category == "eligible_text":
@@ -676,18 +704,41 @@ def load_snapshot(snapshot_path: Path = SNAPSHOT_PATH) -> dict[str, Any]:
 def main() -> int:
     """Run the preregistered local comparison or replay its sanitized snapshot."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-local", action="store_true", help="execute the one registered QASPER dev run")
-    parser.add_argument("--cache-dir", type=Path, default=CACHE_DIR, help="directory containing the locked public archive")
-    parser.add_argument("--snapshot", type=Path, default=SNAPSHOT_PATH, help="sanitized snapshot path")
+    parser.add_argument(
+        "--run-local", action="store_true", help="execute the one registered QASPER dev run"
+    )
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=CACHE_DIR,
+        help="directory containing the locked public archive",
+    )
+    parser.add_argument(
+        "--snapshot", type=Path, default=SNAPSHOT_PATH, help="sanitized snapshot path"
+    )
     args = parser.parse_args()
     if args.run_local:
         result = run_local(args.cache_dir)
         args.snapshot.parent.mkdir(parents=True, exist_ok=True)
-        payload = (json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+        payload = (json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n").encode(
+            "utf-8"
+        )
         if args.snapshot.name.endswith(".gz"):
             payload = gzip.compress(payload, compresslevel=9, mtime=0)
         args.snapshot.write_bytes(payload)
-        print(json.dumps({"source": "local_execution", "snapshot": str(args.snapshot), "metrics": result["metrics"], "coverage": result["coverage"], "budget": result["budget"]}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {
+                    "source": "local_execution",
+                    "snapshot": str(args.snapshot),
+                    "metrics": result["metrics"],
+                    "coverage": result["coverage"],
+                    "budget": result["budget"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
     else:
         print(json.dumps(replay_snapshot(args.snapshot), ensure_ascii=False, indent=2))
     return 0

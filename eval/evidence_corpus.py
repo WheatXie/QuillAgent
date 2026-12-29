@@ -15,8 +15,14 @@ from typing import Any
 import pymupdf
 
 _ALLOWED_LICENSES = {
-    "CC-BY-4.0": {"http://creativecommons.org/licenses/by/4.0/", "https://creativecommons.org/licenses/by/4.0/"},
-    "CC0-1.0": {"http://creativecommons.org/publicdomain/zero/1.0/", "https://creativecommons.org/publicdomain/zero/1.0/"},
+    "CC-BY-4.0": {
+        "http://creativecommons.org/licenses/by/4.0/",
+        "https://creativecommons.org/licenses/by/4.0/",
+    },
+    "CC0-1.0": {
+        "http://creativecommons.org/publicdomain/zero/1.0/",
+        "https://creativecommons.org/publicdomain/zero/1.0/",
+    },
 }
 _ALLOWED_CASE_TYPES = {"single_paper", "cross_paper", "numeric_condition", "abstain"}
 
@@ -25,7 +31,7 @@ class CorpusValidationError(ValueError):
     """Raised when an offline evidence-corpus invariant is not satisfied."""
 
 
-def _read_json(path: Path) -> Any:
+def _read_json(path: Path) -> Any:  # noqa: ANN401 - JSON is validated at its boundary.
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -52,12 +58,14 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def normalize_doi(value: str) -> str:
+    """Normalize DOI URLs and case for identity comparisons."""
     normalized = value.strip().casefold()
     normalized = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", normalized)
     return normalized.rstrip("./ ")
 
 
 def normalize_title(value: str) -> str:
+    """Normalize a paper title for conservative duplicate detection."""
     text = unicodedata.normalize("NFKD", value).casefold()
     text = "".join(char for char in text if not unicodedata.combining(char))
     return " ".join(re.findall(r"[a-z0-9]+", text))
@@ -110,10 +118,16 @@ def _license_link_present(pdf_path: Path, page_no: int, license_url: str) -> boo
                 return False
             links = document[page_no - 1].get_links()
     except Exception as exc:  # PyMuPDF reports several malformed-document exception types.
-        raise CorpusValidationError(f"cannot inspect PDF license link {pdf_path.name}: {exc}") from exc
+        raise CorpusValidationError(
+            f"cannot inspect PDF license link {pdf_path.name}: {exc}"
+        ) from exc
     expected = license_url.removeprefix("http://").removeprefix("https://").rstrip("/").casefold()
     return any(
-        str(link.get("uri") or "").removeprefix("http://").removeprefix("https://").rstrip("/").casefold()
+        str(link.get("uri") or "")
+        .removeprefix("http://")
+        .removeprefix("https://")
+        .rstrip("/")
+        .casefold()
         == expected
         for link in links
     )
@@ -126,7 +140,12 @@ def _extract_page_text(pdf_path: Path, page_no: int) -> tuple[str, int]:
                 raise CorpusValidationError(
                     f"PDF page out of range for {pdf_path.name}: {page_no} not in 1..{len(document)}"
                 )
-            return document[page_no - 1].get_text(), len(document)
+            raw_text = document[page_no - 1].get_text("text")
+            if not isinstance(raw_text, str):
+                raise CorpusValidationError(
+                    f"PDF text extraction returned a non-text value: {pdf_path.name}"
+                )
+            return raw_text, len(document)
     except CorpusValidationError:
         raise
     except Exception as exc:
@@ -140,14 +159,21 @@ def normalized_pdf_text(pdf_path: Path) -> str:
             pages = []
             for page in document:
                 raw_text = page.get_text("text", sort=True)
+                if not isinstance(raw_text, str):
+                    raise CorpusValidationError(
+                        f"normalized PDF text extraction returned a non-text value: {pdf_path.name}"
+                    )
                 normalized = unicodedata.normalize("NFKC", raw_text).replace("\u00ad", "")
                 pages.append(" ".join(normalized.split()))
             return "\n\f\n".join(pages)
     except Exception as exc:
-        raise CorpusValidationError(f"cannot extract normalized text from {pdf_path.name}: {exc}") from exc
+        raise CorpusValidationError(
+            f"cannot extract normalized text from {pdf_path.name}: {exc}"
+        ) from exc
 
 
 def normalized_text_sha256(pdf_path: Path) -> str:
+    """Return the configured normalized-text digest for one source PDF."""
     return hashlib.sha256(normalized_pdf_text(pdf_path).encode("utf-8")).hexdigest()
 
 
@@ -179,6 +205,238 @@ def _load_cases(data_dir: Path) -> dict[str, list[dict[str, Any]]]:
     }
 
 
+def _canonical_record_sha256(record: dict[str, Any]) -> str:
+    payload = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise CorpusValidationError(f"cannot read locked source PDF {path.name}: {exc}") from exc
+
+
+def validate_review_freeze(
+    data_dir: Path,
+    library_dir: Path,
+    review_path: Path | None = None,
+    *,
+    expected_review_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Fail closed unless a model-review registry locks every case and source PDF.
+
+    The freeze binds case records to paper IDs and raw PDF SHA-256 values. It intentionally
+    does not bind the whole papers.json document, so supplemental source-audit metadata can
+    change without invalidating a review when the case, paper ID, and PDF bytes stay fixed.
+    Call ``validate_dataset`` separately to check evidence locators and corpus provenance.
+    """
+    data_dir = Path(data_dir)
+    library_dir = Path(library_dir)
+    review_path = Path(review_path) if review_path is not None else data_dir / "review34.json"
+    if not isinstance(expected_review_sha256, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", expected_review_sha256
+    ):
+        raise CorpusValidationError("expected review freeze SHA-256 pin is required")
+    review_file_digest = _sha256_file(review_path)
+    if review_file_digest != expected_review_sha256:
+        raise CorpusValidationError("review freeze file digest mismatch")
+    review = _read_json(review_path)
+    if not isinstance(review, dict):
+        raise CorpusValidationError("review freeze must be a JSON object")
+    if review.get("schema_version") != 1 or review.get("dataset_id") != "evidence-v4":
+        raise CorpusValidationError("unsupported review freeze schema or dataset")
+    if review.get("review_id") != "evidence-v4-34":
+        raise CorpusValidationError("unexpected review freeze ID")
+    if review.get("reviewer_kind") != "model":
+        raise CorpusValidationError("review freeze must identify a model reviewer")
+    if review.get("review_method") != "answer-first-then-annotation-comparison":
+        raise CorpusValidationError("review freeze method is missing or unsupported")
+    review_scope = review.get("review_scope")
+    expected_identity_fields = [
+        "case_id",
+        "split",
+        "paper_group_ids",
+        "source_pdf_sha256",
+        "final_case_sha256",
+    ]
+    if (
+        not isinstance(review_scope, dict)
+        or review_scope.get("answer_first_before_annotation_comparison") is not True
+        or review_scope.get("candidate_model_results_seen_in_phase_one") is not False
+        or review_scope.get("retrieval_results_viewed_or_run") is not False
+        or review_scope.get("human_review_claimed") is not False
+        or review_scope.get("freeze_identity_fields") != expected_identity_fields
+    ):
+        raise CorpusValidationError("review scope violates the independent-review boundary")
+
+    hex_digest = re.compile(r"[0-9a-f]{64}")
+    initial_review_digest = review.get("initial_review_sha256")
+    if not isinstance(initial_review_digest, str) or not hex_digest.fullmatch(
+        initial_review_digest
+    ):
+        raise CorpusValidationError("review freeze has an invalid initial review SHA-256")
+    for field in ("baseline_annotation_sha256", "final_annotation_sha256"):
+        digests = review.get(field)
+        if not isinstance(digests, dict) or set(digests) != {"dev.jsonl", "holdout.jsonl"}:
+            raise CorpusValidationError(f"review freeze has incomplete {field}")
+        if any(
+            not isinstance(value, str) or not hex_digest.fullmatch(value)
+            for value in digests.values()
+        ):
+            raise CorpusValidationError(f"review freeze has an invalid digest in {field}")
+    for filename, expected_digest in review["final_annotation_sha256"].items():
+        if _sha256_file(data_dir / filename) != expected_digest:
+            raise CorpusValidationError(f"final annotation file digest mismatch: {filename}")
+
+    manifest = _read_json(data_dir / "papers.json")
+    if not isinstance(manifest, dict) or manifest.get("dataset_id") != "evidence-v4":
+        raise CorpusValidationError("review freeze source manifest must identify evidence-v4")
+    paper_rows = manifest.get("papers")
+    if not isinstance(paper_rows, list):
+        raise CorpusValidationError("review freeze source manifest has no papers list")
+    paper_by_id: dict[str, dict[str, Any]] = {}
+    for paper in paper_rows:
+        if not isinstance(paper, dict):
+            raise CorpusValidationError("review freeze source rows must be objects")
+        paper_id = _required_text(paper, "paper_group_id", "review freeze paper")
+        if paper_id in paper_by_id:
+            raise CorpusValidationError(f"duplicate source paper ID in review freeze: {paper_id}")
+        paper_by_id[paper_id] = paper
+
+    cases_by_split = _load_cases(data_dir)
+    case_by_id: dict[str, dict[str, Any]] = {}
+    for split, rows in cases_by_split.items():
+        for case in rows:
+            case_id = _required_text(case, "case_id", f"{split} review freeze case")
+            if case_id in case_by_id:
+                raise CorpusValidationError(f"duplicate case ID in review freeze: {case_id}")
+            if case.get("split") != split:
+                raise CorpusValidationError(f"review freeze case split mismatch: {case_id}")
+            case_by_id[case_id] = case
+
+    items = review.get("items")
+    review_case_count = review.get("case_count")
+    if (
+        not isinstance(items, list)
+        or isinstance(review_case_count, bool)
+        or not isinstance(review_case_count, int)
+        or review_case_count != len(case_by_id)
+    ):
+        raise CorpusValidationError("review freeze case count does not match annotation files")
+    item_by_id: dict[str, dict[str, Any]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise CorpusValidationError("review freeze items must be objects")
+        case_id = _required_text(item, "case_id", "review freeze item")
+        if case_id in item_by_id:
+            raise CorpusValidationError(f"duplicate review freeze item: {case_id}")
+        item_by_id[case_id] = item
+    if set(item_by_id) != set(case_by_id):
+        raise CorpusValidationError("review items do not cover every case")
+
+    assessment_counts: Counter[str] = Counter()
+    disposition_counts: Counter[str] = Counter()
+    open_dispute_count = 0
+    allowed_assessments = {"pass", "ambiguous", "fail"}
+    allowed_dispositions = {"retained", "corrected", "retained_with_note", "excluded", "unresolved"}
+    for case_id, case in case_by_id.items():
+        item = item_by_id[case_id]
+        paper_ids = case.get("paper_group_ids")
+        if (
+            not isinstance(paper_ids, list)
+            or not paper_ids
+            or any(not isinstance(paper_id, str) or not paper_id for paper_id in paper_ids)
+            or len(set(paper_ids)) != len(paper_ids)
+        ):
+            raise CorpusValidationError(f"review freeze case has no source paper IDs: {case_id}")
+        if item.get("split") != case.get("split") or item.get("source_paper_ids") != paper_ids:
+            raise CorpusValidationError(f"review freeze case identity mismatch: {case_id}")
+        expected_sources: dict[str, str] = {}
+        for paper_id in paper_ids:
+            paper = paper_by_id.get(paper_id)
+            if paper is None:
+                raise CorpusValidationError(
+                    f"review freeze references unknown source paper: {paper_id}"
+                )
+            source_pdf = paper.get("source_pdf")
+            if not isinstance(source_pdf, dict):
+                raise CorpusValidationError(f"review freeze source PDF missing: {paper_id}")
+            filename = _required_text(source_pdf, "local_filename", paper_id)
+            if Path(filename).name != filename:
+                raise CorpusValidationError(f"unsafe review freeze PDF filename: {filename}")
+            digest = _required_text(source_pdf, "sha256", paper_id).casefold()
+            if not hex_digest.fullmatch(digest):
+                raise CorpusValidationError(f"invalid review freeze source PDF SHA-256: {paper_id}")
+            expected_sources[paper_id] = digest
+            pdf_path = library_dir / filename
+            if not pdf_path.is_file() or _sha256_file(pdf_path) != digest:
+                raise CorpusValidationError(f"locked source PDF bytes mismatch: {paper_id}")
+        locked_sources = item.get("source_pdf_sha256")
+        if not isinstance(locked_sources, dict) or locked_sources != expected_sources:
+            raise CorpusValidationError(f"source PDF digest lock mismatch: {case_id}")
+        initial_case_digest = item.get("initial_case_sha256")
+        final_case_digest = item.get("final_case_sha256")
+        if not isinstance(initial_case_digest, str) or not hex_digest.fullmatch(
+            initial_case_digest
+        ):
+            raise CorpusValidationError(f"invalid initial case SHA-256: {case_id}")
+        if final_case_digest != _canonical_record_sha256(case):
+            raise CorpusValidationError(f"final case digest mismatch: {case_id}")
+        assessment = item.get("assessment")
+        disposition = item.get("disposition")
+        if (
+            not isinstance(assessment, str)
+            or assessment not in allowed_assessments
+            or not isinstance(disposition, str)
+            or disposition not in allowed_dispositions
+        ):
+            raise CorpusValidationError(f"invalid review assessment or disposition: {case_id}")
+        dispute_codes = item.get("dispute_codes")
+        if (
+            not isinstance(dispute_codes, list)
+            or any(not isinstance(code, str) or not code for code in dispute_codes)
+            or len(set(dispute_codes)) != len(dispute_codes)
+        ):
+            raise CorpusValidationError(f"invalid dispute codes: {case_id}")
+        dispute_note = item.get("dispute_note")
+        if not isinstance(dispute_note, str):
+            raise CorpusValidationError(f"review note must be a string: {case_id}")
+        if (dispute_codes or assessment != "pass") and not dispute_note.strip():
+            raise CorpusValidationError(f"review note is required: {case_id}")
+        assessment_counts[assessment] += 1
+        disposition_counts[disposition] += 1
+        if dispute_codes:
+            open_dispute_count += len(dispute_codes)
+
+    if review.get("assessment_counts") != dict(sorted(assessment_counts.items())):
+        raise CorpusValidationError("review assessment counts are inconsistent")
+    if review.get("disposition_counts") != dict(sorted(disposition_counts.items())):
+        raise CorpusValidationError("review disposition counts are inconsistent")
+    recorded_open_dispute_count = review.get("open_dispute_count")
+    if (
+        isinstance(recorded_open_dispute_count, bool)
+        or not isinstance(recorded_open_dispute_count, int)
+        or recorded_open_dispute_count != open_dispute_count
+    ):
+        raise CorpusValidationError("review open-dispute count is inconsistent")
+    return {
+        "status": "valid",
+        "dataset_id": "evidence-v4",
+        "review_id": review["review_id"],
+        "review_sha256": review_file_digest,
+        "reviewer_kind": "model",
+        "case_count": len(case_by_id),
+        "source_count": len(
+            {paper_id for case in case_by_id.values() for paper_id in case["paper_group_ids"]}
+        ),
+        "assessment_counts": dict(sorted(assessment_counts.items())),
+        "disposition_counts": dict(sorted(disposition_counts.items())),
+        "open_dispute_count": open_dispute_count,
+        "final_annotation_sha256": review["final_annotation_sha256"],
+    }
+
+
 def validate_dataset(
     data_dir: Path,
     library_dir: Path,
@@ -201,10 +459,13 @@ def validate_dataset(
         raise CorpusValidationError("candidate model scoring must remain false for evidence-v4")
     if review_state.get("online_retrieval_run") is not False:
         raise CorpusValidationError("online retrieval must remain false for evidence-v4")
-    if not isinstance(review_state.get("independent_passes_recorded"), int) or review_state[
-        "independent_passes_recorded"
-    ] < 0:
-        raise CorpusValidationError("human_review independent_passes_recorded must be a non-negative integer")
+    if (
+        not isinstance(review_state.get("independent_passes_recorded"), int)
+        or review_state["independent_passes_recorded"] < 0
+    ):
+        raise CorpusValidationError(
+            "human_review independent_passes_recorded must be a non-negative integer"
+        )
     papers = manifest.get("papers")
     if not isinstance(papers, list) or not papers:
         raise CorpusValidationError("papers.json must contain a non-empty papers list")
@@ -215,11 +476,17 @@ def validate_dataset(
     text_spec = manifest.get("text_extraction")
     if not isinstance(text_spec, dict):
         raise CorpusValidationError("text_extraction specification is missing")
-    if text_spec.get("extractor") != "PyMuPDF" or text_spec.get("extractor_version") != pymupdf.__version__:
+    if (
+        text_spec.get("extractor") != "PyMuPDF"
+        or text_spec.get("extractor_version") != pymupdf.__version__
+    ):
         raise CorpusValidationError("text_extraction must identify the current PyMuPDF version")
     if text_spec.get("method") != 'page.get_text("text", sort=True)':
         raise CorpusValidationError("unsupported normalized text extraction method")
-    if text_spec.get("normalization") != "Unicode NFKC; remove U+00AD; collapse Unicode whitespace per page":
+    if (
+        text_spec.get("normalization")
+        != "Unicode NFKC; remove U+00AD; collapse Unicode whitespace per page"
+    ):
         raise CorpusValidationError("unsupported normalized text normalization")
     if text_spec.get("page_separator") != "\\n\\f\\n" or text_spec.get("encoding") != "UTF-8":
         raise CorpusValidationError("unsupported normalized text page separator or encoding")
@@ -292,7 +559,9 @@ def validate_dataset(
         if normalized_text_sha256(pdf_path) != text_digest:
             raise CorpusValidationError(f"normalized text SHA-256 mismatch for {paper_id}")
         if digest in digest_to_id:
-            raise CorpusValidationError(f"duplicate PDF digest within corpus: {paper_id} and {digest_to_id[digest]}")
+            raise CorpusValidationError(
+                f"duplicate PDF digest within corpus: {paper_id} and {digest_to_id[digest]}"
+            )
         digest_to_id[digest] = paper_id
         page_count = source_pdf.get("pdf_pages")
         if not isinstance(page_count, int) or page_count < 1:
@@ -310,12 +579,20 @@ def validate_dataset(
             if title in legacy_titles:
                 raise CorpusValidationError(f"historical title duplicate: {paper_id} {title}")
         for alias in paper.get("known_preprint_aliases", []):
-            alias_doi = normalize_doi(str(alias.get("doi") or "")) if isinstance(alias, dict) else ""
-            alias_title = normalize_title(str(alias.get("title") or "")) if isinstance(alias, dict) else ""
+            alias_doi = (
+                normalize_doi(str(alias.get("doi") or "")) if isinstance(alias, dict) else ""
+            )
+            alias_title = (
+                normalize_title(str(alias.get("title") or "")) if isinstance(alias, dict) else ""
+            )
             if alias_doi and alias_doi in doi_to_id:
-                raise CorpusValidationError(f"duplicate version alias DOI within corpus: {alias_doi}")
+                raise CorpusValidationError(
+                    f"duplicate version alias DOI within corpus: {alias_doi}"
+                )
             if alias_title and alias_title in title_to_id:
-                raise CorpusValidationError(f"duplicate version alias title within corpus: {alias_title}")
+                raise CorpusValidationError(
+                    f"duplicate version alias title within corpus: {alias_title}"
+                )
         paper_by_id[paper_id] = paper
         license_counts[license_id] += 1
 
@@ -350,9 +627,16 @@ def validate_dataset(
             if len(components) != 1:
                 raise CorpusValidationError(f"{case_id} crosses evidence components")
             if case_type == "cross_paper" and len(paper_ids) < 2:
-                raise CorpusValidationError(f"cross-paper case needs at least two papers: {case_id}")
-            if case_type in {"single_paper", "numeric_condition", "abstain"} and len(paper_ids) != 1:
-                raise CorpusValidationError(f"{case_type} case must name exactly one paper: {case_id}")
+                raise CorpusValidationError(
+                    f"cross-paper case needs at least two papers: {case_id}"
+                )
+            if (
+                case_type in {"single_paper", "numeric_condition", "abstain"}
+                and len(paper_ids) != 1
+            ):
+                raise CorpusValidationError(
+                    f"{case_type} case must name exactly one paper: {case_id}"
+                )
             atomic_claims = case.get("atomic_claims")
             if not isinstance(atomic_claims, list):
                 raise CorpusValidationError(f"{case_id} atomic_claims must be a list")
@@ -363,12 +647,16 @@ def validate_dataset(
                 claim_id = _required_text(claim, "claim_id", case_id)
                 _required_text(claim, "text_en", case_id)
                 if claim_id in claim_ids:
-                    raise CorpusValidationError(f"duplicate atomic claim_id in {case_id}: {claim_id}")
+                    raise CorpusValidationError(
+                        f"duplicate atomic claim_id in {case_id}: {claim_id}"
+                    )
                 claim_ids.add(claim_id)
             if case_type == "numeric_condition":
                 numeric = case.get("numeric_assertions")
                 if not isinstance(numeric, list) or not numeric:
-                    raise CorpusValidationError(f"numeric case has no numeric_assertions: {case_id}")
+                    raise CorpusValidationError(
+                        f"numeric case has no numeric_assertions: {case_id}"
+                    )
                 for item in numeric:
                     if (
                         not isinstance(item, dict)
@@ -377,8 +665,12 @@ def validate_dataset(
                         or item.get("claim_id") not in claim_ids
                     ):
                         raise CorpusValidationError(f"invalid numeric assertion in {case_id}")
-                    if isinstance(item.get("value"), bool) or not isinstance(item.get("value"), (int, float)):
-                        raise CorpusValidationError(f"numeric assertion has no numeric value in {case_id}")
+                    if isinstance(item.get("value"), bool) or not isinstance(
+                        item.get("value"), (int, float)
+                    ):
+                        raise CorpusValidationError(
+                            f"numeric assertion has no numeric value in {case_id}"
+                        )
 
             answerability = case.get("answerability")
             evidence = case.get("evidence")
@@ -386,7 +678,9 @@ def validate_dataset(
                 raise CorpusValidationError(f"{case_id} evidence must be a list")
             if case_type == "abstain":
                 if answerability != "abstain" or evidence or claim_ids:
-                    raise CorpusValidationError(f"abstention case must have no answer evidence: {case_id}")
+                    raise CorpusValidationError(
+                        f"abstention case must have no answer evidence: {case_id}"
+                    )
                 absence_checks = case.get("absence_check")
                 if not isinstance(absence_checks, list) or not absence_checks:
                     raise CorpusValidationError(f"abstention case needs checked scope: {case_id}")
@@ -394,8 +688,10 @@ def validate_dataset(
                     if not isinstance(check, dict):
                         raise CorpusValidationError(f"invalid absence check in {case_id}")
                     paper_id = check.get("paper_group_id")
-                    if paper_id not in paper_ids:
-                        raise CorpusValidationError(f"absence check uses a non-participating paper: {case_id}")
+                    if not isinstance(paper_id, str) or paper_id not in paper_ids:
+                        raise CorpusValidationError(
+                            f"absence check uses a non-participating paper: {case_id}"
+                        )
                     page_no = check.get("pdf_page")
                     if not isinstance(page_no, int):
                         raise CorpusValidationError(f"absence check has invalid page: {case_id}")
@@ -409,16 +705,21 @@ def validate_dataset(
                     )
             else:
                 if answerability != "answerable" or not evidence:
-                    raise CorpusValidationError(f"answerable case needs supporting evidence: {case_id}")
+                    raise CorpusValidationError(
+                        f"answerable case needs supporting evidence: {case_id}"
+                    )
                 covered_papers: set[str] = set()
                 covered_claim_ids: set[str] = set()
                 for evidence_row in evidence:
                     if not isinstance(evidence_row, dict):
                         raise CorpusValidationError(f"invalid evidence row in {case_id}")
                     paper_id = evidence_row.get("paper_group_id")
-                    if paper_id not in paper_ids:
-                        raise CorpusValidationError(f"evidence uses a non-participating paper: {case_id}")
-                    if evidence_row.get("claim_id") not in claim_ids:
+                    if not isinstance(paper_id, str) or paper_id not in paper_ids:
+                        raise CorpusValidationError(
+                            f"evidence uses a non-participating paper: {case_id}"
+                        )
+                    claim_id = evidence_row.get("claim_id")
+                    if not isinstance(claim_id, str) or claim_id not in claim_ids:
                         raise CorpusValidationError(f"evidence has an unknown claim_id: {case_id}")
                     page_no = evidence_row.get("pdf_page")
                     if not isinstance(page_no, int):
@@ -432,11 +733,15 @@ def validate_dataset(
                         label=case_id,
                     )
                     covered_papers.add(paper_id)
-                    covered_claim_ids.add(str(evidence_row.get("claim_id")))
+                    covered_claim_ids.add(claim_id)
                 if covered_claim_ids != claim_ids:
-                    raise CorpusValidationError(f"evidence does not cover every atomic claim in {case_id}")
+                    raise CorpusValidationError(
+                        f"evidence does not cover every atomic claim in {case_id}"
+                    )
                 if case_type == "cross_paper" and covered_papers != set(paper_ids):
-                    raise CorpusValidationError(f"cross-paper evidence does not cover every paper: {case_id}")
+                    raise CorpusValidationError(
+                        f"cross-paper evidence does not cover every paper: {case_id}"
+                    )
 
     missing = _read_json(data_dir / "missing.json")
     if not isinstance(missing, list):
@@ -459,7 +764,9 @@ def validate_dataset(
         "case_type_counts": dict(sorted(case_types.items())),
         "license_counts": dict(sorted(license_counts.items())),
         "missing_count": len(missing),
-        "history_check": "recomputed" if legacy_manifest_path is not None else "manifest_recorded_only",
+        "history_check": "recomputed"
+        if legacy_manifest_path is not None
+        else "manifest_recorded_only",
         "offline_only": True,
     }
 
@@ -487,7 +794,9 @@ def blind_review_projection(
     """Expose a case ID, query, and source PDFs while withholding all grading metadata."""
     model_projection = project_for_model(case, papers)
     library_dir = Path(library_dir).resolve()
-    source_paths = [str((library_dir / filename).resolve()) for filename in model_projection["attachments"]]
+    source_paths = [
+        str((library_dir / filename).resolve()) for filename in model_projection["attachments"]
+    ]
     if any(Path(source_path).parent != library_dir for source_path in source_paths):
         raise CorpusValidationError("review projection source escapes the approved library")
     return {
@@ -498,19 +807,40 @@ def blind_review_projection(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run offline evidence-corpus validation and review projections."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
-    validate_parser = subparsers.add_parser("validate", help="validate the public source corpus offline")
+    validate_parser = subparsers.add_parser(
+        "validate", help="validate the public source corpus offline"
+    )
     validate_parser.add_argument("--data-dir", type=Path, required=True)
     validate_parser.add_argument("--library-dir", type=Path, required=True)
     validate_parser.add_argument("--legacy-manifest", type=Path)
-    blind_parser = subparsers.add_parser("blind-case", help="project a case for answer-first human review")
+    freeze_parser = subparsers.add_parser(
+        "validate-review-freeze", help="validate an independent model-review freeze offline"
+    )
+    freeze_parser.add_argument("--data-dir", type=Path, required=True)
+    freeze_parser.add_argument("--library-dir", type=Path, required=True)
+    freeze_parser.add_argument("--review-file", type=Path)
+    freeze_parser.add_argument("--expected-review-sha256", required=True)
+    blind_parser = subparsers.add_parser(
+        "blind-case", help="project a case for answer-first independent review"
+    )
     blind_parser.add_argument("--data-dir", type=Path, required=True)
     blind_parser.add_argument("--library-dir", type=Path, required=True)
     blind_parser.add_argument("--split", choices=("dev", "holdout"), required=True)
     blind_parser.add_argument("--case-id", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "validate-review-freeze":
+            report = validate_review_freeze(
+                args.data_dir,
+                args.library_dir,
+                args.review_file,
+                expected_review_sha256=args.expected_review_sha256,
+            )
+            print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+            return 0
         if args.command == "blind-case":
             validate_dataset(args.data_dir, args.library_dir, require_target_size=True)
             manifest = _read_json(args.data_dir / "papers.json")
@@ -529,7 +859,10 @@ def main(argv: list[str] | None = None) -> int:
             require_target_size=True,
         )
     except CorpusValidationError as exc:
-        print(json.dumps({"status": "invalid", "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        print(
+            json.dumps({"status": "invalid", "error": str(exc)}, ensure_ascii=False),
+            file=sys.stderr,
+        )
         return 1
     print(json.dumps({"status": "valid", **report}, ensure_ascii=False, sort_keys=True))
     return 0

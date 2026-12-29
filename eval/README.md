@@ -182,18 +182,28 @@ PYTHONPATH=eval backend/.venv/bin/python -S -c 'import json,sys,rag_score; from 
 
 ## QASPER 段落证据检索
 
-[预登记协议](datasets/qasper-evidence.v1.protocol.json)固定了 QASPER 0.3.0 官方 dev split、来源哈希、逐题对齐、指标、分母和单因素预算。数据卡将数据集标为 CC BY 4.0；来源与版本锁见 [allenai/qasper](https://huggingface.co/datasets/allenai/qasper)，论文为 [Dasigi et al., NAACL 2021](https://aclanthology.org/2021.naacl-main.365/)。数据集许可不推导每篇原始论文 PDF 的再分发许可。本轮未下载 PDF，原始 QASPER archive 仅保存在 `/Users/melonte/.local/share/folio/evals/qasper/`，仓库快照没有问题、答案或段落原文。
+本评测记录 QASPER 0.3.0 官方开发集（281 篇、1,005 题，非盲测）上的单因素篇内 BM25 检索对照。预登记协议 `eval/datasets/qasper-evidence.v1.protocol.json` 的 SHA-256 `2fd5c86af68c0388027d02e17e47db8e0adf2356b9d7bb088257e5756b5e1321` 仅指提交 `1a74923` 当时该文件的字节。按核对时的数据卡标注为 CC BY 4.0，固定版本来源：[allenai/qasper](https://huggingface.co/datasets/allenai/qasper/tree/fdc9d8214fbab5dd782958601db4d678e6934a54)、加载脚本 [qasper.py](https://huggingface.co/datasets/allenai/qasper/blob/fdc9d8214fbab5dd782958601db4d678e6934a54/qasper.py)（commit `fdc9d8214fbab5dd782958601db4d678e6934a54`，SHA-256 `381d623d4992118738c0a17b9c8219136f493eda381125716ab32b814d0b3c0a`）、论文 [Dasigi et al., NAACL 2021](https://aclanthology.org/2021.naacl-main.365/)；本仓库不作额外许可承诺，原始论文 PDF 的再分发权不由数据集许可推导，未下载或分发 PDF。
 
-正式的单次本地执行命令：
+### 文件与哈希边界
+
+- **外部原始压缩包（不入库，不自动下载）**：官方来源为 [qasper-train-dev-v0.3.tgz](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz)，须由本地缓存者自行放置于 `~/.local/share/folio/evals/qasper/qasper-train-dev-v0.3.tgz`（`10,835,856` 字节，SHA-256 `a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a`），并按原预登记协议校验压缩包及其中 `qasper-dev-v0.3.json`（SHA-256 `2ae7ee62a65b1c4225791c70de80c2aad4e8998cf1fd4f09a53103db4f21af93`）。
+- **仓库脱敏快照（随库保存）**：`eval/baselines/qasper-evidence.v1.json.gz`（`281,801` 字节，SHA-256 `a79c6ebb2f47ac393fbaae142e3f980a29965fe3037fb1206036785c3d84f6f3`），仅含匿名 ID、段落序号、指标、哈希和两份台账，不含问题、答案或原文。
+
+### 运行命令
+
+以下脚本参数按实际 CLI 提供（`--run-local`、`--cache-dir`、`--snapshot`），无需额外安装步骤：
 
 ```sh
-backend/.venv/bin/python -S eval/qasper_evidence.py --run-local
+# 1. 本地重跑（需先准备受锁 archive；必须先新建目标目录并用 --snapshot 写入新文件，勿在 2b20a9d 上用默认输出覆盖仓库冻结快照，重跑结果与原快照分开）
+out=$(mktemp -d) && backend/.venv/bin/python -S eval/qasper_evidence.py --run-local --cache-dir "$HOME/.local/share/folio/evals/qasper" --snapshot "$out/fresh.json.gz"
+
+# 2. 直接校验并复算脱敏快照（默认读仓库快照，可用 --snapshot 覆盖）
+backend/.venv/bin/python -S eval/qasper_evidence.py
+
+# 3. 常规 CI / QA 冻结复算（无需原始 archive，来源记为 frozen_replay）
+./scripts/qa run --eval qasper-evidence --max-tokens 0
 ```
 
-命令先验证官方 archive 与 dev JSON SHA-256，之后对完整 dev 的 281 篇、1005 题跑两路生产 BM25。每题只查对应论文的非空全文段落，`top_k=5`，一边只索引段文，另一边只给同一段加所属章节名。标题不输入，查询不含答案/金标/元数据。两边候选数、查询、调用数、BM25 参数和 top-k 相同；章节名新增的索引词数单列，不宣称文本量完全相同。没有向量、重排、生成或在线模型调用。
+### 结果与局限
 
-覆盖分区为：888 题至少有一组唯一对齐文本证据，4 题仅有未映射文本证据，35 题仅有表/图证据，78 题无可评分文本证据；全部 1005 题都保留在覆盖分母。12 条重复段落标注有歧义，但对应问题也有可唯一对齐的文本注释，因此没有被额外排除。指标按评测协议对多名标注者逐组计分，报告 best-reference 与保守 union 两种口径。best-reference 对检索器更宽松，分数只代表段落证据排序，不代表回答正确。
-
-完整脱敏逐题检索序号、覆盖原因、分数、哈希和两份 `local_execution` case ledger 位于压缩快照 `eval/baselines/qasper-evidence.v1.json.gz`。目前正文 BM25 的 best-reference Recall@5 为 0.500571；加章节名为 0.513970，配对差 +0.013399（约 +1.34pp）。按预登记的 +2pp 优胜阈值及按论文聚类 bootstrap 区间 `[0.001106, 0.025980]`，本次分类为 `inconclusive`，不能宣称章节上下文达成预登记优胜标准。
-
-常规 CI 无需原始 archive；`./scripts/qa run --eval qasper-evidence --max-tokens 0` 会校验并复算仓库内脱敏快照，证据来源标记为 `frozen_replay`。这不替代或冒充本地算法执行。正式 run 的第一次尝试在 ledger 校验时因 `skipped` 行带 latency 而终止，未写出或输出指标；第二次只移除 skipped 行 latency，未改变数据、选样、打分或阈值。两次执行状态在快照 `execution_attempts` 中都保留。
+`888` 题纳入计分，`117` 题按分组优先级归入三个互斥排除类别（4 未映射文本、35 图表引用、78 无答案或空证据，并非该类绝对没有其他证据）。`body` 与 `section_context` 的 `best-reference` 均值 `Recall@5`（平均找回比例）为 `0.500571` 对 `0.513970`（`+0.013399`，95% 区间 `[0.001106, 0.025980]`），不同于“完整找齐”（任意一个可用参考证据组的全部段落均进前 5：`394/888` 对 `408/888`）；主指标未达预登记 `+2` 个百分点门槛，判定 `inconclusive`。首跑因 `skipped` 行含 `latency_ms` 校验失败，修复后仅去该字段复测，两次记录均保留。本评测仅反映外部英文公开开发集词法检索（非盲测），不涉及向量、重排、生成或回答正确性；自建中文题另算。
