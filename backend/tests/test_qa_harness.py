@@ -358,11 +358,11 @@ def _assert_args_match_options(
 
 
 def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
-    """校验 23 条离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
+    """校验离线评测的脚本参数、choices 约束、解析器与基线口径完全一致。"""
     baselines: dict[str, dict[str, Any]] = {
         e["id"]: e for e in load_baselines(BASELINE_PATH)["entries"]
     }
-    assert len(OFFLINE_EVALS) == 23
+    assert len(OFFLINE_EVALS) == 24
 
     for spec in OFFLINE_EVALS:
         script_path = REPO_ROOT / spec.script
@@ -375,9 +375,28 @@ def test_offline_eval_catalog_matches_script_cli_and_baselines() -> None:
 
     sb = EVAL_BY_ID["search-bench"]
     assert "--label" in sb.args and sb.args[sb.args.index("--label") + 1] == "after"
-    assert sb.output_file == "search-after.json"
+    assert all(spec.output_kind == "stdout_json" for spec in OFFLINE_EVALS)
     assert "--rounds" in sb.args and sb.args[sb.args.index("--rounds") + 1] == "3"
     assert "--pairs" in sb.args and sb.args[sb.args.index("--pairs") + 1] == "0"
+
+
+def test_qasper_replay_metrics_match_local_execution_baseline() -> None:
+    """常规 QA 只读脱敏快照，复算指标且不需要原始 QASPER 缓存。"""
+    spec = EVAL_BY_ID["qasper-evidence"]
+    raw = subprocess.run(
+        [sys.executable, "-S", str(REPO_ROOT / spec.script)],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(raw.stdout)
+    assert payload["source"] == "frozen_replay"
+    parsed = parse_eval_metrics(spec.parser_key, payload)
+    baseline = next(e for e in load_baselines()["entries"] if e["id"] == spec.baseline_id)
+    assert [(m["key"], m["value"], m["unit"], m["denominator"]) for m in parsed] == [
+        (m["key"], m["current"], m["unit"], m["denominator"]) for m in baseline["metrics"]
+    ]
 
 
 def test_offline_eval_missing_metrics_fails_instead_of_false_pass(tmp_path: Path) -> None:

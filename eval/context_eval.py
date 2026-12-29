@@ -3,6 +3,7 @@
 不重新做模型选择。评分器仅在截取结束后看人工标注，估算只含逐轮重复传输的工具正文。
 """
 
+import argparse
 import json
 import re
 from collections.abc import Sequence
@@ -226,7 +227,13 @@ def compare() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--qa-stdout", action="store_true")
+    args = parser.parse_args()
     artifact = compare()
+    if args.qa_stdout:
+        print(json.dumps(artifact))
+        raise SystemExit(0)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "compression.json").write_text(
         json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8"

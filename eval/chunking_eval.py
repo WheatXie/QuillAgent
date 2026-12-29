@@ -1927,6 +1927,7 @@ def _run_single_strategy(
     token_budget: int,
     top_n: int,
     from_stage: StageName,
+    persist: bool,
 ) -> ScoredArtifact:
     """按指定起始阶段执行或重放单个策略的四段管线。"""
     start_idx = STAGE_ORDER.index(from_stage)
@@ -1937,24 +1938,28 @@ def _run_single_strategy(
 
     if start_idx <= STAGE_ORDER.index("chunks"):
         chunks_art = run_stage_chunks(dataset, runs_dir, strategy)
-        save_chunks_artifact(chunks_path, chunks_art)
+        if persist:
+            save_chunks_artifact(chunks_path, chunks_art)
     else:
         chunks_art = load_chunks_artifact(chunks_path)
 
     if start_idx <= STAGE_ORDER.index("retrieved"):
         retrieved_art = run_stage_retrieved(dataset, chunks_art, top_n=top_n)
-        save_retrieved_artifact(retrieved_path, retrieved_art)
+        if persist:
+            save_retrieved_artifact(retrieved_path, retrieved_art)
     else:
         retrieved_art = load_retrieved_artifact(retrieved_path, chunks_art)
 
     if start_idx <= STAGE_ORDER.index("truncated"):
         truncated_art = run_stage_truncated(chunks_art, retrieved_art, token_budget=token_budget)
-        save_truncated_artifact(truncated_path, truncated_art)
+        if persist:
+            save_truncated_artifact(truncated_path, truncated_art)
     else:
         truncated_art = load_truncated_artifact(truncated_path)
 
     scored_art = score_strategy(dataset, chunks_art, retrieved_art, truncated_art)
-    save_scored_artifact(scored_path, scored_art)
+    if persist:
+        save_scored_artifact(scored_path, scored_art)
     return scored_art
 
 
@@ -1968,8 +1973,11 @@ def run_pipeline(
     top_n: int = DEFAULT_TOP_N,
     from_stage: StageName = "chunks",
     dataset_path: Path = DEFAULT_DATASET,
+    qa_stdout: bool = False,
 ) -> dict[Strategy, ScoredArtifact]:
-    """运行多策略分阶段对照评测并生成 summary.json 与 SUMMARY.md。"""
+    """单跑保留阶段重放文件，QA 模式只向管道输出汇总。"""
+    if qa_stdout and from_stage != "chunks":
+        raise ValueError("QA 模式须从切块开始，不读取已有阶段文件")
     results: dict[Strategy, ScoredArtifact] = {}
     for strategy in strategies:
         results[strategy] = _run_single_strategy(
@@ -1980,6 +1988,7 @@ def run_pipeline(
             token_budget=token_budget,
             top_n=top_n,
             from_stage=from_stage,
+            persist=not qa_stdout,
         )
 
     effective_budget = next(iter(results.values())).token_budget if results else token_budget
@@ -1998,6 +2007,9 @@ def run_pipeline(
             for strategy, scored in results.items()
         },
     }
+    if qa_stdout:
+        print(json.dumps(summary_payload))
+        return results
     _write_json(out_dir / "summary.json", summary_payload)
     md = render_summary_markdown(
         results,
@@ -2031,6 +2043,7 @@ def _parse_strategies(raw: str) -> list[Strategy]:
 def build_arg_parser() -> argparse.ArgumentParser:
     """构造命令行参数解析器。"""
     parser = argparse.ArgumentParser(description="阶段 1 分阶段切块对照评测管线")
+    parser.add_argument("--qa-stdout", action="store_true")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="评测集 JSON 路径")
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR, help="融合快照目录")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="评测报告输出目录")
@@ -2071,7 +2084,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         top_n=args.top_n,
         from_stage=cast(StageName, args.from_stage),
         dataset_path=args.dataset,
+        qa_stdout=args.qa_stdout,
     )
+    if args.qa_stdout:
+        return 0
     for strategy in strategies:
         m = results[strategy].metrics
         print(

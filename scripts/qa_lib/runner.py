@@ -43,7 +43,7 @@ from qa_lib.parsers import (
     parse_node_tap_counts,
     parse_pytest_counts,
 )
-from qa_lib.projection import fingerprint, project_metrics, read_machine_report
+from qa_lib.projection import fingerprint, project_metrics
 
 
 @dataclass(frozen=True)
@@ -375,7 +375,6 @@ def _git_metadata(repo_root: Path) -> dict[str, Any]:
 def _collect_offline(
     spec: OfflineEvalSpec | None,
     proc: subprocess.CompletedProcess[bytes],
-    scratch: Path,
     result: dict[str, Any],
 ) -> None:
     if not spec:
@@ -383,7 +382,7 @@ def _collect_offline(
     if proc.returncode and spec.id not in ADAPTERS:
         return
     diagnostics = result["diagnostics"]
-    report = read_machine_report(spec, proc.stdout, scratch)
+    report = proc.stdout if proc.stdout.strip() else None
     diagnostics["machine_report"] = fingerprint(report)
     if spec.id in ADAPTERS:
         result["case_detail"] = project_cases(spec.id, report)
@@ -400,7 +399,6 @@ def _collect_result(
     step: PlannedStep,
     result: dict[str, Any],
     proc: subprocess.CompletedProcess[bytes],
-    scratch: Path,
 ) -> None:
     diagnostics = result["diagnostics"]
     diagnostics["stdout"] = fingerprint(proc.stdout)
@@ -415,7 +413,7 @@ def _collect_result(
         diagnostics["machine_report"] = diagnostics["stdout"]
         result["attribution"] = project_goal(proc.stdout)
     elif step.kind == "offline_eval":
-        _collect_offline(step.eval_spec, proc, scratch, result)
+        _collect_offline(step.eval_spec, proc, result)
         if passed and not result["metrics"]:
             return
     if step.kind not in {"logic_backend", "logic_frontend"}:
@@ -452,7 +450,7 @@ def _execute_step(
     result["duration_ms"] = round((time.perf_counter() - started) * 1000)
     result["diagnostics"]["stage"] = "collect"
     try:
-        _collect_result(step, result, proc, scratch)
+        _collect_result(step, result, proc)
     except (
         OSError,
         ValueError,
