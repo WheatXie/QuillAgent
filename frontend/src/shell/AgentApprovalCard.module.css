@@ -1004,14 +1004,53 @@
   }
 
   .actions {
-    justify-content: stretch;
+    flex-wrap: wrap;
+  }
+
+  .studioStepHead,
+  .studioInspectBtn {
+    flex-wrap: wrap;
+    gap: 4px;
   }
 
   .denyBtn,
   .approveBtn {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
     padding-inline: 8px;
+  }
+
+  .studioStepLead {
+    gap: 4px;
+  }
+
+  .studioStepRight {
+    margin-inline-start: auto;
+  }
+
+  .studioIndex {
+    min-width: 3ch;
+  }
+
+  .studioShape {
+    white-space: nowrap;
+  }
+
+  .studioDiffRow {
+    grid-template-columns: 2em minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 200px) {
+  .header {
+    gap: 4px;
+  }
+
+  .toolWell {
+    display: none;
+  }
+
+  .studioStep {
+    padding: 6px;
   }
 }
 
