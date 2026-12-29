@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from qa_lib.baselines import (
     compare_run_to_baselines,
@@ -24,7 +24,7 @@ from qa_lib.catalog import (
     PAID_PREVIEWS,
     REPO_ROOT,
 )
-from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan
+from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan, preview_plan
 
 SUBCOMMANDS = ("list", "plan", "run", "history", "compare")
 
@@ -145,10 +145,15 @@ def _add_selection_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="以机器可读 JSON 输出")
 
 
+class _PrivateParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        """argparse 默认回显未知选项、非法值，错误提示只给出帮助入口。"""
+        del message
+        super().error("参数错误，请使用 --help 核对选项与取值类型")
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="./scripts/qa", description="QuillAgent 统一评测与回归入口"
-    )
+    parser = _PrivateParser(prog="./scripts/qa", description="QuillAgent 统一评测与回归入口")
     sub = parser.add_subparsers(dest="command")
 
     p_list = sub.add_parser("list", help="列出全部模块、离线评测与付费预算预览项")
@@ -224,7 +229,7 @@ def _emit_error(msg: str, *, as_json: bool) -> int:
     return 2
 
 
-def _emit_run_result(summary: dict[str, Any], *, as_json: bool) -> None:
+def _emit_run_result(summary: dict[str, Any], *, as_json: bool, out_root: Path) -> None:
     if as_json:
         _print_json(summary)
     elif summary.get("status") == "blocked_by_budget":
@@ -232,8 +237,8 @@ def _emit_run_result(summary: dict[str, Any], *, as_json: bool) -> None:
         for reason in summary["budget"]["reasons"]:
             print(f"  - {reason}", file=sys.stderr)
     else:
-        print(Path(summary["summary_md"]).read_text(encoding="utf-8").rstrip())
-        print(f"\n报告目录：{summary['report_dir']}")
+        print((out_root / summary["summary_md"]).read_text(encoding="utf-8").rstrip())
+        print(f"\n报告目录（相对输出根目录）：{summary['report_dir']}")
 
 
 def _handle_plan_or_run(args: argparse.Namespace, *, is_plan: bool) -> int:
@@ -267,20 +272,32 @@ def _handle_plan_or_run(args: argparse.Namespace, *, is_plan: bool) -> int:
     )
     try:
         plan = build_plan(req, repo_root=REPO_ROOT)
-    except ValueError as exc:
-        return _emit_error(f"错误：{exc}", as_json=bool(args.json))
+    except (ValueError, OSError):
+        return _emit_error(
+            "目标或连接参数无效，请检查本机依赖与 qa list 清单", as_json=bool(args.json)
+        )
 
     if is_plan or args.dry_run:
+        plan = preview_plan(plan)
         if args.json:
             _print_json(plan.to_dict())
         else:
             print(_format_plan_text(plan))
         return 0
 
-    exit_code, summary = execute_plan(
-        plan, out_root=args.out_dir, repo_root=REPO_ROOT, pg_url=args.pg_url
-    )
-    _emit_run_result(summary, as_json=bool(args.json))
+    try:
+        exit_code, summary = execute_plan(
+            plan,
+            out_root=args.out_dir,
+            repo_root=REPO_ROOT,
+            pg_url=args.pg_url,
+            relative_paths=True,
+        )
+        _emit_run_result(summary, as_json=bool(args.json), out_root=args.out_dir)
+    except (OSError, ValueError):
+        return _emit_error(
+            "QA 隔离目录或报告读写失败，请核对可用空间与权限", as_json=bool(args.json)
+        )
     return exit_code
 
 
@@ -302,7 +319,7 @@ def _strict_compare(target: Path, baseline: Path) -> dict[str, Any]:
 def _handle_compare(args: argparse.Namespace) -> int:
     target = args.summary_path or find_latest_summary(args.out_dir)
     if target is None or not target.is_file():
-        msg = f"未找到可对比的 QA 运行报告（目录：{args.out_dir}）"
+        msg = "未找到可对比的 QA 运行报告，请核对报告路径或 --out-dir"
         if args.json:
             _print_json({"error": msg})
         else:
@@ -360,7 +377,20 @@ def main(argv: list[str] | None = None) -> int:
     }
     handler = handlers.get(args.command)
     if handler is not None:
-        return handler()
+        try:
+            return handler()
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            OverflowError,
+            RecursionError,
+        ):
+            if args.command not in ("history", "compare"):
+                raise
+            return _emit_error("无法读取报告或基线，请核对文件和 JSON 结构", as_json=args.json)
     print(_format_catalog_text())
     return 0
 

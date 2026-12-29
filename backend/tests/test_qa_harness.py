@@ -197,12 +197,12 @@ def test_execution_preserves_report_on_failure_and_honestly_skips_missing(
     assert Path(summary["summary_md"]).is_file()
 
     by_name = {step["name"]: step for step in summary["steps"]}
-    assert by_name["eval:missing-local"]["status"] == "skipped"
-    assert by_name["eval:missing-local"]["missing_prerequisites"] == [
+    assert by_name["eval:compression"]["status"] == "skipped"
+    assert by_name["eval:compression"]["missing_prerequisites"] == [
         "eval/report/context/tools.json"
     ]
-    assert by_name["logic:failing"]["status"] == "failed"
-    assert Path(by_name["logic:failing"]["log_path"]).is_file()
+    assert by_name["step-2"]["status"] == "failed"
+    assert Path(by_name["step-2"]["log_path"]).is_file()
 
 
 def test_isolated_env_disables_dotenv_and_pg_rejects_prod_db(tmp_path: Path) -> None:
@@ -681,7 +681,7 @@ def test_strict_agent_archive_accepts_absolute_counts_and_blocks_lost_control(
     assert sum(len(c["metrics"]) for c in result["comparisons"]) == 12
     state = next(s for s in summary["steps"] if s["baseline_id"] == "agent-state-v1")
     next(m for m in state["metrics"] if m["key"] == "caught")["value"] = 3
-    Path(summary["summary_json"]).write_text(json.dumps(summary))
+    (tmp_path / summary["summary_json"]).write_text(json.dumps(summary))
     assert qa_main(["compare", "--strict", *args]) == 1
     failed = json.loads(capsys.readouterr().out)
     assert len(failed["gate"]["failures"]) == 1
