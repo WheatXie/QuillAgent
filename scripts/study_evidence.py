@@ -512,7 +512,7 @@ def display(key: str, proof: Record) -> Record:
     )
 
 
-# 待章节验收后与对应快照一并加入 EXPERIMENTS。
+# 同批发布的观测保留独立目录，供投影和逐项核对使用。
 OBSERVATIONS = {
     "team175-05e4a94": Experiment(
         "team-arm-expectations",
@@ -1466,3 +1466,7 @@ OBSERVATIONS = {
         day="2026-12-30",
     ),
 }
+
+if EXPERIMENTS.keys() & OBSERVATIONS.keys():
+    raise ValueError("binding")
+EXPERIMENTS.update(OBSERVATIONS)
