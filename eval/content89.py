@@ -30,6 +30,7 @@ EXPECTED_TITLE_MATCHED_PDF_COUNT = 81
 EXPECTED_TITLE_SUSPECT_PDF_COUNT = 4
 EXPECTED_DOWNLOAD_FAILURE_COUNT = 11
 METADATA89_SHA256 = "5277d108474cf9944f599277aab7325b35d910d943253841879467af11524b60"
+HISTORY_SHA256_REGISTRY_SHA256 = "b8fdb48ad1d6d8a83008df39679750ef960813490afc58e092e35e93a3e88010"
 
 ABSTRACT_DOMAIN = "normalized_abstract_text"
 PDF_TEXT_DOMAIN = "normalized_full_text"
@@ -414,6 +415,8 @@ def _selected_object_text(
         if position >= len(text) or text[position] != ":":
             raise SourceContentError("invalid_source_json")
         position += 1
+        while position < len(text) and text[position].isspace():
+            position += 1
         if key in names:
             if key in selected:
                 raise SourceContentError("duplicate_source_metadata_field")
@@ -594,33 +597,57 @@ def _normalized_library_relative(relative: object) -> str | None:
 
 
 def _backup_sha_rows(
-    backup_root: Path, pdf_relatives: set[str] | None = None
-) -> tuple[dict[str, str], str]:
+    backup_root: Path,
+    pdf_relatives: set[str] | None = None,
+    *,
+    registry_pin: str = HISTORY_SHA256_REGISTRY_SHA256,
+) -> tuple[dict[str, tuple[int, str]], str]:
     path = backup_root / "sha256.json"
+    try:
+        registry_bytes = path.read_bytes()
+    except OSError:
+        raise SourceContentError("historical_hash_registry_unreadable") from None
+    registry_sha = _hash_bytes(registry_bytes)
+    if registry_sha != registry_pin:
+        raise SourceContentError("historical_hash_registry_pin_mismatch")
+    try:
+        registry_text = registry_bytes.decode("utf-8")
+    except UnicodeError:
+        raise SourceContentError("historical_hash_registry_invalid") from None
     pdf_relatives = pdf_relatives or set()
     wanted = set(_HISTORY_SHA_KEYS) | {
         f"benchmarks/industry-v1/library/{relative}" for relative in pdf_relatives
     }
-    selected = _selected_object_fields(path, wanted, require_all=False)
-    output: dict[str, str] = {}
-    for key, value in selected.items():
-        digest = _hex(value)
-        if digest:
-            output[key] = digest
     try:
-        registry_sha = _hash_bytes(path.read_bytes())
-    except OSError:
-        raise SourceContentError("historical_hash_registry_unreadable") from None
+        selected = _selected_object_text(registry_text, wanted)
+    except SourceContentError as exc:
+        if exc.category == "source_metadata_field_missing":
+            raise SourceContentError("historical_hash_entry_missing") from None
+        raise
+    output: dict[str, tuple[int, str]] = {}
+    for key, value in selected.items():
+        if (
+            not isinstance(value, list)
+            or len(value) != 2
+            or type(value[0]) is not int
+            or value[0] < 0
+            or not isinstance(value[1], str)
+            or not _HEX_DIGEST.fullmatch(value[1])
+        ):
+            raise SourceContentError("historical_hash_entry_invalid")
+        output[key] = (value[0], value[1])
     return output, registry_sha
 
 
-def _verify_registered_file(path: Path, expected: str | None) -> bool:
-    if expected is None:
-        return False
+def _verify_registered_file(path: Path, expected: tuple[int, str], label: str) -> None:
     try:
-        return _hash_bytes(path.read_bytes()) == expected
+        data = path.read_bytes()
     except OSError:
-        return False
+        raise SourceContentError(f"{label}_unreadable") from None
+    if len(data) != expected[0]:
+        raise SourceContentError(f"{label}_size_mismatch")
+    if _hash_bytes(data) != expected[1]:
+        raise SourceContentError(f"{label}_sha256_mismatch")
 
 
 def _metadata_digest_rows(metadata: dict[str, Any]) -> dict[str, str]:
@@ -756,7 +783,12 @@ def _new_source_evidence(
     }
 
 
-def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[SourceEvidence], dict[str, Any]]:
+def _history_source_evidence(
+    repo_root: Path,
+    backup_root: Path,
+    *,
+    registry_pin: str = HISTORY_SHA256_REGISTRY_SHA256,
+) -> tuple[list[SourceEvidence], dict[str, Any]]:
     industry_fields = _selected_object_fields(
         repo_root / "eval/datasets/industry.v1.json", {"papers"}
     )
@@ -769,15 +801,23 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
     manifest_path = backup_study / "data/manifest.json"
     index_path = backup_study / "library/index.json"
     downloads_path = backup_study / "library/download_sources.json"
-    sha_rows, sha_registry_file_sha = _backup_sha_rows(backup_root)
-    manifest_ok = _verify_registered_file(
-        manifest_path, sha_rows.get("benchmarks/industry-v1/data/manifest.json")
+    sha_rows, sha_registry_file_sha = _backup_sha_rows(
+        backup_root, registry_pin=registry_pin
     )
-    index_ok = _verify_registered_file(
-        index_path, sha_rows.get("benchmarks/industry-v1/library/index.json")
+    _verify_registered_file(
+        manifest_path,
+        sha_rows["benchmarks/industry-v1/data/manifest.json"],
+        "historical_manifest",
     )
-    downloads_ok = _verify_registered_file(
-        downloads_path, sha_rows.get("benchmarks/industry-v1/library/download_sources.json")
+    _verify_registered_file(
+        index_path,
+        sha_rows["benchmarks/industry-v1/library/index.json"],
+        "historical_index",
+    )
+    _verify_registered_file(
+        downloads_path,
+        sha_rows["benchmarks/industry-v1/library/download_sources.json"],
+        "historical_download_registry",
     )
     manifest_rows = _source_list(_read_json(manifest_path))
     index_rows = _source_list(_read_json(index_path))
@@ -795,15 +835,15 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
         raise SourceContentError("historical_pdf_index_binding_mismatch")
 
     indexed_pdf_relatives: dict[str, str] = {}
-    if index_ok:
-        for source_id, row in index_by_id.items():
-            relative = _normalized_library_relative(row.get("path"))
-            if relative is not None:
-                indexed_pdf_relatives[source_id] = relative
+    for source_id, row in index_by_id.items():
+        relative = _normalized_library_relative(row.get("path"))
+        if relative is None:
+            raise SourceContentError("historical_pdf_path_invalid")
+        indexed_pdf_relatives[source_id] = relative
     if len(set(indexed_pdf_relatives.values())) != len(indexed_pdf_relatives):
         raise SourceContentError("duplicate_historical_pdf_path")
     pdf_sha_rows, sha_registry_file_sha_again = _backup_sha_rows(
-        backup_root, set(indexed_pdf_relatives.values())
+        backup_root, set(indexed_pdf_relatives.values()), registry_pin=registry_pin
     )
     if sha_registry_file_sha_again != sha_registry_file_sha:
         raise SourceContentError("historical_hash_registry_changed")
@@ -812,7 +852,7 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
     history: list[SourceEvidence] = []
     doi_binding_counts: Counter[str] = Counter()
     download_status_counts: Counter[str] = Counter()
-    pdf_registration_issues = 0
+    pdf_count_verified = 0
     for source_id, industry_row in industry_by_id.items():
         source_row = manifest_by_id[source_id]
         doi = industry_row.get("doi")
@@ -843,7 +883,7 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
 
         abstract_fp = None
         abstract_text = source_row.get("abstract")
-        if manifest_ok and binding_ok and abstract_hash is not None and isinstance(abstract_text, str):
+        if binding_ok and abstract_hash is not None and isinstance(abstract_text, str):
             normalized_abstract = normalize_plos_abstract(abstract_text)
             if _hash_text(abstract_text) == abstract_hash and len(normalized_abstract) >= 80:
                 abstract_fp = Fingerprint(
@@ -861,8 +901,6 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
         index_row = index_by_id.get(source_id)
         full_text_fp = None
         pdf_bytes_fp = None
-        if not downloads_ok:
-            issues.append("historical_download_registry_unverified")
         if index_row is None:
             qualification = "download_failed"
             download_state = _download_state(downloads_by_id.get(source_id))
@@ -879,37 +917,37 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
             relative = indexed_pdf_relatives.get(source_id)
             pdf_path = _safe_path(library_root, relative)
             backup_key = f"benchmarks/industry-v1/library/{relative}" if relative else None
-            backup_pdf_sha = pdf_sha_rows.get(backup_key) if backup_key else None
-            if not index_ok or registered_pdf_sha is None or backup_pdf_sha != registered_pdf_sha:
-                issues.append("historical_pdf_registration_drift")
-                pdf_registration_issues += 1
-            elif pdf_path is None:
-                issues.append("historical_pdf_path_unavailable")
-                pdf_registration_issues += 1
+            backup_pdf_record = pdf_sha_rows.get(backup_key) if backup_key else None
+            if registered_pdf_sha is None or backup_pdf_record is None:
+                raise SourceContentError("historical_pdf_hash_entry_missing")
+            if backup_pdf_record[1] != registered_pdf_sha:
+                raise SourceContentError("historical_pdf_index_sha256_mismatch")
+            if pdf_path is None:
+                raise SourceContentError("historical_pdf_path_unavailable")
+            try:
+                pdf_bytes = pdf_path.read_bytes()
+            except OSError:
+                raise SourceContentError("historical_pdf_unreadable") from None
+            if len(pdf_bytes) != backup_pdf_record[0]:
+                raise SourceContentError("historical_pdf_size_mismatch")
+            actual_pdf_sha = _hash_bytes(pdf_bytes)
+            if actual_pdf_sha != backup_pdf_record[1]:
+                raise SourceContentError("historical_pdf_sha256_mismatch")
+            pdf_bytes_fp = Fingerprint(PDF_BYTES_DOMAIN, PDF_BYTES_ALGORITHM, actual_pdf_sha)
+            pdf_count_verified += 1
+            try:
+                normalized_text = _silent_normalized_pdf_text(pdf_path)
+            except CorpusValidationError:
+                issues.append("historical_pdf_text_unavailable")
             else:
-                try:
-                    actual_pdf_sha = _hash_bytes(pdf_path.read_bytes())
-                except OSError:
-                    actual_pdf_sha = None
-                if actual_pdf_sha != registered_pdf_sha:
-                    issues.append("historical_pdf_sha256_drift")
-                else:
-                    pdf_bytes_fp = Fingerprint(
-                        PDF_BYTES_DOMAIN, PDF_BYTES_ALGORITHM, actual_pdf_sha
+                if normalized_text.strip():
+                    full_text_fp = Fingerprint(
+                        PDF_TEXT_DOMAIN,
+                        _pdf_text_algorithm(),
+                        _hash_text(normalized_text),
                     )
-                    try:
-                        normalized_text = _silent_normalized_pdf_text(pdf_path)
-                    except CorpusValidationError:
-                        issues.append("historical_pdf_text_unavailable")
-                    else:
-                        if normalized_text.strip():
-                            full_text_fp = Fingerprint(
-                                PDF_TEXT_DOMAIN,
-                                _pdf_text_algorithm(),
-                                _hash_text(normalized_text),
-                            )
-                        else:
-                            issues.append("historical_pdf_text_empty")
+                else:
+                    issues.append("historical_pdf_text_empty")
         history.append(
             SourceEvidence(
                 source_token=token,
@@ -938,9 +976,9 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
             )
         ),
         "historical_hash_registry_sha256": sha_registry_file_sha,
-        "history_manifest_registration": "verified" if manifest_ok else "mismatch",
-        "history_pdf_index_registration": "verified" if index_ok else "mismatch",
-        "history_download_registry_registration": "verified" if downloads_ok else "mismatch",
+        "history_manifest_registration": "verified",
+        "history_pdf_index_registration": "verified",
+        "history_download_registry_registration": "verified",
         "historical_doi_binding_counts": {
             key: doi_binding_counts.get(key, 0) for key in ("verified", "mismatch", "missing")
         },
@@ -955,7 +993,7 @@ def _history_source_evidence(repo_root: Path, backup_root: Path) -> tuple[list[S
                 "indexed_ambiguous",
             )
         },
-        "historical_pdf_registration_issue_count": pdf_registration_issues,
+        "historical_pdf_count_verified": pdf_count_verified,
     }
 
 
@@ -964,6 +1002,7 @@ def run_source_audit(
     backup_root: Path,
     *,
     metadata_pin: str = METADATA89_SHA256,
+    backup_sha_pin: str = HISTORY_SHA256_REGISTRY_SHA256,
 ) -> dict[str, Any]:
     """Read only the registered source metadata and indexed historical PDFs."""
     if sys.version_info[:2] != (3, 13) or unicodedata.unidata_version != "15.1.0":
@@ -971,7 +1010,9 @@ def run_source_audit(
     repo_root = Path(repo_root)
     backup_root = Path(backup_root)
     new_sources, new_inputs = _new_source_evidence(repo_root, metadata_pin=metadata_pin)
-    history_sources, history_inputs = _history_source_evidence(repo_root, backup_root)
+    history_sources, history_inputs = _history_source_evidence(
+        repo_root, backup_root, registry_pin=backup_sha_pin
+    )
     report = audit_pairs(new_sources, history_sources)
     report["input_fingerprints"] = {**new_inputs, **history_inputs}
     return report

@@ -19,6 +19,7 @@ from eval.content89 import (
     SourceContentError,
     SourceEvidence,
     _selected_object_fields,
+    _selected_object_text,
     audit_pairs,
     compare_fingerprints,
     expected_fingerprint_schema,
@@ -230,6 +231,17 @@ def test_source_projection_skips_non_source_top_level_values(tmp_path: Path) -> 
     assert selected == {"papers": [{"id": "source-1", "abstract_sha256": "a" * 64}]}
 
 
+def test_source_projection_accepts_json_whitespace_and_multiline_source_rows() -> None:
+    """Selected JSON values may use standard spaces and line breaks."""
+    selected = _selected_object_text(
+        '{\n "questions": [ {"private": "sentinel"} ],\n'
+        ' "papers" : [\n  {"id" : "source-1"}\n ]\n}',
+        {"papers"},
+    )
+
+    assert selected == {"papers": [{"id": "source-1"}]}
+
+
 def test_rendered_pair_report_contains_no_source_text_or_identifiers() -> None:
     """The durable report contains only digest tokens, statuses, and counts."""
     new_sources, old_sources = _cohort()
@@ -376,18 +388,30 @@ def test_source_metadata_chain_builds_deduplicated_24_by_96_ledger(tmp_path: Pat
     index_bytes = _write_json(history_library / "index.json", index_rows)
     download_bytes = _write_json(history_library / "download_sources.json", download_rows)
     sha_registry = {
-        "benchmarks/industry-v1/data/manifest.json": _digest(backup_manifest_bytes),
-        "benchmarks/industry-v1/library/index.json": _digest(index_bytes),
-        "benchmarks/industry-v1/library/download_sources.json": _digest(download_bytes),
+        "benchmarks/industry-v1/data/manifest.json": [
+            len(backup_manifest_bytes),
+            _digest(backup_manifest_bytes),
+        ],
+        "benchmarks/industry-v1/library/index.json": [len(index_bytes), _digest(index_bytes)],
+        "benchmarks/industry-v1/library/download_sources.json": [
+            len(download_bytes),
+            _digest(download_bytes),
+        ],
     }
     for row in index_rows:
-        sha_registry[f"benchmarks/industry-v1/library/{row['path']}"] = row["sha256"]
-    _write_json(backup_root / "sha256.json", sha_registry)
+        pdf_path = history_library / row["path"]
+        pdf_bytes = pdf_path.read_bytes()
+        sha_registry[f"benchmarks/industry-v1/library/{row['path']}"] = [
+            len(pdf_bytes),
+            row["sha256"],
+        ]
+    sha_registry_bytes = _write_json(backup_root / "sha256.json", sha_registry)
 
     report = run_source_audit(
         repo_root,
         backup_root,
         metadata_pin=_digest(metadata_bytes),
+        backup_sha_pin=_digest(sha_registry_bytes),
     )
     pair = next(
         item
@@ -411,3 +435,32 @@ def test_source_metadata_chain_builds_deduplicated_24_by_96_ledger(tmp_path: Pat
     assert "synthetic body token" not in encoded
     assert "synthetic-private-question" not in encoded
     assert str(tmp_path) not in encoded
+
+    with pytest.raises(SourceContentError, match="historical_hash_registry_pin_mismatch"):
+        run_source_audit(
+            repo_root,
+            backup_root,
+            metadata_pin=_digest(metadata_bytes),
+            backup_sha_pin="f" * 64,
+        )
+
+    index_path = history_library / "index.json"
+    index_path.write_bytes(index_bytes + b" ")
+    with pytest.raises(SourceContentError, match="historical_index_size_mismatch"):
+        run_source_audit(
+            repo_root,
+            backup_root,
+            metadata_pin=_digest(metadata_bytes),
+            backup_sha_pin=_digest(sha_registry_bytes),
+        )
+
+    altered_index = bytearray(index_bytes)
+    altered_index[0] = ord(" ")
+    index_path.write_bytes(altered_index)
+    with pytest.raises(SourceContentError, match="historical_index_sha256_mismatch"):
+        run_source_audit(
+            repo_root,
+            backup_root,
+            metadata_pin=_digest(metadata_bytes),
+            backup_sha_pin=_digest(sha_registry_bytes),
+        )
