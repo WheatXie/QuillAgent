@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 
 import pytest
 from eval.chunking_eval import BM25Index, ChunkRecord, ParentRecord, truncate_to_budget
@@ -40,10 +41,31 @@ def test_protocol_file_matches_executable_choices_and_rejects_drift() -> None:
     registered = load_registration()
     validate_protocol_registration(registered)
 
+    reordered = dict(reversed(list(registered.items())))
+    validate_protocol_registration(reordered)
+
+    changed_cases = []
     changed = copy.deepcopy(registered)
-    changed["task"]["arms"][0]["parent_target_chars"] = 999
-    with pytest.raises(ProtocolValidationError, match="registration_choice_mismatch"):
-        validate_protocol_registration(changed)
+    changed["task"]["arms"][0]["strategy"] = "C"
+    changed_cases.append(changed)
+    changed = copy.deepcopy(registered)
+    changed["decision_and_cost"]["cost_caps"]["total_wall_clock_seconds"] = False
+    changed_cases.append(changed)
+    changed = copy.deepcopy(registered)
+    changed["stop_conditions"].append("new rule")
+    changed_cases.append(changed)
+    changed = copy.deepcopy(registered)
+    changed["denominators_and_metrics"]["primary_metric"] = "different target"
+    changed_cases.append(changed)
+    changed = copy.deepcopy(registered)
+    changed["denominators_and_metrics"]["uncertainty"] = "different seed or interval"
+    changed_cases.append(changed)
+    changed = copy.deepcopy(registered)
+    changed["task"]["budget_vector"]["top_n_per_call"] = 0
+    changed_cases.append(changed)
+    for candidate in changed_cases:
+        with pytest.raises(ProtocolValidationError, match="registration_sha256_mismatch"):
+            validate_protocol_registration(candidate)
 
 
 def test_paper_mapping_keeps_complete_unicode_paragraph_ranges() -> None:
@@ -266,6 +288,7 @@ def test_real_d_chunker_bm25_and_budget_seams_accept_synthetic_paper() -> None:
     selected_ranges = parent_ranges_for_ids(
         [(item.document_id, item.parent_id) for item in context.items],
         {doc_id: parents},
+        {doc_id: paper_map.reading_doc},
     )
 
     assert hits
@@ -273,3 +296,12 @@ def test_real_d_chunker_bm25_and_budget_seams_accept_synthetic_paper() -> None:
     assert context.used_tokens <= 1500 or context.overflow_first
     assert all(item.parent_id in parents for item in context.items if item.parent_id is not None)
     assert all(item.document_id == doc_id for item in selected_ranges)
+
+    parent_id, parent = next(iter(parents.items()))
+    invalid_parent = replace(parent, content=parent.content + " altered")
+    with pytest.raises(ProtocolValidationError, match="parent_content_mismatch"):
+        parent_ranges_for_ids(
+            [(doc_id, parent_id)],
+            {doc_id: {parent_id: invalid_parent}},
+            {doc_id: paper_map.reading_doc},
+        )

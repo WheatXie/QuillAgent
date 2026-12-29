@@ -29,6 +29,9 @@ GROUP_SIZE = 8
 EXPECTED_GROUPS = 111
 EXPECTED_MEMBER_SHA256 = "9458bfe76074a8fa8d1685af02bcc73537aa6d338ad20591dfaff1946bc88bf4"
 EXPECTED_MEMBER_BYTES = 31969387
+EXPECTED_REGISTRATION_CANONICAL_SHA256 = (
+    "4090ea3531454a81d893cd83e4cb7c13e5bbad68cd9e49eb6c4b8739eb60e443"
+)
 
 
 class ProtocolValidationError(ValueError):
@@ -101,6 +104,11 @@ class ParentBounds(Protocol):
         """Exclusive end offset in the source ReadingDoc."""
         ...
 
+    @property
+    def content(self) -> str:
+        """Exact content represented by the parent interval."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class FixedPaperGroup:
@@ -145,9 +153,26 @@ def load_registration() -> dict[str, Any]:
     return cast(dict[str, Any], value)
 
 
+def canonical_registration_sha256(registration: Mapping[str, Any]) -> str:
+    """Hash the complete JSON meaning while ignoring whitespace and key order."""
+    try:
+        canonical = json.dumps(
+            registration,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ProtocolValidationError("registration_not_canonical_json") from exc
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def validate_protocol_registration(registration: Mapping[str, Any] | None = None) -> None:
     """Fail closed if checked-in choices drift from the executable protocol seam."""
     value = load_registration() if registration is None else registration
+    if canonical_registration_sha256(value) != EXPECTED_REGISTRATION_CANONICAL_SHA256:
+        raise ProtocolValidationError("registration_sha256_mismatch")
     source = value.get("source")
     selection = value.get("selection")
     grouping = selection.get("grouping_prefix") if isinstance(selection, Mapping) else None
@@ -527,8 +552,9 @@ def ranges_fully_covered(
 def parent_ranges_for_ids(
     parent_refs: Sequence[tuple[str, str | None]],
     parents_by_doc: Mapping[str, Mapping[str, ParentBounds]],
+    reading_docs: Mapping[str, ReadingDoc],
 ) -> tuple[CharRange, ...]:
-    """Resolve (document,parent) references to deduplicated ReadingDoc ranges."""
+    """Resolve parent refs after proving content equals its complete source slice."""
     ranges: set[CharRange] = set()
     for document_id, parent_id in parent_refs:
         if parent_id is None:
@@ -536,6 +562,13 @@ def parent_ranges_for_ids(
         parent = parents_by_doc.get(document_id, {}).get(parent_id)
         if parent is None:
             raise ProtocolValidationError("parent_range_missing")
+        reading_doc = reading_docs.get(document_id)
+        if reading_doc is None:
+            raise ProtocolValidationError("reading_doc_missing")
+        if parent.start < 0 or parent.end <= parent.start or parent.end > len(reading_doc.markdown):
+            raise ProtocolValidationError("parent_range_out_of_bounds")
+        if parent.content != reading_doc.markdown[parent.start : parent.end]:
+            raise ProtocolValidationError("parent_content_mismatch")
         ranges.add(CharRange(document_id, parent.start, parent.end))
     return tuple(sorted(ranges))
 

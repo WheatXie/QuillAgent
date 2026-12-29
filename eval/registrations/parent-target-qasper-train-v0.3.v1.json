@@ -1,10 +1,10 @@
 {
   "protocol_id": "parent-target-qasper-train-v0.3.v1",
-  "protocol_revision": 2,
+  "protocol_revision": 3,
   "status": "preregistered",
   "registered_at_utc": "2026-12-29T07:01:00Z",
-  "amended_at_utc": "2026-12-29T07:07:30Z",
-  "amendment": "Pre-retrieval schema clarification: annotations marked unanswerable never become retrieval reference sets, malformed evidence items or non-boolean unanswerable flags stop validation, and mixed textual/FLOAT annotations are counted while only mapped text is evaluated. No arm, threshold, sample, or scoring result changed.",
+  "amended_at_utc": "2026-12-29T07:13:45Z",
+  "amendment": "Pre-retrieval clarifications: annotations marked unanswerable never become retrieval reference sets; malformed annotation fields stop validation; mixed textual/FLOAT annotations are counted while only mapped text is evaluated; and every returned parent range must prove parent.content == ReadingDoc.markdown[start:end]. The complete canonical JSON is integrity-locked in code. No arm, threshold, sample, or scoring result changed.",
   "purpose": "单变量离线诊断：比较策略 D 的父块目标 1000 与 1800 个 Unicode 字符对完整证据段落进入 1500 estimated-token 上下文的影响。只诊断检索与上下文保留，不评价答案、引用质量或产品准入。",
   "source": {
     "name": "QASPER",
@@ -105,7 +105,7 @@
     "paper_mapping": "build_paper_reading_map(paper_id, paper) -> PaperReadingMap with ReadingDoc plus ordinal-to-verified-[start,end) paragraph ranges; raw IDs/text are internal only.",
     "reference_mapping": "map_reference_sets(paper_map, annotations) -> ReferenceMapping with separate usable reference interval sets, mapping reason counts, and no source strings.",
     "coverage": "ranges_fully_covered(required_ranges, selected_ranges) and classify_context_coverage(reference_sets, selected_ranges) -> stable booleans/count labels; accepts retrieved parent ranges and strict selected parent ranges.",
-    "parent_range_resolution": "parent_ranges_for_ids((document_id,parent_id) refs, parents_by_doc) -> deduplicated full parent character ranges; missing parent metadata fails closed.",
+    "parent_range_resolution": "parent_ranges_for_ids((document_id,parent_id) refs, parents_by_doc, reading_docs) -> deduplicated full parent character ranges; missing parent metadata, out-of-bounds offsets, or parent.content != reading_doc.markdown[start:end] fails closed.",
     "sample_validation": "validate_registered_sample(papers) -> aggregate counts/status only; it must not build BM25 rankings, run either arm, or expose content."
   },
   "stop_conditions": ["member hash or byte count mismatch", "unexpected paper/question count or duplicate IDs", "grouping not exactly 111 x 8", "malformed evidence item or non-boolean unanswerable field", "inconsistent or non-contiguous paragraph mapping", "synthetic boundary/coverage/privacy control failure", "raw text detected at an output boundary", "300-second end-to-end deadline exceeded"],
