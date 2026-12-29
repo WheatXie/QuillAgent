@@ -145,8 +145,15 @@ async def list_runs(session_id: str) -> list[trace_store.Run]:
 
 @router.get("/sessions/{session_id}/runs/{run_id}")
 async def get_run(session_id: str, run_id: str) -> trace_store.Detail:
-    """返回可直接导出的脱敏运行记录。"""
+    """返回与会话和消息关联的本机运行详情。"""
     return await tracing.get_run(service.SessionFactory, session_id, run_id)
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/export")
+async def export_run(session_id: str, run_id: str) -> dict[str, object]:
+    """按会话取当前诊断快照，不含消息和断点，不用于事件重放。"""
+    detail = await tracing.get_run(service.SessionFactory, session_id, run_id)
+    return tracing.diagnostic(detail)
 
 
 @router.delete("/sessions/{session_id}/runs/{run_id}")
