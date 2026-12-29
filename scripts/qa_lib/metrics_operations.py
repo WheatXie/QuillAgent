@@ -4,6 +4,7 @@ from math import isclose
 
 from qa_lib.attribution import Row, digest, require
 from qa_lib.metric_types import Bounds, Groups, Reading
+from qa_lib.state_signals import MAX_SIGNALS, check_control_signal
 
 _STATE = "state-trials.v1"
 _BIT = Bounds(0, 1, integer=True)
@@ -23,6 +24,7 @@ SCALARS: dict[tuple[str, str], Bounds] = {
         for d in ("numeric-check.v1", "numeric-challenge.v1")
         for k in ("expected_label", "actual_label")
     },
+    (_STATE, "control_signals"): Bounds(0, MAX_SIGNALS, integer=True),
     (_STATE, "trajectory"): _BIT,
     (_STATE, "outcome"): _BIT,
     (_STATE, "duplicates"): Bounds(0, 10000, integer=True),
@@ -77,8 +79,10 @@ def _state(groups: Groups) -> dict[str, Reading]:
     for row in groups[_STATE, "scripted.v1"]:
         m = row["measurements"]
         if row["control"]:
-            require(not m)
-            controls.append(_judge(row, ("grading",)))
+            detected = check_control_signal(row["task_id"], row["control"], m)
+            reported = _judge(row, ("grading",))
+            require(detected is None or detected is reported)
+            controls.append(detected)
             continue
         ok = _state_grade(row, m)
         trials.append(ok)
@@ -90,8 +94,9 @@ def _state(groups: Groups) -> dict[str, Reading]:
                 require(not m.get("duplicates"))
     result = {
         "state": Reading(sum(trials), len(trials), "trial"),
-        "caught": Reading(sum(controls), len(controls), "trial"),
     }
+    if all(value is not None for value in controls):
+        result["caught"] = Reading(controls.count(True), len(controls), "scalar")
     grades = [r["measurements"] for r in groups[_STATE, "scripted.v1"] if not r["control"]]
     for key in ("trajectory", "outcome", "duplicates"):
         values = duplicates if key == "duplicates" else grades

@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-from qa_lib.attachments import verify_attachments
+from qa_lib.assessment import format_assessment_text, load_assessment_matrix, review_assessment
+from qa_lib.attachments import read_attachments, verify_attachments
 from qa_lib.baselines import (
     compare_run_to_baselines,
     find_latest_summary,
@@ -28,7 +29,7 @@ from qa_lib.catalog import (
 )
 from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan, preview_plan
 
-SUBCOMMANDS = ("attachments", "gate", "list", "plan", "run", "history", "compare")
+SUBCOMMANDS = ("assessment", "attachments", "gate", "list", "plan", "run", "history", "compare")
 
 
 def _print_json(data: Any) -> None:
@@ -48,6 +49,7 @@ def _format_catalog_text() -> str:
         "  ./scripts/qa run --eval memory-check           运行白名单离线质量评测（0 新增模型 token）",
         "  ./scripts/qa run --eval research-goal --strict  脚本演练与候选门禁",
         "  ./scripts/qa attachments <summary.json>         只读核验所选子集的附件一致性",
+        "  ./scripts/qa assessment [--summary <path>]      查看 21 项矩阵并分离清单与质量状态",
         "  ./scripts/qa gate <summary.json>                复核候选报告",
         "  ./scripts/qa run --check --build               单独运行静态门禁与前端 build",
         "  ./scripts/qa history [id]                      查看归档历史基线、前后数值与退步",
@@ -174,6 +176,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_attach = sub.add_parser("attachments", help="只读核验所选子集的附件一致性")
     p_attach.add_argument("summary_path", type=Path)
     p_attach.add_argument("--json", action="store_true", help="以 JSON 输出")
+
+    p_assessment = sub.add_parser("assessment", help="只读复核模块矩阵与已有归档对比")
+    p_assessment.add_argument("--summary", dest="summary_path", type=Path)
+    p_assessment.add_argument("--baseline", type=Path, default=BASELINE_PATH)
+    p_assessment.add_argument("--json", action="store_true", help="以 JSON 输出")
 
     p_gate = sub.add_parser("gate", help="只读重算 research-goal 候选准入")
     p_gate.add_argument("summary_path", type=Path)
@@ -342,6 +349,65 @@ def _handle_attachments(args: argparse.Namespace) -> int:
     return int(not result["consistent"])
 
 
+def _handle_assessment(args: argparse.Namespace) -> int:
+    matrix = load_assessment_matrix()
+    if args.summary_path is None:
+        return _emit_assessment(review_assessment(matrix), as_json=args.json, exit_code=0)
+
+    try:
+        summary, details = read_attachments(args.summary_path)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        OverflowError,
+        RecursionError,
+    ) as exc:
+        return _emit_attachment_failure(matrix, exc, as_json=args.json)
+
+    comparison = compare_run_to_baselines(summary, load_baselines(args.baseline), strict=True)
+    review = review_assessment(
+        matrix,
+        attached=(summary, details),
+        archive_comparison=comparison,
+    )
+    review["attachment_check"] = {"consistent": True, "suite_count": len(details), "issues": []}
+    review["recheck_command"] = "./scripts/qa compare <summary.json> --strict"
+    return _emit_assessment(
+        review,
+        as_json=args.json,
+        exit_code=0 if review["quality_status"] == "archive_passed" else 1,
+    )
+
+
+def _emit_assessment(review: dict[str, Any], *, as_json: bool, exit_code: int) -> int:
+    if as_json:
+        _print_json(review)
+    else:
+        print(format_assessment_text(review))
+    return exit_code
+
+
+def _emit_attachment_failure(matrix: dict[str, Any], error: Exception, *, as_json: bool) -> int:
+    allowed_issues = {
+        "unsafe_path",
+        "empty_selection",
+        "legacy_missing",
+        "missing_attachment",
+        "invalid_evidence",
+    }
+    issue = str(error)
+    if issue not in allowed_issues:
+        issue = "invalid_evidence"
+    review = review_assessment(matrix)
+    review["quality_status"] = "archive_incomplete"
+    review["evidence_type"] = "attachment_validation_failed"
+    review["attachment_check"] = {"consistent": False, "issues": [issue]}
+    return _emit_assessment(review, as_json=as_json, exit_code=2)
+
+
 def _handle_gate(args: argparse.Namespace) -> int:
     summary = json.loads(args.summary_path.read_bytes(), object_pairs_hook=_unique_fields)
     result = candidate_gate(summary)
@@ -405,6 +471,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = _build_parser().parse_args(raw)
     handlers = {
+        "assessment": lambda: _handle_assessment(args),
         "list": lambda: _handle_list(bool(args.json)),
         "plan": lambda: _handle_plan_or_run(args, is_plan=True),
         "run": lambda: _handle_plan_or_run(args, is_plan=False),
@@ -426,7 +493,7 @@ def main(argv: list[str] | None = None) -> int:
             OverflowError,
             RecursionError,
         ):
-            if args.command not in ("history", "compare", "gate"):
+            if args.command not in ("assessment", "history", "compare", "gate"):
                 raise
             return _emit_error("无法读取报告或基线，请核对文件和 JSON 结构", as_json=args.json)
     print(_format_catalog_text())

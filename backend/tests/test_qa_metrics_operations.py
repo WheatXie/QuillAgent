@@ -50,12 +50,16 @@ def test_state_separates_grades_and_excludes_loop_probe_and_controls() -> None:
         trial("repeated_read_stops", trajectory=1, outcome=1),
         trial("write_note_approved", "failed", trajectory=0, outcome=1, duplicates=3)
         | failure("tool"),
-        trial("probe", control="defect"),
+        trial(
+            "neg_useless_duplicate_calls",
+            control="redundant_duplicate_tool_calls",
+            control_signals=4,
+        ),
     ]
     groups = {("state-trials.v1", "scripted.v1"): rows}
     assert recompute("agent-state", groups) == {
         "state": Reading(1, 2, "trial"),
-        "caught": Reading(1, 1, "trial"),
+        "caught": Reading(1, 1, "scalar"),
         "trajectory": Reading(1, 2, "scalar"),
         "outcome": Reading(2, 2, "scalar"),
         "duplicates": Reading(3, None, "scalar"),
