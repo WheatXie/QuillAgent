@@ -133,6 +133,7 @@ export function ChatContextBar({
         <button
           type="button"
           className={styles.summaryBtn}
+          aria-label={summaryTitle}
           aria-expanded={expanded}
           aria-controls={detailsId}
           title={`${summaryTitle}（点击展开完整上下文）`}
@@ -143,8 +144,9 @@ export function ChatContextBar({
           ) : (
             <FileText size={13} strokeWidth={1.75} className={styles.icon} aria-hidden="true" />
           )}
-          <span className={styles.scopeTag} data-numeric="true">
-            {activity.busy ? `本轮 · ${displayScope}` : displayScope}
+          <span className={styles.scopeTag}>
+            {activity.busy && <span>本轮 · </span>}
+            {displayScope}
           </span>
           {displayFile ? (
             <>
