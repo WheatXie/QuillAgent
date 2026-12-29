@@ -33,16 +33,36 @@ def _terms(text: str) -> set[str]:
     return set(extract_terms(text)) | set(_NUMBER.findall(text))
 
 
-def _excerpt(body: str, terms: set[str], limit: int) -> str:
+def focus_terms(question: str, instructions: Sequence[str]) -> list[tuple[set[str], set[str]]]:
+    """倒序保留每条指令的匹配词与新增词。重申原题时，之前的改口不再生效。"""
+    original = set(extract_terms(question))
+    topics = []
+    for text in reversed(instructions):
+        topic = re.sub(
+            r"^\s*(?:请)?(?:继续|接着|往下|continue\b|proceed\b)吧?", "", text, flags=re.I
+        )
+        terms = set(extract_terms(topic))
+        if not terms:
+            continue
+        if terms <= original:
+            break
+        topics.append((terms, terms - original))
+    return topics
+
+
+def _excerpt(body: str, terms: set[str], limit: int, focus: set[str] | None = None) -> str:
     """选连续的原文窗口，优先覆盖提问和工具查询词，同分优先保留实验数值。"""
     if len(body) <= limit:
         return body
     stride = max(1, limit // 4)
     last = len(body) - limit
 
-    def score(start: int) -> tuple[int, int]:
+    def score(start: int) -> tuple[int, int, int, int]:
         span = body[start : start + limit]
-        return len(terms & _terms(span)), min(_MAX_NUMBER_BONUS, len(_NUMBER.findall(span)))
+        tokens = _terms(span)
+        hits = len(focus & tokens) if focus else 0
+        middle = len(focus & _terms(span[stride:-stride])) if focus and hits else 0
+        return hits, middle, len(terms & tokens), min(_MAX_NUMBER_BONUS, len(_NUMBER.findall(span)))
 
     start = max((*range(0, last, stride), last), key=score)
     end = start + limit
@@ -120,6 +140,6 @@ def compress_early_tool_messages(
     return updated, changed
 
 
-def evidence_excerpt(body: str, question: str, limit: int) -> str:
+def evidence_excerpt(body: str, question: str, limit: int, focus: set[str] | None = None) -> str:
     """依据当前问题与这次检索目标选择连续原文窗口。"""
-    return _excerpt(body, _terms(question), limit)
+    return _excerpt(body, _terms(question), limit, focus)

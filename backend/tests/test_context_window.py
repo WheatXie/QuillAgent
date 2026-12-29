@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 
@@ -29,10 +30,13 @@ from quill_agent.model_providers.client import ToolCallRequest, ToolChatMessage,
 QUESTION = "比较两份报告的资源占用，保留实验条件。"
 
 
-def _add(messages: list[ToolChatMessage], registry: EvidenceRegistry, page: int) -> str:
+def _add(
+    messages: list[ToolChatMessage], registry: EvidenceRegistry, page: int, prefix: str = ""
+) -> str:
     key = f"c{page}"
     body = (
-        "合成背景说明。" * 120
+        prefix
+        + "合成背景说明。" * 120
         + f"压差为 {page}.27 kPa，流量受限。"
         + "图注。" * 360
         + f"对应 {page}.5 MPa。"
@@ -447,3 +451,111 @@ def test_legacy_pause_uses_current_reader_arguments() -> None:
     with pytest.raises(ApiError) as error:
         compact_window(messages, registry, question=QUESTION, bindings=bindings, previous=state)
     assert error.value.code == ErrorCode.CONTEXT_LOST
+
+
+def _steered_state() -> graph.AgentState:
+    messages: list[ToolChatMessage] = [{"role": "user", "content": QUESTION}]
+    registry = EvidenceRegistry()
+    prefix = (
+        "资源占用和实验条件见附录。" * 20
+        + "仅在静置条件下有效，排除剧烈晃动。"
+        + "设备在继续运转。" * 30
+        + "样品必须避光保存，冷藏会使涂层剥落。"
+    )
+    _add(messages, registry, 1, prefix)
+    _add(messages, registry, 2)
+    bindings = {"c1": ["E1"], "c2": ["E2"]}
+    return {
+        "question": QUESTION,
+        "messages": messages,
+        "evidence_registry": registry.to_dict(),
+        "tool_trace": [{"call_id": k, "evidence_ids": ids} for k, ids in bindings.items()],
+        "window": compact_window(
+            messages, registry, question=QUESTION, bindings=bindings, trigger_chars=600
+        ).state,
+    }
+
+
+def test_applied_focus_reselects_raw_excerpt_only_for_dispatch() -> None:
+    """仅使用已采用的追加要求，连续改口从同一份原始观察选取。"""
+    state = _steered_state()
+    before = deepcopy(state)
+    cached = state["window"]["summaries"]["c1"]
+    assert "静置" not in cached and "避光" not in cached
+    for instructions in (
+        [],
+        ["继续"],
+        ["请继续。"],
+        ["继续，禁止落盘"],
+        ["比较资源占用"],
+        ["只读，禁止写笔记"],
+    ):
+        assert graph._model_view(state, instructions).messages[2]["content"] == cached
+    first = "请关注静置条件，禁止写笔记"
+    second = "改查避光保存要求"
+    assert "排除剧烈晃动" in str(graph._model_view(state, [first]).messages[2])
+    view = graph._model_view(state, [first, second, "继续"])
+    summary = view.messages[2]["content"] or ""
+    assert all(
+        term in summary
+        for term in ("冷藏会使涂层剥落", "1.27 kPa", "1.5 MPa", "[E1]", "snapshot=E1")
+    )
+    assert [m["content"] for m in view.messages[-3:]] == [first, second, "继续"]
+    assert view.messages[3:5] == state["messages"][3:5]
+    assert view.state == state["window"] and not view.changed and state == before
+
+
+@pytest.mark.parametrize("defect", ["summary", "binding", "stamp"])
+def test_refocus_requires_intact_source(defect: str) -> None:
+    """重选时旧指针、原文与证据编号均需有效。"""
+    state = _steered_state()
+    if defect == "summary":
+        state["messages"][2]["content"] = state["window"]["summaries"]["c1"]
+    elif defect == "binding":
+        state["messages"][2]["content"] = "[E1] 材料\n[E9] 静置条件"
+    else:
+        summaries = state["window"]["summaries"]
+        summaries["c1"] = summaries["c1"].replace("hash-abc", "expired")
+    with pytest.raises(ApiError) as error:
+        graph._model_view(state, ["核查静置条件"])
+    assert error.value.code == ErrorCode.CONTEXT_LOST
+
+
+def test_focus_respects_remaining_dispatch_budget() -> None:
+    """在最小摘要上增加摘录时，不能挤掉单位或突破硬预算。"""
+    messages: list[ToolChatMessage] = []
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1, "样品需密封运输。" + "包装。" * 100)
+    bindings = {"c1": ["E1"]}
+    question = "比较流量压差"
+    baseline = compact_window(messages, registry, question=question, bindings=bindings, budget=800)
+    assert "密封" not in str(baseline.messages[1])
+    for headroom in (0, 200):
+        budget = message_chars(baseline.messages) + headroom
+        view = compact_window(
+            messages,
+            registry,
+            question=question,
+            bindings=bindings,
+            previous=baseline.state,
+            budget=budget,
+            instructions=["改看密封运输"],
+        )
+        assert message_chars(view.messages) <= budget
+        assert ("密封运输" in str(view.messages[1])) == bool(headroom)
+        assert "1.27 kPa" in str(view.messages[1]) and view.state == baseline.state
+
+
+def test_return_to_original_topic_restores_cached_excerpt() -> None:
+    """明确回到原题时，不能越过最新要求去复用更早的纠偏。"""
+    state = _steered_state()
+    cached = state["window"]["summaries"]["c1"]
+    shift = "改看避光保存"
+    focused = graph._model_view(state, [shift]).messages[2]
+    assert "资源占用" in cached and "避光保存" in str(focused)
+    for followup in ("继续", "只读，禁止落盘"):
+        assert graph._model_view(state, [shift, followup]).messages[2] == focused
+    for reset in ("改回资源占用", QUESTION, "请改为比较资源占用。"):
+        view = graph._model_view(state, [shift, reset, "继续"])
+        assert view.messages[2]["content"] == cached
+        assert not view.changed and state["window"]["summaries"]["c1"] == cached
