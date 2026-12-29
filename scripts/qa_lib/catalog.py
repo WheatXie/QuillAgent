@@ -165,6 +165,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_agent_approval_stream.py",
             "backend/tests/test_agent_qa.py",
             "backend/tests/test_agent_stream.py",
+            "backend/tests/test_public_progress.py",
             "backend/tests/test_model_client.py",
         ),
         frontend_tests=("frontend/tests/panel-modules.test.mjs",),
