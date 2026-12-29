@@ -315,6 +315,87 @@ def _steer106(obs: Record, *, hashes: Record) -> Record:
     }
 
 
+_FEEDBACK133_CHECKPOINTS = (
+    ("before_opt_in", "启用前", "提交被拒", 0, False, False),
+    ("source_session_a", "来源会话 A", "不回灌建议", 0, False, True),
+    ("source_session_b", "来源会话 B", "不回灌建议", 0, False, True),
+    ("pending", "待审核", "未命中", 0, False, True),
+    ("approved_match", "已批准且同意图", "命中", 4, True, False),
+    ("approved_different_intent", "已批准但不同意图", "未命中", 0, False, True),
+    ("revoked", "撤销后", "未命中", 0, False, True),
+    ("forgotten", "遗忘后", "未命中", 0, False, True),
+)
+
+
+def _feedback133(report: Record, *, hashes: Record) -> Record:
+    """Project the synthetic lifecycle after history verifies the report hash."""
+    _check(
+        set(hashes) == {"feedback133-99c1abf/experiment.json"}
+        and report["revision"] == "99c1abf"
+        and report["protocol"] == "procedure_lifecycle.1"
+        and report["source"] == "local_http_sse_synthetic_model_sqlite"
+        and report["inputs"] == "two_sessions_same_synthetic_pdf"
+        and report["grade"] == "observed_mechanism_only"
+        and type(report["sessions"]) is int
+        and report["sessions"] == 2
+        and report["comparisons"] == "sequential_not_randomized"
+        and type(report["submission_before_optin"]) is int
+        and report["submission_before_optin"] == 409
+    )
+    ledger, assay = report["ledger"], report["assay"]
+    _check(
+        ledger.keys() == {"feedback_remaining", "decisions_remaining"}
+        and all(type(value) is int and value == 0 for value in ledger.values())
+        and assay.keys() == {step[0] for step in _FEEDBACK133_CHECKPOINTS}
+    )
+    checkpoints = {}
+    for name, _, _, hits, excluded, receipt in _FEEDBACK133_CHECKPOINTS:
+        row = assay[name]
+        _check(
+            row.keys() == {"requests", "advice_hits", "memory_excluded", "feedback_receipt"}
+            and type(row["requests"]) is int
+            and row["requests"] == 4
+            and type(row["advice_hits"]) is int
+            and 0 <= row["advice_hits"] <= row["requests"]
+            and row["advice_hits"] == hits
+            and type(row["memory_excluded"]) is bool
+            and row["memory_excluded"] is excluded
+            and type(row["feedback_receipt"]) is bool
+            and row["feedback_receipt"] is receipt
+        )
+        checkpoints[name] = dict(row)
+    return {
+        "sessions": report["sessions"],
+        "requests": sum(row["requests"] for row in checkpoints.values()),
+        "advice_hits": sum(row["advice_hits"] for row in checkpoints.values()),
+        "checkpoints": checkpoints,
+        "ledger": dict(ledger),
+        "submission_before_optin": report["submission_before_optin"],
+    }
+
+
+def _feedback133_view(result: Record) -> Record:
+    readings = []
+    for key, label, boundary, *_ in _FEEDBACK133_CHECKPOINTS:
+        row = result["checkpoints"][key]
+        state = [boundary, "记忆排除" if row["memory_excluded"] else "无排除标记"]
+        state.append("有回执" if row["feedback_receipt"] else "无回执")
+        if key == "before_opt_in":
+            state[0] += f"，提交返回 {result['submission_before_optin']}"
+        readings.append(_row(label, f"{row['advice_hits']}/{row['requests']}", "；".join(state)))
+    return _view(
+        "建议生命周期机制观察",
+        f"{result['sessions']} 会话使用同一合成 PDF，顺序比较且非独立；仅作机制观察。",
+        readings,
+        [
+            _point("请求", result["requests"], "次"),
+            _point("建议命中", result["advice_hits"], "次"),
+            _point("遗忘后待处理反馈", result["ledger"]["feedback_remaining"], "条"),
+            _point("遗忘后待处理决策", result["ledger"]["decisions_remaining"], "条"),
+        ],
+    )
+
+
 def _sandbox92(
     observed: list[Record], retest: Record, budget: list[Record], *, hashes: Record
 ) -> Record:
@@ -815,6 +896,17 @@ def _runtime_observation(  # noqa: PLR0913, PLR0917
 
 # 待章节验收后与对应快照一并加入 EXPERIMENTS。
 OBSERVATIONS = {
+    "feedback133-99c1abf": Experiment(
+        "advice-lifecycle",
+        "memory",
+        "#133",
+        "synthetic_mechanism_observation",
+        "local_http_sse_synthetic_model_sqlite",
+        "checkpoint_counts_and_mechanism_boundaries",
+        ("feedback133-99c1abf/experiment.json",),
+        _feedback133,
+        _feedback133_view,
+    ),
     "parse91-2c498cd": Experiment(
         "parse-quality",
         "backend",

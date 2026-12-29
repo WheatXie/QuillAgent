@@ -1,11 +1,43 @@
 """待挂载实验的来源绑定和计数白名单。"""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from scripts import study_history as history
-from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS, _memory57, _sandbox92, _steer106
+from scripts.study_evidence import (
+    _FEEDBACK133_CHECKPOINTS,
+    EXPERIMENTS,
+    OBSERVATIONS,
+    _feedback133,
+    _memory57,
+    _sandbox92,
+    _steer106,
+)
+
+
+def _feedback_report() -> dict:
+    return {
+        "revision": "99c1abf",
+        "protocol": "procedure_lifecycle.1",
+        "source": "local_http_sse_synthetic_model_sqlite",
+        "inputs": "two_sessions_same_synthetic_pdf",
+        "grade": "observed_mechanism_only",
+        "sessions": 2,
+        "comparisons": "sequential_not_randomized",
+        "assay": {
+            name: {
+                "requests": 4,
+                "advice_hits": hits,
+                "memory_excluded": excluded,
+                "feedback_receipt": receipt,
+            }
+            for name, _, _, hits, excluded, receipt in _FEEDBACK133_CHECKPOINTS
+        },
+        "ledger": {"feedback_remaining": 0, "decisions_remaining": 0},
+        "submission_before_optin": 409,
+    }
 
 
 def _runtime_batch(group: str, arms: tuple[str, ...], *, status: str = "passed") -> dict:
@@ -119,6 +151,62 @@ def test_catalog_node_bindings_are_unique() -> None:
     assert binding_nodes.isdisjoint(observed_nodes)
     assert OBSERVATIONS["runtime98-21aae93"].node == "steering-rollback"
     assert OBSERVATIONS["steering98-b3d77cc"].node == "steering-delivery"
+
+
+def test_feedback_lifecycle_projection_preserves_mechanism_boundaries() -> None:
+    """Render all eight checkpoints without implying independent efficacy evidence."""
+    experiment = OBSERVATIONS["feedback133-99c1abf"]
+    report = _feedback_report()
+    result = experiment.project(
+        report,
+        hashes={"feedback133-99c1abf/experiment.json": "f" * 64},
+    )
+    view = experiment.view(result)
+    assert result["requests"] == 32 and result["advice_hits"] == 4
+    assert [row["value"] for row in view["readings"]] == ["0/4"] * 4 + ["4/4"] + ["0/4"] * 3
+    assert view["series"] == [
+        {"label": "请求", "value": 32, "unit": "次"},
+        {"label": "建议命中", "value": 4, "unit": "次"},
+        {"label": "遗忘后待处理反馈", "value": 0, "unit": "条"},
+        {"label": "遗忘后待处理决策", "value": 0, "unit": "条"},
+    ]
+    assert "顺序" in view["scope"]
+    assert view["readings"][2]["label"] == "来源会话 B"
+    assert "非独立" in view["scope"]
+    assert "无排除标记" in view["readings"][0]["note"]
+    assert "记忆排除" in view["readings"][4]["note"]
+    assert "回执" in view["readings"][6]["note"]
+    assert "409" in view["readings"][0]["note"]
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda report: report["assay"]["approved_match"].__setitem__("requests", True),
+        lambda report: report["assay"]["approved_match"].pop("feedback_receipt"),
+        lambda report: report["assay"]["approved_match"].__setitem__("advice_hits", 5),
+        lambda report: report["ledger"].__setitem__("feedback_remaining", False),
+        lambda report: report.__setitem__("source", "invented_execution"),
+        lambda report: report["assay"]["source_session_a"].__setitem__("advice_hits", 1),
+    ],
+)
+def test_feedback_lifecycle_rejects_malformed_or_unsupported_counts(
+    mutate: Callable[[dict], None],
+) -> None:
+    """Reject bool-as-int, missing fields, out-of-range hits, and unsupported source claims."""
+    report = _feedback_report()
+    mutate(report)
+    with pytest.raises(ValueError, match="binding"):
+        _feedback133(report, hashes={"feedback133-99c1abf/experiment.json": "f" * 64})
+
+
+def test_feedback_lifecycle_rejects_an_unregistered_source_path() -> None:
+    """Keep the projection bound to its single registered report path."""
+    with pytest.raises(ValueError, match="binding"):
+        _feedback133(
+            _feedback_report(),
+            hashes={"made-up.json": "f" * 64},
+        )
 
 
 def test_skill_missing_reviews_are_not_rendered_as_zero_success_rate() -> None:
