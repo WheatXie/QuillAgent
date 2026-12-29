@@ -8,6 +8,14 @@ from qa_lib.metric_types import Bounds, Groups, Reading
 _STATE = "state-trials.v1"
 _BIT = Bounds(0, 1, integer=True)
 SCALARS: dict[tuple[str, str], Bounds] = {
+    ("compression.holdout.v2", "visible"): Bounds(0, 30, integer=True),
+    ("compression.holdout.v2", "required"): Bounds(1, 30, integer=True),
+    ("compression.holdout.v2", "approx_tokens"): Bounds(0, 10**9, integer=True),
+    **{
+        (d, k): Bounds(0, n if k == "targets" else 2, integer=True)
+        for d, n in (("memory.check.v1", 18), ("memory.blind_40.v1", 33))
+        for k in ("targets", "picked", "hits")
+    },
     ("reproduction.v1", "variance"): Bounds(0, 1e100),
     **{("team-contrast.v1", k): Bounds(0, 6, integer=True) for k in ("slot_1", "slot_2")},
     **{
@@ -233,8 +241,167 @@ def _reproduction(groups: Groups) -> dict[str, Reading]:
     return result
 
 
+_CHECK = "memory.check.v1"
+_BLIND = "memory.blind_40.v1"
+_DEV = "memory.dev_104.v1"
+
+
+def _memory_trial(row: Row, measured: bool) -> None:
+    m = row["measurements"]
+    if row["status"] == "skipped":
+        require(not m and row["reason"] in {"missing_result", "excluded"})
+        return
+    ok = _judge(row, ("memory",))
+    if m:
+        require(measured and m.keys() == {"targets", "picked", "hits"})
+        require((m["targets"] == 0) == bool(row["control"]))
+        require(m["hits"] <= min(m["targets"], m["picked"]))
+        require(ok == (m["targets"] == m["picked"] == m["hits"]))
+
+
+def _correct(rows: list[Row]) -> Reading:
+    return Reading(sum(r["status"] == "passed" for r in rows), len(rows), "trial")
+
+
+def _memory(suite: str, groups: Groups) -> dict[str, Reading]:
+    for key, rows in groups.items():
+        for row in rows:
+            _memory_trial(row, key in {(_CHECK, "memory"), (_BLIND, "208dbaa")})
+    paired = suite == "memory-paired"
+    dataset = {
+        "memory-paired": _BLIND,
+        "memory-check": _CHECK,
+        "memory-arena": _DEV,
+        "memory-arena-blind": _BLIND,
+    }[suite]
+    rows = groups[dataset, "208dbaa" if paired else "memory"]
+    controls = [r for r in rows if r["control"]]
+    result = {
+        "exact" if paired else "memory_exact_sets": _correct(rows),
+        "fp" if paired else "memory_false_alarms": Reading(
+            sum(r["status"] == "failed" for r in controls), len(controls), "trial"
+        ),
+    }
+    if paired:
+        result["dev"] = _correct(groups[_DEV, "208dbaa"])
+    if suite.startswith("memory-arena"):
+        result["gated_semantic_exact_sets"] = _correct(groups[dataset, "gated_semantic"])
+        if dataset == _BLIND:
+            result["llm_or_local_exact_sets"] = _mixed(groups)
+        return result
+    values = [r["measurements"] for r in rows]
+    if all(values):
+        hits = sum(v["hits"] for v in values)
+        targets = sum(v["targets"] for v in values)
+        require(targets > 0)
+        if paired:
+            picked = sum(v["picked"] for v in values)
+            result["recall"] = Reading(hits, targets, "scalar")
+            result["f1"] = Reading(2 * hits / (targets + picked), len(rows), "scalar")
+        else:
+            result["memory_recall"] = Reading(hits / targets * 100, targets, "scalar")
+    return result
+
+
+def _index(rows: list[Row]) -> dict[str, Row]:
+    index = {row["task_id"]: row for row in rows}
+    require(len(index) == len(rows))
+    return index
+
+
+def _mixed(groups: Groups) -> Reading:
+    local = _index(groups[_BLIND, "memory"])
+    returned = _index(groups[_BLIND + ".returned", "llm_or_local"])
+    fallback = _index(groups[_BLIND + ".fallback", "llm_or_local"])
+    require(returned.keys() == fallback.keys() == local.keys())
+    included = {task for task, row in returned.items() if row["reason"] is None}
+    require(len(included) == 35 and len(local) - len(included) == 5)
+    selected = []
+    for task, base in local.items():
+        frozen, current = returned[task], fallback[task]
+        require(frozen["source"] == "frozen_replay" and current["source"] == "local_execution")
+        require(frozen["control"] == current["control"] == base["control"])
+        if task in included:
+            require(current["reason"] == "excluded")
+            selected.append(frozen)
+        else:
+            require(frozen["reason"] == "missing_result" and current["status"] == base["status"])
+            selected.append(current)
+    for (dataset, policy), rows in groups.items():
+        if dataset != _BLIND + ".returned" or policy == "llm_or_local":
+            continue
+        full = _index(groups[_BLIND, policy])
+        for row in rows:
+            task = row["task_id"]
+            if task in included:
+                require(
+                    row["status"] == full[task]["status"]
+                    and row.get("failure") == full[task].get("failure")
+                )
+            else:
+                require(row["reason"] == "excluded")
+    return Reading(_correct(selected).value, len(selected), "trial", "mixed")
+
+
+_COMP = "compression.holdout.v2"
+
+
+def _compression_trial(row: Row, raw: Row, measured: bool) -> None:
+    m = row["measurements"]
+    require(measured or not m)
+    if row["status"] == "skipped":
+        require(row["reason"] == "measurement_only" and m.keys() <= {"approx_tokens"})
+        return
+    lost = raw["status"] == "passed"
+    pending = () if lost else ("retrieval", "tool", "grading")
+    ok = _judge(row, ("compression" if lost else "context",), pending=pending)
+    require(m.keys() <= {"visible", "required", "approx_tokens"})
+    require(("visible" in m) == ("required" in m))
+    if "visible" in m:
+        require(m["visible"] <= m["required"] and ok == (m["visible"] == m["required"]))
+
+
+def _compression(suite: str, groups: Groups) -> dict[str, Reading]:
+    paired = suite == "compression-paired"
+    source = "frozen_replay" if paired else "current"
+    modes = {"208dbaa_default": ""} if paired else {"duplicates": "default_", "current": "deep_"}
+    raw = _index(groups[_COMP, "raw"])
+    expected = {}
+    result = {}
+    for (_, mode), rows in groups.items():
+        for row in rows:
+            task = row["task_id"]
+            _compression_trial(row, raw[task], mode in modes)
+            if "required" in row["measurements"]:
+                count = row["measurements"]["required"]
+                require(count == expected.setdefault(task, count))
+        if mode not in modes:
+            continue
+        prefix = modes[mode]
+        scored = [r for r in rows if r["reason"] is None]
+        if paired:
+            result["complete"] = Reading(_correct(scored).value, len(scored), "trial", source)
+        if all("visible" in r["measurements"] for r in scored):
+            n = sum(r["measurements"]["required"] for r in scored)
+            visible = sum(r["measurements"]["visible"] for r in scored)
+            result[prefix + "visible"] = Reading(visible, n, "scalar", source)
+        if all("approx_tokens" in r["measurements"] for r in rows):
+            est = sum(r["measurements"]["approx_tokens"] for r in rows)
+            key = "est" if paired else prefix + "approx_tokens"
+            result[key] = Reading(est, len(rows) if paired else None, "scalar", source)
+            if paired and "visible" in result:
+                value = result["visible"].value / (est / 1000.0) if est else 0.0
+                result["density"] = Reading(value, len(rows), "scalar", source)
+    return result
+
+
 def recompute(suite: str, groups: Groups) -> dict[str, Reading]:
     """先由公共层核对登记组与标量域，再按业务语义逐项重算。"""
+    if suite.startswith("memory-"):
+        return _memory(suite, groups)
+
+    if suite in {"compression", "compression-paired"}:
+        return _compression(suite, groups)
     if suite in {"annotation", "annotation-papers"}:
         return _annotation(suite, groups)
     if suite.startswith("numeric-"):

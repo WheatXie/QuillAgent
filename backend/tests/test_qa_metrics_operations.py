@@ -138,3 +138,78 @@ def test_variance_uses_first_run_not_repeat_and_keeps_full_precision() -> None:
     }
     del control["measurements"]["variance"]
     assert "variance_ratio" not in recompute("reproduction", groups)
+
+
+def test_memory_micro_f1_uses_items_including_spurious_picks() -> None:
+    """整题命中、无关误带和条目命中使用不同分母。"""
+    rows = [
+        trial("a", targets=2, picked=2, hits=2),
+        trial("b", "failed", "irrelevant_recall", targets=0, picked=1, hits=0) | failure("memory"),
+        trial("c", "failed", targets=1, picked=0, hits=0) | failure("memory"),
+    ]
+    groups = {
+        ("memory.blind_40.v1", "208dbaa"): rows,
+        ("memory.dev_104.v1", "208dbaa"): [trial("d")],
+    }
+    assert recompute("memory-paired", groups) == {
+        "dev": Reading(1, 1, "trial"),
+        "exact": Reading(1, 3, "trial"),
+        "fp": Reading(1, 1, "trial"),
+        "recall": Reading(2, 3, "scalar"),
+        "f1": Reading(2 / 3, 3, "scalar"),
+    }
+    rows[1]["measurements"]["hits"] = 1
+    with pytest.raises(ValueError):
+        recompute("memory-paired", groups)
+    rows[1]["measurements"] = {}
+    assert set(recompute("memory-paired", groups)) == {"dev", "exact", "fp"}
+
+
+def test_blind_mix_pairs_complementary_subsets_by_identity() -> None:
+    """返回组和回退组按身份互补。允许通过数随逐题变化。"""
+    ds = "memory.blind_40.v1"
+    local = [trial(str(i)) for i in range(40)]
+    frozen: list[Row] = [trial(str(i)) | {"source": "frozen_replay"} for i in range(40)]
+    fallback: list[Row] = [trial(str(i)) | {"source": "local_execution"} for i in range(40)]
+    for row in frozen[:5]:
+        row.update(status="skipped", reason="missing_result")
+    for row in fallback[5:]:
+        row.update(status="skipped", reason="excluded")
+    frozen[8].update(status="failed", **failure("memory"))
+    groups = {
+        (ds, "memory"): local,
+        (ds, "gated_semantic"): local,
+        (ds + ".returned", "llm_or_local"): list(reversed(frozen)),
+        (ds + ".fallback", "llm_or_local"): fallback,
+    }
+    assert recompute("memory-arena-blind", groups)["llm_or_local_exact_sets"] == Reading(
+        39, 40, "trial", "mixed"
+    )
+    fallback[0]["task_id"], fallback[8]["task_id"] = "8", "0"
+    with pytest.raises(ValueError):
+        recompute("memory-arena-blind", groups)
+
+
+def test_compression_counts_measurement_only_tokens_and_checks_raw_cause() -> None:
+    """体积包含不可答题，失配只在原始证据完整时归因压缩。"""
+    ds = "compression.holdout.v2"
+    blank: Row = trial("q24", "skipped", approx_tokens=200) | {"reason": "measurement_only"}
+    rows = [
+        trial("q11", "failed", visible=1, required=2, approx_tokens=100) | failure("compression"),
+        blank,
+    ]
+    groups = {
+        (ds, "208dbaa_default"): rows,
+        (ds, "raw"): [trial("q11"), trial("q24", "skipped") | {"reason": "measurement_only"}],
+    }
+    assert recompute("compression-paired", groups) == {
+        "est": Reading(300, 2, "scalar", "frozen_replay"),
+        "complete": Reading(0, 1, "trial", "frozen_replay"),
+        "visible": Reading(1, 2, "scalar", "frozen_replay"),
+        "density": Reading(1 / 0.3, 2, "scalar", "frozen_replay"),
+    }
+    del blank["measurements"]["approx_tokens"]
+    assert set(recompute("compression-paired", groups)) == {"complete", "visible"}
+    rows[0].update(failure("context"))
+    with pytest.raises(ValueError):
+        recompute("compression-paired", groups)
