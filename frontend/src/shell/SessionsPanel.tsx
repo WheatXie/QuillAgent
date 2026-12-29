@@ -235,11 +235,16 @@ export function SessionsPanel({
   const [visualResetForSelection, setVisualResetForSelection] = useState<string | null>(null);
 
   // 协作核对与记忆弹窗均绑定到当前会话/项目，切换时自然隔离，不跨项目残留
-  const scopeKey = session?.id ?? projectId;
+  const scopeKey =
+    projectId && (!session || session.project_id === projectId)
+      ? projectId + "/" + (session?.id ?? "")
+      : null;
   const [teamFor, setTeamFor] = useState<string | null>(null);
   const team = teamFor !== null && teamFor === scopeKey && chatMode === "agent";
   const [memoryOpenFor, setMemoryOpenFor] = useState<string | null>(null);
   const memoryOpen = memoryOpenFor !== null && memoryOpenFor === scopeKey;
+  if (memoryOpenFor && !memoryOpen) setMemoryOpenFor(null);
+  if (teamFor && teamFor !== scopeKey) setTeamFor(null);
 
   // 按项目隔离拉取真实 ProjectSkill，切项目后旧项目技能立即失效
   const [skillsState, setSkillsState] = useState<{
@@ -737,16 +742,23 @@ export function SessionsPanel({
         memoryEnabled={memoryEnabled}
       />
 
-      <ResearchMemory
-        key={scopeKey ?? "none"}
-        session={session}
-        messages={messages}
-        onSave={onSaveMemory}
-        open={memoryOpen}
-        onOpenChange={(next) => setMemoryOpenFor(next ? scopeKey : null)}
-        onReturnFocus={restoreComposerFocus}
-        hideTrigger
-      />
+      {projectId && scopeKey && (
+        <ResearchMemory
+          key={scopeKey}
+          projectId={projectId}
+          session={session}
+          files={files}
+          messages={memoryOpen ? messages.filter((row) => row.session_id === session?.id) : []}
+          onSave={onSaveMemory}
+          open={memoryOpen}
+          onClose={() => setMemoryOpenFor((current) => (current === scopeKey ? null : current))}
+          onReturnFocus={restoreComposerFocus}
+          onLocate={(target) => {
+            setMemoryOpenFor(null);
+            onRefSelect(target);
+          }}
+        />
+      )}
 
       <RunArchive.Provider value={archive}>
         <SteeringArchive.Provider value={steeringArchive}>

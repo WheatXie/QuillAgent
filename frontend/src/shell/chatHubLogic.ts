@@ -372,13 +372,9 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
     {
       id: "capability-memory",
       command: "/memory",
-      label: "会话记忆",
-      description: !ctx.memoryEnabled
-        ? "已暂停，打开恢复记忆或查看研究记录"
-        : ctx.memoryHasBrief
-          ? "编辑研究约定、召回方式或查看研究记录"
-          : "设置研究约定并查看本会话研究记录",
-      keywords: ["memory", "mem", "brief", "记忆", "会话记忆", "研究约定"],
+      label: "研究记忆",
+      description: "管理会话记忆、项目约定与经验步骤",
+      keywords: ["memory", "mem", "brief", "记忆", "会话记忆", "研究约定", "项目约定", "经验步骤"],
       group: "capability",
       icon: "memory",
       available: true,
