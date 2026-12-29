@@ -85,7 +85,8 @@ def validate_trials(ledger: Row) -> None:
         require(row["tokens"] is None and row["cost_usd"] is None)
 
 
-def _case(case: Row, row: Row) -> Row:
+def checked_case(case: Row, row: Row, observation: Row) -> Row:
+    """从本次观察或已归档观察重建逐题登记字段。"""
     task = row["task_id"]
     checks = case["checks"]
     require(isinstance(checks, dict) and checks.keys() <= CHECKS[task] | {"execution"})
@@ -110,7 +111,6 @@ def _case(case: Row, row: Row) -> Row:
     require(result["negative_control"] is row["negative_control"])
     require(result["passed"] is (row["status"] in SUCCESS))
     require(result["terminal_confirmed"] is checks.get("terminal", False))
-    observation = observe(case)
     require(digest(case["observation"]) == digest(observation))
     projected = result | {
         "checks": checks,
@@ -153,14 +153,16 @@ def project_goal(raw: bytes) -> Row:
     require(digest({k: data[k] for k in HEADER}) == digest(HEADER))
     ledger = data["ledger"]
     validate_trials(ledger)
-    cases = [_case(c, r) for c, r in zip(data["cases"], ledger["rows"], strict=True)]
+    cases = [
+        checked_case(c, r, observe(c)) for c, r in zip(data["cases"], ledger["rows"], strict=True)
+    ]
     validate_links(cases)
     summary = summarize(ledger["rows"])
     require(digest(summary) == digest(data["summary"]))
     return HEADER | {"ledger": ledger, "cases": cases, "summary": summary}
 
 
-def missing_goal(reason: str) -> Row:
+def missing_goal(reason: str, *, run_id: str | None = None) -> Row:
     """没有可验证的逐题输出时，按计划占位，不虚构观测或失败。"""
     status = {"missing_prerequisite": "skipped", "launch_error": "not_run"}.get(
         reason, "missing_unknown"
@@ -169,5 +171,7 @@ def missing_goal(reason: str) -> Row:
         {"task_id": task, "negative_control": task in CONTROLS, "attempt": 1, "status": status}
         for task in CHECKS
     ]
-    ledger = build_ledger(RUN | {"run_id": uuid4().hex}, rows, len(rows))
+    ledger = build_ledger(
+        RUN | {"run_id": uuid4().hex if run_id is None else run_id}, rows, len(rows)
+    )
     return HEADER | {"ledger": ledger, "cases": [], "summary": summarize(rows), "reason": reason}
