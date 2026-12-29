@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import state_trials as trials
-from quill_agent.agent import service, tools
+from quill_agent.agent import routes, service, tools, trace_store, tracing
 from quill_agent.agent.graph import NO_EVIDENCE_REPLY, build_research_graph
 from quill_agent.db.engine import build_engine
 from quill_agent.db.models import Base, File, Message, Session
@@ -23,6 +23,7 @@ from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.markdown_source import parse_markdown
 from quill_agent.parse import load_blocks
 from state_trials import Row
+from trace_replay_checks import native_receipt
 
 SID = "goal"
 PID = "project_main"
@@ -121,6 +122,7 @@ class _Trial:
     factory: async_sessionmaker[AsyncSession]
     checks: Row = field(default_factory=dict)
     events: list[Row] = field(default_factory=list)
+    turns: list[list[Row]] = field(default_factory=list)
     citations: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -156,10 +158,16 @@ class _Trial:
     async def drive(self, resume_id: str | None = None) -> None:
         """让服务真实暂停并提交裁决。"""
         question = self.data["missing_question" if self.name == "insufficient" else "question"]
-        async with aclosing(
-            service.stream_turn(SID, question, scope="project", mode="agent", resume_id=resume_id)
-        ) as stream:
+        source = service.stream_turn(
+            SID, question, scope="project", mode="agent", resume_id=resume_id
+        )
+        events: list[Row] = []
+        self.turns.append(events)
+        async with aclosing(tracing.observe(self.factory, SID, "agent", source, True)) as stream:
             async for event in stream:
+                events.append(event)
+                if event["type"] == "trace":
+                    continue
                 self.events.append(event)
                 if event["type"] == "approval_required":
                     if self.name == "reconnect" and not resume_id:
@@ -178,6 +186,22 @@ class _Trial:
                         and self.note.read_bytes() == _draft(self.data, self.name).encode()
                     )
                     return
+
+    async def receipts(self) -> list[Row]:
+        """恢复流程结束后，在重开的同一临时库内逐轮核对历史、节点和导出。"""
+        history = {r["run_id"]: r for r in await trace_store.summaries(self.factory, SID)}
+        runs = []
+        for turn in self.turns:
+            key = turn[0]["run"]["run_id"]
+            record = {
+                "events": turn,
+                "detail": await trace_store.detail(self.factory, SID, key),
+                "export": await routes.export_run(SID, key),
+            }
+            runs.append(native_receipt(record, dict(history.pop(key))))
+        if history:
+            raise ValueError("unlinked run")
+        return runs
 
     async def resume(self) -> None:
         """只接回已落库步骤，旧审批与已使用的任务编号均须失效。"""
@@ -279,6 +303,7 @@ class _Trial:
             len(messages) == 2
             and len(answers) == 1
             and final.get("type") == "done"
+            and answers[0].id == final["assistant"]["id"]
             and answers[0].content == final["assistant"]["content"]
             and answers[0].refs == final["assistant"]["refs"]
             and not await service.pending_research(SID)
@@ -411,6 +436,7 @@ async def _execute(
                 db.add(Session(id=SID, project_id=PID, title="comparison"))
                 await db.commit()
         else:
+            trial.turns = previous["turns"]
             trial.events, trial.checks = previous["events"], previous["checks"]
             script = script[-1:]
         if name == "reconnect":
@@ -433,10 +459,14 @@ async def _execute(
             if previous is None:
                 await drive(trial)
                 if name == "restart":
-                    return {"events": trial.events, "checks": trial.checks}
+                    return {"events": trial.events, "checks": trial.checks, "turns": trial.turns}
             if name in {"restart", "reconnect"}:
                 await trial.resume()
             trial.checks["files"] = await trials._db_files_intact(factory, set(data["sources"]))
-            return await trial.result()
+            result = await trial.result()
+            if trial.turns:
+                runs = await trial.receipts()
+                result.update(native_runs=runs, trace_id=runs[-1]["run_id"])
+            return result
     finally:
         await engine.dispose()

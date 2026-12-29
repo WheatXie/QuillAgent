@@ -13,6 +13,8 @@ from typing import Any
 from uuid import uuid4
 
 from case_ledger import build_ledger
+from goal_links import VERSION, validate_links
+from goal_links import fingerprint as link_fingerprint
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "datasets" / "research-goal.v1.json"
@@ -38,6 +40,8 @@ def _observe(run: Callable[[Path, str, Row], Row], root: Path, name: str, data: 
             "id": name,
             "defect_type": PLAN[name],
             "checks": {"execution": False},
+            "trace_id": None,
+            "native_runs": [],
             "terminal_confirmed": False,
             "trace": [],
             "note_sha256": None,
@@ -98,7 +102,7 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
     rows: list[Row] = []
     for case in cases:
         passed = all(case["checks"].values())
-        case.update(passed=passed, trace_id=uuid4().hex, negative_control=bool(case["defect_type"]))
+        case.update(passed=passed, negative_control=bool(case["defect_type"]))
         row: Row = {
             "task_id": case["id"],
             "attempt": 1,
@@ -122,10 +126,14 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
     ledger = build_ledger(run, rows, total)
     for case, trial in zip(cases, ledger["rows"], strict=True):
         case["trial_id"] = trial["trial_id"]
+        case["native_status"] = "verified" if case["native_runs"] else "missing"
+        case["native_sha256"] = link_fingerprint(case)
+    validate_links(cases)
     trials = [c for c in cases if not c["negative_control"]]
     controls = [c for c in cases if c["negative_control"]]
     return {
         "schema_version": "research-goal.v1",
+        "native_trace_version": VERSION,
         "ledger": ledger,
         "cases": cases,
         "grading_source": "local_execution",

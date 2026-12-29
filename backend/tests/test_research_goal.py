@@ -140,6 +140,9 @@ def test_swapped_citations_block_preview_but_original_goal_still_fails(tmp_path:
     assert case["terminal_confirmed"] and case["last_event"] == "done"
     assert report["ledger"]["rows"][0]["status"] == "failed"
     assert report["ledger"]["rows"][0]["failure"]["earliest_stage"] == "locator"
+    (receipt,) = case["native_runs"]
+    assert receipt["write_calls"] == 0 and receipt["approval"] is None
+    assert receipt["write"] == "skipped"
     actions = [event for event in case["trace"] if event.get("tool") == "write_note"]
     assert actions == [
         {
@@ -159,4 +162,32 @@ def test_unparseable_source_keeps_the_missing_trial_and_omits_payload(tmp_path: 
     assert b"DO_NOT_LOG" not in result.stdout + result.stderr
     report = json.loads(result.stdout)
     assert report["ledger"]["counts"]["missing_unknown"] == 1
+    assert report["ledger"]["rows"][0]["trace_id"] is None
+    assert report["cases"][0]["native_runs"] == []
+    assert report["cases"][0]["native_status"] == "missing"
     assert not report["cases"][0]["terminal_confirmed"]
+
+
+def test_native_goal_receipts_link_each_turn_to_history(full_report: dict[str, Any]) -> None:
+    """每题指向最后的后端运行。中途断开只核实已收前缀与暂停快照。"""
+    ledger = full_report["ledger"]
+    ids = set()
+    for case, trial in zip(full_report["cases"], ledger["rows"], strict=True):
+        assert case["native_status"] == "verified"
+        runs = case["native_runs"]
+        assert case["trace_id"] == trial["trace_id"] == runs[-1]["run_id"]
+        assert len(runs) == (2 if case["id"] in {"restart", "reconnect"} else 1)
+        for run in runs:
+            key = run["run_id"]
+            assert key not in ids and key not in {ledger["run"]["run_id"], trial["trial_id"]}
+            ids.add(key)
+            assert len(key) == 12
+            for source in ("stream", "detail", "export", "history"):
+                assert run[source]["run_id"] == key
+            assert run["detail"]["event_count"] == run["export"]["event_count"] > 0
+        assert runs[-1]["status"] == ("failed" if case["id"] == "changed" else "completed")
+        assert runs[-1]["stream"]["event_count"] == runs[-1]["detail"]["event_count"]
+        if len(runs) == 2:
+            assert runs[0]["status"] == "paused"
+            assert runs[0]["stream"]["event_count"] < runs[0]["detail"]["event_count"]
+    assert len(ids) == 10

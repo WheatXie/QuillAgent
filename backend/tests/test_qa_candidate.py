@@ -47,6 +47,8 @@ def test_research_goal_attribution(candidate: Path) -> None:
     assert evidence["summary"]["negative_controls_caught"] == 3
     assert evidence["ledger"]["counts"]["abstained_correct"] == 1
     assert len(evidence["cases"]) == 8
+    assert evidence["native_trace_version"] == "goal-links.v1"
+    assert sum(len(case["native_runs"]) for case in evidence["cases"]) == 10
 
 
 def _inject(tmp_path: Path, script: str, *, skipped: bool = False) -> Row:
@@ -304,3 +306,93 @@ def test_rehashed_contradictions_block_admission(
     code, gate = _cli("gate", str(target))
     assert code == 1
     assert f"{task}.invalid" in gate["quality_failures"]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "lost",
+        "duplicate",
+        "shared",
+        "wrong",
+        "dropped",
+        "replayed",
+        "false_complete",
+        "approval",
+        "read",
+    ],
+)
+def test_rehashed_native_corruption_cannot_pass_gate(
+    candidate: Path, tmp_path: Path, fault: str
+) -> None:
+    """单题的运行链要独立与业务动作相符，旧随机编号不授新准入。"""
+    report = json.loads(candidate.read_text())
+    goal = report["steps"][0]["attribution"]
+    cases = {case["id"]: case for case in goal["cases"]}
+    runs = cases["restart"]["native_runs"]
+    match fault:
+        case "lost":
+            runs.pop(0)
+        case "duplicate":
+            runs.insert(0, runs[0])
+        case "shared":
+            key = cases["approve"]["trace_id"]
+            runs[0]["run_id"] = key
+            for source in ("stream", "detail", "export", "history"):
+                runs[0][source]["run_id"] = key
+        case "wrong":
+            runs[0]["history"]["run_id"] = runs[1]["run_id"]
+        case "dropped":
+            runs[0]["stream"]["event_count"] -= 1
+        case _:
+            index, field, value = {
+                "replayed": (1, "write_calls", 1),
+                "false_complete": (0, "stream_complete", True),
+                "approval": (0, "approval", "rejected"),
+                "read": (0, "read_count", 1),
+            }[fault]
+            runs[index][field] = value
+    _rehash(cases["restart"])
+    target = tmp_path / "summary.json"
+    target.write_text(json.dumps(report))
+    code, gate = _cli("gate", str(target))
+    assert code == 1 and not gate["candidate_passed"]
+
+
+def _rehash(case: Row) -> None:
+    value = ["goal-links.v1", case["id"], case["trial_id"], case["native_runs"]]
+    case["native_sha256"] = sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def test_legacy_goal_is_readable_but_lacks_native_evidence(candidate: Path, tmp_path: Path) -> None:
+    """保留历史分母，不以旧的 32 位随机编号授予新版准入。"""
+    report = json.loads(candidate.read_text())
+    goal = report["steps"][0]["attribution"]
+    del goal["native_trace_version"]
+    for row, case in zip(goal["ledger"]["rows"], goal["cases"], strict=True):
+        row["trace_id"] = case["trace_id"] = row["trial_id"][:32]
+        del case["native_runs"], case["native_sha256"]
+        case.pop("native_status", None)
+    target = tmp_path / "summary.json"
+    target.write_text(json.dumps(report))
+    code, gate = _cli("gate", str(target))
+    assert code == 1 and "legacy_native_evidence_unavailable" in gate["quality_failures"]
+    assert json.loads(target.read_text())["steps"][0]["attribution"]["summary"]["eligible"] == 8
+
+
+def test_private_native_field_is_rejected_before_persistence(
+    candidate: Path, tmp_path: Path
+) -> None:
+    """即使摘要匹配，也禁止在运行明细里夹带原文。"""
+    goal = json.loads(candidate.read_text())["steps"][0]["attribution"]
+    for case in goal["cases"]:
+        case["trace"] = []
+    case = goal["cases"][0]
+    case["native_runs"][0]["stream"]["content"] = "sk-mock-private-note"
+    _rehash(case)
+    report = _inject(tmp_path, f"print({json.dumps(goal)!r})")
+    assert report["steps"][0]["attribution"]["summary"]["eligible"] == 0
+    assert "sk-mock-private-note" not in json.dumps(report)
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert "sk-mock-private-note" not in path.read_text()
