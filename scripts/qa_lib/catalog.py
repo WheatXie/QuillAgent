@@ -201,7 +201,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         title="运行轨迹",
         description="父子运行轨迹、整轮与子助手用量分账与流式落库一致",
         backend_tests=("backend/tests/test_run_traces.py",),
-        frontend_tests=("frontend/tests/runTrace.test.mjs",),
+        frontend_tests=("frontend/tests/runTrace.test.mjs", "frontend/tests/runControl.test.mjs"),
     ),
     ModuleSpec(
         name="studio",
