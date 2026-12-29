@@ -121,6 +121,7 @@ export function SlashMenu({
                 key={item.id}
                 id={`${optionIdPrefix}-${index}`}
                 role="option"
+                aria-label={[item.label, item.command, item.badge].filter(Boolean).join(" ")}
                 title={item.description}
                 aria-selected={isSelected}
                 data-index={index}

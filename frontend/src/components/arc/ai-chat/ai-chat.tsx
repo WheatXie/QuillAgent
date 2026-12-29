@@ -2131,6 +2131,7 @@ function ReplyView({
             live &&
             !reply.streamDone &&
             !waitingApproval &&
+            (reply.trace?.status !== "running" || reply.activity.length > 0) &&
             reply.connectionState !== "reconnecting"
           }
           onApprove={(approvalId, acceptedSteps) =>
