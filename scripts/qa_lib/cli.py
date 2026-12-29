@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from qa_lib.acceptance import acceptance
+from qa_lib.acceptance_report import format_text
 from qa_lib.assessment import format_assessment_text, load_assessment_matrix, review_assessment
 from qa_lib.attachments import read_attachments, verify_attachments
 from qa_lib.baselines import (
@@ -31,6 +33,7 @@ from qa_lib.recurrence import review_probes, trace_cases
 from qa_lib.runner import ExecutionPlan, SelectionRequest, build_plan, execute_plan, preview_plan
 
 SUBCOMMANDS = (
+    "acceptance",
     "badcases",
     "assessment",
     "attachments",
@@ -61,6 +64,7 @@ def _format_catalog_text() -> str:
         "  ./scripts/qa run --eval research-goal --strict  脚本演练与候选门禁",
         "  ./scripts/qa badcases [--case <id>]             查看失败历史，可按时间顺序重复 --summary",
         "  ./scripts/qa attachments <summary.json>         只读核验所选子集的附件一致性",
+        "  ./scripts/qa acceptance <summary.json> ...     按时间逐包只读验收全套离线证据，不授予产品资格",
         "  ./scripts/qa assessment [--summary <path>]      查看 21 项矩阵并分离清单与质量状态",
         "  ./scripts/qa gate <summary.json>                复核候选报告",
         "  ./scripts/qa run --check --build               单独运行静态门禁与前端 build",
@@ -183,6 +187,23 @@ def _badcase_args(p_cases: argparse.ArgumentParser) -> None:
     p_cases.add_argument("--json", action="store_true")
 
 
+def _evidence_args(sub: argparse._SubParsersAction) -> None:
+    p_attach = sub.add_parser("attachments", help="只读核验所选子集的附件一致性")
+    p_attach.add_argument("summary_path", type=Path)
+    p_attach.add_argument("--json", action="store_true", help="以 JSON 输出")
+
+    p_accept = sub.add_parser("acceptance", help="离线全套四项验收，退出 0 仅表示离线通过")
+    p_accept.add_argument(
+        "summaries", nargs="+", type=Path, help="按时间顺序给出完整包的 summary.json"
+    )
+    p_accept.add_argument("--json", action="store_true", help="以 JSON 输出全部判据与坏例索引")
+
+    p_assessment = sub.add_parser("assessment", help="只读复核模块矩阵与已有归档对比")
+    p_assessment.add_argument("--summary", dest="summary_path", type=Path)
+    p_assessment.add_argument("--baseline", type=Path, default=BASELINE_PATH)
+    p_assessment.add_argument("--json", action="store_true", help="以 JSON 输出")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = _PrivateParser(prog="./scripts/qa", description="QuillAgent 统一评测与回归入口")
     sub = parser.add_subparsers(dest="command")
@@ -199,14 +220,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     _badcase_args(sub.add_parser("badcases", help="按匿名案例复算失败历史"))
 
-    p_attach = sub.add_parser("attachments", help="只读核验所选子集的附件一致性")
-    p_attach.add_argument("summary_path", type=Path)
-    p_attach.add_argument("--json", action="store_true", help="以 JSON 输出")
-
-    p_assessment = sub.add_parser("assessment", help="只读复核模块矩阵与已有归档对比")
-    p_assessment.add_argument("--summary", dest="summary_path", type=Path)
-    p_assessment.add_argument("--baseline", type=Path, default=BASELINE_PATH)
-    p_assessment.add_argument("--json", action="store_true", help="以 JSON 输出")
+    _evidence_args(sub)
 
     p_gate = sub.add_parser("gate", help="只读重算 research-goal 候选准入")
     p_gate.add_argument("summary_path", type=Path)
@@ -375,6 +389,15 @@ def _handle_attachments(args: argparse.Namespace) -> int:
     return int(not result["consistent"])
 
 
+def _handle_acceptance(args: argparse.Namespace) -> int:
+    code, result = acceptance(args.summaries)
+    if args.json:
+        _print_json(result)
+    else:
+        print(format_text(result))
+    return code
+
+
 def _handle_assessment(args: argparse.Namespace) -> int:
     matrix = load_assessment_matrix()
     if args.summary_path is None:
@@ -538,6 +561,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(raw)
     handlers = {
         "badcases": lambda: _handle_badcases(args),
+        "acceptance": lambda: _handle_acceptance(args),
         "assessment": lambda: _handle_assessment(args),
         "list": lambda: _handle_list(bool(args.json)),
         "plan": lambda: _handle_plan_or_run(args, is_plan=True),
