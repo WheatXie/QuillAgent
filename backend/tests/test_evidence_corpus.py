@@ -1,3 +1,5 @@
+"""Offline contract tests for evidence-v4 corpus validation."""
+
 from __future__ import annotations
 
 import hashlib
@@ -44,15 +46,12 @@ def _paper(
     doi: str,
     filename: str,
     digest: str,
-    *,
-    split: str = "dev",
-    component: str = "component-a",
 ) -> dict[str, Any]:
     return {
         "paper_group_id": paper_id,
-        "evidence_component_id": component,
+        "evidence_component_id": "component-a",
         "study_family_id": paper_id,
-        "split": split,
+        "split": "dev",
         "title": title,
         "doi": doi,
         "published_at": "2024-01-01T00:00:00Z",
@@ -80,17 +79,12 @@ def _paper(
     }
 
 
-def _case(
-    case_id: str,
-    paper_ids: list[str],
-    *,
-    case_type: str = "single_paper",
-    split: str = "dev",
-    answerability: str = "answerable",
-    evidence: list[dict[str, Any]] | None = None,
-    absence_check: list[dict[str, Any]] | None = None,
-    numeric_assertions: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
+def _case(spec: dict[str, Any]) -> dict[str, Any]:
+    case_id = spec["case_id"]
+    paper_ids = spec["paper_ids"]
+    case_type = spec.get("case_type", "single_paper")
+    split = spec.get("split", "dev")
+    answerability = spec.get("answerability", "answerable")
     return {
         "case_id": case_id,
         "split": split,
@@ -105,9 +99,9 @@ def _case(
         ]
         if answerability == "answerable"
         else [],
-        "evidence": evidence or [],
-        "absence_check": absence_check or [],
-        "numeric_assertions": numeric_assertions or [],
+        "evidence": spec.get("evidence", []),
+        "absence_check": spec.get("absence_check", []),
+        "numeric_assertions": spec.get("numeric_assertions", []),
         "negative_control": case_type == "abstain",
     }
 
@@ -119,13 +113,27 @@ def _valid_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, Any]]:
     library.mkdir()
     papers = []
     for paper_id, title, doi, filename, text in [
-        ("EV4-P001", "First paper title", "10.5555/first", "first.pdf", "Fifteen samples were collected at four sites."),
-        ("EV4-P002", "Second paper title", "10.5555/second", "second.pdf", "The second paper reports a separate result."),
+        (
+            "EV4-P001",
+            "First paper title",
+            "10.5555/first",
+            "first.pdf",
+            "Fifteen samples were collected at four sites.",
+        ),
+        (
+            "EV4-P002",
+            "Second paper title",
+            "10.5555/second",
+            "second.pdf",
+            "The second paper reports a separate result.",
+        ),
     ]:
         digest, size = _write_pdf(library / filename, text)
         p = _paper(paper_id, title, doi, filename, digest)
         p["source_pdf"]["bytes"] = size
-        p["source_pdf"]["normalized_text_sha256"] = corpus.normalized_text_sha256(library / filename)
+        p["source_pdf"]["normalized_text_sha256"] = corpus.normalized_text_sha256(
+            library / filename
+        )
         papers.append(p)
 
     claim = {
@@ -137,38 +145,42 @@ def _valid_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, Any]]:
         "locator_quote": "Fifteen samples were collected",
     }
     rows = [
-        _case("EV4-D-001", ["EV4-P001"], evidence=[claim]),
+        _case({"case_id": "EV4-D-001", "paper_ids": ["EV4-P001"], "evidence": [claim]}),
         _case(
-            "EV4-D-002",
-            ["EV4-P001", "EV4-P002"],
-            case_type="cross_paper",
-            evidence=[
-                claim,
-                {
-                    "claim_id": "c2",
-                    "paper_group_id": "EV4-P002",
-                    "pdf_page": 1,
-                    "printed_page": "1",
-                    "section": "Abstract",
-                    "locator_quote": "The second paper reports a separate result",
-                },
-            ],
+            {
+                "case_id": "EV4-D-002",
+                "paper_ids": ["EV4-P001", "EV4-P002"],
+                "case_type": "cross_paper",
+                "evidence": [
+                    claim,
+                    {
+                        "claim_id": "c2",
+                        "paper_group_id": "EV4-P002",
+                        "pdf_page": 1,
+                        "printed_page": "1",
+                        "section": "Abstract",
+                        "locator_quote": "The second paper reports a separate result",
+                    },
+                ],
+            }
         ),
         _case(
-            "EV4-D-003",
-            ["EV4-P002"],
-            case_type="abstain",
-            answerability="abstain",
-            absence_check=[
-                {
-                    "paper_group_id": "EV4-P002",
-                    "pdf_page": 1,
-                    "section": "Abstract",
-                    "review_scope": "Abstract and Methods",
-                    "basis": "The requested intervention was not studied.",
-                    "locator_quote": "The second paper reports a separate result",
-                }
-            ],
+            {
+                "case_id": "EV4-D-003",
+                "paper_ids": ["EV4-P002"],
+                "case_type": "abstain",
+                "answerability": "abstain",
+                "absence_check": [
+                    {
+                        "paper_group_id": "EV4-P002",
+                        "pdf_page": 1,
+                        "section": "Abstract",
+                        "review_scope": "Abstract and Methods",
+                        "basis": "The requested intervention was not studied.",
+                        "locator_quote": "The second paper reports a separate result",
+                    }
+                ],
+            }
         ),
     ]
     manifest = {
@@ -190,9 +202,7 @@ def _valid_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, Any]]:
             "encoding": "UTF-8",
             "hash_algorithm": "SHA-256",
         },
-        "sources": {
-            "annotations": {"status": "not_separately_licensed", "license_id": None}
-        },
+        "sources": {"annotations": {"status": "not_separately_licensed", "license_id": None}},
     }
     (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
     (data_dir / "dev.jsonl").write_text(
@@ -206,6 +216,7 @@ def _valid_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, Any]]:
 def test_offline_validation_checks_pdfs_cases_and_redacted_model_projection(
     tmp_path: Path,
 ) -> None:
+    """Check PDF bytes, case evidence, and the redacted model projection."""
     data_dir, library, manifest = _valid_fixture(tmp_path)
 
     report = corpus.validate_dataset(data_dir, library)
@@ -237,12 +248,11 @@ def test_offline_validation_checks_pdfs_cases_and_redacted_model_projection(
 
 
 def test_legacy_manifest_doi_or_normalized_title_overlap_is_rejected(tmp_path: Path) -> None:
-    data_dir, library, manifest = _valid_fixture(tmp_path)
+    """Reject historical DOI and normalized-title overlap."""
+    data_dir, library, _manifest = _valid_fixture(tmp_path)
     legacy_path = tmp_path / "legacy.json"
     legacy_path.write_text(
-        json.dumps(
-            [{"doi": "https://doi.org/10.5555/FIRST", "title": "An unrelated title"}]
-        ),
+        json.dumps([{"doi": "https://doi.org/10.5555/FIRST", "title": "An unrelated title"}]),
         encoding="utf-8",
     )
 
@@ -251,6 +261,7 @@ def test_legacy_manifest_doi_or_normalized_title_overlap_is_rejected(tmp_path: P
 
 
 def test_normalized_text_hash_is_separate_and_mismatch_is_rejected(tmp_path: Path) -> None:
+    """Reject a normalized-text digest mismatch separately from PDF bytes."""
     data_dir, library, manifest = _valid_fixture(tmp_path)
     assert corpus.validate_dataset(data_dir, library)["pdf_present_count"] == 2
 
@@ -261,11 +272,10 @@ def test_normalized_text_hash_is_separate_and_mismatch_is_rejected(tmp_path: Pat
 
 
 def test_cross_split_component_and_unresolvable_locator_are_rejected(tmp_path: Path) -> None:
+    """Reject cross-split evidence components and invalid page locators."""
     data_dir, library, manifest = _valid_fixture(tmp_path)
     manifest["papers"][1]["split"] = "holdout"
-    manifest["papers"][1]["evidence_component_id"] = manifest["papers"][0][
-        "evidence_component_id"
-    ]
+    manifest["papers"][1]["evidence_component_id"] = manifest["papers"][0]["evidence_component_id"]
     (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
     (data_dir / "dev.jsonl").write_text("", encoding="utf-8")
     (data_dir / "holdout.jsonl").write_text("", encoding="utf-8")
@@ -276,18 +286,20 @@ def test_cross_split_component_and_unresolvable_locator_are_rejected(tmp_path: P
     manifest["papers"][1]["evidence_component_id"] = "component-b"
     (data_dir / "papers.json").write_text(json.dumps(manifest), encoding="utf-8")
     bad_case = _case(
-        "EV4-D-004",
-        ["EV4-P001"],
-        evidence=[
-            {
-                "claim_id": "c1",
-                "paper_group_id": "EV4-P001",
-                "pdf_page": 1,
-                "printed_page": "1",
-                "section": "Abstract",
-                "locator_quote": "phrase that is not on the page",
-            }
-        ],
+        {
+            "case_id": "EV4-D-004",
+            "paper_ids": ["EV4-P001"],
+            "evidence": [
+                {
+                    "claim_id": "c1",
+                    "paper_group_id": "EV4-P001",
+                    "pdf_page": 1,
+                    "printed_page": "1",
+                    "section": "Abstract",
+                    "locator_quote": "phrase that is not on the page",
+                }
+            ],
+        }
     )
     (data_dir / "dev.jsonl").write_text(json.dumps(bad_case) + "\n", encoding="utf-8")
     with pytest.raises(corpus.CorpusValidationError, match="locator quote not found"):
@@ -295,6 +307,7 @@ def test_cross_split_component_and_unresolvable_locator_are_rejected(tmp_path: P
 
 
 def test_target_size_policy_is_enforced_when_requested(tmp_path: Path) -> None:
+    """Enforce the candidate minimum only when target-size validation is enabled."""
     data_dir, library, _manifest = _valid_fixture(tmp_path)
 
     with pytest.raises(corpus.CorpusValidationError, match="requires at least 24 papers"):
@@ -302,6 +315,7 @@ def test_target_size_policy_is_enforced_when_requested(tmp_path: Path) -> None:
 
 
 def test_answerable_case_requires_evidence_for_every_atomic_claim(tmp_path: Path) -> None:
+    """Require evidence coverage for every atomic claim in an answer."""
     data_dir, library, _manifest = _valid_fixture(tmp_path)
     rows = [json.loads(line) for line in (data_dir / "dev.jsonl").read_text().splitlines()]
     rows[0]["atomic_claims"].append({"claim_id": "c2", "text_en": "An ungrounded extra claim."})
