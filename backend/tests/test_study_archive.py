@@ -383,6 +383,17 @@ def test_review_clues_do_not_automatically_remove_backend_facts() -> None:
         "点开",
         "视觉外观",
     )
+    terms += (
+        "网页遮罩",
+        "阅读区边界",
+        "按需加载",
+        "亮暗模式",
+        "选择区",
+        "外观",
+        "缩略图",
+        "配色",
+        "切换主题",
+    )
     rows = [f"{term}对应的后台证据仍需核验。" for term in terms]
     html, ledger = archive.project(
         {"agent": "<h1>甲</h1>" + "".join(f"<p>{row}</p>" for row in rows)}
@@ -433,6 +444,15 @@ def test_reviewed_omission_binds_only_one_plain_paragraph() -> None:
         '<p>首屏<span onclick="x">交互</span></p>',
         '<p>首屏<i style="width:30%"></i></p>',
         "<details><p>首屏</p></details>",
+        "<details><summary>问题</summary><p>首屏</p></details>",
+        "<details open><summary>题</summary><p>事实</p><p>首屏</p></details>",
+        "<details><summary> </summary><p>事实</p><p>首屏</p></details>",
+        '<details><summary>题</summary><p id="k">事实</p><p>首屏</p></details>',
+        "<details><summary>题</summary><p>事实<button>交互</button></p><p>首屏</p></details>",
+        "<details><summary>题</summary><p>正文</p><details><summary>题</summary><p>正文</p><p>首屏</p></details></details>",
+        '<p>配色<a href="javascript:bad">引用</a></p>',
+        '<p>配色<a href="http://example.invalid/">引用</a></p>',
+        '<p>配色<a href="https://example.invalid/" target="_blank">引用</a></p>',
         "<table><tr><td><p>首屏</p></td></tr></table>",
     ],
 )
@@ -445,3 +465,36 @@ def test_omit_rejects_unreviewed_or_structured_elements(fragment: str) -> None:
     binding = {key: row[key] for key in ("article", "seq", "anchor")}
     with pytest.raises(ValueError, match="edit"):
         archive.project(pages, edits=[{**binding, "omit": "frontend"}])
+
+
+def test_omit_only_reviewed_fold_tail_with_external_reference() -> None:
+    """折叠题仅允许省略末段，外部链接保持惰性，样本、正文和替换权限不变。"""
+    source = (
+        "<h1>标题</h1><details>\n<summary>如何读取？</summary>"
+        "<p>按需加载是服务契约。</p>"
+        '<p>配色参考<a href="https://example.invalid/path#sample">对照产品</a></p>\n</details>'
+    )
+    pages = {"agent": source}
+    html, ledger = archive.project(pages)
+    first, last = ledger["edits"][-2:]
+    assert not first["omittable"] and last["omittable"] and not last["editable"]
+    assert "对照产品" in html and "example.invalid" not in html + str(ledger)
+    binding = {k: last[k] for k in ("article", "seq", "anchor")}
+    edited, after = archive.project(pages, edits=[binding | {"omit": "frontend"}])
+    assert "按需加载是服务契约" in edited and "如何读取？" in edited
+    assert "对照产品" not in edited and after["excluded"][0]["seq"] == last["seq"]
+    with pytest.raises(ValueError, match="edit"):
+        archive.project(pages, edits=[binding | {"text": "替换"}])
+    _, qa = archive.project({"qa": source})
+    assert not any(r["omittable"] for r in qa["edits"])
+
+
+def test_omit_fold_tail_must_leave_visible_body_after_filters() -> None:
+    """其他段若已被自动过滤删空，不能继续排除最后一段。"""
+    pages = {
+        "agent": "<h1>题</h1><details><summary>问</summary><p>点击面板。</p><p>配色。</p></details>"
+    }
+    _, ledger = archive.project(pages)
+    binding = {k: ledger["edits"][-1][k] for k in ("article", "seq", "anchor")}
+    with pytest.raises(ValueError, match="edit"):
+        archive.project(pages, edits=[binding | {"omit": "frontend"}])

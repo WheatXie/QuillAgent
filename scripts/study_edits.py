@@ -240,12 +240,29 @@ def _paragraphs(node: "Node") -> set[int]:
     """只沿普通正文容器查找段落，避免进入样本、表格或交互区域。"""
     if node.tag == "p":
         return {node.seq}
+    if node.tag == "details":
+        return _fold_tail(node)
     if node.tag not in CONTAINERS or any(
         k.startswith("on") or k in {"role", "contenteditable", "tabindex", "data-panel"}
         for k in node.attrs
     ):
         return set()
     return {seq for child in node.children for seq in _paragraphs(child)}
+
+
+def _fold_tail(node: "Node") -> set[int]:
+    """普通折叠题仅开放末段，QA 样本在解析时已清空题干与正文。"""
+    parts = [c for c in node.children if c.tag or c.text.strip()]
+    if (
+        node.attrs
+        or len(parts) < 3
+        or parts[0].tag != "summary"
+        or any(c.tag != "p" for c in parts[1:])
+        or any(not _plain(c) or not c.plain() for c in parts)
+        or any(policy.reason(c.plain()) for c in parts[:-1])
+    ):
+        return set()
+    return {parts[-1].seq}
 
 
 def _plain(node: "Node") -> bool:
@@ -256,7 +273,11 @@ def _plain(node: "Node") -> bool:
         allowed = {"class", "title", "style"}
         if child.tag == "a":
             allowed.add("href")
-            if ":" in child.attrs.get("href", ""):
+            href = child.attrs.get("href", "")
+            if ":" in href and not (
+                child.attrs.keys() == {"href"}
+                and re.fullmatch(r"https://[a-z0-9.-]+(?:[/?#][^\s\\]*)?", href, re.I)
+            ):
                 return False
         if child.attrs.keys() - allowed or (child.tag == "i" and "style" in child.attrs):
             return False

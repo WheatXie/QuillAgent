@@ -131,7 +131,8 @@ def control(tag: str, attrs: dict[str, str]) -> dict[str, str | None]:
 REVIEW = re.compile(
     r"前端|界面|按钮|布局|鼠标|点击|拖动|拖拽|快捷键|右上角|面板|侧栏|手绘|排版|样式|工具栏|双击|"
     r"首屏|气泡|动画|渲染|亮色|字号|工作台|动效|画布|图标|标签页|视觉提示|悬停|接管状态|滚动|"
-    r"打开页面|点开|视觉外观|OpenUI|\b(?:ui|javascript|html)\b",
+    r"网页遮罩|阅读区边界|按需加载|亮暗模式|选择区|外观|缩略图|配色|切换主题|"
+    r"打开页面|点开|OpenUI|\b(?:ui|javascript|html)\b",
     re.I,
 )
 PERCENT = r"(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)"
