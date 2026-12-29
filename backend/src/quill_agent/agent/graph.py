@@ -715,7 +715,10 @@ def _prepare_context_node(state: AgentState) -> AgentState:
 
 
 def _project(
-    state: AgentState, messages: list[ToolChatMessage], trigger: int
+    state: AgentState,
+    messages: list[ToolChatMessage],
+    trigger: int,
+    instructions: Sequence[str] = (),
 ) -> context_window.Window:
     return context_window.compact_window(
         messages,
@@ -729,6 +732,7 @@ def _project(
         expanded=bool(state.get("expanded_context")),
         only_file_id=state.get("file_id") if state.get("scope") == "file" else None,
         queries=_search_queries(messages),
+        instructions=instructions,
     )
 
 
@@ -753,7 +757,7 @@ def _model_view(
         )
     for text in instructions:
         call_messages.append({"role": "user", "content": text})
-    window = _project(state, call_messages, TOOL_VIEW_CHARS)
+    window = _project(state, call_messages, TOOL_VIEW_CHARS, instructions)
     if not state.get("step_count") or window.state["summaries"]:
         return window
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))

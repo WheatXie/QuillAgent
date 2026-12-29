@@ -15,9 +15,11 @@ from quill_agent.agent.compression import (
     NEIGHBOR_CHARS,
     TOOL_CONTEXT_COMPRESS_CHARS,
     evidence_excerpt,
+    focus_terms,
     split_evidence_sections,
 )
 from quill_agent.agent.context_view import TOOL_VIEW_CHARS
+from quill_agent.agent.retrieval import extract_terms
 from quill_agent.agent.tools import EvidenceRegistry, ToolContext
 from quill_agent.db.models import File
 from quill_agent.errors import ApiError, ErrorCode
@@ -183,7 +185,36 @@ class _Projection:
                 lines[lines.index(old)] = current
         return {**item, "content": "\n".join(lines)}
 
-    def summary(self, key: str, body: str, query: str, *, minimal: bool) -> str:
+    def refocus(
+        self,
+        messages: Sequence[ToolChatMessage],
+        view: list[ToolChatMessage],
+        folded: Mapping[str, int],
+        instructions: Sequence[str],
+        budget: int,
+    ) -> None:
+        """仅重选已折叠的请求副本，断点仍复用原问题的摘要和游标。"""
+        topics = focus_terms(self.question, instructions)
+        if not topics:
+            return
+        remaining = budget - message_chars(view)
+        for key, index in folded.items():
+            item = messages[index]
+            body = item.get("content") or ""
+            if body.endswith(COMPRESSED_MARKER):
+                raise ApiError(ErrorCode.CONTEXT_LOST)
+            tokens = set(extract_terms(body))
+            focus = next((terms for terms in topics if terms & tokens), None)
+            if not focus:
+                continue
+            summary = self.summary(key, body, minimal=False, focus=focus)
+            candidate: ToolChatMessage = {**item, "content": summary}
+            growth = message_chars([candidate]) - message_chars([view[index]])
+            if growth <= remaining and len(summary) < len(body):
+                view[index] = candidate
+                remaining -= growth
+
+    def summary(self, key: str, body: str, *, minimal: bool, focus: set[str] | None = None) -> str:
         """指针由登记表构造，正文中的仿造证据抬头不能成为依据。"""
         text, separator, footer = body.partition(_FOOTER)
         sections = split_evidence_sections(text)
@@ -194,13 +225,16 @@ class _Projection:
             or [header[1 : header.index("]")] for header, _ in sections] != ids
         ):
             raise ApiError(ErrorCode.CONTEXT_LOST)
+        query = self.queries.get(key, "")
         rendered = []
         for eid, (header, content) in zip(ids, sections, strict=True):
             pointer = _pointer(self.registry, eid, self.only_file_id)
             rendered.extend((header, pointer))
             limit = EXPANDED_NEIGHBOR_CHARS if self.expanded else NEIGHBOR_CHARS
             excerpt = (
-                "" if minimal else evidence_excerpt(content, self.question + " " + query, limit)
+                ""
+                if minimal
+                else evidence_excerpt(content, self.question + " " + query, limit, focus)
             )
             if excerpt:
                 rendered.append(excerpt)
@@ -224,6 +258,7 @@ def compact_window(  # noqa: PLR0913 纯函数显式提供预算与本次任务�
     only_file_id: str | None = None,
     expanded: bool = False,
     queries: Mapping[str, str] | None = None,
+    instructions: Sequence[str] = (),
 ) -> Window:
     """两次有界处理。先处理早期观察，仍超硬上限才处理尾批，绝不滚动改写已有摘要。"""
     if any("image_png_base64" in message for message in messages):
@@ -247,6 +282,10 @@ def compact_window(  # noqa: PLR0913 纯函数显式提供预算与本次任务�
         _fold(view, indices, summaries, projection, minimal=True)
         if message_chars(view) > budget:
             raise ApiError(ErrorCode.CONTEXT_FULL)
+    if summaries and instructions:
+        projection.refocus(
+            messages, view, {key: indices[key] for key in summaries}, instructions, budget
+        )
     return Window(view, {"summaries": summaries, "tail_start": tail}, len(summaries) != initial)
 
 
@@ -268,7 +307,7 @@ def _fold(
             or len(body) <= COMPRESS_TOOL_MIN_CHARS
         ):
             continue
-        summary = projection.summary(key, body, projection.queries.get(key, ""), minimal=minimal)
+        summary = projection.summary(key, body, minimal=minimal)
         if len(summary) < len(body):
             summaries[key] = summary
             view[index] = {**message, "content": summary}
