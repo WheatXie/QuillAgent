@@ -70,13 +70,19 @@ def test_cancel():
 @pytest.mark.parametrize("arm", ["on", "off"])
 @pytest.mark.parametrize(
     ("text", "state"),
-    [("静默等待", "running"), ("JSON 比较", "done"), ("连接断开", "running"), ("进入终态", "done")],
+    [
+        ("静默等待", "running"),
+        ("JSON 比较", "running"),
+        ("连接断开", "running"),
+        ("进入终态", "done"),
+    ],
 )
 def test_clock(arm: str, text: str, state: str):
     """活动、断连、完成后均观察生产者。"""
     packet = _sample(heartbeat, text, arm)
     signals = packet["signals"]
     assert signals["terminal_state"] == state and not signals["cancelled"]
+    assert signals["cleanup_state"] == "done"
     assert signals["heartbeat_count"] == int(arm == "on" and text != "进入终态")
     assert signals["business_json_changes"] == 0 and packet["status"] == "passed"
 
