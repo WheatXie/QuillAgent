@@ -186,6 +186,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         frontend_tests=(
             "frontend/tests/panel-modules.test.mjs",
             "frontend/tests/chatHub.test.mjs",
+            "frontend/tests/mcp.test.mjs",
             "frontend/tests/memoryReview.test.mjs",
         ),
     ),
