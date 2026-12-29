@@ -173,6 +173,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", type=Path, default=DEFAULT_QA_OUT_ROOT, help="查找最新报告的目录"
     )
     p_cmp.add_argument("--baseline", type=Path, default=BASELINE_PATH, help="基线 JSON 路径")
+    p_cmp.add_argument(
+        "--strict", action="store_true", help="严格检查所选历史基线，不授予产品准入资格"
+    )
     p_cmp.add_argument("--json", action="store_true", help="以 JSON 输出")
     return parser
 
@@ -292,12 +295,12 @@ def _handle_compare(args: argparse.Namespace) -> int:
         return 2
     run_summary = json.loads(target.read_text(encoding="utf-8"))
     baselines = load_baselines(args.baseline)
-    result = compare_run_to_baselines(run_summary, baselines)
+    result = compare_run_to_baselines(run_summary, baselines, strict=args.strict)
     if args.json:
         _print_json(result)
     else:
         print(format_comparison_text(result))
-    return 0
+    return 1 if args.strict and not result["gate"]["archive_passed"] else 0
 
 
 def _handle_history(args: argparse.Namespace) -> int:

@@ -468,3 +468,176 @@ def test_rag_replay_metrics_and_tamper_check(target: str, tmp_path: Path) -> Non
         path.write_bytes(original + b" ")
         assert subprocess.run(cmd, check=False, capture_output=True).returncode != 0
         path.write_bytes(original)
+
+
+def _archive_step(baseline_id: str) -> dict[str, Any]:
+    entry = next(e for e in load_baselines()["entries"] if e["id"] == baseline_id)
+    return {
+        "name": f"eval:{entry['eval_target']}",
+        "kind": "offline_eval",
+        "status": "passed",
+        "baseline_id": baseline_id,
+        "comparability_key": entry["scope"]["comparability_key"],
+        "metrics": [
+            {
+                "key": m["key"],
+                "unit": m["unit"],
+                "value": m["current"],
+                "denominator": m.get("denominator"),
+            }
+            for m in entry["metrics"]
+        ],
+    }
+
+
+def test_strict_archive_scope_is_not_product_eligibility(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """两组 RAG 全部 26 指标通过仅表示归档复算通过。"""
+    steps = [_archive_step(bid) for bid in ("rag-scifact-v1", "rag-transfer-v1")]
+    path = tmp_path / "summary.json"
+    path.write_text(json.dumps({"status": "passed", "steps": steps}))
+    cmd = ["compare", str(path), "--json"]
+    assert qa_main(cmd) == 0
+    viewed = json.loads(capsys.readouterr().out)
+    assert set(viewed) == {"comparisons", "skipped", "run_id", "git_commit"}
+    assert sum(len(c["metrics"]) for c in viewed["comparisons"]) == 26
+    assert qa_main([*cmd, "--strict"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result.pop("gate") == {"archive_passed": True, "product_eligible": False, "failures": []}
+    assert result == viewed
+    assert qa_main(["compare", str(path), "--strict"]) == 0
+    assert "不授予产品准入资格" in capsys.readouterr().out
+
+
+def test_strict_blocks_both_directions_even_below_display_precision(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """小于展示精度的回退也必须阻断。"""
+    step = _archive_step("memory-paired-v1")
+    values = {m["key"]: m for m in step["metrics"]}
+    values["fp"]["value"] = 1
+    values["f1"]["value"] = 0.629629
+    path = tmp_path / "summary.json"
+    path.write_text(json.dumps({"status": "passed", "steps": [step]}))
+    cmd = ["compare", str(path), "--json"]
+    assert qa_main(cmd) == 0
+    assert "gate" not in json.loads(capsys.readouterr().out)
+    assert qa_main([*cmd, "--strict"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert not result["gate"]["archive_passed"]
+    rows = result["comparisons"][0]["metrics"]
+    assert {m["key"] for m in rows if m["verdict"] == "regressed"} == {"fp", "f1"}
+    assert len(result["gate"]["failures"]) == 2
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"baseline_id": "unknown"},
+        {"status": "failed"},
+        {"status": "skipped"},
+        {"counts": {"passed": 1, "failed": 0, "errors": 0, "skipped": 1}},
+        {"comparability_key": "other"},
+    ],
+)
+def test_strict_rejects_invalid_step(patch: dict[str, Any]) -> None:
+    """不因同时存在有效步骤而忽略其他步骤的异常。"""
+    steps = [_archive_step("industry-v1"), _archive_step("memory-paired-v1") | patch]
+    result = compare_run_to_baselines(
+        {"status": "passed", "steps": steps}, load_baselines(), strict=True
+    )
+    assert not result["gate"]["archive_passed"]
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "empty",
+        "duplicate_step",
+        "duplicate_base",
+        "partial",
+        "count_mismatch",
+        "missing_scope",
+    ],
+)
+def test_strict_rejects_incomplete_run(defect: str) -> None:
+    """未完成、重复或总数有误的报告不可过门禁。"""
+    step = _archive_step("memory-paired-v1")
+    summary = {"status": "passed", "steps": [step]}
+    data = load_baselines()
+    base = next(e for e in data["entries"] if e["id"] == step["baseline_id"])
+    match defect:
+        case "empty":
+            summary["steps"] = []
+        case "duplicate_step":
+            summary["steps"].append(step)
+        case "duplicate_base":
+            data["entries"].append(base)
+        case "partial":
+            summary["status"] = "partial"
+        case "count_mismatch":
+            summary["totals"] = {"passed": 2, "failed": 0, "errors": 0, "skipped": 0}
+        case "missing_scope":
+            step["comparability_key"] = base["scope"]["comparability_key"] = ""
+    result = compare_run_to_baselines(summary, data, strict=True)
+    assert not result["gate"]["archive_passed"]
+
+
+@pytest.mark.parametrize("defect", ["missing", "extra", "duplicate", "empty"])
+def test_strict_requires_exact_metric_set(defect: str) -> None:
+    """每个所选基线的指标都须一一匹配。"""
+    step = _archive_step("memory-paired-v1")
+    data = load_baselines()
+    metrics = step["metrics"]
+    match defect:
+        case "missing":
+            metrics.pop()
+        case "extra":
+            metrics.append(dict(metrics[0], key="unknown"))
+        case "duplicate":
+            metrics.append(metrics[0])
+        case "empty":
+            metrics.clear()
+            next(e for e in data["entries"] if e["id"] == step["baseline_id"])["metrics"].clear()
+    result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
+    assert not result["gate"]["archive_passed"]
+
+
+@pytest.mark.parametrize(
+    ("baseline", "current"),
+    [
+        ({}, {"unit": "ms"}),
+        ({}, {"denominator": 99}),
+        ({"denominator": None}, {"denominator": None}),
+        ({"denominator": True}, {"denominator": True}),
+        ({"direction": "unknown"}, {}),
+        ({}, {"value": float("nan")}),
+        ({"current": float("inf")}, {}),
+        ({}, {"value": True}),
+    ],
+)
+def test_strict_excludes_invalid_metrics_from_deltas(
+    baseline: dict[str, Any], current: dict[str, Any]
+) -> None:
+    """不可比或非有限值不得参与计算或污染输出 JSON。"""
+    step = _archive_step("memory-paired-v1")
+    data = load_baselines()
+    base = next(e for e in data["entries"] if e["id"] == step["baseline_id"])
+    base["metrics"][0].update(baseline)
+    step["metrics"][0].update(current)
+    result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
+    assert result["gate"]["failures"] and not result["gate"]["archive_passed"]
+    assert "delta" not in result["comparisons"][0]["metrics"][0]
+    json.dumps(result, allow_nan=False)
+
+
+def test_strict_requires_all_controls_even_if_baseline_also_missed_one() -> None:
+    """历史漏检不能降低新报告的负控要求。"""
+    step = _archive_step("agent-state-v1")
+    data = load_baselines()
+    base = next(e for e in data["entries"] if e["id"] == step["baseline_id"])
+    next(m for m in base["metrics"] if m["key"] == "caught")["current"] = 3
+    next(m for m in step["metrics"] if m["key"] == "caught")["value"] = 3
+    result = compare_run_to_baselines({"status": "passed", "steps": [step]}, data, strict=True)
+    assert any("负控" in reason and "3/4" in reason for reason in result["gate"]["failures"])

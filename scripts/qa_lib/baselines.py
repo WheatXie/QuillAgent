@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from qa_lib.archive_gate import archive_verdict, check_keys, check_run, metric_error
 from qa_lib.catalog import BASELINE_PATH, DEFAULT_QA_OUT_ROOT
 from qa_lib.parsers import format_denominator
 
@@ -27,9 +28,9 @@ def find_latest_summary(out_root: Path = DEFAULT_QA_OUT_ROOT) -> Path | None:
     return candidates[0] if candidates else None
 
 
-def _judge_delta(delta: float, direction: str) -> str:
+def _judge_delta(delta: float, direction: str, strict: bool) -> str:
     """按指标方向判定变好、持平、退步或中性变化。"""
-    if abs(delta) < 1e-9:
+    if delta == 0 or (not strict and abs(delta) < 1e-9):
         return "unchanged"
     if direction == "higher_is_better":
         return "improved" if delta > 0 else "regressed"
@@ -41,6 +42,7 @@ def _judge_delta(delta: float, direction: str) -> str:
 def _compare_metric_lists(
     baseline_entry: dict[str, Any],
     new_metrics: list[dict[str, Any]],
+    strict: bool,
 ) -> list[dict[str, Any]]:
     """逐项比对同口径下的指标值、单位与分母。"""
     by_key = {m["key"]: m for m in new_metrics if "key" in m}
@@ -50,6 +52,11 @@ def _compare_metric_lists(
         if key not in by_key:
             continue
         cur = by_key[key]
+        if strict and (error := metric_error(base_m, cur)):
+            rows.append(
+                {"key": key, "label": base_m["label"], "comparable": False, "reason": error}
+            )
+            continue
         unit_ok = cur.get("unit") == base_m.get("unit")
         denom_ok = cur.get("denominator") == base_m.get("denominator")
         if not (unit_ok and denom_ok):
@@ -65,9 +72,9 @@ def _compare_metric_lists(
                 }
             )
             continue
-        base_val = float(base_m["current"])
-        new_val = float(cur["value"])
-        delta = round(new_val - base_val, 4)
+        base_val = base_m["current"] if strict else float(base_m["current"])
+        new_val = cur["value"] if strict else float(cur["value"])
+        delta = new_val - base_val if strict else round(new_val - base_val, 4)
         rows.append(
             {
                 "key": key,
@@ -79,7 +86,7 @@ def _compare_metric_lists(
                 "unit": base_m["unit"],
                 "denominator": base_m.get("denominator"),
                 "direction": base_m["direction"],
-                "verdict": _judge_delta(delta, base_m["direction"]),
+                "verdict": _judge_delta(delta, base_m["direction"], strict),
             }
         )
     return rows
@@ -88,8 +95,11 @@ def _compare_metric_lists(
 def compare_run_to_baselines(
     run_summary: dict[str, Any],
     baselines: dict[str, Any],
+    *,
+    strict: bool = False,
 ) -> dict[str, Any]:
     """对比一次 QA 运行报告与归档基线，严格按 comparability_key 拦截跨口径涨幅。"""
+    failures = check_run(run_summary, baselines.get("entries", [])) if strict else []
     by_id = {entry["id"]: entry for entry in baselines.get("entries", [])}
     comparisons: list[dict[str, Any]] = []
     skipped_items: list[dict[str, str]] = []
@@ -106,6 +116,8 @@ def compare_run_to_baselines(
             )
             continue
         base_entry = by_id[bid]
+        if strict:
+            failures.extend(check_keys(base_entry, step))
         base_key = base_entry["scope"]["comparability_key"]
         run_key = step.get("comparability_key")
         if run_key != base_key:
@@ -121,7 +133,7 @@ def compare_run_to_baselines(
                 }
             )
             continue
-        metric_rows = _compare_metric_lists(base_entry, step.get("metrics", []))
+        metric_rows = _compare_metric_lists(base_entry, step.get("metrics", []), strict)
         comparisons.append(
             {
                 "baseline_id": bid,
@@ -134,12 +146,15 @@ def compare_run_to_baselines(
             }
         )
 
-    return {
+    result = {
         "run_id": run_summary.get("run_id"),
         "git_commit": run_summary.get("git", {}).get("commit"),
         "comparisons": comparisons,
         "skipped": skipped_items,
     }
+    if strict:
+        result["gate"] = archive_verdict(comparisons, failures)
+    return result
 
 
 def format_history_text(baselines: dict[str, Any], filter_id: str | None = None) -> str:
@@ -199,4 +214,8 @@ def format_comparison_text(result: dict[str, Any]) -> str:
             )
     for skip in result["skipped"]:
         lines.append(f"- [跳过] {skip['target']}: {skip['reason']}")
+    if gate := result.get("gate"):
+        verdict = "通过" if gate["archive_passed"] else "失败"
+        lines.append(f"所选归档复算门禁{verdict}，不授予产品准入资格。")
+        lines.extend(f"- {reason}" for reason in gate["failures"])
     return "\n".join(lines)
