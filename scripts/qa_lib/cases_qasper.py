@@ -69,7 +69,22 @@ def _verify_report(report: Row, snapshot: Row) -> None:
         raise ValueError("QASPER snapshot case denominator mismatch")
 
 
-def _snapshot(report: Row) -> Row:
+def verified_snapshot(report: Row) -> Row:
+    """Require the same closed frozen report for metric extraction and case projection."""
+    require(
+        set(report)
+        == {
+            "source",
+            "snapshot_sha256",
+            "dataset",
+            "coverage",
+            "metrics",
+            "budget",
+            "recomputed",
+            "raw_source_required",
+        }
+    )
+    require(report["recomputed"] is True and report["raw_source_required"] is False)
     require(report.get("source") == "frozen_replay")
     snapshot = _load_pinned_snapshot()
     _verify_report(report, snapshot)
@@ -144,7 +159,7 @@ def _variant_group(snapshot: Row, arm: str) -> Group:
 
 
 def _qasper(report: Row) -> list[Group]:
-    snapshot = _snapshot(report)
+    snapshot = verified_snapshot(report)
     ledgers = snapshot.get("case_ledgers")
     if not isinstance(ledgers, dict) or set(ledgers) != {"body", "section_context"}:
         raise ValueError("QASPER snapshot ledgers are missing")

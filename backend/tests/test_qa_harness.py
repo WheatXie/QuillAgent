@@ -393,6 +393,13 @@ def test_qasper_replay_metrics_match_local_execution_baseline() -> None:
     payload = json.loads(raw.stdout)
     assert payload["source"] == "frozen_replay"
     parsed = parse_eval_metrics(spec.parser_key, payload)
+    for override in (
+        {"source": "local_execution"},
+        {"snapshot_sha256": "0" * 64},
+        {"unregistered": "private-control"},
+        {"recomputed": False},
+    ):
+        assert parse_eval_metrics(spec.parser_key, payload | override) == []
     baseline = next(e for e in load_baselines()["entries"] if e["id"] == spec.baseline_id)
     assert [(m["key"], m["value"], m["unit"], m["denominator"]) for m in parsed] == [
         (m["key"], m["current"], m["unit"], m["denominator"]) for m in baseline["metrics"]

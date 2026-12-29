@@ -10,8 +10,13 @@ import argparse
 import gzip
 import hashlib
 import importlib.util
+import io
 import json
+import math
+import os
 import random
+import re
+import secrets
 import sys
 import tarfile
 import time
@@ -24,9 +29,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL_PATH = ROOT / "eval" / "datasets" / "qasper-evidence.v1.protocol.json"
 SNAPSHOT_PATH = ROOT / "eval" / "baselines" / "qasper-evidence.v1.json.gz"
-CACHE_DIR = Path("/Users/melonte/.local/share/folio/evals/qasper")
-ARCHIVE_PATH = CACHE_DIR / "qasper-train-dev-v0.3.tgz"
-DATA_PATH = CACHE_DIR / "qasper-dev-v0.3.json"
+CACHE_DIR = Path.home() / ".local/share/folio/evals/qasper"
+PROTOCOL_SHA = "2fd5c86af68c0388027d02e17e47db8e0adf2356b9d7bb088257e5756b5e1321"
+SNAPSHOT_SHA = "a79c6ebb2f47ac393fbaae142e3f980a29965fe3037fb1206036785c3d84f6f3"
 
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "backend" / "src")]
 import case_ledger  # noqa: E402
@@ -174,16 +179,23 @@ def _sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _protocol() -> dict[str, Any]:
+    raw = PROTOCOL_PATH.read_bytes()
+    if _sha256(raw) != PROTOCOL_SHA:
+        raise ValueError("QASPER protocol hash mismatch")
+    return json.loads(raw)
+
+
 def _load_locked_source(cache_dir: Path) -> tuple[dict[str, Any], str]:
     """Read only the pinned dev member from the verified official archive."""
-    protocol = json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
+    protocol = _protocol()
     archive_path = cache_dir / "qasper-train-dev-v0.3.tgz"
     if not archive_path.is_file():
-        raise FileNotFoundError(f"missing official QASPER archive in {cache_dir}")
+        raise FileNotFoundError("missing official QASPER archive")
     archive_bytes = archive_path.read_bytes()
     if _sha256(archive_bytes) != protocol["source"]["archive_sha256"]:
         raise ValueError("official QASPER archive SHA-256 mismatch")
-    with tarfile.open(archive_path, mode="r:gz") as archive:
+    with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:gz") as archive:
         member = archive.extractfile(protocol["source"]["selected_member"])
         if member is None:
             raise ValueError("pinned QASPER dev member is missing")
@@ -391,8 +403,7 @@ def _make_ledger(cases: Sequence[Mapping[str, Any]], arm: str, dataset_sha: str)
 def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
     """Execute both locked BM25 variants against the official dev split once."""
     started = time.perf_counter()
-    protocol = json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
-    protocol_bytes = PROTOCOL_PATH.read_bytes()
+    protocol = _protocol()
     data, data_sha = _load_locked_source(cache_dir)
     if len(data) != protocol["selection"]["expected_papers"]:
         raise ValueError("unexpected QASPER dev paper denominator")
@@ -502,7 +513,7 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
             "papers": len(data),
             "questions": len(cases),
             "dataset_sha256": data_sha,
-            "protocol_sha256": _sha256(protocol_bytes),
+            "protocol_sha256": PROTOCOL_SHA,
             "huggingface_commit": protocol["source"]["huggingface_commit"],
             "archive_sha256": protocol["source"]["archive_sha256"],
         },
@@ -571,12 +582,91 @@ def run_local(cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
     return report
 
 
+def _check_shape(value: object, template: object) -> None:
+    """Only numeric measurements may vary within the pinned summary and score schema."""
+    if type(value) is not type(template):
+        raise ValueError("invalid QASPER field type")
+    if isinstance(value, dict) and isinstance(template, dict):
+        if value.keys() != template.keys():
+            raise ValueError("unexpected or missing QASPER field")
+        for key, item in value.items():
+            _check_shape(item, template[key])
+    elif isinstance(value, list) and isinstance(template, list):
+        for item, expected in zip(value, template, strict=True):
+            _check_shape(item, expected)
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("nonfinite QASPER measurement")
+    elif isinstance(value, str) and value != template:
+        raise ValueError("unexpected QASPER text")
+
+
+def _check_case(case: dict[str, Any], original: dict[str, Any]) -> None:
+    if not isinstance(case, dict) or case.keys() != original.keys():
+        raise ValueError("missing field or raw QASPER text field in sanitized snapshot")
+    changing = {"scores", "latency_ms", "ranked_paragraph_ids", "evidence_sha256"}
+    for key in original.keys() - changing:
+        if case[key] != original[key]:
+            raise ValueError("QASPER locked case mismatch")
+    _check_shape(case["scores"], original["scores"])
+    _check_shape(case["latency_ms"], original["latency_ms"])
+    digest = case["evidence_sha256"]
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("invalid QASPER evidence digest")
+    rankings = case["ranked_paragraph_ids"]
+    if not isinstance(rankings, dict) or rankings.keys() != original["ranked_paragraph_ids"].keys():
+        raise ValueError("invalid QASPER ranking arms")
+    for ids in rankings.values():
+        if (
+            not isinstance(ids, list)
+            or len(ids) > 5
+            or any(type(i) is not int or i < 0 for i in ids)
+        ):
+            raise ValueError("invalid QASPER paragraph ordinals")
+
+
+def _validate_fields(snapshot: Mapping[str, Any]) -> None:
+    """Use the immutable v1 artifact as the field allowlist, without pinning new scores."""
+    frozen = load_snapshot(SNAPSHOT_PATH)
+    if "execution_attempts" not in snapshot:
+        frozen.pop("execution_attempts")
+    elif snapshot["execution_attempts"] != frozen["execution_attempts"]:
+        raise ValueError("unverified QASPER execution history")
+    if snapshot.keys() != frozen.keys():
+        raise ValueError("unexpected or missing QASPER snapshot field")
+    for key in frozen.keys() - {"cases", "case_ledgers", "metrics", "budget"}:
+        if snapshot[key] != frozen[key]:
+            raise ValueError("QASPER locked metadata mismatch")
+    metrics = snapshot["metrics"]
+    if not isinstance(metrics, dict) or metrics.get("classification") not in (
+        "better",
+        "degraded",
+        "practically_tied",
+        "inconclusive",
+    ):
+        raise ValueError("invalid QASPER classification")
+    frozen["metrics"]["classification"] = metrics["classification"]
+    _check_shape(metrics, frozen["metrics"])
+    _check_shape(snapshot["budget"], frozen["budget"])
+    cases = snapshot["cases"]
+    if not isinstance(cases, list):
+        raise ValueError("invalid QASPER cases")
+    for case, original in zip(cases, frozen["cases"], strict=True):
+        _check_case(case, original)
+    expected = {
+        arm: _make_ledger(cases, arm, frozen["dataset"]["dataset_sha256"])
+        for arm in ("body", "section_context")
+    }
+    if snapshot["case_ledgers"] != expected:
+        raise ValueError("QASPER ledger mismatch")
+
+
 def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = False) -> None:
     """Verify the sanitized snapshot's source lock, coverage, scores, and ledgers."""
     if snapshot.get("schema") != "qasper-evidence.snapshot.v1":
         raise ValueError("unsupported QASPER snapshot schema")
-    protocol = json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
-    if snapshot.get("dataset", {}).get("protocol_sha256") != _sha256(PROTOCOL_PATH.read_bytes()):
+    protocol = _protocol()
+    if snapshot.get("dataset", {}).get("protocol_sha256") != PROTOCOL_SHA:
         raise ValueError("QASPER protocol hash mismatch")
     if (
         snapshot.get("dataset", {}).get("dataset_sha256")
@@ -585,22 +675,7 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
         raise ValueError("QASPER dataset hash mismatch")
     if snapshot.get("source") != "local_execution":
         raise ValueError("QASPER snapshot must retain its original execution source")
-    attempts = snapshot.get("execution_attempts")
-    if attempts is not None:
-        if not isinstance(attempts, list) or len(attempts) != 2:
-            raise ValueError("invalid recorded QASPER execution history")
-        first, final = attempts
-        if (
-            not isinstance(first, Mapping)
-            or not isinstance(final, Mapping)
-            or first.get("attempt") != 1
-            or first.get("result") != "aborted_before_snapshot"
-            or first.get("scores_saved_or_emitted") is not False
-            or final.get("attempt") != 2
-            or final.get("result") != "completed"
-            or final.get("scoring_or_selection_changed") is not False
-        ):
-            raise ValueError("unverified QASPER execution history")
+    _validate_fields(snapshot)
     cases = snapshot.get("cases")
     if (
         not isinstance(cases, list)
@@ -617,11 +692,6 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
     if any(partition.get(key, 0) != expected_partition.get(key, 0) for key in partition):
         raise ValueError("QASPER snapshot coverage partition mismatch")
     for case in cases:
-        if any(
-            key in case
-            for key in ("question", "answer", "paragraph", "evidence", "title", "abstract")
-        ):
-            raise ValueError("raw QASPER text field in sanitized snapshot")
         category = case.get("coverage_category")
         if category == "eligible_text":
             references = case.get("reference_paragraph_ids")
@@ -663,25 +733,17 @@ def validate_snapshot(snapshot: Mapping[str, Any], *, verify_ledger: bool = Fals
     if stored_metrics["classification"] != expected_classification:
         raise ValueError("QASPER preregistered classification mismatch")
     if verify_ledger:
-        ledgers = snapshot.get("case_ledgers", {})
-        if set(ledgers) != {"body", "section_context"}:
-            raise ValueError("QASPER snapshot is missing a variant ledger")
-        expected_ids = {case["task_id"] for case in cases}
-        for ledger in ledgers.values():
-            case_ledger.validate_ledger(ledger)
-            if {row["task_id"] for row in ledger["rows"]} != expected_ids:
-                raise ValueError("QASPER ledger case ids mismatch")
+        for arm in ("body", "section_context"):
+            case_ledger.validate_ledger(snapshot["case_ledgers"][arm])
 
 
-def replay_snapshot(snapshot_path: Path = SNAPSHOT_PATH) -> dict[str, Any]:
+def replay_snapshot(snapshot_path: Path | None = None) -> dict[str, Any]:
     """Recompute and return the compact, sanitized CI view of a frozen run."""
-    raw = snapshot_path.read_bytes()
-    payload = gzip.decompress(raw) if raw.startswith(b"\x1f\x8b") else raw
-    snapshot = json.loads(payload)
+    snapshot = load_snapshot(snapshot_path)
     validate_snapshot(snapshot, verify_ledger=True)
     return {
         "source": "frozen_replay",
-        "snapshot_sha256": _sha256(raw),
+        "snapshot_sha256": SNAPSHOT_SHA,
         "dataset": snapshot["dataset"],
         "coverage": snapshot["coverage"],
         "metrics": snapshot["metrics"],
@@ -691,19 +753,66 @@ def replay_snapshot(snapshot_path: Path = SNAPSHOT_PATH) -> dict[str, Any]:
     }
 
 
-def load_snapshot(snapshot_path: Path = SNAPSHOT_PATH) -> dict[str, Any]:
-    """Load the committed JSON or gzip-compressed sanitized snapshot."""
-    raw = snapshot_path.read_bytes()
-    payload = gzip.decompress(raw) if raw.startswith(b"\x1f\x8b") else raw
-    snapshot = json.loads(payload)
-    if not isinstance(snapshot, dict):
-        raise ValueError("QASPER snapshot must be a JSON object")
-    return snapshot
+def load_snapshot(snapshot_path: Path | None = None) -> dict[str, Any]:
+    """Verify compressed bytes before decoding any claimed frozen snapshot."""
+    raw = (snapshot_path or SNAPSHOT_PATH).read_bytes()
+    if _sha256(raw) != SNAPSHOT_SHA:
+        raise ValueError("QASPER snapshot hash mismatch")
+    return json.loads(gzip.decompress(raw))
+
+
+def _local_report(path: Path, cache: Path) -> dict[str, Any]:
+    """Publish a complete new file in the checked directory, even with concurrent writers."""
+    parent = path.parent.resolve(strict=True)
+    protected = (ROOT / "eval", cache.resolve(), CACHE_DIR.resolve())
+    if (
+        path.name in {"", "..", PROTOCOL_PATH.name, SNAPSHOT_PATH.name}
+        or any(parent.is_relative_to(directory) for directory in protected)
+        or any(part.is_symlink() and part.parent != Path(part.anchor) for part in path.parents)
+        or path.is_symlink()
+        or path.exists()
+    ):
+        raise ValueError("unsafe QASPER output")
+    directory = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        result = run_local(cache)
+        if "execution_attempts" in result:
+            raise ValueError("new runs cannot inherit archived attempts")
+        _validate_fields(result)
+        payload = (json.dumps(result, allow_nan=False, separators=(",", ":")) + "\n").encode()
+        if path.name.endswith(".gz"):
+            payload = gzip.compress(payload, compresslevel=9, mtime=0)
+        _publish(directory, path.name, payload)
+    finally:
+        os.close(directory)
+    return {
+        "source": "local_execution",
+        "snapshot_sha256": _sha256(payload),
+        "metrics": result["metrics"],
+        "coverage": result["coverage"],
+        "budget": result["budget"],
+    }
+
+
+def _publish(directory: int, name: str, payload: bytes) -> None:
+    temporary = f".qasper-{secrets.token_hex(16)}.tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    descriptor = os.open(temporary, flags, 0o600, dir_fd=directory)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+    finally:
+        os.unlink(temporary, dir_fd=directory)
 
 
 def main() -> int:
     """Run the preregistered local comparison or replay its sanitized snapshot."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="qasper_evidence.py", description=__doc__, allow_abbrev=False, exit_on_error=False
+    )
     parser.add_argument(
         "--run-local", action="store_true", help="execute the one registered QASPER dev run"
     )
@@ -714,33 +823,27 @@ def main() -> int:
         help="directory containing the locked public archive",
     )
     parser.add_argument(
-        "--snapshot", type=Path, default=SNAPSHOT_PATH, help="sanitized snapshot path"
+        "--snapshot",
+        type=Path,
+        help="pinned replay input, or a new local output in an existing directory outside eval and cache",
     )
-    args = parser.parse_args()
-    if args.run_local:
-        result = run_local(args.cache_dir)
-        args.snapshot.parent.mkdir(parents=True, exist_ok=True)
-        payload = (json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n").encode(
-            "utf-8"
-        )
-        if args.snapshot.name.endswith(".gz"):
-            payload = gzip.compress(payload, compresslevel=9, mtime=0)
-        args.snapshot.write_bytes(payload)
-        print(
-            json.dumps(
-                {
-                    "source": "local_execution",
-                    "snapshot": str(args.snapshot),
-                    "metrics": result["metrics"],
-                    "coverage": result["coverage"],
-                    "budget": result["budget"],
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
-    else:
-        print(json.dumps(replay_snapshot(args.snapshot), ensure_ascii=False, indent=2))
+    # argparse's default diagnostics include the untrusted tokens and their values.
+    try:
+        args, extras = parser.parse_known_args()
+    except argparse.ArgumentError:
+        parser.error("invalid option syntax, see --help")
+    if extras:
+        parser.error("unexpected arguments, see --help")
+    if args.run_local and args.snapshot is None:
+        parser.error("--run-local requires an explicit new --snapshot")
+    try:
+        if args.run_local:
+            report = _local_report(args.snapshot, args.cache_dir)
+        else:
+            report = replay_snapshot(args.snapshot)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, tarfile.TarError):
+        parser.error("QASPER resource, snapshot validation or isolated output failed")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
 
