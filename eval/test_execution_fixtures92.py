@@ -26,26 +26,44 @@ def test_six_fixed_cases_have_independent_expected_outcomes() -> None:
 
 def test_expected_results_and_negative_controls_are_distinct() -> None:
     """Normal error/timeout/truncation results stay distinct from infrastructure loss."""
-    error = fixtures.FIXTURES[3]
-    assert fixtures.classify(_result()) == "success"
-    assert fixtures.classify(_result(stdout="7")) == "success"
-    assert fixtures.classify(_result(ok=False, exit_code=-1, error="invalid_input")) == "invalid_input"
-    assert fixtures.classify(_result(ok=False, exit_code=1, error="execution_failed")) == "execution_error"
-    assert fixtures.classify(_result(ok=False, exit_code=-9, timed_out=True, error="timeout")) == "business_timeout"
-    assert fixtures.classify(_result(truncated=True)) == "output_truncated"
-    assert fixtures.classify(_result(ok=False, error="sandbox_unavailable")) == "environment_missing"
-    assert fixtures.classify(_result(ok=False, error="sandbox_busy")) == "environment_missing"
-    assert fixtures.classify(_result(ok=False, error="sandbox_unavailable", backend="subprocess")) == "environment_missing"
-    assert fixtures.classify(_result(ok=False, exit_code=-1, timed_out=False, error="execution_failed")) == "execution_error"
-    assert fixtures.classify(_result()) != error.expected
+    _, _, invalid, error, timeout, truncation = fixtures.FIXTURES
+    assert fixtures.classify(fixtures.FIXTURES[0], _result(stdout="42\n")) == "success"
+    assert fixtures.classify(fixtures.FIXTURES[1], _result(stdout="7\n")) == "success"
+    assert fixtures.classify(invalid, _result(ok=False, exit_code=-1, error="invalid_input")) == "invalid_input"
+    assert fixtures.classify(error, _result(
+        ok=False, exit_code=1, stdout="", stderr="ValueError: fixture calculation error", error="execution_failed"
+    )) == "execution_error"
+    assert fixtures.classify(timeout, _result(
+        ok=False, exit_code=-9, stdout="fixture-started\n", timed_out=True, error="timeout"
+    )) == "business_timeout"
+    assert fixtures.classify(truncation, _result(stdout="x" * 32, truncated=True)) == "output_truncated"
+
+
+def test_three_negative_controls_and_timeout_start_marker() -> None:
+    """Infra loss, Docker CLI exits, and contradictory flags cannot pass as fixtures."""
+    error, timeout = fixtures.FIXTURES[3], fixtures.FIXTURES[4]
+    assert fixtures.classify(timeout, _result(ok=False, error="sandbox_unavailable")) == "environment_missing"
+    for docker_exit in (125, 126, 127):
+        assert fixtures.classify(error, _result(
+            ok=False, exit_code=docker_exit, stderr="docker failed", error="execution_failed"
+        )) == "unclassified"
+    assert fixtures.classify(timeout, _result(
+        ok=False, exit_code=-9, stdout="fixture-started\n", timed_out=True,
+        truncated=True, error="timeout",
+    )) == "unclassified"
+    assert fixtures.classify(timeout, _result(
+        ok=False, exit_code=-9, timed_out=True, error="timeout"
+    )) == "environment_missing"
 
 
 def test_records_exclude_output_and_free_form_error_text() -> None:
     """Persisted rows contain only short codes and bounded metadata."""
     case = fixtures.FIXTURES[0]
-    row = fixtures._record(case, _result(stdout="private fixture output", stderr="/local/path", error="unrecognized detail"))
+    row = fixtures._record(case, _result(
+        stdout="private fixture output", stderr="/local/path", error="unrecognized detail"
+    ))
     assert row == {
-        "case_id": "calc_ok", "expected": "success", "outcome": "execution_error",
+        "case_id": "calc_ok", "expected": "success", "outcome": "unclassified",
         "matches_expected": False, "duration_ms": 7,
         "error_code": None, "output_limit_bytes": 256,
     }

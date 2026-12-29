@@ -16,8 +16,10 @@ sys.path.insert(0, str(ROOT / "backend" / "src"))
 from quill_agent.agent.sandbox import SandboxResult, run_python_sandbox  # noqa: E402
 
 Outcome = Literal[
-    "success", "invalid_input", "execution_error", "business_timeout", "output_truncated"
+    "success", "invalid_input", "execution_error", "business_timeout", "output_truncated",
+    "environment_missing", "unclassified",
 ]
+START_MARKER = "fixture-started"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,45 +32,68 @@ class Fixture:
     expected: Outcome
     timeout_seconds: float = 2.0
     output_limit_bytes: int = 256
+    expected_stdout: str = ""
 
 
 # Frozen, synthetic business inputs. Codes perform only local arithmetic/JSON work.
 FIXTURES = (
-    Fixture("calc_ok", "print(6 * 7)", None, "success"),
+    Fixture("calc_ok", "print(6 * 7)", None, "success", expected_stdout="42\n"),
     Fixture(
         "research_json", 'print(DATA["counts"]["papers"] + DATA["counts"]["notes"])',
-        '{"counts":{"papers":4,"notes":3}}', "success",
+        '{"counts":{"papers":4,"notes":3}}', "success", expected_stdout="7\n",
     ),
     Fixture("invalid_json", "print(1)", "{invalid", "invalid_input"),
-    Fixture("calc_error", "raise ValueError('fixture calculation error')", None, "execution_error"),
-    Fixture("short_timeout", "import time; time.sleep(1)", None, "business_timeout", 0.2),
-    Fixture("output_cap", "print('x' * 128)", None, "output_truncated", 2.0, 32),
+    Fixture(
+        "calc_error", "raise ValueError('fixture calculation error')", None, "execution_error",
+        expected_stdout="ValueError: fixture calculation error",
+    ),
+    Fixture(
+        "short_timeout", f"print({START_MARKER!r}, flush=True); import time; time.sleep(3)",
+        None, "business_timeout", 2.0, expected_stdout=f"{START_MARKER}\n",
+    ),
+    Fixture("output_cap", "print('x' * 128)", None, "output_truncated", 2.0, 32, "x" * 32),
 )
 
 _INFRA_ERRORS = frozenset({"sandbox_unavailable", "sandbox_busy"})
 
 
-def classify(result: SandboxResult) -> Outcome | Literal["environment_missing"]:
-    """Classify only expected function outcomes; infrastructure errors are missing."""
+def classify(fixture: Fixture, result: SandboxResult) -> Outcome:  # noqa: PLR0911 分类边界保持直读
+    """Require consistent Docker state and exact fixed output for every accepted outcome."""
     if result.backend != "docker" or result.error in _INFRA_ERRORS:
-        outcome: Outcome | Literal["environment_missing"] = "environment_missing"
-    elif result.timed_out and result.error == "timeout":
-        outcome = "business_timeout"
-    elif result.truncated and not result.timed_out:
-        outcome = "output_truncated"
-    elif result.error == "invalid_input":
-        outcome = "invalid_input"
-    elif result.error == "execution_failed" and result.exit_code != 0:
-        outcome = "execution_error"
-    elif result.ok and result.exit_code == 0 and result.error is None:
-        outcome = "success"
-    else:
-        outcome = "execution_error"
-    return outcome
+        return "environment_missing"
+    if fixture.expected == "success":
+        return "success" if (
+            result.ok and result.exit_code == 0 and result.error is None
+            and not result.timed_out and not result.truncated
+            and result.stdout == fixture.expected_stdout and not result.stderr
+        ) else "unclassified"
+    if fixture.expected == "invalid_input":
+        return "invalid_input" if (
+            not result.ok and result.exit_code == -1 and result.error == "invalid_input"
+            and not result.timed_out and not result.truncated and not result.stdout and not result.stderr
+        ) else "unclassified"
+    if fixture.expected == "execution_error":
+        docker_cli_exit = result.exit_code in {125, 126, 127}
+        return "execution_error" if (
+            not result.ok and result.exit_code > 0 and not docker_cli_exit
+            and result.error == "execution_failed" and not result.timed_out and not result.truncated
+            and not result.stdout and fixture.expected_stdout in result.stderr
+        ) else "unclassified"
+    if fixture.expected == "business_timeout":
+        if START_MARKER not in result.stdout:
+            return "environment_missing"
+        return "business_timeout" if (
+            not result.ok and result.timed_out and result.error == "timeout"
+            and not result.truncated and result.stdout == fixture.expected_stdout and not result.stderr
+        ) else "unclassified"
+    return "output_truncated" if (
+        result.ok and result.exit_code == 0 and result.error is None and not result.timed_out
+        and result.truncated and result.stdout == fixture.expected_stdout and not result.stderr
+    ) else "unclassified"
 
 
 def _record(fixture: Fixture, result: SandboxResult) -> dict[str, object]:
-    outcome = classify(result)
+    outcome = classify(fixture, result)
     return {
         "case_id": fixture.case_id,
         "expected": fixture.expected,
