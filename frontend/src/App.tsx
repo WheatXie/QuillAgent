@@ -898,7 +898,16 @@ function Shell() {
         void studioRef.current.reloadLayer(preview.kind, {
           page: first?.page ?? null,
           box: first?.box ?? null,
+          preview,
+          acceptedSteps,
         });
+        return;
+      }
+      if (
+        preview.kind === "notes" &&
+        readingRef.current &&
+        readingRef.current.id !== preview.file_id
+      ) {
         return;
       }
       const file = treeRef.current.files.find((item) => item.id === preview.file_id);

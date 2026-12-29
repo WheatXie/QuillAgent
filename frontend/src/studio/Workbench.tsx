@@ -34,12 +34,20 @@ import { useNotebook } from "./useNotebook";
 import { ExportButton } from "./ExportButton";
 import { DraftDesk, type DraftLocation } from "./DraftDesk";
 import { enterDraft, showSource, type Entry, type ReturnPlace } from "./position";
+import type { StudioPreview } from "@/api";
+import { committedNoteSteps } from "@/shell/readingContext";
+import { useMarkFollow } from "./MarkFollow";
 import s from "./Workbench.module.css";
 
 export interface StudioController {
   reloadLayer: (
     kind: "notes" | "draft",
-    reveal?: { page?: number | null; box?: NormalizedBox | null },
+    reveal?: {
+      page?: number | null;
+      box?: NormalizedBox | null;
+      preview?: StudioPreview;
+      acceptedSteps?: number[];
+    },
   ) => Promise<void>;
   locateBox: (target: Omit<StudioPreviewTarget, "fileId">) => void;
   flushNotes: () => Promise<{ sourceHash: string; version: number } | null>;
@@ -262,6 +270,14 @@ export function Workbench({
   const root = useRef<HTMLDivElement>(null);
   const book = useNotebook(notes);
   const quotes = useQuotes(file.id, mode, notes.state.doc?.content, quotesRefresh);
+  const {
+    active: followActive,
+    filterMarks,
+    start: startFollow,
+    cancel: cancelFollow,
+    begin: beginFollow,
+    isCurrent: isFollowCurrent,
+  } = useMarkFollow(viewer, file.id);
 
   const chatMarkIds = useMemo(() => attachedMarks.map((item) => item.id), [attachedMarks]);
 
@@ -343,24 +359,33 @@ export function Workbench({
   useImperativeHandle(
     reveal,
     () => () => {
+      cancelFollow();
       bookmark.current = null;
       setSource(null);
       setPickingRegion(false);
       setMode((v) => (v === "draft" ? "read" : v));
     },
-    [],
+    [cancelFollow],
   );
 
   useImperativeHandle(
     studioRef,
     () => ({
       reloadLayer: async (kind, targetReveal) => {
+        const token = beginFollow(
+          kind === "notes" ? targetReveal?.preview : undefined,
+          targetReveal?.acceptedSteps,
+        );
         setPickingRegion(false);
         if (kind === "notes") {
           book.reset();
-          await notes.doc.open(true);
+          try {
+            await notes.doc.open(true);
+          } catch (error) {
+            if (isFollowCurrent(token)) cancelFollow();
+            throw error;
+          }
           setQuotesRefresh((count) => count + 1);
-          setMode("notes");
           const fresh = notes.doc.get().doc;
           if (fresh) {
             onNotesMetaChange?.({
@@ -369,22 +394,43 @@ export function Workbench({
               version: fresh.version,
             });
           }
+          if (!isFollowCurrent(token)) return;
+          setMode("notes");
+          const preview = targetReveal?.preview;
+          const steps =
+            fresh &&
+            preview &&
+            fresh.file_id === preview.file_id &&
+            fresh.version === preview.version + 1
+              ? committedNoteSteps(preview, targetReveal?.acceptedSteps, fresh.content.items)
+              : [];
+          if (steps.length > 0) {
+            bookmark.current = null;
+            setLocatedBox(null);
+            startFollow(steps);
+            return;
+          }
+          startFollow([]);
           if (targetReveal?.page) {
+            const targetPage = targetReveal.page;
             const top = targetReveal.box ? targetReveal.box[1] : 0;
             requestAnimationFrame(() => {
+              if (!isFollowCurrent(token)) return;
               bookmark.current = null;
-              scrollViewerToNormalized(viewer, targetReveal.page!, top);
+              scrollViewerToNormalized(viewer, targetPage, top);
             });
             if (targetReveal.box) {
-              setLocatedBox({ page: targetReveal.page, box: targetReveal.box });
+              setLocatedBox({ page: targetPage, box: targetReveal.box });
             }
           }
         } else {
           await draft.doc.open(true);
+          if (!isFollowCurrent(token)) return;
           setMode("draft");
         }
       },
       locateBox: (target) => {
+        cancelFollow();
         setPickingRegion(false);
         if (target.kind === "draft" && !target.box) {
           setMode("draft");
@@ -418,7 +464,17 @@ export function Workbench({
         return null;
       },
     }),
-    [book, draft.doc, notes.doc, onNotesMetaChange, viewer],
+    [
+      beginFollow,
+      book,
+      cancelFollow,
+      draft.doc,
+      isFollowCurrent,
+      notes.doc,
+      onNotesMetaChange,
+      startFollow,
+      viewer,
+    ],
   );
 
   const handleToggleMark = useCallback(
@@ -473,6 +529,9 @@ export function Workbench({
       className={s.root}
       data-mode={mode}
       data-page={page}
+      onWheelCapture={cancelFollow}
+      onPointerDownCapture={cancelFollow}
+      onKeyDownCapture={cancelFollow}
       onKeyDown={(event) => {
         if (event.key === "Escape" && pickingRegion) {
           event.preventDefault();
@@ -530,6 +589,7 @@ export function Workbench({
                   <InkSurface
                     state={{
                       ...book.surface,
+                      marks: filterMarks(book.surface.marks),
                       disabled: book.surface.disabled || pickingRegion,
                       chatMarkIds,
                       onToggleChatMark: onToggleAttachedMark ? handleToggleMark : undefined,
@@ -550,7 +610,7 @@ export function Workbench({
                         }}
                       />
                     )}
-                    {quotes
+                    {filterMarks(quotes)
                       .filter((mark) => mark.page === p.pageNumber)
                       .map((mark) => (
                         <PassageHint
@@ -580,6 +640,8 @@ export function Workbench({
                     }}
                   />
                 ) : null}
+
+                {mode === "notes" && followActive?.page === p.pageNumber ? followActive.node : null}
 
                 {locatedBox && locatedBox.page === p.pageNumber ? (
                   <span

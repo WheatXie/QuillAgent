@@ -571,6 +571,31 @@ export interface StudioPreviewTarget {
   outline?: { shape: "ellipse" | "box"; ink?: string | null };
 }
 
+export function committedNoteSteps(
+  preview: StudioPreview,
+  accepted: number[] | undefined,
+  marks: readonly { id: string; page: number; author: string }[],
+): StudioPreviewStep[] {
+  if (preview.kind !== "notes" || preview.steps.length === 0) return [];
+  const allowed = accepted ? new Set(accepted) : null;
+  const committed = new Set<string>();
+  for (const mark of marks) {
+    if (mark.author === "agent") committed.add(`${mark.page}:${mark.id}`);
+  }
+  const result: StudioPreviewStep[] = [];
+  for (let i = 0; i < preview.steps.length; i++) {
+    if (allowed && !allowed.has(i)) continue;
+    const step = preview.steps[i];
+    if (step.operation !== "annotate" && step.operation !== "draw") continue;
+    if (typeof step.page !== "number" || !Number.isInteger(step.page) || step.page < 1) continue;
+    if (!isValidBox(step.box) || step.ids.length === 0) continue;
+    const ids = step.ids.filter((id) => committed.has(`${step.page}:${id}`));
+    if (ids.length === 0) continue;
+    result.push(ids.length === step.ids.length ? step : { ...step, ids });
+  }
+  return result;
+}
+
 export function studioPreviewTarget(
   preview: StudioPreview,
   step: StudioPreviewStep,
