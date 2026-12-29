@@ -56,6 +56,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRATION_PATH = ROOT / "eval/datasets/long-evidence09.v2.registration.json"
 REGISTRATION_ID = "folio-20261229-long-evidence09-v2"
 REVIEW_SHA256 = "a0c3a02f4a371faccf19ce52885867a90bea5e0b1d8d917e99d85e410628f1c1"
+REGISTERED_EXTERNAL_ROOT = ".local/share/folio/evals/long-evidence09-v2"
 
 
 def _configure_numeric_threads() -> None:
@@ -463,6 +464,7 @@ def _lock_checks(
         _sha256(ROOT / "eval/identity67.py") == runner_versions["identity67_sha256"],
         _sha256(model_path) == assets["e5_model_sha256"],
         _sha256(tokenizer_path) == assets["e5_tokenizer_sha256"],
+        assets.get("e5_dimensions") == 384,
         set(registered_retrieval_assets) == set(retrieval_asset_paths)
         and all(
             _sha256(retrieval_asset_paths[key]) == registered_retrieval_assets[key]
@@ -674,7 +676,7 @@ def _safe_external_root(run_root: Path, *, expected_root: Path | None = None) ->
     if not run_root.is_absolute():
         raise ValueError("run root must be an explicit absolute external path")
     resolved = run_root.resolve()
-    allowed = expected_root or Path.home() / ".local/share/folio/evals/long-evidence09-v2"
+    allowed = expected_root or Path.home() / REGISTERED_EXTERNAL_ROOT
     if resolved != allowed.resolve():
         raise ValueError("run root must be the single registered external phase directory")
     try:
@@ -821,6 +823,8 @@ def _registration_v2(data_dir: Path, library_dir: Path, output_path: Path) -> di
         data_dir / "review34.json",
         expected_review_sha256=REVIEW_SHA256,
     )
+    if freeze.get("status") != "valid" or freeze.get("reviewer_kind") != "model":
+        raise ValueError("independent review freeze is not valid for registration")
     computed = {
         "dev.jsonl": _sha256(data_dir / "dev.jsonl"),
         "holdout.jsonl": _sha256(data_dir / "holdout.jsonl"),
@@ -914,7 +918,7 @@ def _registration_v2(data_dir: Path, library_dir: Path, output_path: Path) -> di
         "review item IDs or per-case review conclusions",
     ]
     corrected["paths"] = {
-        "external_root_relative_to_home": ".local/share/folio/evals/long-evidence09-v2",
+        "external_root_relative_to_home": REGISTERED_EXTERNAL_ROOT,
         "development_output_relative": "09-dev-result.v2.json",
         "development_consumed_marker_relative": "09-dev-consumed.v2.json",
         "development_selection_lock_relative": "09-dev-selection.v2.lock.json",
@@ -1002,6 +1006,9 @@ def _run_scored_split(run: RunParameters) -> dict[str, Any]:
     passage_vectors = _encode_without_progress(
         model, [docs[key] for key in ordered_ids], "passage: "
     )
+    passage_shape = getattr(passage_vectors, "shape", None)
+    if passage_shape is None or tuple(passage_shape) != (len(ordered_ids), 384):
+        raise ValueError("E5 passage vector dimension does not match the locked 384-dim model")
     index_type = cast(Callable[[Mapping[str, str], object], RetrievalIndex], rag_rank.Index)
     full_index = index_type(docs, passage_vectors)
     passage_seconds = time.perf_counter() - passage_started
@@ -1020,6 +1027,8 @@ def _run_scored_split(run: RunParameters) -> dict[str, Any]:
         answerability = case["answerability"]
         query = str(case.get("question_zh") or "")
         query_vector = _encode_without_progress(model, [query], "query: ")[0]
+        if tuple(getattr(query_vector, "shape", ())) != (384,):
+            raise ValueError("E5 query vector dimension does not match the locked model")
         query_embedding_calls += 1
         full_bundle = rank_bundle(full_index, query, query_vector, methods, branch_depth=40)
         full_query_retrieval_calls += 1

@@ -140,7 +140,7 @@ def _metrics_for_system(
     )
     span_trials = eligible_spans = complete_spans = union_spans = union_recovered = 0
     failure_counts: Counter[str] = Counter()
-    budget_tokens = budget_truncated = 0
+    budget_tokens = budget_truncated = encoder_span_truncated = 0
     for row in completed:
         system = _system_result(row, scope, strategy)
         if system is None:
@@ -163,6 +163,7 @@ def _metrics_for_system(
                 failure_counts[str(stages[idx])] += 1
         budget_tokens += int(system.get("budget_tokens", 0))
         budget_truncated += int(bool(system.get("budget_truncated")))
+        encoder_span_truncated += int(system.get("encoder_span_truncated_count", 0))
     eligible_cases = len(judged)
     return {
         "unique_cases": len(answerable),
@@ -181,6 +182,7 @@ def _metrics_for_system(
         "failure_stages": dict(sorted(failure_counts.items())),
         "budget_tokens_total": budget_tokens,
         "budget_truncated_trials": budget_truncated,
+        "encoder_span_truncated_spans": encoder_span_truncated,
     }
 
 
