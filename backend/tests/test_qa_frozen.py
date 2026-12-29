@@ -48,7 +48,9 @@ def test_q11_keeps_attempts_and_pending_cause() -> None:
         assert group["grading_source"] == "local_execution"
         s = group["summary"]
         assert s["unique_cases"] == 8 and s["eligible"] == s["total_trials"] == 24
-        assert s["regular"]["passed"] == passed
+        assert group["controls"] == {"q22": "no_evidence", "q23": "no_evidence"}
+        assert s["regular"]["eligible"] == 18 and s["regular"]["passed"] == passed - 6
+        assert s["negative_controls"] == {"total": 6, "eligible": 6, "passed": 6, "failed": 0}
         assert s["counts"]["abstained_correct"] == 6
         assert s["categories"] == {"UNKNOWN_PENDING": 24 - passed}
         trials = [r for r in group["ledger"]["rows"] if r["task_id"] == "q11"]
@@ -141,6 +143,11 @@ def test_industry_disputes_stay_failed_and_rewrites_stay_paired() -> None:
     assert strict["grading_source"] == "frozen_replay"
     summary = strict["summary"]
     assert summary["eligible"] == 128
+    assert strict["controls"] == {
+        f"N{i:03d}{s}": "no_evidence" for i in range(1, 86, 12) for s in ("a", "b")
+    }
+    assert summary["regular"]["eligible"] == 112
+    assert summary["negative_controls"] == {"total": 16, "eligible": 16, "passed": 16, "failed": 0}
     assert summary["counts"]["abstained_correct"] == 16
     assert summary["counts"]["passed"] == 108 and summary["counts"]["failed"] == 4
     assert summary["categories"] == {"UNKNOWN_PENDING": 2, "CITATION": 2}
@@ -151,6 +158,7 @@ def test_industry_disputes_stay_failed_and_rewrites_stay_paired() -> None:
         for label, n in (("original", 112), ("paired", 32), ("rewrite", 32)):
             group = groups[f"industry.{label}.{mode}"]
             assert group["grading_source"] == "local_execution"
+            assert group["controls"] == {}
             assert group["summary"]["eligible"] == n
             passed = {"original": 106, "paired": 32, "rewrite": 0}[label] if mode == "bm25" else n
             assert group["summary"]["counts"]["passed"] == passed

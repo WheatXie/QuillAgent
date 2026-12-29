@@ -1,6 +1,7 @@
 """冻结复算仅核对历史结果。原脚本的确定性输出只作绑定，逐题证据来自锁定快照。"""
 
 import importlib
+import json
 import sys
 from functools import partial
 from hashlib import sha256
@@ -34,25 +35,40 @@ _LOCKS = {
 }
 
 
-def _archive(suite: str) -> Row:
+def _archive(suite: str) -> tuple[Row, set[str]]:
+    abstentions: set[str] = set()
     for filename in EVAL_BY_ID[suite].required_files:
         path = REPO_ROOT / filename
         if path.is_symlink() or path.resolve() != path:
             raise Gap("fingerprint_mismatch")
-        if sha256(path.read_bytes()).hexdigest() != _LOCKS[filename]:
+        raw = path.read_bytes()
+        if sha256(raw).hexdigest() != _LOCKS[filename]:
             raise Gap("fingerprint_mismatch")
+        # 题型由锁定协议决定，不能根据作答方是否实际拒答来分组。
+        if filename == "eval/datasets/research-benchmark.v2.json":
+            abstentions = {
+                q["id"][:3]
+                for q in json.loads(raw)["questions"]
+                if q["expected"]["outcome"] == "abstain" and not q["expected"].get("evidence_sets")
+            }
+        elif filename == "eval/datasets/industry.v1.json":
+            abstentions = {
+                q["id"]
+                for q in json.loads(raw)["questions"]
+                if q["type"] == "abstain" and not q["evidence"]
+            }
 
     # 历史脚本使用 eval/ 下的平级导入，避免将其搜索路径留给后续命令。
     original = sys.path.copy()
     try:
         sys.path.insert(0, str(REPO_ROOT / "eval"))
         history = importlib.import_module("historical_cases")
-        return history.build_frozen(suite)
+        return history.build_frozen(suite), abstentions
     finally:
         sys.path[:] = original
 
 
-def _group(name: str, archive: Row) -> Group:
+def _group(name: str, archive: Row, abstentions: set[str]) -> Group:
     ledger = archive["ledgers"][name]
     summary = archive["summaries"][name]
     run = ledger["run"]
@@ -66,6 +82,9 @@ def _group(name: str, archive: Row) -> Group:
             row["measurements"] = {"ndcg_at_10": scores[row["task_id"]]}
     attempts = 3 if run["dataset"] == "agent-reliability-v1" else 1
     tasks = dict.fromkeys((r["task_id"] for r in rows), attempts)
+    controls = {task: "no_evidence" for task in tasks if task in abstentions}
+    expected = {"eight-by-three": 2, "abstracts": 16}.get(run["scope"], 0)
+    require(len(controls) == expected)
     require(len(tasks) == summary["unique_cases"])
     require(len(rows) == summary["total_trials"] == summary["eligible"])
     return Group(
@@ -75,6 +94,7 @@ def _group(name: str, archive: Row) -> Group:
         variant=name,
         source=run["source"],
         tasks=tasks,
+        controls=controls,
         rows=rows,
         grading_source=summary["grading_source"],
         comparability_key=run["comparability_key"],
@@ -85,10 +105,10 @@ def _group(name: str, archive: Row) -> Group:
 def _project(suite: str, report: Row) -> list[Group]:
     require(digest(report) == _REPORTS[suite])
     try:
-        archive = _archive(suite)
+        archive, abstentions = _archive(suite)
     except FileNotFoundError as exc:
         raise Gap("missing_resource") from exc
-    return [_group(name, archive) for name in archive["ledgers"]]
+    return [_group(name, archive, abstentions) for name in archive["ledgers"]]
 
 
 ADAPTERS = {
