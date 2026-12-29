@@ -19,7 +19,11 @@ from qa_lib.catalog import (
 )
 from qa_lib.coverage import inventory
 from qa_lib.env_guard import PgCheckResult
+from qa_lib.projection import fingerprint
 from qa_lib.runner import _overall_status, _pg_reason
+
+# isort: split
+from eval.early_stop import validate
 
 _COUNTS = {"passed", "failed", "skipped", "errors"}
 _BASIC = {
@@ -119,6 +123,11 @@ def _diagnostic_state(step: Row, run_id: str) -> tuple[str, str, str | None]:
     diag = step["diagnostics"]
     fields = {"stage", "category", "purpose", "stdout", "stderr", "machine_report"}
     category = diag["category"]
+    if "early_stop" in diag:
+        fields.add("early_stop")
+        require(category == "nonzero_exit" and step["exit_code"] == 1)
+        raw = validate(step["name"].removeprefix("eval:"), diag["early_stop"])
+        require(fingerprint(raw) == diag["machine_report"])
     if step["name"] == "backend:pytest" and "pytest" in diag:
         fields.add("pytest")
         _pytest_index(diag["pytest"], run_id)

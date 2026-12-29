@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from qa_lib.attribution import digest, missing_goal, project_goal
+from qa_lib.attribution import digest, missing_goal, project_goal, unique_fields
 from qa_lib.budget import BudgetGateResult, evaluate_budget, preview_paid_item
 from qa_lib.candidate_gate import PROTOCOL, candidate_gate, format_gate
 from qa_lib.case_registry import ADAPTERS, project_cases, write_cases
@@ -44,6 +44,9 @@ from qa_lib.parsers import (
     parse_node_tap_counts,
 )
 from qa_lib.projection import fingerprint, project_metrics
+
+# isort: split
+from eval.early_stop import validate
 
 
 @dataclass(frozen=True)
@@ -372,6 +375,26 @@ def _git_metadata(repo_root: Path) -> dict[str, Any]:
     return {"commit": commit, "branch": None, "dirty": bool(status) if status is not None else None}
 
 
+def _early_stop(
+    suite: str, proc: subprocess.CompletedProcess[bytes], result: dict[str, Any]
+) -> None:
+    detail = project_cases(suite, None)
+    result["case_detail"] = detail
+    if not proc.stdout:
+        return
+    detail["reason"] = "invalid_report"
+    if proc.returncode != 1:
+        return
+    try:
+        data = json.loads(proc.stdout, object_pairs_hook=unique_fields)
+        if validate(suite, data) != proc.stdout:
+            return
+    except (ValueError, TypeError, KeyError, IndexError, RecursionError, OverflowError):
+        return
+    detail.update(reason="early_stop", early_stop=data)
+    result["diagnostics"]["early_stop"] = data
+
+
 def _collect_offline(
     spec: OfflineEvalSpec | None,
     proc: subprocess.CompletedProcess[bytes],
@@ -384,6 +407,9 @@ def _collect_offline(
     diagnostics = result["diagnostics"]
     report = proc.stdout if proc.stdout.strip() else None
     diagnostics["machine_report"] = fingerprint(report)
+    if proc.returncode and spec.id in {"reproduction", "team-contrast"}:
+        _early_stop(spec.id, proc, result)
+        return
     if spec.id in ADAPTERS:
         result["case_detail"] = project_cases(spec.id, report)
     if proc.returncode:
@@ -619,6 +645,23 @@ def _pytest_section(summary: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _early_section(summary: dict[str, Any]) -> list[str]:
+    lines = []
+    for step in summary["steps"]:
+        if stop := step["diagnostics"].get("early_stop"):
+            failed = "、".join(f"`{key}`（`{value}`）" for key, value in stop["failed"].items())
+            unknown = "、".join(stop["unjudged"])
+            lines.extend(
+                [
+                    "",
+                    f"## 早停 #69 · {stop['suite']}",
+                    f"已完成检查 {len(stop['completed'])} · 未执行 {len(stop['not_run'])} · 未判 {unknown or '无'}",
+                    f"最早可证阶段 {stop['earliest_stage'] or '未知'} · 已确认失败 {failed or '无'}",
+                ]
+            )
+    return lines
+
+
 def _render_summary_md(summary: dict[str, Any]) -> str:
     """生成简短中文 Markdown 汇总报告。"""
     git = summary["git"]
@@ -644,6 +687,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
             f"| {step['name']} | {step['status']} | {c['passed']}/{c['failed']}/{c['skipped']} "
             f"| {step['duration_ms'] if step['duration_ms'] is not None else '—'} | `{step['log_path']}` |"
         )
+    lines.extend(_early_section(summary))
     lines.extend(_pytest_section(summary))
     lines.extend(evidence_lines(summary))
     lines.extend(_gate_section(summary))
