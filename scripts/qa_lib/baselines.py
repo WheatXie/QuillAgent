@@ -8,6 +8,7 @@ from typing import Any
 
 from qa_lib.archive_gate import archive_verdict, check_keys, check_run, metric_error, scope_error
 from qa_lib.catalog import BASELINE_PATH, DEFAULT_QA_OUT_ROOT
+from qa_lib.history_metrics import comparison_view
 from qa_lib.parsers import format_denominator
 
 
@@ -100,7 +101,7 @@ def compare_run_to_baselines(
 ) -> dict[str, Any]:
     """对比一次 QA 运行报告与归档基线，严格按 comparability_key 拦截跨口径涨幅。"""
     failures = check_run(run_summary, baselines.get("entries", [])) if strict else []
-    by_id = {entry["id"]: entry for entry in baselines.get("entries", [])}
+    by_id, run_summary = comparison_view(baselines, run_summary, strict, failures)
     comparisons: list[dict[str, Any]] = []
     skipped_items: list[dict[str, str]] = []
 
