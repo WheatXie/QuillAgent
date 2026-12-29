@@ -48,7 +48,14 @@ def _observe(run: Callable[[Path, str, Row], Row], root: Path, name: str, data: 
     return case
 
 
-def _stage(checks: Row) -> str:
+def _stage(case: Row) -> str:
+    checks = case["checks"]
+    # 终答定位确有错配且写前保护已明确拒绝，未进入审批是结果。
+    if checks.get("locators") is False and any(
+        event.get("tool") == "write_note" and event.get("error") == "citation_conflict"
+        for event in case["trace"]
+    ):
+        return "locator"
     for stage, names in (
         (
             "approval",
@@ -107,7 +114,7 @@ def _report(cases: list[Row], fingerprint: str, total: int) -> Row:
             row["status"] = "missing_unknown"
         elif not passed:
             row["failure"] = {
-                "earliest_stage": _stage(case["checks"]),
+                "earliest_stage": _stage(case),
                 "unknown_items": ["tool", "grading"],
                 "evidence_sha256": sha256(json.dumps(case, sort_keys=True).encode()).hexdigest(),
             }
