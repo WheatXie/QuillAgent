@@ -33,6 +33,9 @@ function main() {
   } catch {
     return fail("invalid_input", 2);
   }
+  // KaTeX 的 \message、\errmessage 和 \show 会直接回显 token。
+  // 此进程只通过 process.stdout/stderr.write 输出协议和固定短码。
+  console.log = console.error = console.warn = () => {};
   let katex;
   try {
     katex = require("./.tools/node_modules/katex");

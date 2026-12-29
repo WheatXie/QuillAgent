@@ -18,8 +18,9 @@ import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
+from itertools import count
 from pathlib import Path
-from typing import Any
+from typing import Any, Never
 
 EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(EVAL_DIR.parent))
@@ -31,6 +32,7 @@ GOLD_DIR = EVAL_DIR / "gold"
 RUNS_DIR = EVAL_DIR / "runs"
 REPORT_DIR = EVAL_DIR / "report"
 KATEX_SCRIPT = EVAL_DIR / "katex_check.cjs"
+ENGINES = ("pymupdf", "mineru", "hybrid")
 
 # 页眉页脚落在上下各 8% 的带状区里
 EDGE_BAND = 0.08
@@ -602,7 +604,9 @@ def table_metrics(pred: RunPayload) -> dict[str, Any]:
     value = (summary.get(source) or {}).get("exact_rate")
     if value is None:
         return {"TF1": None, "TF1_note": "报告里没有这一路的数"}
-    return {"TF1": float(value), "TF1_note": f"{summary.get('tables')} 张表二维对齐逐格比"}
+    tables = summary.get("tables")
+    note = f"{tables} 张表二维对齐逐格比" if type(tables) is int else "二维对齐逐格比"
+    return {"TF1": float(value), "TF1_note": note}
 
 
 def perf_metrics(pred: RunPayload) -> dict[str, Any]:
@@ -622,10 +626,12 @@ def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
     gold_path = GOLD_DIR / f"{alias}.json"
     lines_path = GOLD_DIR / "lines" / f"{alias}.json"
     if not gold_path.exists() or not pred_path.exists():
-        return {"doc": alias, "error": "缺产物或 gold"}
+        return {"doc": alias, "error": "missing_input", "formula_admissible": False}
 
     gold = read_run(gold_path)
     pred = read_run(pred_path)
+    if pred["engine"] not in ENGINES:
+        return {"doc": alias, "error": "invalid_input", "formula_admissible": False}
     gold_pages, _ = page_texts(gold)
     pred_pages, _ = page_texts(pred)
 
@@ -662,31 +668,85 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    """命令行入口：对一片产物判分，写出报告表。"""
-    parser = argparse.ArgumentParser(description="八项指标打分")
-    parser.add_argument("--engine", action="append", help="pymupdf 或 mineru，可重复")
-    parser.add_argument("--all", action="store_true", help="两路都算并打对照表")
-    parser.add_argument("--alias", action="append", help="只算指定样本")
-    args = parser.parse_args(argv)
+class _Parser(argparse.ArgumentParser):
+    """避免 argparse 在 stderr 回显参数。"""
 
+    def error(self, message: str) -> Never:  # noqa: ARG002 保持 argparse 签名
+        """由 main 统一输出短码。"""
+        raise ValueError("invalid_arguments")
+
+
+def _arguments(argv: list[str] | None) -> tuple[list[str], list[str]]:
+    parser = _Parser(prog="score.py", description="八项指标打分")
+    parser.add_argument("--engine", action="append", choices=ENGINES, help="可重复")
+    parser.add_argument("--all", action="store_true", help="两路都算并打对照表")
+    parser.add_argument("--alias", action="append", choices=[p.alias for p in PAPERS])
+    args = parser.parse_args(argv)
     engines = args.engine or ["pymupdf", "mineru"]
     aliases = [p.alias for p in PAPERS if not args.alias or p.alias in args.alias]
+    return engines, aliases
 
+
+def _write_report(engine: str, report: dict[str, Any]) -> str:
+    """先在内存编码，再独占创建，避免重跑或并发覆盖旧档。"""
+    text = json.dumps(report, ensure_ascii=False, indent=1, allow_nan=False)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    for index in count():
+        suffix = f"-{index}" if index else ""
+        path = REPORT_DIR / f"score-{engine}{suffix}.json"
+        try:
+            with path.open("x", encoding="utf-8") as handle:
+                handle.write(text)
+        except FileExistsError:
+            continue
+        return path.name
+    raise RuntimeError("report_error")
+
+
+def _score_one(alias: str, engine: str) -> dict[str, Any]:
+    try:
+        return score_doc(alias, RUNS_DIR / engine / f"{alias}.json")
+    except Exception:  # noqa: BLE001 CLI 不显示异常中的输入或本机路径
+        return {"doc": alias, "error": "invalid_input", "formula_admissible": False}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """命令行入口：保留独立结构分，编译器故障或缺输入不返回成功。"""
+    try:
+        engines, aliases = _arguments(argv)
+    except ValueError:
+        print("invalid_arguments", file=sys.stderr)
+        return 2
+
     table: dict[str, dict[str, Any]] = {}
+    failed = False
     for engine in engines:
-        results = [score_doc(alias, RUNS_DIR / engine / f"{alias}.json") for alias in aliases]
-        ok = [r for r in results if "error" not in r]
-        (REPORT_DIR / f"score-{engine}.json").write_text(
-            json.dumps(
-                {"engine": engine, "docs": results, "mean": summarize(ok)},
-                ensure_ascii=False,
-                indent=1,
-            ),
-            encoding="utf-8",
-        )
-        table[engine] = summarize(ok)
+        results = [_score_one(alias, engine) for alias in aliases]
+        errors = {r.get("error", r.get("LC_status", "invalid_input")) for r in results} - {
+            "scored",
+            "no_output",
+        }
+        mean = summarize(results)
+        if errors:
+            failed = True
+            mean["LC"] = None
+            for code in sorted(errors):
+                print(code, file=sys.stderr)
+        report = {
+            "engine": engine,
+            "docs": results,
+            "mean": mean,
+            "formula_admissible": bool(results) and all(r["formula_admissible"] for r in results),
+        }
+        try:
+            name = _write_report(engine, report)
+            print(
+                name, "formula_admissible" if report["formula_admissible"] else "formula_incomplete"
+            )
+        except (ValueError, OSError):
+            print("report_error", file=sys.stderr)
+            return 1
+        table[engine] = mean
 
     header = f"{'指标':<6}" + "".join(f"{engine:>12}" for engine in engines)
     print(header)
@@ -697,8 +757,7 @@ def main(argv: list[str] | None = None) -> int:
             value = table[engine].get(key)
             cells.append("n/a" if value is None else f"{value:.3f}")
         print(f"{key:<6}" + "".join(f"{cell:>12}" for cell in cells))
-    print(f"\n明细见 {REPORT_DIR.relative_to(EVAL_DIR.parent)}/score-*.json")
-    return 0
+    return int(failed)
 
 
 if __name__ == "__main__":

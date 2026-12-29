@@ -166,3 +166,105 @@ def test_missing_script(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     assert out["FS_status"] == "partial_gold" and out["FS_pending"] == 1
     assert out["FS"] == 1 and not out["formula_admissible"]
     assert SECRET not in json.dumps(out)
+
+
+@pytest.fixture
+def cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """只提供空文件占位，实际块和标注全部在内存里。"""
+    for name in ("REPORT_DIR", "GOLD_DIR", "RUNS_DIR"):
+        directory = tmp_path / name
+        directory.mkdir()
+        monkeypatch.setattr(score, name, directory)
+    monkeypatch.setattr(score, "PAPERS", [Mock(alias="fixture")])
+    (score.GOLD_DIR / "fixture.json").touch()
+    (score.RUNS_DIR / "mineru").mkdir()
+    (score.RUNS_DIR / "mineru/fixture.json").touch()
+    monkeypatch.setattr(score, "read_run", Mock(return_value=_run(*FORMULAS)))
+    monkeypatch.setattr(
+        score, "_load_items", Mock(return_value=[{"doc": "fixture", "gold": "x+y"}])
+    )
+    return score.REPORT_DIR
+
+
+def test_cli_failure(
+    cli: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """缺测不通过，旧报告不动，异常正文与路径不写入报告或终端。"""
+    archive = cli / "score-mineru.json"
+    archive.write_bytes(b"history")
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=RuntimeError(SECRET + str(cli))))
+    assert score.main(["--engine", "mineru", "--alias", "fixture"]) == 1
+    assert archive.read_bytes() == b"history"
+    report = (cli / "score-mineru-1.json").read_text()
+    captured = capsys.readouterr()
+    assert captured.err.strip() == "runner_error"
+    for marker in (SECRET, str(cli), str(score.EVAL_DIR)):
+        assert marker not in report + captured.err + captured.out
+    payload = json.loads(report)
+    assert payload["formula_admissible"] is False
+    assert payload["mean"]["LC"] is None and payload["mean"]["FS"] == 1
+    assert payload["docs"][0]["LC_status"] == "runner_error"
+
+
+@LOCAL
+def test_cli_complete(cli: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """正常报告不落原文，重复运行只追加。"""
+    for _ in range(2):
+        assert score.main(["--engine", "mineru", "--all"]) == 0
+    assert len(list(cli.iterdir())) == 2
+    report = (cli / "score-mineru.json").read_text()
+    captured = capsys.readouterr()
+    assert SECRET not in report + captured.err + captured.out
+    assert not captured.err
+    data = json.loads(report)
+    assert data["formula_admissible"] is True
+    assert data["mean"]["LC"] == 1 / 3
+    assert data["docs"][0]["formula_counts"]["errored"] == 1
+
+
+@pytest.mark.parametrize("args", [["--engine", SECRET], ["--alias", SECRET], [SECRET]])
+def test_cli_arguments(args: list[str], cli: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """未知参数不回显。"""
+    assert score.main(args) == 2
+    assert capsys.readouterr() == ("", "invalid_arguments\n")
+    assert not list(cli.iterdir())
+
+
+def test_cli_bad_input(
+    cli: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """输入解码错误仅给出短码。"""
+    monkeypatch.setattr(score, "read_run", Mock(side_effect=ValueError(SECRET + str(cli))))
+    assert score.main(["--engine", "mineru"]) == 1
+    assert capsys.readouterr().err.strip() == "invalid_input"
+    assert SECRET not in (cli / "score-mineru.json").read_text()
+
+
+@LOCAL
+def test_node_console() -> None:
+    """KaTeX 诊断宏也不能向 stdout 和 stderr 打印公式片段。"""
+    result = subprocess.run(
+        ["node", "katex_check.cjs"],
+        cwd=score.EVAL_DIR,
+        input=json.dumps([f"\\message{{{SECRET}}}\\errmessage{{{SECRET}}}x"]),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0 and not result.stderr
+    assert json.loads(result.stdout) == {"results": [{"id": "F1", "status": "ok"}]}
+
+
+def test_cli_mixed(
+    cli: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """不能靠仅汇总成功样本掩盖另一个缺测样本。"""
+    monkeypatch.setattr(score, "PAPERS", [Mock(alias="fixture"), Mock(alias="missing")])
+    rows = [{"id": f"F{i}", "status": "ok"} for i in range(1, 4)]
+    response = subprocess.CompletedProcess([], 0, json.dumps({"results": rows}))
+    monkeypatch.setattr(subprocess, "run", Mock(return_value=response))
+    assert score.main(["--engine", "mineru"]) == 1
+    assert capsys.readouterr().err.strip() == "missing_input"
+    report = json.loads((cli / "score-mineru.json").read_text())
+    assert report["docs"][0]["LC"] == 1 and report["mean"]["LC"] is None
+    assert report["formula_admissible"] is False
