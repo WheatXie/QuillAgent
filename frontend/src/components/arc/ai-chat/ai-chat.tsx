@@ -81,6 +81,17 @@ import { api, type ResearchContext, type RunDetail, type TraceEvent } from "@/ap
 import { mergeTrace, type TimedCall } from "@/shell/runTrace";
 import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
 import { AgentApprovalCard, type AgentApprovalItem } from "@/shell/AgentApprovalCard";
+import {
+  canSendWithModels,
+  filterAndSortSlashItems,
+  parseSlashTrigger,
+  resolveChatModel,
+  resolveSlashKeyAction,
+  type SessionDraft,
+  type SlashCommandItem,
+  type SlashTrigger,
+} from "@/shell/chatHubLogic";
+import { SlashMenu } from "./SlashMenu";
 import styles from "./ai-chat.module.css";
 
 /* ------------------------------------------------------------------ types */
@@ -296,7 +307,7 @@ export interface AiChatProps {
   onNewChat?: () => void;
   /** 默认回答详略。 */
   defaultEffort?: ChatEffort;
-  /** 默认是否展示上游返回的思考内容。 */
+  /** 默认是否开启思考耗时与状态提示（不展示模型内部推理原文）。 */
   defaultThinking?: boolean;
   /** 设置页和输入栏可以共用同一份偏好，独立使用时由组件维护。 */
   preferences?: { effort: ChatEffort; thinking: boolean };
@@ -317,6 +328,21 @@ export interface AiChatProps {
   pausedContent?: ReactNode;
   /** 当前会话的 id。与历史项同 id 时，从菜单点回原会话不会重开成空会话 */
   chatId?: string;
+  /** 输入区底部范围切换插槽（一步切换当前论文 / 全项目） */
+  composerScope?: ReactNode;
+  /** 输入区顶部轻量状态条插槽（仅在非默认模式或协作核对开启时渲染） */
+  composerBanner?: ReactNode;
+  /** 斜杠菜单可用命令与项目 Skill 列表 */
+  slashItems?: SlashCommandItem[];
+  /** 选中斜杠命令或项目 Skill 后的处理，仅修改状态/草稿或打开真实面板，不自动发送 */
+  onSlashSelect?: (
+    item: SlashCommandItem,
+    context: { value: string; trigger: SlashTrigger | null },
+  ) => { nextValue: string; nextCaret?: number; keepFocus?: boolean } | void;
+  /** 斜杠菜单开关变化回调，便于按需刷新项目 Skill */
+  onSlashMenuOpenChange?: (open: boolean) => void;
+  /** 注册输入框焦点归还函数，供外层弹窗关闭后安全回到同一输入框 */
+  onRegisterComposerFocus?: (focus: (() => void) | null) => void;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
   className?: string;
 }
@@ -329,6 +355,7 @@ interface ThreadReply {
   shown: number;
   streamDone: boolean;
   reasoning: string;
+  sawReasoning?: boolean;
   thoughtFor?: number;
   tools: ChatTool[];
   assistantId?: string;
@@ -402,7 +429,6 @@ interface ChatActions {
 
 const ENTER = [0.22, 1, 0.36, 1] as const;
 const RESIZE = { type: "spring", visualDuration: 0.26, bounce: 0 } as const;
-const FOLD = { type: "spring", visualDuration: 0.32, bounce: 0 } as const;
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
@@ -680,6 +706,20 @@ function GitHubMark({ title = "GitHub", ...rest }: ChatMarkProps) {
   );
 }
 
+function UnconfiguredMark({ title = "模型", ...rest }: ChatMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" role="img" aria-label={title} {...rest}>
+      <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="12" cy="12" r="2.25" fill="currentColor" />
+    </svg>
+  );
+}
+
+function makeFallbackModel(id: string): ChatModel {
+  const trimmed = id.trim();
+  return { id: trimmed, name: trimmed || "未配置模型", mark: UnconfiguredMark };
+}
+
 function ModelMark({ model, className }: { model: ChatModel; className?: string }) {
   const Mark = model.mark;
   return (
@@ -711,25 +751,30 @@ function ModelPicker({
   onEffortPick?: (effort: ChatEffort) => void;
   compact?: boolean;
 }) {
+  const label = effort ? `${value.name} · 回答${EFFORT_LABEL[effort]}` : value.name;
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger
-        className={styles.modelChip}
-        data-compact={compact || undefined}
-        aria-label={`模型：${value.name}`}
-      >
-        <Swap swapKey={value.id} reduced={reduced}>
-          <ModelMark model={value} />
-          <span className={styles.modelName}>{value.name}</span>
-          {effort ? <span className={styles.chipEffort}>{EFFORT_LABEL[effort]}</span> : null}
-        </Swap>
-        <ChevronDown
-          className={styles.chipChevron}
-          size={14}
-          strokeWidth={1.75}
-          aria-hidden="true"
-        />
-      </DropdownMenu.Trigger>
+      <Tooltip content={label}>
+        <DropdownMenu.Trigger
+          className={styles.modelChip}
+          data-compact={compact || undefined}
+          aria-label={
+            effort ? `模型：${value.name}，回答${EFFORT_LABEL[effort]}` : `模型：${value.name}`
+          }
+        >
+          <Swap swapKey={value.id} reduced={reduced} className={styles.modelSwap}>
+            <ModelMark model={value} />
+            <span className={styles.modelName}>{value.name}</span>
+            {effort ? <span className={styles.chipEffort}>{EFFORT_LABEL[effort]}</span> : null}
+          </Swap>
+          <ChevronDown
+            className={styles.chipChevron}
+            size={14}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </DropdownMenu.Trigger>
+      </Tooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           className={styles.menu}
@@ -876,27 +921,16 @@ function CopyAction({
 
 function Reasoning({
   model,
-  reasoning,
   thinking,
   thoughtFor,
   reduced,
 }: {
   model: ChatModel;
-  reasoning: string;
   thinking: boolean;
   thoughtFor?: number;
   reduced: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const label = thinking
-    ? "思考中"
-    : thoughtFor
-      ? `思考 ${thoughtFor} 秒`
-      : reasoning
-        ? "简短思考"
-        : model.name;
-  const expandable = Boolean(reasoning) && (!thinking || Boolean(reasoning));
+  const label = thinking ? "思考中" : thoughtFor ? `思考 ${thoughtFor} 秒` : model.name;
 
   return (
     <div className={styles.reasoning}>
@@ -906,49 +940,12 @@ function Reasoning({
             <ModelMark model={model} />
           </span>
         </Tooltip>
-        <button
-          type="button"
-          className={styles.thoughtButton}
-          aria-expanded={expandable ? open : undefined}
-          aria-controls={open ? id : undefined}
-          disabled={!expandable}
-          onClick={() => setOpen((value) => !value)}
-        >
+        <span className={styles.thoughtLabel}>
           <Swap swapKey={thinking ? "thinking" : label} reduced={reduced}>
             {thinking ? <TextShimmer>思考中</TextShimmer> : label}
           </Swap>
-          <ChevronRight
-            className={styles.thoughtChevron}
-            data-open={open || undefined}
-            data-hidden={!expandable || undefined}
-            size={14}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </button>
+        </span>
       </div>
-      <AnimatePresence initial={false}>
-        {open && reasoning ? (
-          <motion.div
-            key="thoughts"
-            id={id}
-            className={styles.clip}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={
-              reduced
-                ? { duration: 0 }
-                : {
-                    height: FOLD,
-                    opacity: { duration: 0.16, ease: [...ENTER] },
-                  }
-            }
-          >
-            <p className={styles.thoughtText}>{reasoning}</p>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </div>
   );
 }
@@ -1280,6 +1277,7 @@ function SendStopButton({
 }
 
 function Composer({
+  sessionKey,
   value,
   onChange,
   onSubmit,
@@ -1294,12 +1292,23 @@ function Composer({
   reduced,
   models,
   model,
+  simulated,
+  missingModelNotice,
+  onDismissMissingModel,
+  onOpenSettings,
   onModelPick,
   effort,
   onEffortPick,
   thinking,
   onThinking,
+  composerScope,
+  composerBanner,
+  slashItems,
+  onSlashSelect,
+  onSlashMenuOpenChange,
+  onRegisterComposerFocus,
 }: {
+  sessionKey: string;
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
@@ -1314,15 +1323,104 @@ function Composer({
   reduced: boolean;
   models: ChatModel[];
   model?: ChatModel;
+  simulated: boolean;
+  missingModelNotice: boolean;
+  onDismissMissingModel: () => void;
+  onOpenSettings?: () => void;
   onModelPick: (id: string) => void;
   effort: ChatEffort;
   onEffortPick: (effort: ChatEffort) => void;
   thinking: boolean;
   onThinking: () => void;
+  composerScope?: ReactNode;
+  composerBanner?: ReactNode;
+  slashItems?: SlashCommandItem[];
+  onSlashSelect?: (
+    item: SlashCommandItem,
+    context: { value: string; trigger: SlashTrigger | null },
+  ) => { nextValue: string; nextCaret?: number; keepFocus?: boolean } | void;
+  onSlashMenuOpenChange?: (open: boolean) => void;
+  onRegisterComposerFocus?: (focus: (() => void) | null) => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  const composingRef = useRef(false);
+  const compositionEndedAtRef = useRef(0);
+  const pastingRef = useRef(false);
+  const listboxId = useId();
+  const optionIdPrefix = useId();
+
   const [fieldHeight, setFieldHeight] = useState(34);
+  const [caret, setCaret] = useState<{ start: number; end: number }>({
+    start: value.length,
+    end: value.length,
+  });
+  const [manualOpen, setManualOpen] = useState(false);
+  const [dismissedToken, setDismissedToken] = useState<string | null>(null);
+  const [pasteSuppressedToken, setPasteSuppressedToken] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [prevSessionKey, setPrevSessionKey] = useState(sessionKey);
+  const caretRef = useRef(caret);
+  const focusFrameRef = useRef({ id: 0 });
+
+  if (prevSessionKey !== sessionKey) {
+    setPrevSessionKey(sessionKey);
+    setManualOpen(false);
+    setDismissedToken(null);
+    setPasteSuppressedToken(null);
+    setActiveIndex(0);
+    setCaret({ start: value.length, end: value.length });
+  }
+
+  useEffect(() => {
+    caretRef.current = caret;
+  }, [caret]);
+
+  useEffect(() => {
+    const frame = focusFrameRef.current;
+    return () => window.cancelAnimationFrame(frame.id);
+  }, []);
+
+  const restoreFocus = useCallback(() => {
+    const apply = () => {
+      const area = inputRef.current;
+      if (!area || !area.isConnected || area.disabled || area.closest("[hidden]")) return;
+      if (
+        document.querySelector(
+          '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])',
+        )
+      ) {
+        return;
+      }
+      const active = document.activeElement;
+      if (active === area) return;
+      const canTakeFocus =
+        !active ||
+        active === document.body ||
+        active === document.documentElement ||
+        Boolean(active.closest('[role="dialog"][data-state="closed"]'));
+      if (!canTakeFocus) return;
+      const max = area.value.length;
+      const start = Math.max(0, Math.min(caretRef.current.start, max));
+      const end = Math.max(0, Math.min(caretRef.current.end, max));
+      area.focus({ preventScroll: true });
+      area.setSelectionRange(start, end);
+    };
+    apply();
+    const frame = focusFrameRef.current;
+    window.cancelAnimationFrame(frame.id);
+    frame.id = window.requestAnimationFrame(() => {
+      frame.id = 0;
+      apply();
+    });
+  }, [inputRef]);
+
+  useEffect(() => {
+    if (!onRegisterComposerFocus) return;
+    onRegisterComposerFocus(restoreFocus);
+    return () => onRegisterComposerFocus(null);
+  }, [onRegisterComposerFocus, restoreFocus]);
 
   useLayoutEffect(() => {
     const mirror = mirrorRef.current;
@@ -1339,6 +1437,41 @@ function Composer({
     return () => observer.disconnect();
   }, []);
 
+  const hasSlashSupport = Boolean(slashItems && slashItems.length > 0 && onSlashSelect);
+  const safeStart = Math.min(caret.start, value.length);
+  const safeEnd = Math.min(caret.end, value.length);
+  const trigger = hasSlashSupport ? parseSlashTrigger(value, safeStart, safeEnd) : null;
+  const triggerToken = trigger ? value.slice(0, trigger.tokenEnd) : null;
+  const autoOpen = Boolean(
+    trigger && triggerToken !== dismissedToken && triggerToken !== pasteSuppressedToken,
+  );
+  const menuOpen = hasSlashSupport && (manualOpen || autoOpen);
+  const query = trigger ? trigger.query : "";
+  const filteredItems = useMemo(
+    () => (menuOpen && slashItems ? filterAndSortSlashItems(slashItems, query) : []),
+    [menuOpen, slashItems, query],
+  );
+  const clampedIndex =
+    filteredItems.length > 0 ? Math.max(0, Math.min(filteredItems.length - 1, activeIndex)) : 0;
+  const unknownQuery =
+    menuOpen && query.trim().length > 0 && filteredItems.length === 0 ? query.trim() : null;
+
+  useEffect(() => {
+    onSlashMenuOpenChange?.(menuOpen);
+  }, [menuOpen, onSlashMenuOpenChange]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (target && formRef.current?.contains(target)) return;
+      setManualOpen(false);
+      setDismissedToken(triggerToken);
+    }
+    document.addEventListener("pointerdown", handleOutside);
+    return () => document.removeEventListener("pointerdown", handleOutside);
+  }, [menuOpen, triggerToken]);
+
   const hasContent = Boolean(value.trim()) || attachments.length > 0;
 
   function submit(event?: { preventDefault: () => void }) {
@@ -1347,13 +1480,108 @@ function Composer({
     else if (hasContent) onSubmit();
   }
 
+  function syncCaretFromElement(element: HTMLTextAreaElement) {
+    const start = element.selectionStart ?? element.value.length;
+    const end = element.selectionEnd ?? start;
+    caretRef.current = { start, end };
+    setCaret((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }
+
+  function selectSlashItem(item: SlashCommandItem) {
+    const result = onSlashSelect?.(item, { value, trigger });
+    setManualOpen(false);
+    setDismissedToken(null);
+    setPasteSuppressedToken(null);
+    setActiveIndex(0);
+    if (result) {
+      if (result.nextValue !== value) {
+        onChange(result.nextValue);
+      }
+      const nextPos = result.nextCaret ?? result.nextValue.length;
+      if (result.nextValue !== value || result.nextCaret !== undefined) {
+        caretRef.current = { start: nextPos, end: nextPos };
+        setCaret({ start: nextPos, end: nextPos });
+      }
+      if (result.keepFocus !== false) {
+        requestAnimationFrame(() => {
+          const area = inputRef.current;
+          if (!area) return;
+          area.focus({ preventScroll: true });
+          area.setSelectionRange(nextPos, nextPos);
+        });
+      }
+    } else {
+      requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    }
+  }
+
   return (
     <form
+      ref={formRef}
       className={styles.composer}
       data-busy={busy || undefined}
       data-approval={waitingApproval || undefined}
       onSubmit={submit}
     >
+      {hasSlashSupport ? (
+        <SlashMenu
+          open={menuOpen}
+          listboxId={listboxId}
+          optionIdPrefix={optionIdPrefix}
+          items={filteredItems}
+          activeIndex={clampedIndex}
+          unknownQuery={unknownQuery}
+          anchorRef={formRef}
+          onHoverIndex={setActiveIndex}
+          onSelect={selectSlashItem}
+        />
+      ) : null}
+
+      <AnimatePresence initial={false}>
+        {missingModelNotice ? (
+          <motion.div
+            key="missing-model-banner"
+            className={styles.clip}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={
+              reduced
+                ? { duration: 0 }
+                : { height: RESIZE, opacity: { duration: 0.14, ease: [...ENTER] } }
+            }
+          >
+            <div className={styles.missingModelNotice} role="alert">
+              <span className={styles.missingModelText}>
+                尚未配置可用模型，草稿已保留。请先完成模型配置。
+              </span>
+              <span className={styles.missingModelActions}>
+                {onOpenSettings ? (
+                  <button
+                    type="button"
+                    className={styles.missingModelAction}
+                    onClick={onOpenSettings}
+                  >
+                    前往模型设置
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={styles.missingModelDismiss}
+                  aria-label="关闭未配置模型提示"
+                  onClick={() => {
+                    onDismissMissingModel();
+                    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+                  }}
+                >
+                  <X size={13} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </span>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
       <AnimatePresence initial={false}>
         {waitingApproval ? (
           <motion.div
@@ -1375,6 +1603,8 @@ function Composer({
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      {composerBanner ? <div className={styles.composerBanner}>{composerBanner}</div> : null}
 
       <AnimatePresence initial={false}>
         {attachments.length > 0 ? (
@@ -1427,13 +1657,89 @@ function Composer({
             rows={1}
             placeholder={placeholder}
             aria-label="消息内容"
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                if (!busy) submit();
+            aria-haspopup={hasSlashSupport ? "listbox" : undefined}
+            aria-expanded={hasSlashSupport ? menuOpen : undefined}
+            aria-controls={menuOpen ? listboxId : undefined}
+            aria-activedescendant={
+              menuOpen && filteredItems.length > 0 ? `${optionIdPrefix}-${clampedIndex}` : undefined
+            }
+            aria-autocomplete={hasSlashSupport ? "list" : undefined}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+              compositionEndedAtRef.current = performance.now();
+            }}
+            onPaste={() => {
+              pastingRef.current = true;
+            }}
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              const start = event.target.selectionStart ?? nextValue.length;
+              const end = event.target.selectionEnd ?? start;
+              const wasPaste = pastingRef.current;
+              pastingRef.current = false;
+              caretRef.current = { start, end };
+              setCaret({ start, end });
+              setActiveIndex(0);
+              const nextTrigger = hasSlashSupport ? parseSlashTrigger(nextValue, start, end) : null;
+              const nextToken = nextTrigger ? nextValue.slice(0, nextTrigger.tokenEnd) : null;
+              if (wasPaste) {
+                setPasteSuppressedToken(nextToken);
+              } else if (nextToken !== pasteSuppressedToken) {
+                setPasteSuppressedToken(null);
               }
-              if (event.key === "Escape" && busy) {
+              if (nextToken !== dismissedToken) {
+                setDismissedToken(null);
+              }
+              if (!nextTrigger && manualOpen) {
+                setManualOpen(false);
+              }
+              onChange(nextValue);
+            }}
+            onSelect={(event) => syncCaretFromElement(event.currentTarget)}
+            onClick={(event) => syncCaretFromElement(event.currentTarget)}
+            onKeyUp={(event) => syncCaretFromElement(event.currentTarget)}
+            onKeyDown={(event) => {
+              const justEndedComposition = performance.now() - compositionEndedAtRef.current < 40;
+              const isComposing =
+                event.nativeEvent.isComposing ||
+                composingRef.current ||
+                event.nativeEvent.keyCode === 229 ||
+                (justEndedComposition && (event.key === "Enter" || event.key === "Tab"));
+              const action = resolveSlashKeyAction({
+                key: event.key,
+                shiftKey: event.shiftKey,
+                isComposing,
+                keyCode: event.nativeEvent.keyCode,
+                menuOpen,
+                itemCount: filteredItems.length,
+                activeIndex: clampedIndex,
+                busy,
+              });
+              if (action.type === "ignore" || action.type === "passthrough") return;
+              if (action.type === "move") {
+                event.preventDefault();
+                setActiveIndex(action.nextIndex);
+              } else if (action.type === "select") {
+                event.preventDefault();
+                const chosen = filteredItems[action.index];
+                if (chosen) selectSlashItem(chosen);
+              } else if (action.type === "dismiss") {
+                event.preventDefault();
+                event.stopPropagation();
+                setManualOpen(false);
+                setDismissedToken(triggerToken);
+              } else if (action.type === "submit-plain") {
+                event.preventDefault();
+                setManualOpen(false);
+                setDismissedToken(triggerToken);
+                submit();
+              } else if (action.type === "submit") {
+                event.preventDefault();
+                submit();
+              } else if (action.type === "stop") {
                 event.preventDefault();
                 onStop();
               }
@@ -1442,8 +1748,39 @@ function Composer({
         </div>
       </div>
 
-      {/* 底部工具条：附件、模型、思考开关沉在底缘，主发送/停止键锚定右下角 */}
+      {/* 底部工具条：命令入口、附件、范围、模型、思考开关沉在底缘，主发送/停止键锚定右下角 */}
       <div className={styles.composerFooter}>
+        {hasSlashSupport ? (
+          <Tooltip content="命令与项目技能 (/)">
+            <button
+              type="button"
+              className={styles.slashBtn}
+              data-active={menuOpen || undefined}
+              aria-label="命令与项目技能"
+              aria-haspopup="listbox"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? listboxId : undefined}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (menuOpen) {
+                  setManualOpen(false);
+                  setDismissedToken(triggerToken);
+                } else {
+                  setDismissedToken(null);
+                  setPasteSuppressedToken(null);
+                  setActiveIndex(0);
+                  setManualOpen(true);
+                  inputRef.current?.focus({ preventScroll: true });
+                }
+              }}
+            >
+              <span className={styles.slashGlyph} aria-hidden="true">
+                /
+              </span>
+            </button>
+          </Tooltip>
+        ) : null}
+
         <Tooltip content="添加附件">
           <button
             type="button"
@@ -1467,6 +1804,8 @@ function Composer({
           }}
         />
 
+        {composerScope ? <div className={styles.composerScopeSlot}>{composerScope}</div> : null}
+
         {model ? (
           <ModelPicker
             models={models}
@@ -1477,19 +1816,37 @@ function Composer({
             onEffortPick={onEffortPick}
             compact
           />
+        ) : !simulated && onOpenSettings ? (
+          <Tooltip content="未配置模型，前往模型设置">
+            <button
+              type="button"
+              className={styles.modelSetupBtn}
+              aria-label="未配置模型，前往模型设置"
+              onClick={onOpenSettings}
+            >
+              <Settings2 size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span className={styles.modelSetupText}>配置模型</span>
+            </button>
+          </Tooltip>
         ) : null}
 
-        <Tooltip content={thinking ? "隐藏模型返回的思考内容" : "显示模型返回的思考内容"}>
+        <Tooltip
+          content={
+            thinking
+              ? "关闭思考耗时提示（仅显示进度，不展示内部推理）"
+              : "开启思考耗时提示（仅显示进度，不展示内部推理）"
+          }
+        >
           <button
             type="button"
             className={styles.thinkPill}
             data-active={thinking || undefined}
             aria-pressed={thinking}
-            aria-label="显示思考内容"
+            aria-label="思考进度"
             onClick={onThinking}
           >
             <Brain size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span className={styles.thinkLabel}>思考</span>
+            <span className={styles.thinkLabel}>思考进度</span>
             <span className={styles.thinkDot} aria-hidden="true" />
           </button>
         </Tooltip>
@@ -1665,7 +2022,6 @@ function ReplyView({
       <Reasoning
         key={reply.id}
         model={model}
-        reasoning={reply.reasoning}
         thinking={thinking}
         thoughtFor={reply.thoughtFor}
         reduced={reduced}
@@ -2673,6 +3029,12 @@ export function AiChat({
   captureMeta,
   pausedContent,
   chatId,
+  composerScope,
+  composerBanner,
+  slashItems,
+  onSlashSelect,
+  onSlashMenuOpenChange,
+  onRegisterComposerFocus,
   className,
 }: AiChatProps) {
   const reduced = useReduced();
@@ -2692,12 +3054,10 @@ export function AiChat({
     onPrefsChange?.(next);
   }
   const model = models.find((item) => item.id === modelId) ?? models[0];
+  const hasSendableModel = canSendWithModels({ simulated, models, selectedModelId: modelId });
   const resolveModel = useCallback(
-    (id: string) =>
-      models.find((item) => item.id === id) ??
-      sampleModels.find((item) => item.id === id) ??
-      models[0],
-    [models],
+    (id: string) => resolveChatModel(id, models, makeFallbackModel, { simulated, sampleModels }),
+    [models, simulated],
   );
 
   const [seeded, setChats] = useState<Chat[]>(() => {
@@ -2767,8 +3127,44 @@ export function AiChat({
   useLayoutEffect(() => {
     activeRef.current = activeId;
   }, [activeId]);
-  const [input, setInput] = useState("");
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  // 按会话 ID 隔离未发送草稿与附件，切换会话不串写；切换项目时组件按 projectId 重挂自然清空
+  const [drafts, setDrafts] = useState<Record<string, SessionDraft<ChatAttachment>>>({});
+  const currentDraft = drafts[activeId] ?? { text: "", attachments: [] };
+  const input = currentDraft.text;
+  const attachments = currentDraft.attachments;
+  const setInput = useCallback((nextText: string) => {
+    const targetId = activeRef.current;
+    setDrafts((prev) => {
+      const existing = prev[targetId] ?? { text: "", attachments: [] };
+      if (existing.text === nextText) return prev;
+      if (!nextText && existing.attachments.length === 0) {
+        if (!(targetId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[targetId];
+        return copy;
+      }
+      return { ...prev, [targetId]: { ...existing, text: nextText } };
+    });
+  }, []);
+  const setAttachments = useCallback(
+    (next: ChatAttachment[] | ((current: ChatAttachment[]) => ChatAttachment[])) => {
+      const targetId = activeRef.current;
+      setDrafts((prev) => {
+        const existing = prev[targetId] ?? { text: "", attachments: [] };
+        const resolved = typeof next === "function" ? next(existing.attachments) : next;
+        if (!existing.text && resolved.length === 0) {
+          if (!(targetId in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[targetId];
+          return copy;
+        }
+        return { ...prev, [targetId]: { ...existing, attachments: resolved } };
+      });
+    },
+    [],
+  );
+  const [missingModelRequested, setMissingModelRequested] = useState(false);
+  const showMissingModel = missingModelRequested && !hasSendableModel;
   const [stream, setStream] = useState<ActiveStream | null>(null);
   // The stream identity has to survive a timer closure, so the loop reads the ref, not the render.
   const streamRef = useRef<ActiveStream | null>(null);
@@ -2818,6 +3214,16 @@ export function AiChat({
                 };
               }),
           );
+          if (currentActive.id !== chatId) {
+            setDrafts((prev) => {
+              const saved = prev[currentActive.id];
+              if (!saved) return prev;
+              const copy = { ...prev };
+              delete copy[currentActive.id];
+              if (!copy[chatId]) copy[chatId] = saved;
+              return copy;
+            });
+          }
           setActiveId(chatId);
         }
       } else if (existingExact) {
@@ -2981,13 +3387,16 @@ export function AiChat({
 
     const reply = findReply(active);
     const currentModel = resolveModel(reply?.model ?? modelId);
-    announce(`${currentModel.name} is replying${suffix}`);
+    announce(`${currentModel.name} 正在回复${suffix}`);
 
     const patch = (update: (reply: ThreadReply) => ThreadReply) =>
       updateThread(chatId, (thread) => withReply(thread, turnId, versionId, update));
     const seconds = () => Math.max(1, Math.round((performance.now() - active.started) / 1000));
 
     try {
+      if (!simulated && !currentModel.id) {
+        throw new Error("尚未配置可用模型，请先前往模型设置完成配置。");
+      }
       const thread = chatsRef.current.find((item) => item.id === chatId)?.thread ?? EMPTY_THREAD;
       const history: AiChatMessage[] = [];
       for (const entry of visibleTurns(thread)) {
@@ -3025,7 +3434,7 @@ export function AiChat({
         } else if (event.type === "reasoning") {
           patch((current) => ({
             ...current,
-            reasoning: current.reasoning + event.delta,
+            sawReasoning: true,
           }));
         } else if (event.type === "reasoning-end") {
           patch((current) => ({
@@ -3165,7 +3574,9 @@ export function AiChat({
             ...current,
             text: current.text + event.delta,
             status: "streaming",
-            thoughtFor: current.thoughtFor ?? (current.reasoning ? seconds() : undefined),
+            thoughtFor:
+              current.thoughtFor ??
+              (current.sawReasoning || current.reasoning ? seconds() : undefined),
           }));
         } else if (event.type === "error") {
           throw new Error(event.message);
@@ -3177,7 +3588,8 @@ export function AiChat({
         ...current,
         streamDone: true,
         status: current.text ? "streaming" : "done",
-        thoughtFor: current.thoughtFor ?? (current.reasoning ? seconds() : undefined),
+        thoughtFor:
+          current.thoughtFor ?? (current.sawReasoning || current.reasoning ? seconds() : undefined),
       }));
       if (!findReply(active)?.text) finish(active, "done");
     } catch (error) {
@@ -3228,7 +3640,8 @@ export function AiChat({
         status: "stopped",
         text: reply.text.slice(0, reply.shown),
         streamDone: true,
-        thoughtFor: reply.thoughtFor ?? (reply.reasoning ? seconds : undefined),
+        thoughtFor:
+          reply.thoughtFor ?? (reply.sawReasoning || reply.reasoning ? seconds : undefined),
         tools: reply.tools.map((tool) =>
           tool.status === "running"
             ? {
@@ -3268,12 +3681,22 @@ export function AiChat({
   ) {
     const prompt = text.trim();
     if (!prompt && !files.length) return;
+    if (!hasSendableModel) {
+      if (!silent) {
+        if (!input.trim() && prompt) setInput(prompt);
+        setMissingModelRequested(true);
+        announce("尚未配置可用模型，草稿已保留。请先前往模型设置完成配置。");
+      }
+      return;
+    }
+    if (missingModelRequested) setMissingModelRequested(false);
     if (!silent) stopAutoplay();
     if (stream) stopReply();
 
     const chatId = activeRef.current;
     const turnId = nextId("turn");
     const versionId = nextId("version");
+    const effectiveModelId = model?.id ?? modelId;
 
     updateThread(chatId, (thread) =>
       appendTurn(thread, {
@@ -3284,7 +3707,7 @@ export function AiChat({
             prompt,
             attachments: files.length ? files : undefined,
             meta: paused?.meta ?? captureMeta?.(),
-            reply: newReply(nextId("reply"), modelId),
+            reply: newReply(nextId("reply"), effectiveModelId),
             next: null,
           },
         ],
@@ -3301,14 +3724,23 @@ export function AiChat({
     );
 
     if (!silent) {
-      setInput("");
-      setAttachments([]);
+      setDrafts((prev) => {
+        if (!(chatId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[chatId];
+        return copy;
+      });
     }
     scrollToBottom();
     void beginStream(chatId, turnId, versionId, paused?.id);
   }
 
   function retryVersion(turnId: string, prompt?: string, paused?: { meta: unknown; id: string }) {
+    if (!hasSendableModel) {
+      setMissingModelRequested(true);
+      announce("尚未配置可用模型，请先前往模型设置完成配置。");
+      return;
+    }
     stopAutoplay();
     if (stream) stopReply();
     const chatId = activeRef.current;
@@ -3316,6 +3748,7 @@ export function AiChat({
     if (!turn) return;
     const current = turn.versions[turn.active];
     const versionId = nextId("version");
+    const effectiveModelId = model?.id ?? modelId;
 
     updateThread(chatId, (thread) =>
       withTurn(thread, turnId, (record) => ({
@@ -3328,7 +3761,7 @@ export function AiChat({
             prompt: prompt ?? current.prompt,
             attachments: current.attachments,
             meta: paused?.meta ?? current.meta,
-            reply: newReply(nextId("reply"), modelId),
+            reply: newReply(nextId("reply"), effectiveModelId),
             next: null,
           },
         ],
@@ -3356,11 +3789,17 @@ export function AiChat({
     retry: (turnId) => retryVersion(turnId),
     edit: (turnId, prompt) => retryVersion(turnId, prompt),
     retryInPlace: (turnId, versionId) => {
+      if (!hasSendableModel) {
+        setMissingModelRequested(true);
+        announce("尚未配置可用模型，请先前往模型设置完成配置。");
+        return;
+      }
       stopAutoplay();
       if (stream) stopReply();
       const chatId = activeRef.current;
+      const effectiveModelId = model?.id ?? modelId;
       updateThread(chatId, (thread) =>
-        withReply(thread, turnId, versionId, () => newReply(nextId("reply"), modelId)),
+        withReply(thread, turnId, versionId, () => newReply(nextId("reply"), effectiveModelId)),
       );
       scrollToBottom();
       void beginStream(chatId, turnId, versionId);
@@ -3470,6 +3909,7 @@ export function AiChat({
   function openChat(id: string) {
     if (id === activeRef.current) return;
     stopAutoplay();
+    setMissingModelRequested(false);
     saveScroll();
     activeRef.current = id;
     setActiveId(id);
@@ -3481,6 +3921,7 @@ export function AiChat({
 
   function newChat() {
     stopAutoplay();
+    setMissingModelRequested(false);
     const empty = chatsRef.current.find((item) => !item.thread.root && !item.title);
     if (empty) {
       openChat(empty.id);
@@ -3666,6 +4107,7 @@ export function AiChat({
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger
             className={styles.titleButton}
+            title={title}
             aria-label={`会话列表，当前：${title}`}
           >
             <Swap swapKey={`${chat.id}:${title}`} reduced={reduced} className={styles.titleSwap}>
@@ -3847,6 +4289,7 @@ export function AiChat({
           <ResumeChat.Provider value={resumeFrom}>{pausedContent}</ResumeChat.Provider>
         )}
         <Composer
+          sessionKey={chat.id}
           value={input}
           busy={busy}
           waitingApproval={waitingApproval}
@@ -3856,6 +4299,10 @@ export function AiChat({
           reduced={reduced}
           models={models}
           model={model}
+          simulated={simulated}
+          missingModelNotice={showMissingModel}
+          onDismissMissingModel={() => setMissingModelRequested(false)}
+          onOpenSettings={onOpenSettings}
           onModelPick={(id) => {
             const next = models.find((item) => item.id === id);
             if (!next || next.id === modelId) return;
@@ -3867,6 +4314,12 @@ export function AiChat({
           onEffortPick={(next) => changePrefs({ effort: next, thinking })}
           thinking={thinking}
           onThinking={() => changePrefs({ effort, thinking: !thinking })}
+          composerScope={composerScope}
+          composerBanner={composerBanner}
+          slashItems={slashItems}
+          onSlashSelect={onSlashSelect}
+          onSlashMenuOpenChange={onSlashMenuOpenChange}
+          onRegisterComposerFocus={onRegisterComposerFocus}
           onChange={(value) => {
             stopAutoplay();
             setInput(value);

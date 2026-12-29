@@ -9,6 +9,13 @@ interface Props {
   session: Session | null;
   messages: Message[];
   onSave: (settings: MemorySettings) => Promise<void>;
+  /** 外部受控打开状态：供统一命令中枢的 /memory 复用真实弹窗 */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** 无独立触发按钮时，关闭弹窗后交由外层将焦点安全归还到同一输入框 */
+  onReturnFocus?: () => void;
+  /** 收进斜杠菜单后不单独在顶栏渲染独立按钮 */
+  hideTrigger?: boolean;
 }
 
 const EMPTY: MemorySettings = { enabled: true, brief: "" };
@@ -94,13 +101,30 @@ function ResearchHistory({ messages }: { messages: Message[] }) {
   );
 }
 
-export function ResearchMemory({ session, messages, onSave }: Props) {
+export function ResearchMemory({
+  session,
+  messages,
+  onSave,
+  open: openProp,
+  onOpenChange,
+  onReturnFocus,
+  hideTrigger = false,
+}: Props) {
   const saved = session?.memory ?? EMPTY;
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = openProp ?? localOpen;
+  const [prevOpen, setPrevOpen] = useState(open);
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reduced = useReducedMotion();
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setDraft(saved);
+      setError("");
+    }
+  }
   const changed =
     draft.enabled !== saved.enabled ||
     draft.brief.trim() !== saved.brief ||
@@ -112,7 +136,11 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
       setDraft(saved);
       setError("");
     }
-    setOpen(next);
+    if (openProp === undefined) setLocalOpen(next);
+    onOpenChange?.(next);
+    if (!next && open) {
+      onReturnFocus?.();
+    }
   }
 
   async function save() {
@@ -121,7 +149,9 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
     setError("");
     try {
       await onSave({ ...draft, brief: draft.brief.trim() });
-      setOpen(false);
+      if (openProp === undefined) setLocalOpen(false);
+      onOpenChange?.(false);
+      onReturnFocus?.();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "保存失败，请重试");
     } finally {
@@ -131,38 +161,45 @@ export function ResearchMemory({ session, messages, onSave }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild>
-        <motion.button
-          className={styles.trigger}
-          type="button"
-          whileTap={reduced ? undefined : { scale: 0.95 }}
-          data-active={(saved.enabled && !!saved.brief) || undefined}
-          aria-label={saved.enabled ? "会话记忆" : "会话记忆已暂停"}
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M4 2.4h7.2a2 2 0 0 1 2 2v9.2H4.6a2 2 0 0 1-2-2V4.4a2 2 0 0 1 2-2Z M2.6 11.8c0-1.2.7-1.9 2-1.9h8.5"
-              stroke="currentColor"
-              strokeWidth="1.35"
-              strokeLinejoin="round"
-            />
-            <motion.path
-              d="M7 2.4v5l1.7-1.2 1.7 1.2v-5"
-              fill="currentColor"
-              initial={false}
-              animate={{ scaleY: saved.enabled ? 1 : 0, opacity: saved.enabled ? 1 : 0 }}
-              style={{ originY: 0 }}
-              transition={
-                reduced ? { duration: 0 } : { type: "spring", stiffness: 450, damping: 22 }
-              }
-            />
-          </svg>
-          {saved.enabled ? "会话记忆" : "记忆已暂停"}
-        </motion.button>
-      </DialogTrigger>
+      {!hideTrigger ? (
+        <DialogTrigger asChild>
+          <motion.button
+            className={styles.trigger}
+            type="button"
+            whileTap={reduced ? undefined : { scale: 0.95 }}
+            data-active={(saved.enabled && !!saved.brief) || undefined}
+            aria-label={saved.enabled ? "会话记忆" : "会话记忆已暂停"}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M4 2.4h7.2a2 2 0 0 1 2 2v9.2H4.6a2 2 0 0 1-2-2V4.4a2 2 0 0 1 2-2Z M2.6 11.8c0-1.2.7-1.9 2-1.9h8.5"
+                stroke="currentColor"
+                strokeWidth="1.35"
+                strokeLinejoin="round"
+              />
+              <motion.path
+                d="M7 2.4v5l1.7-1.2 1.7 1.2v-5"
+                fill="currentColor"
+                initial={false}
+                animate={{ scaleY: saved.enabled ? 1 : 0, opacity: saved.enabled ? 1 : 0 }}
+                style={{ originY: 0 }}
+                transition={
+                  reduced ? { duration: 0 } : { type: "spring", stiffness: 450, damping: 22 }
+                }
+              />
+            </svg>
+            {saved.enabled ? "会话记忆" : "记忆已暂停"}
+          </motion.button>
+        </DialogTrigger>
+      ) : null}
       <DialogContent
         title="会话记忆"
         description="研究 Agent 只回顾相同范围的对话。换一篇论文后各自记，切回去还能接着问。"
+        onCloseAutoFocus={(event) => {
+          if (!onReturnFocus) return;
+          event.preventDefault();
+          onReturnFocus();
+        }}
       >
         <form
           className={styles.body}
