@@ -7,6 +7,7 @@ from qa_lib.attribution import Row, digest, require
 from qa_lib.candidate_gate import candidate_gate
 from qa_lib.coverage_plan import verify_coverage
 from qa_lib.metric_evidence import verify_metrics
+from qa_lib.retrieval_signals import retrieval_finding
 from qa_lib.state_signals import check_control_signal
 
 
@@ -125,7 +126,11 @@ def _trials(suite: str, detail: Row, metrics: Row) -> list[Row]:
                 continue
             label = group["controls"][row["task_id"]]
             obs = observations[row["trial_id"]]
-            check = _check(suite, group, row, obs, metrics)
+            if suite in {"annotation", "annotation-papers", "edit-bench"}:
+                variant = group["ledger"]["run"]["variant"]
+                check = retrieval_finding(variant, row, label, obs["measurements"])
+            else:
+                check = _check(suite, group, row, obs, metrics)
             records.append(_record(suite, group, row, label, check))
     return records
 
