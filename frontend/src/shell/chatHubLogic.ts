@@ -360,7 +360,7 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
       id: "capability-team",
       command: "/team",
       label: "协作核对",
-      description: ctx.team ? "取消下轮双助手并行核查" : "下轮启用双助手并行核查证据与局限",
+      description: ctx.team ? "取消下轮协作核对" : "下轮按问题和预算分工核查依据与局限",
       keywords: ["team", "verify", "check", "协作", "核对", "协作核对", "双助手"],
       group: "capability",
       icon: "team",

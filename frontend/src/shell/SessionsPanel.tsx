@@ -15,6 +15,7 @@ import { RunArchive, useRunArchive } from "./useRunArchive";
 import { SteeringArchive, useArchivedSteering } from "./useArchivedSteering";
 import {
   send,
+  teamReceipt,
   type ChatMode,
   type ChatScope,
   type FileNode,
@@ -148,7 +149,7 @@ function seedOf(rows: Message[], modelId: string, files: FileNode[]): AiChatMess
       role: "assistant" as const,
       content: row.content,
       model: modelId,
-      team: row.research_context?.team,
+      team: teamReceipt(row),
       resumed: row.research_context?.resumed_steps !== undefined,
       refs: refChips(row.refs, files, paperId),
     };
@@ -602,7 +603,7 @@ export function SessionsPanel({
         {team ? (
           <span className={styles.teamTag} role="status">
             <UsersRound size={11} strokeWidth={1.9} aria-hidden="true" />
-            <span>协作核对 · 下轮双助手核查</span>
+            <span>协作核对 · 下轮按需分工</span>
             <button
               type="button"
               className={styles.tagDismiss}

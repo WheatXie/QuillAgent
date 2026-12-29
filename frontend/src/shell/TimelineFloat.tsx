@@ -38,6 +38,7 @@ import {
   teamTiming,
 } from "./runTrace";
 import { runUsage, tokenLabel, usageLabel } from "./runUsage";
+import { TeamSummary } from "./TeamSummary";
 import { RunArchive } from "./useRunArchive";
 import { SteeringArchive } from "./useArchivedSteering";
 import {
@@ -171,50 +172,6 @@ function UsageBreakdown({ usage }: { usage: Usage }) {
       {row("其中主流程筛选历史", history)}
       {row("其中主流程改写检索词", rewrite)}
       {missing > 0 && total.calls > 1 ? <span>{missing} 次调用未返回用量</span> : null}
-    </div>
-  );
-}
-
-function TeamSummary({
-  team,
-  timing,
-  receipt,
-  previous,
-}: {
-  team: Team;
-  timing?: ReturnType<typeof teamTiming>;
-  receipt?: boolean;
-  previous?: boolean;
-}) {
-  const labels = {
-    completed: "已完成",
-    failed: "失败",
-    timeout: "超时",
-    unverified: "未通过核验",
-    empty: "未找到依据",
-  };
-  const partial = team.evidence_scout !== "completed" || team.claim_reviewer !== "completed";
-  return (
-    <div className={s.teamStrip} data-partial={partial || undefined}>
-      <span>
-        找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]}
-      </span>
-      <span>
-        {previous ? "接续前的助手" : "协作助手"}登记 {team.registered} 条依据
-      </span>
-      {receipt ? (
-        <span>
-          助手回执 · {team.calls} 次调用 ·{" "}
-          {team.tokens != null
-            ? `已返回 ${team.tokens.toLocaleString("zh-CN")}\u00a0tokens`
-            : "用量未返回"}
-        </span>
-      ) : null}
-      {timing ? (
-        <span>
-          并行用时 {durationLabel(timing.elapsed)} · 分支合计 {durationLabel(timing.combined)}
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -592,17 +549,18 @@ export function TimelineFloat({
                   {current?.truncated ? (
                     <p className={s.policyNote}>步骤较多，服务端仅保留前段关键节点。</p>
                   ) : null}
+                </div>
+
+                <div className={s.scrollArea} tabIndex={-1}>
                   {team ? (
                     <TeamSummary
+                      className={s.teamStrip}
                       team={team}
                       timing={timing}
                       receipt={!detail && (!targetRun || fetchFailed)}
                       previous={previousTeam}
                     />
                   ) : null}
-                </div>
-
-                <div className={s.scrollArea} tabIndex={-1}>
                   {fetchFailed ? (
                     <div className={s.stateBox} role="alert">
                       <span>读取步骤失败{offline ? "，当前显示本机最后快照" : ""}</span>
