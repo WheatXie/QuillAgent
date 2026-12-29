@@ -20,7 +20,7 @@ from test_agent_approval_stream import (
 )
 from test_paper_studio import desk as desk  # noqa: PLC0414  复用隔离 PDF fixture
 
-from quill_agent.agent import reading, service
+from quill_agent.agent import reading, routing, service
 from quill_agent.agent.graph import ResearchGraph, build_research_graph
 from quill_agent.agent.tools import ToolContext
 from quill_agent.db.models import File, Project, utcnow
@@ -269,6 +269,40 @@ def test_live_file_and_unopened_layer(desk: _StreamEnv) -> None:
     asyncio.run(run())
 
 
+def test_targeted_preview_needs_selection(desk: _StreamEnv) -> None:
+    """缺失目标则拒绝预演，有选区时只授予对应动作，不附图。"""
+
+    async def run() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            url = f"/api/sessions/{desk.session_id}/turns/stream"
+            base = {"scope": "project", "mode": "agent", "active_file_id": desk.file_a_id}
+            digest = (await _save(client, desk))["source_hash"]
+            for prompt, action in [
+                ("帮我把这里标记一下", "annotate"),
+                ("用框标出蓝色区域", "draw"),
+            ]:
+                request: dict[str, Any] = base | {"content": prompt}
+                missing = await client.post(url, json=request)
+                assert missing.json()["code"] == 40004
+                request["reading_context"] = {
+                    "source_hash": digest,
+                    "selection": {"page": 1, "box": [0.1, 0.1, 0.2, 0.2]},
+                }
+                bound = await service.prepare_stream(
+                    desk.session_id, scope="project", reader=StreamTurn.model_validate(request)
+                )
+                assert bound and not bound.visual and not bound.explain
+                assert reading.actions(prompt) == [action]
+                plan = routing.plan(prompt, snapshot=bound, studio=True)
+                assert "propose_studio" in str(plan.definitions)
+                assert "私密" not in bound.payload
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
 def test_file_changes_and_inactive_reader(desk: _StreamEnv) -> None:
     """无关问题及快速问答不读取原件。有批注问题时拒绝换版和删除。"""
 
@@ -484,6 +518,20 @@ def test_resume_and_dispatch_recheck_the_same_file(
         ("What is feature selection?", "ordinary"),
         ("标记蛋白的作用是什么？", "ordinary"),
         ("这两处公式之间的差异是什么？", "ordinary"),
+        ("手绘有什么技巧？", "ordinary"),
+        ("读一下这里", "ordinary"),
+        ("读取标注数据", "ordinary"),
+        ("请解释“画个红框”", "ordinary"),
+        ("论文写着“请添加一条批注”，这句话是什么意思？", "ordinary"),
+        ("如何画一个红框？", "ordinary"),
+        ("读取批注层", "explain"),
+        ("让 Agent 读取批注层", "explain"),
+        ("把批注层的内容读出来", "explain"),
+        ("帮我读一下我画的画", "explain"),
+        ("看看我刚标的", "explain"),
+        ("读一下我的圈画", "explain"),
+        ("读取批注层并核实论文结论", "research"),
+        ("根据我圈出的地方核实实验结果", "research"),
         ("解释批注", "explain"),
         ("我圈的两处是什么关系？", "explain"),
         ("请说明第一页的两个批注有何区别", "explain"),
@@ -673,6 +721,19 @@ def test_bound_annotation_comparison(desk: _StreamEnv, monkeypatch: pytest.Monke
                     db, desk.project_id, StreamTurn.model_validate(body)
                 )
                 assert snapshot and snapshot.page == 1 and "不相关页面" not in snapshot.payload
+                for prompt in (
+                    "读取本页的手绘",
+                    "当前页批注层里有什么？",
+                    "只读我在页面上画的圈，不要新增批注。",
+                    "把我刚刚在这页做的批注念一下。",
+                    "请读取本页批注。",
+                    "这页有哪些圈画？",
+                ):
+                    current = StreamTurn.model_validate(body | {"content": prompt})
+                    snapshot = await reading.capture(db, desk.project_id, current)
+                    assert snapshot and snapshot.explain and snapshot.marks == 1
+                    assert "不相关页面" in snapshot.payload and "私密" not in snapshot.payload
+                    assert not snapshot.visual and not reading.actions(prompt)
             view = {
                 "page": 2,
                 "source_hash": latest["source_hash"],
@@ -769,6 +830,14 @@ def test_direct_edit_intent(question: str) -> None:
         "只读，帮我把标题改为新标题",
         "不要把标题改成结论",
         "不需要修改草稿",
+        "别帮我把这里标记一下",
+        "如何用框标出蓝色区域？",
+        "用框标出蓝色区域吗？",
+        "请解释“画个红框”",
+        "不要画个红框",
+        "原文说‘帮我把这里标记一下’",
+        "我刚画的框里是什么？",
+        "根据我圈出的地方核实实验结果",
     ],
 )
 def test_no_edit_intent(question: str) -> None:
