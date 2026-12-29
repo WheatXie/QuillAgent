@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from qa_lib.attribution import unique_fields
+from qa_lib.catalog import registered_test_files
 
 PYTEST_COUNT_RE = re.compile(
     r"(\d+)\s+(passed|failed|skipped|errors?|xfailed|xpassed)",
@@ -569,3 +571,49 @@ def parse_eval_metrics(parser_key: str, payload: dict[str, Any] | None) -> list[
         return EVAL_PARSERS[parser_key](payload)
     except (KeyError, TypeError, ValueError, IndexError):
         return []
+
+
+def _pytest_location(row: list[Any], files: tuple[str, ...]) -> dict[str, Any]:
+    number, line, phase, count = row
+    if not (
+        type(number) is int
+        and 0 <= number < len(files)
+        and type(line) is int
+        and line >= 0
+        and phase in ("setup", "call", "teardown", "collect")
+        and type(count) is int
+        and count > 0
+    ):
+        raise ValueError
+    return {"file": Path(files[number]).stem, "line": line or None, "phase": phase, "count": count}
+
+
+def collect_pytest(raw: bytes, files: tuple[str, ...], result: dict[str, Any]) -> None:
+    """仅从登记文件表投影模块标识，拒绝子进程自带的路径或测试名称。"""
+    collected, passed, skipped, missing, rows = json.loads(raw, object_pairs_hook=unique_fields)
+    if not (
+        files
+        and set(files) <= registered_test_files()[0]
+        and isinstance(rows, list)
+        and all(type(n) is int and n >= 0 for n in (collected, passed, skipped, missing))
+    ):
+        raise ValueError
+    counts = {"passed": passed, "skipped": skipped, "failed": 0, "errors": 0}
+    locations = [_pytest_location(row, files) for row in rows]
+    for row in locations:
+        counts["failed" if row["phase"] == "call" else "errors"] += row["count"]
+    code = result["exit_code"]
+    if max(passed + counts["failed"], missing) > collected:
+        raise ValueError
+    if code == 0 and (locations or missing or not collected or passed + skipped < collected):
+        raise ValueError
+    if code == 1 and not locations:
+        raise ValueError
+    if code not in (0, 1, 2, 5):
+        counts["errors"] += 1
+    if code in (3, 4, 5) or any(x["phase"] == "collect" for x in locations):
+        missing = None
+    result["counts"] = counts
+    result["diagnostics"]["pytest"].update(
+        collected=collected, missing=missing, locations=locations
+    )

@@ -39,9 +39,9 @@ from qa_lib.env_guard import (
     check_pg_url,
 )
 from qa_lib.parsers import (
+    collect_pytest,
     format_denominator,
     parse_node_tap_counts,
-    parse_pytest_counts,
 )
 from qa_lib.projection import fingerprint, project_metrics
 
@@ -277,7 +277,7 @@ def build_plan(req: SelectionRequest, repo_root: Path = REPO_ROOT) -> ExecutionP
                 name="backend:pytest",
                 kind="logic_backend",
                 title=f"后端逻辑测试（{len(be_files)} 文件，单次 pytest）",
-                command=(py_bin, "-B", "-m", "pytest", "-q", *be_files),
+                command=(py_bin, "-B", "-m", "qa_lib.pytest_index", *be_files),
                 cwd=str(repo_root),
                 coverage_files=tuple(be_files),
                 notes=tuple(notes),
@@ -395,6 +395,33 @@ def _collect_offline(
         result["counts"]["failed"] = 1
 
 
+def _collect_pytest(
+    proc: subprocess.CompletedProcess[bytes], step: PlannedStep, result: dict[str, Any]
+) -> None:
+    diagnostics = result["diagnostics"]
+    code = proc.returncode
+    interrupted = code == 2 or code < 0
+    diagnostics["pytest"]["interrupted"] = interrupted
+    try:
+        collect_pytest(proc.stdout, step.coverage_files, result)
+    except (ValueError, TypeError, RecursionError):
+        result["counts"]["errors"] = 1
+        diagnostics["category"] = "pytest_interrupted" if interrupted else "invalid_pytest_index"
+        result["error"] = "未取得可信的 pytest 索引，框架测试结果缺测"
+        return
+    if not code:
+        result["status"] = "passed"
+        diagnostics.update(stage="complete", category="ok")
+        return
+    category, error = {
+        1: ("pytest_failed", "框架回归有失败或错误，请核对失败索引"),
+        2: ("pytest_interrupted", "pytest 中断，未完成项不计入失败"),
+        5: ("pytest_no_tests", "未采集到可执行测试"),
+    }.get(code, ("pytest_error", "pytest 运行异常，请核对退出码"))
+    diagnostics.update(stage="execute", category=category)
+    result["error"] = error
+
+
 def _collect_result(
     step: PlannedStep,
     result: dict[str, Any],
@@ -406,8 +433,9 @@ def _collect_result(
     result["exit_code"] = proc.returncode
     passed = proc.returncode == 0
     if step.kind == "logic_backend":
-        result["counts"] = parse_pytest_counts(proc.stdout.decode(errors="replace"))
-    elif step.kind == "logic_frontend":
+        _collect_pytest(proc, step, result)
+        return
+    if step.kind == "logic_frontend":
         result["counts"] = parse_node_tap_counts(proc.stdout.decode(errors="replace"))
     elif step.eval_spec == RESEARCH_GOAL:
         diagnostics["machine_report"] = diagnostics["stdout"]
@@ -481,6 +509,21 @@ def _step_identity(step: PlannedStep, index: int) -> tuple[str, str]:
     return f"step-{index}", step.kind if step.kind in names else "unknown"
 
 
+def _initial_index(kind: str, run_id: str) -> dict[str, Any]:
+    if kind != "logic_backend":
+        return {}
+    return {
+        "pytest": {
+            "issue": 66,
+            "run_id": run_id,
+            "collected": None,
+            "interrupted": False,
+            "missing": None,
+            "locations": [],
+        }
+    }
+
+
 def _run_step(
     step: PlannedStep, env: dict[str, str], scratch: Path, run_dir: Path, index: int
 ) -> dict[str, Any]:
@@ -509,6 +552,7 @@ def _run_step(
         "comparability_key": spec.comparability_key if spec else None,
         "baseline_id": spec.baseline_id if spec else None,
         "diagnostics": {
+            **_initial_index(kind, run_dir.name),
             "stage": "prerequisites" if missing else "launch",
             "category": "missing_prerequisite" if missing else "launch_error",
             "stdout": None,
@@ -556,6 +600,19 @@ def _gate_section(summary: dict[str, Any]) -> list[str]:
     return []
 
 
+def _pytest_section(summary: dict[str, Any]) -> list[str]:
+    lines = []
+    for step in summary["steps"]:
+        if index := step["diagnostics"].get("pytest"):
+            missing = index["missing"] if index["missing"] is not None else "未知"
+            interrupted = "是" if index["interrupted"] else "否"
+            lines.extend(["", f"## 框架回归 #66 · 中断 {interrupted} · 缺测 {missing}"])
+            for row in index["locations"]:
+                line = f":{row['line']}" if row["line"] else ""
+                lines.append(f"- `{row['file']}{line}` {row['phase']} × {row['count']}")
+    return lines
+
+
 def _render_summary_md(summary: dict[str, Any]) -> str:
     """生成简短中文 Markdown 汇总报告。"""
     git = summary["git"]
@@ -570,7 +627,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
         f"- 预算：本次新增模型 token = `{budget['new_model_tokens']['actual']}`；离线回放估算 = `{budget['replay_approx_tokens']}`；历史参考用量 = `{budget['historical_usage_tokens']}`",
         f"- 计费口径：{budget['billing_note']}",
         "",
-        "文件路径相对输出根目录。日志仅含阶段、计数与输出指纹。未采集的耗时标为 —。",
+        "文件路径相对输出根目录。日志含阶段、计数、框架定位与输出指纹。未采集的耗时标为 —。",
         "",
         "| 步骤 | 状态 | 通过/失败/跳过 | 耗时 ms | 日志 |",
         "| --- | --- | ---: | ---: | --- |",
@@ -581,6 +638,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
             f"| {step['name']} | {step['status']} | {c['passed']}/{c['failed']}/{c['skipped']} "
             f"| {step['duration_ms'] if step['duration_ms'] is not None else '—'} | `{step['log_path']}` |"
         )
+    lines.extend(_pytest_section(summary))
     lines.extend(evidence_lines(summary))
     lines.extend(_gate_section(summary))
     metric_steps = [s for s in summary["steps"] if s.get("metrics")]
