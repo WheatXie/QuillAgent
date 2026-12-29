@@ -296,14 +296,19 @@ def _steer106(obs: Record, *, hashes: Record) -> Record:
     _check(all(row["received_sequences"] == [2, 1] for row in rounds))
     _check(all(row["applied_sequences"] == [1, 2] for row in rounds))
     _check(gap["predecessor_gap_blocked"] is True and gap["applied_sequences"] == [])
-    resumed_view = model_views[1]["requests"][0]["sequence_view"]
+    resumed_requests = model_views[1]["requests"]
+    _check(len(resumed_requests) == 3)
+    resumed_view = resumed_requests[0]["sequence_view"]
+    last_view = resumed_requests[-1]["sequence_view"]
     _check(resumed_view == rounds[1]["applied_sequences"])
+    _check(last_view == [1, 2, 1, 2])
     return {
         "rounds": len(rounds),
         "accepted_input_orders": [row["accepted_input_sequences"] for row in rounds],
         "received_orders": [row["received_sequences"] for row in rounds],
         "applied_orders": [row["applied_sequences"] for row in rounds],
         "resumed_model_visible_order": resumed_view,
+        "last_model_visible_order": last_view,
         "gap_received": gap["received_sequences"],
         "gap_applied_count": len(gap["applied_sequences"]),
         "gap_blocked": int(gap["predecessor_gap_blocked"]),
@@ -773,7 +778,11 @@ def _runtime_view(
                     chars.append(f"上下文字符 {counts['context_chars']}")
                 if chars:
                     note += "；" + "，".join(chars)
-                readings.append(_row(row_label, f"{counts['passed']}/{counts['total']}", note))
+                value = (
+                    f"通过 {counts['passed']} · 失败 {counts['failed']} · "
+                    f"缺失 {counts['missing']} / {counts['total']}"
+                )
+                readings.append(_row(row_label, value, note))
         return _view(label, scope, readings, [])
 
     return render
@@ -787,11 +796,13 @@ def _runtime_observation(  # noqa: PLR0913, PLR0917
     batches: tuple[tuple[str, tuple[str, ...]], ...],
     label: str,
     scope: str,
+    *,
+    topic: str = "runtime",
 ) -> Experiment:
     bindings = tuple((group, arms) for _, arms in batches)
     return Experiment(
         node,
-        "runtime",
+        topic,
         ticket,
         "reviewed_runtime_observation",
         "local_execution",
@@ -900,7 +911,7 @@ OBSERVATIONS = {
         "18.skill",
         (("v1", ("off", "on")),),
         "技能条件评审状态",
-        "off/on 仅作分臂；列出 reviewed status，不推断回答质量或挂载率。",
+        "off/on 仅作分臂；分开显示 reviewed status，不推断回答质量或挂载率。",
     ),
     "compression96-c48f7ff-b3d77cc": _runtime_observation(
         "compression-runtime",
@@ -931,15 +942,16 @@ OBSERVATIONS = {
         ),
         "记忆治理观察",
         "逐版本、逐臂显示评审状态、机制不符、负控错误和缺失。",
+        topic="memory",
     ),
     "steering98-b3d77cc": _runtime_observation(
-        "steering-rollback",
+        "steering-delivery",
         "#98",
         ("runtime98-b3d77cc/21-steering-02/batch.json",),
         "21.steering",
         (("v2", ("busy", "queue")),),
-        "追加指令观察",
-        "只列选定批次的逐臂评审计数；缺少源清单的早期批次不纳入。",
+        "追加指令协议建议",
+        "只列选定批次的协议评审计数与回退建议；不表示产品已实际回退。",
     ),
     "cursor99-c48f7ff": _runtime_observation(
         "cursor-runtime",
@@ -951,13 +963,13 @@ OBSERVATIONS = {
         "逐臂保留评审分母、机制不符、负控错误和缺失。",
     ),
     "terminal99-c48f7ff": _runtime_observation(
-        "terminal-runtime",
+        "terminal-state-write-runtime",
         "#99",
         ("runtime99-c48f7ff/22-terminal-01/batch.json",),
         "22.terminal",
         (("v1", ("old", "atomic")),),
-        "终端机制观察",
-        "逐臂保留评审分母、机制不符、负控错误和缺失。",
+        "终态写入观察",
+        "区分旧值与原子写入；逐臂保留评审分母、机制不符、负控错误和缺失。",
     ),
     "heartbeat99-c48f7ff-aa7c052": _runtime_observation(
         "heartbeat-runtime",
@@ -1013,7 +1025,7 @@ OBSERVATIONS = {
         _steering,
         _table(
             "初次追加指令",
-            "本地协议对照，按负控检查决定回滚到忙时拒绝。",
+            "协议层回退建议；不是产品实际回退。",
             ({"": "忙时拒绝"}, "{control_success_count}/{paired_trial_count}", "对照成功"),
             (
                 {"": "排队追加"},
@@ -1071,7 +1083,8 @@ OBSERVATIONS = {
             ({"": "输入次序"}, "{accepted_input_orders}", "两轮各自的输入序号"),
             ({"": "已接收"}, "{received_orders}", "两轮各自的接收顺序"),
             ({"": "实际采用"}, "{applied_orders}", "两轮各自的采用顺序"),
-            ({"": "续接后模型可见"}, "{resumed_model_visible_order}", "模型看到的序号顺序"),
+            ({"": "恢复后的首个请求"}, "{resumed_model_visible_order}", "只表示恢复后的首个请求"),
+            ({"": "最后一次请求"}, "{last_model_visible_order}", "只表示最后一次请求"),
             ({"": "缺前序时接收"}, "{gap_received}", "序号次序"),
             (
                 {"": "缺前序时采用数"},
