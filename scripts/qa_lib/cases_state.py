@@ -1,4 +1,4 @@
-"""当前动作与终态评分。只核对两个判分维度，不约束工具调用顺序。"""
+"""当前动作与终态评分。负控另核对故障信号，不约束工具调用顺序。"""
 
 import json
 from hashlib import sha256
@@ -6,6 +6,7 @@ from hashlib import sha256
 from qa_lib.attribution import digest, require
 from qa_lib.case_projection import Adapter, Gap, Group, Row
 from qa_lib.catalog import REPO_ROOT
+from qa_lib.state_signals import check_control_signal, control_measurements
 
 _DATA = "eval/datasets/state-trials.v1.json"
 _SHA = "9ba7bd3b3d2fee15614959a298988bb7b0ddd052dc12dffff222f861c3a942b3"
@@ -76,14 +77,13 @@ def _row(case: Row, spec: Row) -> Row:
     require(case["grade_passed"] is passed)
     if control:
         require(case["defect_type"] == spec["defect_type"])
-        passed = (
-            not passed
-            and trajectory is spec["expected_trajectory_pass"]
-            and outcome is spec["expected_outcome_pass"]
-        )
-    require(case["passed"] is passed)
-    row: Row = {"task_id": spec["id"], "status": "passed" if passed else "failed"}
-    if not control:
+        readings = control_measurements(case["trajectory"], case["outcome"], spec["base_outcome"])
+        passed = check_control_signal(spec["id"], spec["defect_type"], readings) is True
+        if passed:
+            require(case["base_trial_id"] == spec["base_trial_id"])
+            require(trajectory is spec["expected_trajectory_pass"])
+            require(outcome is spec["expected_outcome_pass"])
+    else:
         readings = {"trajectory": int(trajectory), "outcome": int(outcome)}
         trace = case["trajectory"]
         if spec["category"] != "loop_guard" and "duplicate_details" in trace:
@@ -91,7 +91,12 @@ def _row(case: Row, spec: Row) -> Row:
             require(type(count) is int and isinstance(trace["duplicate_details"], list))
             require(count == len(trace["duplicate_details"]) <= len(trace["tool_calls"]))
             readings["duplicates"] = count
-        row["measurements"] = readings
+    require(case["passed"] is passed)
+    row: Row = {
+        "task_id": spec["id"],
+        "status": "passed" if passed else "failed",
+        "measurements": readings,
+    }
     if passed and spec.get("outcome_spec", {}).get("answer_equals") in {
         "NO_EVIDENCE_REPLY",
         "UNVERIFIED_REPLY",
@@ -124,7 +129,10 @@ def _state(report: Row) -> list[Group]:
     data = json.loads(raw)
     require(report["schema_version"] == data["schema_version"] and report["dataset"] == _DATA)
     require(report["execution_mode"] == "offline_scripted_model")
-    specs = {s["id"]: s for s in data["trials"] + data["negative_controls"]}
+    specs = {s["id"]: s for s in data["trials"]}
+    for control in data["negative_controls"]:
+        base = specs[control["base_trial_id"]]
+        specs[control["id"]] = control | {"base_outcome": base["outcome_spec"]}
     controls = {s["id"]: s["defect_type"] for s in data["negative_controls"]}
     cases = report["cases"]
     require(isinstance(cases, list) and len(cases) <= len(specs))
