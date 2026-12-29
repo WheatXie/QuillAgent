@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast, get_args
 
+from pydantic import TypeAdapter
+
 from quill_agent.agent import trace_store
 from quill_agent.agent.numeric_evidence import MAX_CHECKED, MAX_SOURCE_IDS, QuantityCounts
 from quill_agent.agent.trace_store import Detail, Factory, Kind, Mode, Node, Run, Status, Timing
@@ -499,12 +501,48 @@ def cancel(session_id: str, run_id: str) -> None:
         trace.producer.cancel()
 
 
+_RUN = TypeAdapter(Run)
+_NODE = TypeAdapter(Node)
+
+
+def _public_timing(row: Timing) -> None:
+    if row.get("reason") not in (*_REASONS, "restart"):
+        row["reason"] = None
+    row["started_at"] = _timestamp(row.get("started_at")) or ""
+    row["ended_at"] = _timestamp(row.get("ended_at"))
+
+
+def _public_run(row: Run, session_id: str) -> Run:
+    """历史记录按当前白名单重投影，保留旧版本缺项。"""
+    run = _RUN.validate_python(row, strict=True)
+    _public_timing(run)
+    run["session_id"] = session_id
+    run["run_id"] = _identifier(run.get("run_id")) or ""
+    run["assistant_id"] = _identifier(run.get("assistant_id"))
+    if run.get("schema_version") != _SCHEMA:
+        run.pop("schema_version", None)
+    if run.get("policy_version") != _POLICY:
+        run.pop("policy_version", None)
+    return run
+
+
+def _public_node(row: Node) -> Node:
+    node = _NODE.validate_python(row, strict=True)
+    _public_timing(node)
+    node["node_id"] = _identifier(node.get("node_id")) or ""
+    node["parent_id"] = _identifier(node.get("parent_id"))
+    kind, name = node["kind"], node["name"]
+    if name != kind and name not in _NAMES.get(kind, ()):
+        node["name"] = "unknown"
+    return node
+
+
 async def list_runs(factory: Factory, session_id: str) -> list[Run]:
     """合并进行中的最新状态，持久化滞后时仍能看见卡在哪一步。"""
     # 查询期间写任务可能刚好收尾。保留这些对象，以免将其旧快照误判成服务重启。
     active = {key: run for key, run in _active.items() if run.session_id == session_id}
     snapshots = await trace_store.summaries(factory, session_id)
-    runs = {item["run_id"]: item for item in snapshots}
+    runs = {item["run_id"]: _public_run(item, session_id) for item in snapshots}
     for trace in (active | _active).values():
         if trace.session_id == session_id:
             runs[trace.id] = trace.summary()
@@ -518,7 +556,11 @@ async def get_run(factory: Factory, session_id: str, run_id: str) -> Detail:
     trace = _active.get(run_id)
     if trace and trace.session_id == session_id:
         return {**trace.summary(), "nodes": trace.snapshot()}
-    return await trace_store.detail(factory, session_id, run_id)
+    detail = await trace_store.detail(factory, session_id, run_id)
+    return {
+        **_public_run(detail, session_id),
+        "nodes": [_public_node(node) for node in detail["nodes"]],
+    }
 
 
 async def delete_run(factory: Factory, session_id: str, run_id: str) -> None:
