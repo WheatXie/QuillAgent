@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 from typing import TYPE_CHECKING, Any, Literal
@@ -110,14 +110,19 @@ def _arguments(call: ToolCallRequest, ctx: ToolContext) -> dict[str, Any]:
     return args
 
 
+def _located(entry: EvidenceEntry, loc: SourceLocator) -> bool:
+    return (
+        loc["file_id"] == entry.file_id
+        and loc["parse_revision"] == entry.parse_revision
+        and bool(loc["block_id"] and loc["quote"].strip())
+    )
+
+
 def _quotes(entry: EvidenceEntry) -> list[tuple[SourceLocator, str]]:
     return [
         (loc, " ".join(loc["quote"].split())[:_MAX_SOURCE])
         for loc in entry.source_locators[:_MAX_LOCATORS]
-        if loc["file_id"] == entry.file_id
-        and loc["parse_revision"] == entry.parse_revision
-        and loc["block_id"]
-        and loc["quote"].strip()
+        if _located(entry, loc)
     ]
 
 
@@ -523,17 +528,46 @@ async def delegate(
     return result, team_budget.combine(meter, branches, time.monotonic() - started)
 
 
+def parent_conflicts(
+    registry: EvidenceRegistry, trace: Sequence[Mapping[str, Any]]
+) -> list[list[int]]:
+    """降级后只核对主助手成功读到的原文，不沿用分支编号或截短的显示文本。"""
+    ids = {
+        eid
+        for call in trace
+        if call.get("ok") and call.get("name") in _TOOLS
+        for eid in call.get("evidence_ids", [])
+    }
+    files: dict[int, str] = {}
+    quotes: list[tuple[int, str]] = []
+    for entry in registry.entries:
+        if entry.evidence_id not in ids or not re.fullmatch(r"E[1-9]\d*", entry.evidence_id):
+            continue
+        number = int(entry.evidence_id[1:])
+        files[number] = entry.file_id
+        for loc in entry.source_locators:
+            if _located(entry, loc) and loc["file_hash"] == entry.source_locators[0]["file_hash"]:
+                quotes.append((number, loc["quote"]))
+    return [[a, b] for a, b in _pairs(quotes) if files[a] != files[b]]
+
+
 def _conflicts(notes: str, registry: EvidenceRegistry) -> list[list[int]]:
-    # 只比较可复核的完整原句。同名指标且单位可换算时，数值不一致才标为待核。
-    observed: dict[tuple[str, str], dict[int, set[object]]] = {}
+    quotes: list[tuple[int, str]] = []
     for key, items in _by_source(notes).items():
         entry = registry.get(key[1:-1])
         if not entry:
             continue
         number = int(key[2:-1])
         original = " ".join(entry.source_locators[0]["quote"].split())
-        if items[0]["原句"] != original:
-            continue
+        if items[0]["原句"] == original:
+            quotes.append((number, original))
+    return _pairs(quotes)
+
+
+def _pairs(quotes: Iterable[tuple[int, str]]) -> list[list[int]]:
+    # 只比较可复核的完整原句。同名指标且单位可换算时，数值不一致才标为待核。
+    observed: dict[tuple[str, str], dict[int, set[object]]] = {}
+    for number, original in quotes:
         for label, (unit, value) in numeric_evidence.direct_measurements(original):
             if label:
                 observed.setdefault((label, unit), {}).setdefault(number, set()).add(value)
@@ -560,7 +594,7 @@ def notice(report: schemas.TeamReport | None, meter: schemas.TeamMeter | None, a
     if meter and "stop" in meter:
         return "本轮已达到时间或用量上限，未能完成核验。请缩小问题范围后再试。"
     if report and (reason := _FALLBACK.get(report.get("fallback", ""))):
-        return f"{reason}，已改由主助手独立查证。可缩小文献范围后再试。\n\n{answer}"
+        answer = f"{reason}，已改由主助手独立查证。可缩小文献范围后再试。\n\n{answer}"
     if report and report.get("conflicts"):
         return answer + "\n\n潜在冲突：不同来源中同名指标的数值不一致，请先核对实验条件再比较。"
     return answer

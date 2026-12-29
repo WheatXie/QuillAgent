@@ -1313,10 +1313,14 @@ def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> Agent
         or bool(state.get("tool_trace") and asks_about_marks(state.get("question", ""))),
         step=step,
     )
+    report = state.get("team_report")
+    extra: AgentState = {}
+    if report and report.get("fallback"):
+        report = {**report, "conflicts": team.parent_conflicts(registry, trace)}
+        extra["team_report"] = report
     return {
-        "final_answer": team.notice(
-            state.get("team_report"), state.get("turn_budget"), final_answer
-        ),
+        **extra,
+        "final_answer": team.notice(report, state.get("turn_budget"), final_answer),
         "final_refs": final_refs,
         "forged_citations": forged,
     }
@@ -1365,11 +1369,6 @@ async def _collaborate_node(
         "evidence_registry": registry.to_dict(),
         "usage": _merge_usage(state.get("usage"), result.usage),
     }
-
-
-async def _traced_finalize(state: AgentState) -> AgentState:
-    async with tracing.span("verification") as step:
-        return await asyncio.to_thread(_finalize_node, state, step)
 
 
 def _after_observation(state: AgentState) -> Literal["think", "finalize"]:
@@ -1460,6 +1459,16 @@ def build_research_graph(
                 step.status, step.reason = "skipped", "no_change"
             return observed
 
+    async def finalize(state: AgentState) -> AgentState:
+        async with tracing.span("verification") as step:
+            result = await asyncio.to_thread(_finalize_node, state, step)
+            # 主助手等待终答期间文献也可能换版，发布冲突编号前再核对一次。
+            if (report := result.get("team_report")) and report.get("conflicts"):
+                await context_window.check_sources(
+                    tool_ctx, EvidenceRegistry.from_dict(state.get("evidence_registry"))
+                )
+            return result
+
     builder = StateGraph(AgentState, context_schema=CheckpointHooks)
     builder.add_node("prepare_context", _prepare_context_node)
     builder.add_node("collaborate", collaborate)
@@ -1467,7 +1476,7 @@ def build_research_graph(
     builder.add_node("policy_gate", _policy_gate_node)
     builder.add_node("run_tools", run_tools)
     builder.add_node("observe", observe)
-    builder.add_node("finalize", _traced_finalize)
+    builder.add_node("finalize", finalize)
 
     builder.add_edge(START, "prepare_context")
     builder.add_conditional_edges("prepare_context", _route_after_prepare)
