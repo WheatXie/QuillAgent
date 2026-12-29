@@ -20,6 +20,7 @@ from eval.content89 import (
     SourceEvidence,
     _selected_object_fields,
     _selected_object_text,
+    _verify_registered_file,
     audit_pairs,
     compare_fingerprints,
     expected_fingerprint_schema,
@@ -240,6 +241,15 @@ def test_source_projection_accepts_json_whitespace_and_multiline_source_rows() -
     )
 
     assert selected == {"papers": [{"id": "source-1"}]}
+
+
+def test_registered_file_verifier_accepts_size_sha_pair_and_returns_true(tmp_path: Path) -> None:
+    """Metadata-only preflight callers can use registered ``[size, sha]`` rows."""
+    path = tmp_path / "registered-source.json"
+    payload = b"synthetic source registry"
+    path.write_bytes(payload)
+
+    assert _verify_registered_file(path, [len(payload), _digest(payload)]) is True
 
 
 def test_rendered_pair_report_contains_no_source_text_or_identifiers() -> None:

@@ -626,28 +626,39 @@ def _backup_sha_rows(
         raise
     output: dict[str, tuple[int, str]] = {}
     for key, value in selected.items():
-        if (
-            not isinstance(value, list)
-            or len(value) != 2
-            or type(value[0]) is not int
-            or value[0] < 0
-            or not isinstance(value[1], str)
-            or not _HEX_DIGEST.fullmatch(value[1])
-        ):
-            raise SourceContentError("historical_hash_entry_invalid")
-        output[key] = (value[0], value[1])
+        output[key] = _registered_sha_pair(value)
     return output, registry_sha
 
 
-def _verify_registered_file(path: Path, expected: tuple[int, str], label: str) -> None:
+def _registered_sha_pair(value: object) -> tuple[int, str]:
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != 2
+        or type(value[0]) is not int
+        or value[0] < 0
+        or not isinstance(value[1], str)
+        or not _HEX_DIGEST.fullmatch(value[1])
+    ):
+        raise SourceContentError("historical_hash_entry_invalid")
+    return value[0], value[1]
+
+
+def _verify_registered_file(
+    path: Path,
+    expected: tuple[int, str] | list[object],
+    label: str = "registered_source",
+) -> bool:
+    expected_pair = _registered_sha_pair(expected)
+    safe_label = label if label in {"historical_manifest", "historical_index", "historical_download_registry"} else "registered_source"
     try:
         data = path.read_bytes()
     except OSError:
-        raise SourceContentError(f"{label}_unreadable") from None
-    if len(data) != expected[0]:
-        raise SourceContentError(f"{label}_size_mismatch")
-    if _hash_bytes(data) != expected[1]:
-        raise SourceContentError(f"{label}_sha256_mismatch")
+        raise SourceContentError(f"{safe_label}_unreadable") from None
+    if len(data) != expected_pair[0]:
+        raise SourceContentError(f"{safe_label}_size_mismatch")
+    if _hash_bytes(data) != expected_pair[1]:
+        raise SourceContentError(f"{safe_label}_sha256_mismatch")
+    return True
 
 
 def _metadata_digest_rows(metadata: dict[str, Any]) -> dict[str, str]:
