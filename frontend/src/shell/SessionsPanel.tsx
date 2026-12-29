@@ -125,6 +125,7 @@ export interface SessionsPanelProps {
   onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
   draftRequest?: { seq: number; text: string } | null;
   onTurnDispatched?: () => void;
+  onVerifySession?: (sessionId: string) => Promise<void>;
 }
 
 /**
@@ -163,6 +164,9 @@ const IDLE_ACTIVITY: AiChatActivity = {
   busy: false,
   waitingApproval: false,
   activeTools: 0,
+  reconnecting: false,
+  cancelling: false,
+  needsVerify: false,
   activeMeta: undefined,
   hasTimeline: false,
   timelineRunning: false,
@@ -211,6 +215,7 @@ export function SessionsPanel({
   onReloadStudioLayer,
   draftRequest = null,
   onTurnDispatched,
+  onVerifySession,
 }: SessionsPanelProps) {
   const currentFileId = paper?.id ?? null;
   const currentFileName = paper?.name ?? null;
@@ -341,6 +346,9 @@ export function SessionsPanel({
       prev.busy === next.busy &&
       prev.waitingApproval === next.waitingApproval &&
       prev.activeTools === next.activeTools &&
+      prev.reconnecting === next.reconnecting &&
+      prev.cancelling === next.cancelling &&
+      prev.needsVerify === next.needsVerify &&
       prev.hasTimeline === next.hasTimeline &&
       prev.timelineRunning === next.timelineRunning &&
       Object.is(prev.activeMeta, next.activeMeta)
@@ -748,6 +756,8 @@ export function SessionsPanel({
             onLocatePreview={onLocatePreview}
             onReloadStudioLayer={onReloadStudioLayer}
             resolveFileName={(fileId) => files.find((item) => item.id === fileId)?.name}
+            hasVisualConsent={visualConsent && visualGuard.allowed}
+            onVerifySession={onVerifySession}
             captureMeta={() => {
               const snap = snapshotRef.current;
               if (snap.team) setTeamFor(null);

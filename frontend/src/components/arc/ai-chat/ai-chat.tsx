@@ -35,6 +35,7 @@ import {
 } from "motion/react";
 import {
   Activity,
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -42,10 +43,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  CornerUpLeft,
   Database,
   FileText,
   Paperclip,
   Pencil,
+  RefreshCw,
+  RotateCcw,
   Search,
   Square,
   Settings2,
@@ -65,13 +69,35 @@ import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
   api,
+  ApiFailure,
   type NormalizedBox,
   type ResearchContext,
   type RunDetail,
+  type RunStatus,
+  type SteeringEvent,
+  type StreamInvalidEvent,
   type StudioPreview,
   type ToolLocation,
   type TraceEvent,
 } from "@/api";
+import {
+  appendToDraftWithoutOverwrite,
+  applySteeringPostFailure,
+  applySteeringPostReceipt,
+  applySteeringSseEvent,
+  beginSteeringSend,
+  EMPTY_STEERING_STATE,
+  isConfirmedStopStatus,
+  reconcileSteeringHistory,
+  resolveCancelOutcome,
+  resolveSteeringClientId,
+  settleSteeringOnRunEnd,
+  shouldRestoreDraftOnFailure,
+  summarizeSteeringForTimeline,
+  validateSteeringSubmit,
+  type SteeringEntry,
+  type SteeringState,
+} from "@/shell/runControl";
 import { mergeTrace } from "@/shell/runTrace";
 import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
 import { RunArchive } from "@/shell/useRunArchive";
@@ -97,6 +123,7 @@ import {
   canSendWithModels,
   filterAndSortSlashItems,
   parseSlashTrigger,
+  readTurnMeta,
   resolveChatModel,
   resolveSlashKeyAction,
   type SessionDraft,
@@ -196,6 +223,9 @@ export interface AiChatActivity {
   busy: boolean;
   waitingApproval: boolean;
   activeTools: number;
+  reconnecting?: boolean;
+  cancelling?: boolean;
+  needsVerify?: boolean;
   /** 当前流式回合实际持有的发问上下文快照（来自对应 TurnVersion.meta），重试与切栏均与真实请求一致 */
   activeMeta?: unknown;
   /** 当前会话是否存在可打开的任务时间线记录 */
@@ -245,6 +275,33 @@ export interface ChatSuggestion {
 /** One event of a reply stream. Text can arrive in any chunk size; the chat paces the reveal. */
 export type ChatStreamEvent =
   | TraceEvent
+  | SteeringEvent
+  | StreamInvalidEvent
+  | { type: "run_started"; run_id: string; session_id: string; resumable: boolean }
+  | { type: "stream_disconnected"; run_id: string; attempt: number; maxAttempts: number }
+  | { type: "stream_reconnected"; run_id: string }
+  | {
+      type: "approval_reverified";
+      approval_id: string;
+      call_id: string;
+      tool: string;
+      arguments: Record<string, unknown>;
+      reason: string;
+      preview?: unknown;
+    }
+  | {
+      type: "run_stopped";
+      run_id: string;
+      status: "cancelled" | "paused";
+      reason: string | null;
+      savedCheckpoint: boolean;
+    }
+  | {
+      type: "run_ended";
+      run_id: string;
+      status: RunStatus;
+      reason: string | null;
+    }
   | { type: "saved"; assistantId: string; team?: ResearchContext["team"]; resumed?: boolean }
   | { type: "reasoning"; delta: string }
   | { type: "reasoning-end"; seconds?: number }
@@ -382,6 +439,10 @@ export interface AiChatProps {
   onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
   /** 按 fileId 解析展示文件名（供预演卡头部显示） */
   resolveFileName?: (fileId: string) => string | undefined;
+  /** 当前是否开启了单轮局部读图授权（开启时不暗中把读图授权转为纯文本追加） */
+  hasVisualConsent?: boolean;
+  /** 续接失效或停止未确认时，只读核对并刷新服务端真实持久历史（绝不重发提问） */
+  onVerifySession?: (sessionId: string) => Promise<void> | void;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
   className?: string;
 }
@@ -395,6 +456,21 @@ interface ThreadReply {
   streamDone: boolean;
   /** 停止请求在途标记，等待服务端确认终态 */
   stopping?: boolean;
+  /** 服务端确认的运行号与归属会话 */
+  runId?: string;
+  runSessionId?: string;
+  resumable?: boolean;
+  /** 实时续流连接状态 */
+  connectionState?: "live" | "reconnecting" | "invalid";
+  reconnectAttempt?: number;
+  /** 续接边界失效或需人工核对的明确说明 */
+  verifyNotice?: { reason: string; status: string; message: string; checking?: boolean };
+  /** 取消请求与服务端确认状态 */
+  cancelState?: "idle" | "cancelling" | "confirmed" | "failed" | "settling" | "unconfirmed";
+  cancelMessage?: string;
+  stopSavedCheckpoint?: boolean;
+  /** 本轮运行中纠偏记录（严格按 runId 与 sequence 隔离） */
+  steering: SteeringState;
   tools: ChatTool[];
   assistantId?: string;
   team?: ResearchContext["team"];
@@ -462,6 +538,10 @@ interface ChatActions {
     approved: boolean,
     acceptedSteps?: number[],
   ) => Promise<void>;
+  retrySteering: (turnId: string, versionId: string, entry: SteeringEntry) => void;
+  refillDraft: (text: string) => void;
+  verifyRun: (turnId: string, versionId: string) => void;
+  retryStop: () => void;
   copied: (ok: boolean) => void;
 }
 
@@ -1036,21 +1116,26 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** 发送 / 停止主动作按钮：按压可取消回弹，运行中收紧转角并呈现轨道环以区分静止态 */
+/** 发送 / 追加主动作按钮：静止发问、运行中支持追加时继续作为发送键，按压可取消回弹 */
 function SendStopButton({
   busy,
+  canSteer,
+  steeringSending,
   waitingApproval,
   disabled,
   reduced,
 }: {
   busy: boolean;
+  canSteer: boolean;
+  steeringSending?: boolean;
   waitingApproval: boolean;
   disabled: boolean;
   reduced: boolean;
 }) {
   const [pressed, setPressed] = useState(false);
   const pressP = useMotionValue(0);
-  const busyP = useMotionValue(busy ? 1 : 0);
+  const showStop = busy && !canSteer;
+  const busyP = useMotionValue(showStop ? 1 : 0);
 
   useEffect(() => {
     const target = pressed && !disabled ? 1 : 0;
@@ -1069,14 +1154,14 @@ function SendStopButton({
   }, [pressed, disabled, reduced, pressP]);
 
   useEffect(() => {
-    const target = busy ? 1 : 0;
+    const target = showStop ? 1 : 0;
     if (reduced) {
       busyP.jump(target);
       return;
     }
     const ctrl = animate(busyP, target, { duration: 0.22, ease: [...ENTER] });
     return () => ctrl.stop();
-  }, [busy, reduced, busyP]);
+  }, [showStop, reduced, busyP]);
 
   const scale = useTransform(() => 1 - pressP.get() * 0.065);
   const borderRadius = useTransform(() => 10 - busyP.get() * 2);
@@ -1085,9 +1170,11 @@ function SendStopButton({
     <motion.button
       type="submit"
       className={styles.send}
-      data-busy={busy || undefined}
-      data-approval={waitingApproval || undefined}
-      aria-label={busy ? "停止生成" : "发送消息"}
+      data-busy={showStop || undefined}
+      data-steer={(busy && canSteer) || undefined}
+      data-approval={showStop && waitingApproval ? true : undefined}
+      aria-label={showStop ? "停止生成" : busy ? "追加指令" : "发送消息"}
+      aria-busy={steeringSending || undefined}
       disabled={disabled}
       style={disabled ? { borderRadius: 10 } : { scale, borderRadius }}
       onPointerDown={(event) => {
@@ -1102,7 +1189,7 @@ function SendStopButton({
       }}
       onKeyUp={() => setPressed(false)}
     >
-      {busy && !waitingApproval ? (
+      {showStop && !waitingApproval ? (
         <svg className={styles.sendOrbit} viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <rect
             x="1.5"
@@ -1130,9 +1217,14 @@ function SendStopButton({
           />
         </svg>
       ) : null}
-      <IconSwap swapKey={busy ? "stop" : "send"} reduced={reduced}>
-        {busy ? (
+      <IconSwap
+        swapKey={showStop ? "stop" : steeringSending ? "sending" : "send"}
+        reduced={reduced}
+      >
+        {showStop ? (
           <Square size={11} strokeWidth={0} fill="currentColor" />
+        ) : steeringSending ? (
+          <RefreshCw size={14} strokeWidth={2} className={reduced ? undefined : styles.spin} />
         ) : (
           <ArrowUp size={16} strokeWidth={2.1} />
         )}
@@ -1141,13 +1233,114 @@ function SendStopButton({
   );
 }
 
+/** 运行中追加指令条目：呈现用户原文与服务端真实回执（已接收/已采用/结束未采用），未采用/失败支持人工复制或回填 */
+function SteeringStrip({
+  entries,
+  reduced,
+  onRetry,
+  onRefill,
+  onCopied,
+}: {
+  entries: readonly SteeringEntry[];
+  reduced: boolean;
+  onRetry: (entry: SteeringEntry) => void;
+  onRefill: (text: string) => void;
+  onCopied: (ok: boolean) => void;
+}) {
+  if (entries.length === 0) return null;
+
+  function statusMeta(entry: SteeringEntry): {
+    label: string;
+    tone: "muted" | "accent" | "success" | "warning" | "danger";
+  } {
+    switch (entry.status) {
+      case "sending":
+        return { label: "发送中…", tone: "muted" };
+      case "received":
+        return { label: "已接收 · 待生效", tone: "accent" };
+      case "applied":
+        return {
+          label: entry.step != null ? `已采用 · 第 ${entry.step} 步` : "已采用",
+          tone: "success",
+        };
+      case "unapplied":
+        return { label: "结束未采用", tone: "warning" };
+      case "failed":
+        return { label: "未送达", tone: "danger" };
+    }
+  }
+
+  return (
+    <ul className={styles.steeringList} aria-label="运行中追加指令">
+      {entries.map((entry) => {
+        const meta = statusMeta(entry);
+        const showActions = entry.status === "unapplied" || entry.status === "failed";
+        return (
+          <li key={entry.key} className={styles.steeringItem} data-status={entry.status}>
+            <div className={styles.steeringHead}>
+              <span className={styles.steeringBadge} data-tone={meta.tone} role="status">
+                {meta.label}
+              </span>
+              {entry.sequence !== undefined ? (
+                <span className={styles.steeringSeq}>#{entry.sequence}</span>
+              ) : null}
+              {showActions ? (
+                <span className={styles.steeringActions}>
+                  {entry.status === "failed" && entry.retryable ? (
+                    <button
+                      type="button"
+                      className={styles.steeringBtn}
+                      onClick={() => onRetry(entry)}
+                    >
+                      <RotateCcw size={11} strokeWidth={1.9} aria-hidden="true" />
+                      <span>重试</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={styles.steeringBtn}
+                    title="回填到输入框"
+                    onClick={() => onRefill(entry.content)}
+                  >
+                    <CornerUpLeft size={11} strokeWidth={1.9} aria-hidden="true" />
+                    <span>回填</span>
+                  </button>
+                  <CopyAction
+                    text={entry.content}
+                    label="复制追加内容"
+                    reduced={reduced}
+                    onCopied={onCopied}
+                  />
+                </span>
+              ) : null}
+            </div>
+            <p className={styles.steeringContent}>{entry.content}</p>
+            {entry.status === "failed" && entry.error ? (
+              <p className={styles.steeringError} role="alert">
+                {entry.error}
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Composer({
   sessionKey,
   value,
   onChange,
   onSubmit,
+  onSteer,
   onStop,
   busy,
+  canSteer,
+  cancelling,
+  reconnecting,
+  steeringSending,
+  steeringNotice,
+  onDismissSteeringNotice,
   waitingApproval,
   placeholder,
   attachments,
@@ -1175,8 +1368,15 @@ function Composer({
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  onSteer: (context: { hasSlashTrigger: boolean }) => void;
   onStop: () => void;
   busy: boolean;
+  canSteer: boolean;
+  cancelling: boolean;
+  reconnecting: boolean;
+  steeringSending: boolean;
+  steeringNotice: string | null;
+  onDismissSteeringNotice: () => void;
   waitingApproval: boolean;
   placeholder: string;
   attachments: ChatAttachment[];
@@ -1334,11 +1534,32 @@ function Composer({
   }, [menuOpen, triggerToken]);
 
   const hasContent = Boolean(value.trim()) || attachments.length > 0;
+  const firstWs = value.search(/\s/);
+  const firstTokenEnd = firstWs === -1 ? value.length : firstWs;
+  const hasLeadingSlashCommand = Boolean(
+    hasSlashSupport && firstTokenEnd >= 1 && parseSlashTrigger(value, firstTokenEnd, firstTokenEnd),
+  );
+  const effectivePlaceholder = busy
+    ? cancelling
+      ? "正在停止本轮…"
+      : reconnecting
+        ? "正在重连补齐输出…"
+        : canSteer
+          ? "运行中，输入补充要求（Enter 发送）"
+          : placeholder
+    : placeholder;
 
   function submit(event?: { preventDefault: () => void }) {
     event?.preventDefault();
-    if (busy) onStop();
-    else if (hasContent) onSubmit();
+    if (busy) {
+      if (canSteer) {
+        if (hasContent) onSteer({ hasSlashTrigger: Boolean(trigger) || hasLeadingSlashCommand });
+      } else {
+        onStop();
+      }
+    } else if (hasContent) {
+      onSubmit();
+    }
   }
 
   function syncCaretFromElement(element: HTMLTextAreaElement) {
@@ -1444,6 +1665,35 @@ function Composer({
       </AnimatePresence>
 
       <AnimatePresence initial={false}>
+        {steeringNotice ? (
+          <motion.div
+            key="steering-notice"
+            className={styles.clip}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={
+              reduced
+                ? { duration: 0 }
+                : { height: RESIZE, opacity: { duration: 0.14, ease: [...ENTER] } }
+            }
+          >
+            <div className={styles.steeringNoticeBar} role="status">
+              <span className={styles.steeringNoticeText}>{steeringNotice}</span>
+              <button
+                type="button"
+                className={styles.missingModelDismiss}
+                aria-label="关闭追加提示"
+                onClick={onDismissSteeringNotice}
+              >
+                <X size={13} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence initial={false}>
         {waitingApproval ? (
           <motion.div
             key="approval-banner"
@@ -1509,7 +1759,7 @@ function Composer({
       <div className={styles.composerFieldWrap}>
         <div className={styles.field} style={{ height: fieldHeight }}>
           <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">
-            {(value || placeholder) + "\u200b"}
+            {(value || effectivePlaceholder) + "\u200b"}
           </div>
           <textarea
             ref={inputRef}
@@ -1517,8 +1767,8 @@ function Composer({
             data-scrollable={fieldHeight >= 168 || undefined}
             value={value}
             rows={1}
-            placeholder={placeholder}
-            aria-label="消息内容"
+            placeholder={effectivePlaceholder}
+            aria-label={busy && canSteer ? "追加指令内容" : "消息内容"}
             aria-haspopup={hasSlashSupport ? "listbox" : undefined}
             aria-expanded={hasSlashSupport ? menuOpen : undefined}
             aria-controls={menuOpen ? listboxId : undefined}
@@ -1579,6 +1829,7 @@ function Composer({
                 itemCount: filteredItems.length,
                 activeIndex: clampedIndex,
                 busy,
+                allowSteer: busy,
               });
               if (action.type === "ignore" || action.type === "passthrough") return;
               if (action.type === "move") {
@@ -1593,11 +1844,19 @@ function Composer({
                 event.stopPropagation();
                 setManualOpen(false);
                 setDismissedToken(triggerToken);
+                if (busy && event.key === "Enter" && unknownQuery) {
+                  onSteer({ hasSlashTrigger: true });
+                }
               } else if (action.type === "submit-plain") {
                 event.preventDefault();
                 setManualOpen(false);
                 setDismissedToken(triggerToken);
                 submit();
+              } else if (action.type === "steer") {
+                event.preventDefault();
+                if (hasContent) {
+                  onSteer({ hasSlashTrigger: Boolean(trigger) || hasLeadingSlashCommand });
+                }
               } else if (action.type === "submit") {
                 event.preventDefault();
                 submit();
@@ -1692,12 +1951,46 @@ function Composer({
           </Tooltip>
         ) : null}
 
-        <SendStopButton
-          busy={busy}
-          waitingApproval={waitingApproval}
-          disabled={!busy && !hasContent}
-          reduced={reduced}
-        />
+        <div className={styles.composerRightActions}>
+          {busy && canSteer ? (
+            <Tooltip content={cancelling ? "正在等待服务端停止…" : "停止当前运行 (Esc)"}>
+              <button
+                type="button"
+                className={styles.stopCompactBtn}
+                data-cancelling={cancelling || undefined}
+                aria-label={cancelling ? "正在停止" : "停止运行"}
+                disabled={cancelling}
+                onClick={onStop}
+              >
+                {cancelling ? (
+                  <RefreshCw
+                    size={12}
+                    strokeWidth={2}
+                    className={reduced ? undefined : styles.spin}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
+          ) : null}
+
+          <SendStopButton
+            busy={busy}
+            canSteer={canSteer}
+            steeringSending={steeringSending}
+            waitingApproval={waitingApproval}
+            disabled={
+              busy
+                ? canSteer
+                  ? !hasContent || steeringSending || cancelling
+                  : cancelling
+                : !hasContent
+            }
+            reduced={reduced}
+          />
+        </div>
       </div>
     </form>
   );
@@ -1876,7 +2169,65 @@ function ReplyView({
         live={live && !reply.streamDone}
         stopped={reply.status === "stopped"}
         stopping={Boolean(reply.stopping)}
+        reconnecting={reply.connectionState === "reconnecting"}
+        needsVerify={Boolean(reply.verifyNotice)}
         refCount={reply.refs.length}
+      />
+      {reply.connectionState === "reconnecting" && live ? (
+        <div className={styles.runBanner} data-tone="warning" role="status">
+          <RefreshCw
+            size={13}
+            strokeWidth={1.9}
+            className={reduced ? undefined : styles.spin}
+            aria-hidden="true"
+          />
+          <span>
+            连接断开，正在重连补齐输出
+            {reply.reconnectAttempt ? `（第 ${reply.reconnectAttempt} 次）` : ""}…
+          </span>
+        </div>
+      ) : null}
+      {reply.cancelState === "cancelling" ? (
+        <div className={styles.runBanner} data-tone="warning" role="status">
+          <RefreshCw
+            size={13}
+            strokeWidth={1.9}
+            className={reduced ? undefined : styles.spin}
+            aria-hidden="true"
+          />
+          <span>正在停止，等待服务端确认…</span>
+        </div>
+      ) : reply.cancelState === "settling" && reply.cancelMessage ? (
+        <div className={styles.runBanner} data-tone="neutral" role="status">
+          <span>{reply.cancelMessage}</span>
+        </div>
+      ) : reply.cancelState === "failed" && reply.cancelMessage ? (
+        <div className={styles.runBanner} data-tone="danger" role="alert">
+          <AlertCircle size={13} strokeWidth={1.9} aria-hidden="true" />
+          <span className={styles.runBannerText}>{reply.cancelMessage}</span>
+          <button type="button" className={styles.runBannerBtn} onClick={actions.retryStop}>
+            重试停止
+          </button>
+        </div>
+      ) : reply.cancelState === "unconfirmed" && reply.cancelMessage ? (
+        <div className={styles.runBanner} data-tone="warning" role="status">
+          <AlertCircle size={13} strokeWidth={1.9} aria-hidden="true" />
+          <span className={styles.runBannerText}>{reply.cancelMessage}</span>
+          <button
+            type="button"
+            className={styles.runBannerBtn}
+            onClick={() => actions.verifyRun(turn.id, version.id)}
+          >
+            核对状态
+          </button>
+        </div>
+      ) : null}
+      <SteeringStrip
+        entries={reply.steering.entries}
+        reduced={reduced}
+        onRetry={(entry) => actions.retrySteering(turn.id, version.id, entry)}
+        onRefill={actions.refillDraft}
+        onCopied={actions.copied}
       />
       {reply.approvals.length > 0 ? (
         <div className={styles.approvals}>
@@ -1912,10 +2263,36 @@ function ReplyView({
       {reply.refs.length > 0 && reply.shown >= reply.text.length && renderRefs ? (
         <div className={styles.refSlot}>{renderRefs(reply.refs)}</div>
       ) : null}
-      {reply.status === "stopped" ? (
+      {reply.verifyNotice ? (
+        <div className={cx(styles.verifyBox, styles.fadeIn)} role="alert">
+          <AlertCircle
+            className={styles.verifyIcon}
+            size={15}
+            strokeWidth={1.85}
+            aria-hidden="true"
+          />
+          <div className={styles.verifyBody}>
+            <p className={styles.verifyTitle}>连接边界已失效 · 待核对</p>
+            <p className={styles.verifyText}>{reply.verifyNotice.message}</p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={reply.verifyNotice.checking}
+            onClick={() => actions.verifyRun(turn.id, version.id)}
+          >
+            {reply.verifyNotice.checking ? "核对中…" : "核对状态"}
+          </Button>
+        </div>
+      ) : null}
+      {reply.status === "stopped" && !reply.verifyNotice ? (
         <p className={cx(styles.statusLine, styles.fadeIn)}>
           <Square size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />
-          {reply.shown ? "已停止" : "未作答即停止"}
+          {reply.stopSavedCheckpoint
+            ? "已停止，进度已保存"
+            : reply.cancelState === "unconfirmed"
+              ? "停止状态未确认，请核对历史"
+              : "已停止"}
         </p>
       ) : null}
       {reply.status === "error" ? (
@@ -2600,6 +2977,7 @@ function newReply(id: string, model: string): ThreadReply {
     text: "",
     shown: 0,
     streamDone: false,
+    steering: EMPTY_STEERING_STATE,
     tools: [],
     publicTools: [],
     approvals: [],
@@ -2673,6 +3051,7 @@ function threadFromMessages(messages: AiChatMessage[], model: string, prefix: st
         team: message.team,
         resumed: message.resumed,
         tools: message.tools ?? [],
+        steering: EMPTY_STEERING_STATE,
         publicTools: [],
         approvals: [],
         sources: message.sources ?? [],
@@ -2892,6 +3271,8 @@ export function AiChat({
   onLocatePreview,
   onReloadStudioLayer,
   resolveFileName,
+  hasVisualConsent = false,
+  onVerifySession,
   className,
 }: AiChatProps) {
   const archive = useContext(RunArchive);
@@ -2984,11 +3365,14 @@ export function AiChat({
   }, [activeId]);
   // 按会话 ID 隔离未发送草稿与附件，切换会话不串写；切换项目时组件按 projectId 重挂自然清空
   const [drafts, setDrafts] = useState<Record<string, SessionDraft<ChatAttachment>>>({});
+  const draftsRef = useRef(drafts);
+  useLayoutEffect(() => {
+    draftsRef.current = drafts;
+  }, [drafts]);
   const currentDraft = drafts[activeId] ?? { text: "", attachments: [] };
   const input = currentDraft.text;
   const attachments = currentDraft.attachments;
-  const setInput = useCallback((nextText: string) => {
-    const targetId = activeRef.current;
+  const setInputFor = useCallback((targetId: string, nextText: string) => {
     setDrafts((prev) => {
       const existing = prev[targetId] ?? { text: "", attachments: [] };
       if (existing.text === nextText) return prev;
@@ -3001,6 +3385,19 @@ export function AiChat({
       return { ...prev, [targetId]: { ...existing, text: nextText } };
     });
   }, []);
+  const setInput = useCallback(
+    (nextText: string) => setInputFor(activeRef.current, nextText),
+    [setInputFor],
+  );
+  const [steeringSending, setSteeringSending] = useState(false);
+  const steeringInFlightRef = useRef(false);
+  const [steeringNotice, setSteeringNotice] = useState<string | null>(null);
+  const lastFailedSteeringRef = useRef<{
+    sessionId: string;
+    runId: string;
+    clientId: string;
+    content: string;
+  } | null>(null);
   const setAttachments = useCallback(
     (next: ChatAttachment[] | ((current: ChatAttachment[]) => ChatAttachment[])) => {
       const targetId = activeRef.current;
@@ -3170,7 +3567,23 @@ export function AiChat({
       : undefined;
   const activeReply = activeVersion?.reply;
   const waitingApproval = Boolean(
-    busy && activeReply?.approvals.some((item) => item.status === "pending"),
+    busy && activeReply?.approvals.some((item) => item.status === "pending" && !item.frozen),
+  );
+  const reconnecting = Boolean(busy && activeReply?.connectionState === "reconnecting");
+  const cancelling = Boolean(busy && activeReply?.cancelState === "cancelling");
+  const needsVerify = Boolean(turns.some(({ version }) => Boolean(version.reply.verifyNotice)));
+  const activeMode = readTurnMeta(activeVersion?.meta)?.mode ?? null;
+  const canSteer = Boolean(
+    busy &&
+    activeReply?.resumable &&
+    activeReply.runId &&
+    activeMode !== "rag" &&
+    activeReply.connectionState !== "reconnecting" &&
+    activeReply.connectionState !== "invalid" &&
+    activeReply.cancelState !== "cancelling" &&
+    activeReply.cancelState !== "settling" &&
+    activeReply.cancelState !== "confirmed" &&
+    !activeReply.streamDone,
   );
   const activeTools = busy
     ? (activeReply?.publicTools.filter(
@@ -3248,6 +3661,9 @@ export function AiChat({
           !resolvedTimelineTurn.version.reply.streamDone,
         stopped: resolvedTimelineTurn.version.reply.status === "stopped",
         stopping: Boolean(resolvedTimelineTurn.version.reply.stopping),
+        reconnecting: resolvedTimelineTurn.version.reply.connectionState === "reconnecting",
+        needsVerify: Boolean(resolvedTimelineTurn.version.reply.verifyNotice),
+        steeringSummary: summarizeSteeringForTimeline(resolvedTimelineTurn.version.reply.steering),
         refCount: resolvedTimelineTurn.version.reply.refs.length,
       }
     : undefined;
@@ -3293,11 +3709,24 @@ export function AiChat({
       busy,
       waitingApproval,
       activeTools,
+      reconnecting,
+      cancelling,
+      needsVerify,
       activeMeta,
       hasTimeline,
       timelineRunning,
     });
-  }, [busy, waitingApproval, activeTools, activeMeta, hasTimeline, timelineRunning]);
+  }, [
+    busy,
+    waitingApproval,
+    activeTools,
+    reconnecting,
+    cancelling,
+    needsVerify,
+    activeMeta,
+    hasTimeline,
+    timelineRunning,
+  ]);
 
   const setChatList = useCallback((update: (current: Chat[]) => Chat[]) => {
     chatsRef.current = update(chatsRef.current);
@@ -3411,6 +3840,21 @@ export function AiChat({
         history.push(replyToMessage(entry.version.reply));
       }
 
+      const syncSteering = (sid: string, rid: string) => {
+        void api
+          .listSteering(sid, rid, AbortSignal.timeout(5000))
+          .then((items) => {
+            patch((current) => {
+              if (current.runId && current.runId !== rid) return current;
+              return {
+                ...current,
+                steering: reconcileSteeringHistory(current.steering, items, rid),
+              };
+            });
+          })
+          .catch(() => {});
+      };
+
       for await (const event of responder(history, {
         signal,
         model: currentModel,
@@ -3418,19 +3862,206 @@ export function AiChat({
       })) {
         if (signal.aborted || streamRef.current !== active) return;
 
-        if (event.type === "trace") {
+        if (event.type === "run_started") {
           patch((current) => ({
             ...current,
-            resumed: !!resumeId,
-            trace: mergeTrace(current.trace, event),
+            runId: event.run_id,
+            runSessionId: event.session_id,
+            resumable: event.resumable,
+            connectionState: "live",
           }));
+        } else if (event.type === "trace") {
+          patch((current) => {
+            if (current.runId && event.run.run_id !== current.runId) return current;
+            if (current.runSessionId && event.run.session_id !== current.runSessionId) {
+              return current;
+            }
+            return {
+              ...current,
+              runId: current.runId ?? event.run.run_id,
+              runSessionId: current.runSessionId ?? event.run.session_id,
+              resumed: !!resumeId,
+              trace: mergeTrace(current.trace, event),
+            };
+          });
+        } else if (event.type === "steering") {
+          patch((current) => {
+            if (current.runId && event.run_id !== current.runId) return current;
+            return {
+              ...current,
+              steering: applySteeringSseEvent(current.steering, event, current.runId),
+            };
+          });
+        } else if (event.type === "stream_disconnected") {
+          patch((current) => ({
+            ...current,
+            connectionState: "reconnecting",
+            reconnectAttempt: event.attempt,
+            approvals: current.approvals.map((item) =>
+              item.status === "pending"
+                ? {
+                    ...item,
+                    frozen: true,
+                    frozenMessage: "连接断开，操作已冻结；重连并经服务端核验后方可继续。",
+                  }
+                : item,
+            ),
+          }));
+          announce("连接断开，正在重连补齐输出");
+        } else if (event.type === "stream_reconnected") {
+          const latest = findReply(active);
+          patch((current) => ({
+            ...current,
+            connectionState: "live",
+            reconnectAttempt: undefined,
+          }));
+          if (
+            latest?.runSessionId &&
+            latest.runId &&
+            latest.steering.entries.some((e) => e.status !== "applied")
+          ) {
+            syncSteering(latest.runSessionId, latest.runId);
+          }
+          announce("连接已恢复");
+        } else if (event.type === "approval_reverified") {
+          const isStudio = event.tool === "propose_studio";
+          const parsedPreview = isStudio ? parseStudioPreview(event.preview) : null;
+          patch((current) => {
+            const updated: AgentApprovalItem = {
+              approvalId: event.approval_id,
+              callId: event.call_id,
+              tool: event.tool,
+              arguments: event.arguments,
+              reason: event.reason,
+              frozen: false,
+              frozenMessage: undefined,
+              ...(isStudio
+                ? {
+                    preview: parsedPreview ?? undefined,
+                    previewUnsafe: !parsedPreview,
+                  }
+                : {}),
+              status: "pending",
+            };
+            const exists = current.approvals.some(
+              (entry) => entry.approvalId === event.approval_id,
+            );
+            return {
+              ...current,
+              approvals: exists
+                ? current.approvals.map((entry) =>
+                    entry.approvalId === event.approval_id ? updated : entry,
+                  )
+                : [...current.approvals, updated],
+              publicTools: applyPublicToolEvent(current.publicTools, {
+                ...event,
+                type: "approval_required",
+              }),
+            };
+          });
+        } else if (event.type === "stream_invalid") {
+          const latest = findReply(active);
+          patch((current) => ({
+            ...current,
+            status: "stopped",
+            shown: current.text.length,
+            streamDone: true,
+            stopping: false,
+            connectionState: "invalid",
+            reconnectAttempt: undefined,
+            verifyNotice: {
+              reason: event.reason,
+              status: event.status,
+              message: event.message,
+            },
+            approvals: current.approvals.map((item) =>
+              item.status === "pending"
+                ? {
+                    ...item,
+                    frozen: true,
+                    frozenMessage:
+                      event.reason === "approval_expired"
+                        ? "审批已失效或原件已变化，未自动执行，请核对最新状态。"
+                        : "连接边界已失效，操作已冻结，请核对最新状态。",
+                  }
+                : item,
+            ),
+          }));
+          if (latest?.runSessionId && latest.runId && latest.steering.entries.length > 0) {
+            syncSteering(latest.runSessionId, latest.runId);
+          }
+          finish(active, "stopped");
+          return;
+        } else if (event.type === "run_stopped") {
+          const latest = findReply(active);
+          patch((current) => ({
+            ...current,
+            status: "stopped",
+            shown: current.text.length,
+            streamDone: true,
+            stopping: false,
+            connectionState: "live",
+            reconnectAttempt: undefined,
+            cancelState: "confirmed",
+            cancelMessage: undefined,
+            stopSavedCheckpoint: event.savedCheckpoint,
+            steering: settleSteeringOnRunEnd(current.steering),
+            publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
+            approvals: current.approvals.map((item) =>
+              item.status === "pending"
+                ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+                : item,
+            ),
+          }));
+          if (latest?.runSessionId && latest.runId && latest.steering.entries.length > 0) {
+            syncSteering(latest.runSessionId, latest.runId);
+          }
+          finish(active, "stopped");
+          return;
+        } else if (event.type === "run_ended") {
+          const latest = findReply(active);
+          const endMessage =
+            event.status === "paused" && event.reason === "timeout"
+              ? "运行超时，已保存研究断点，请核对进度或手动继续。"
+              : event.status === "disconnected"
+                ? "连接中断，请核对历史与研究进度。"
+                : "本轮未正常完成，请核对历史与研究进度。";
+          patch((current) => ({
+            ...current,
+            status: "error",
+            error: endMessage,
+            streamDone: true,
+            stopping: false,
+            connectionState: "live",
+            reconnectAttempt: undefined,
+            steering: settleSteeringOnRunEnd(current.steering),
+            publicTools: settlePublicToolCalls(current.publicTools, "error"),
+            approvals: current.approvals.map((item) =>
+              item.status === "pending"
+                ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+                : item,
+            ),
+          }));
+          if (latest?.runSessionId && latest.runId && latest.steering.entries.length > 0) {
+            syncSteering(latest.runSessionId, latest.runId);
+          }
+          finish(active, "error", endMessage);
+          return;
         } else if (event.type === "saved") {
+          const latest = findReply(active);
           patch((current) => ({
             ...current,
             assistantId: event.assistantId,
             team: event.team,
             resumed: !!resumeId || event.resumed,
+            stopping: false,
+            cancelState: current.cancelState === "settling" ? "idle" : current.cancelState,
+            cancelMessage: undefined,
+            steering: settleSteeringOnRunEnd(current.steering),
           }));
+          if (latest?.runSessionId && latest.runId && latest.steering.entries.length > 0) {
+            syncSteering(latest.runSessionId, latest.runId);
+          }
         } else if (event.type === "reasoning" || event.type === "reasoning-end") {
           // 原始 reasoning 与历史旧思考事件一律不进入界面、摘要或诊断状态
         } else if (event.type === "tool") {
@@ -3490,6 +4121,8 @@ export function AiChat({
               tool: event.tool,
               arguments: event.arguments,
               reason: event.reason,
+              frozen: false,
+              frozenMessage: undefined,
               ...(isStudio
                 ? {
                     preview: parsedPreview ?? undefined,
@@ -3524,6 +4157,8 @@ export function AiChat({
               return {
                 ...entry,
                 status: event.approved ? "approved" : "rejected",
+                frozen: false,
+                frozenMessage: undefined,
                 ...(receiptSteps ? { acceptedSteps: receiptSteps } : {}),
               };
             }),
@@ -3562,25 +4197,168 @@ export function AiChat({
         marks: undefined,
         streamDone: true,
         stopping: false,
+        connectionState: "live",
+        steering: settleSteeringOnRunEnd(current.steering),
         tools: current.tools.map((tool) =>
           tool.status === "running" ? { ...tool, status: "error" } : tool,
         ),
         publicTools: settlePublicToolCalls(current.publicTools, "error"),
         approvals: current.approvals.map((item) =>
-          item.status === "pending" ? { ...item, status: "cancelled" } : item,
+          item.status === "pending"
+            ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+            : item,
         ),
       }));
       finish(active, "error", message);
     }
   }
 
+  function detachStream() {
+    const active = streamRef.current;
+    if (!active) return;
+    streamRef.current = null;
+    setStream(null);
+    active.controller.abort();
+  }
+
   function stopReply() {
     const active = streamRef.current;
     if (!active) return;
-    const trace = findReply(active)?.trace;
+    const reply = findReply(active);
+    const sid = reply?.runSessionId ?? reply?.trace?.session_id;
+    const rid = reply?.runId ?? reply?.trace?.run_id;
+
+    // 可续接研究流：绝不用 Abort 代替取消；保持 SSE 连接等待服务端根运行终态确认
+    if (reply?.resumable && sid && rid) {
+      if (reply.cancelState === "cancelling" || reply.cancelState === "settling") return;
+      setSteeringNotice(null);
+      updateThread(active.chatId, (thread) =>
+        withReply(thread, active.turnId, active.versionId, (current) => ({
+          ...current,
+          stopping: true,
+          cancelState: "cancelling",
+          cancelMessage: undefined,
+          approvals: current.approvals.map((item) =>
+            item.status === "pending"
+              ? { ...item, frozen: true, frozenMessage: "正在停止本轮，已暂停审批操作。" }
+              : item,
+          ),
+        })),
+      );
+      announce("正在停止，等待服务端确认");
+
+      void api
+        .cancelRun(sid, rid, AbortSignal.timeout(8000))
+        .then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        )
+        .then(async (raw) => {
+          const outcome = resolveCancelOutcome(raw);
+          if (streamRef.current !== active) return;
+          if (outcome.kind === "accepted") {
+            return;
+          }
+          if (outcome.kind === "settling") {
+            updateThread(active.chatId, (thread) =>
+              withReply(thread, active.turnId, active.versionId, (current) => ({
+                ...current,
+                stopping: false,
+                cancelState: "settling",
+                cancelMessage: outcome.message,
+              })),
+            );
+            announce(outcome.message);
+            return;
+          }
+          if (outcome.kind === "already_ended") {
+            try {
+              const detail = await api.runDetail(sid, rid, AbortSignal.timeout(5000));
+              if (streamRef.current !== active) return;
+              if (isConfirmedStopStatus(detail.status, detail.reason)) {
+                const savedCheckpoint = detail.status === "paused" && detail.reason === "cancelled";
+                active.controller.abort();
+                updateThread(active.chatId, (thread) =>
+                  withReply(thread, active.turnId, active.versionId, (current) => ({
+                    ...current,
+                    trace: detail,
+                    status: "stopped",
+                    stopping: false,
+                    streamDone: true,
+                    cancelState: "confirmed",
+                    cancelMessage: undefined,
+                    stopSavedCheckpoint: savedCheckpoint,
+                    steering: settleSteeringOnRunEnd(current.steering),
+                    publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
+                    approvals: current.approvals.map((item) =>
+                      item.status === "pending"
+                        ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+                        : item,
+                    ),
+                  })),
+                );
+                finish(active, "stopped");
+                return;
+              }
+              if (detail.status === "completed") {
+                updateThread(active.chatId, (thread) =>
+                  withReply(thread, active.turnId, active.versionId, (current) => ({
+                    ...current,
+                    trace: detail,
+                    stopping: false,
+                    cancelState: "settling",
+                    cancelMessage: "该轮已在服务端完成，正在同步结果。",
+                  })),
+                );
+                return;
+              }
+              updateThread(active.chatId, (thread) =>
+                withReply(thread, active.turnId, active.versionId, (current) => ({
+                  ...current,
+                  trace: detail,
+                  stopping: false,
+                  cancelState: "unconfirmed",
+                  cancelMessage: "该轮已结束，请核对最新状态。",
+                })),
+              );
+            } catch {
+              if (streamRef.current !== active) return;
+              updateThread(active.chatId, (thread) =>
+                withReply(thread, active.turnId, active.versionId, (current) => ({
+                  ...current,
+                  stopping: false,
+                  cancelState: "unconfirmed",
+                  cancelMessage: "未能确认停止结果，请核对历史记录。",
+                })),
+              );
+            }
+            return;
+          }
+          updateThread(active.chatId, (thread) =>
+            withReply(thread, active.turnId, active.versionId, (current) => ({
+              ...current,
+              stopping: false,
+              cancelState: "failed",
+              cancelMessage: outcome.message,
+              approvals:
+                current.connectionState === "reconnecting" || current.connectionState === "invalid"
+                  ? current.approvals
+                  : current.approvals.map((item) =>
+                      item.status === "pending"
+                        ? { ...item, frozen: false, frozenMessage: undefined }
+                        : item,
+                    ),
+            })),
+          );
+          announce(outcome.message);
+        });
+      return;
+    }
+
+    // 非续接流（旧模式 / 普通问答 / 演示）：保留兼容行为
+    const trace = reply?.trace;
     const awaitingCancel = trace?.status === "running";
     if (awaitingCancel && trace) {
-      // 先登记显式停止，再断读。界面立即进入停止中并等待回执，网络异常也不会卡住会话。
       const disconnect = () => {
         active.controller.abort();
         const targetId =
@@ -3588,8 +4366,8 @@ export function AiChat({
           chatsRef.current.find((item) => Boolean(item.thread.turns[active.turnId]))?.id;
         if (!targetId) return;
         updateThread(targetId, (thread) =>
-          withReply(thread, active.turnId, active.versionId, (reply) =>
-            reply.stopping ? { ...reply, stopping: false } : reply,
+          withReply(thread, active.turnId, active.versionId, (current) =>
+            current.stopping ? { ...current, stopping: false } : current,
           ),
         );
       };
@@ -3600,13 +4378,15 @@ export function AiChat({
       active.controller.abort();
     }
     updateThread(active.chatId, (thread) =>
-      withReply(thread, active.turnId, active.versionId, (reply) => ({
-        ...reply,
+      withReply(thread, active.turnId, active.versionId, (current) => ({
+        ...current,
         status: "stopped",
         stopping: awaitingCancel,
-        text: reply.text.slice(0, reply.shown),
+        cancelState: awaitingCancel ? "cancelling" : simulated ? "confirmed" : "unconfirmed",
+        text: current.text.slice(0, current.shown),
         streamDone: true,
-        tools: reply.tools.map((tool) =>
+        steering: settleSteeringOnRunEnd(current.steering),
+        tools: current.tools.map((tool) =>
           tool.status === "running"
             ? {
                 ...tool,
@@ -3616,13 +4396,360 @@ export function AiChat({
               }
             : tool,
         ),
-        publicTools: settlePublicToolCalls(reply.publicTools, "stopped"),
-        approvals: reply.approvals.map((item) =>
-          item.status === "pending" ? { ...item, status: "cancelled" } : item,
+        publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
+        approvals: current.approvals.map((item) =>
+          item.status === "pending"
+            ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+            : item,
         ),
       })),
     );
     finish(active, "stopped");
+  }
+
+  function submitSteering(options: {
+    text?: string;
+    hasSlashTrigger: boolean;
+    retryEntry?: SteeringEntry;
+    targetTurnId?: string;
+    targetVersionId?: string;
+  }) {
+    const active = streamRef.current;
+    const currentChatId = activeRef.current;
+    if (!active || active.chatId !== currentChatId) {
+      setSteeringNotice("当前会话没有进行中的研究轮次，文字已保留。");
+      return;
+    }
+    if (
+      (options.targetTurnId && active.turnId !== options.targetTurnId) ||
+      (options.targetVersionId && active.versionId !== options.targetVersionId)
+    ) {
+      setSteeringNotice("该轮已不是当前活跃轮次，文字已保留。");
+      return;
+    }
+    const turn = chatsRef.current.find((item) => item.id === active.chatId)?.thread.turns[
+      active.turnId
+    ];
+    const version = turn?.versions.find((item) => item.id === active.versionId);
+    const reply = version?.reply;
+    if (!reply) return;
+
+    const draftForChat = draftsRef.current[currentChatId] ?? { text: "", attachments: [] };
+    const rawContent = options.retryEntry
+      ? options.retryEntry.content
+      : (options.text ?? draftForChat.text);
+    const sid = reply.runSessionId ?? reply.trace?.session_id ?? null;
+    const rid = reply.runId ?? reply.trace?.run_id ?? null;
+    const turnMode = readTurnMeta(version?.meta)?.mode ?? null;
+
+    const check = validateSteeringSubmit({
+      sessionId: sid,
+      runId: rid,
+      mode: turnMode,
+      resumable: Boolean(reply.resumable),
+      connectionState: reply.connectionState ?? "live",
+      cancelState: reply.cancelState ?? "idle",
+      streamDone: reply.streamDone,
+      inFlight: steeringInFlightRef.current,
+      content: rawContent,
+      hasAttachments: options.retryEntry ? false : draftForChat.attachments.length > 0,
+      hasSlashTrigger: options.retryEntry ? false : options.hasSlashTrigger,
+      hasVisualConsent: options.retryEntry ? false : hasVisualConsent,
+      existingCount: reply.steering.entries.filter(
+        (e) => e.status === "received" || e.status === "applied" || e.status === "unapplied",
+      ).length,
+    });
+
+    if (!check.ok) {
+      setSteeringNotice(check.message);
+      announce(check.message);
+      return;
+    }
+
+    const originChatId = active.chatId;
+    const originTurnId = active.turnId;
+    const originVersionId = active.versionId;
+    const clientId =
+      options.retryEntry?.clientId && options.retryEntry.content === check.content
+        ? options.retryEntry.clientId
+        : resolveSteeringClientId({
+            sessionId: sid!,
+            runId: rid!,
+            content: check.content,
+            previous: lastFailedSteeringRef.current,
+          });
+
+    steeringInFlightRef.current = true;
+    setSteeringSending(true);
+    setSteeringNotice(null);
+
+    updateThread(originChatId, (thread) =>
+      withReply(thread, originTurnId, originVersionId, (current) => ({
+        ...current,
+        steering: beginSteeringSend(current.steering, clientId, check.content),
+      })),
+    );
+
+    if (!options.retryEntry) {
+      setInputFor(originChatId, "");
+    }
+
+    void api
+      .steerRun(
+        sid!,
+        rid!,
+        { client_id: clientId, content: check.content },
+        AbortSignal.timeout(10000),
+      )
+      .then((receipt) => {
+        if (receipt.run_id !== rid) return;
+        if (lastFailedSteeringRef.current?.clientId === clientId) {
+          lastFailedSteeringRef.current = null;
+        }
+        const targetChatId =
+          chatsRef.current.find((item) => item.id === originChatId)?.id ??
+          chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
+        if (!targetChatId) return;
+        updateThread(targetChatId, (thread) =>
+          withReply(thread, originTurnId, originVersionId, (current) => ({
+            ...current,
+            steering: applySteeringPostReceipt(current.steering, clientId, check.content, receipt),
+          })),
+        );
+        announce(
+          receipt.status === "applied"
+            ? receipt.step != null
+              ? `追加指令已在第 ${receipt.step} 步采用`
+              : "追加指令已采用"
+            : "追加指令已接收，待下一步生效",
+        );
+      })
+      .catch((error: unknown) => {
+        const failure = error instanceof ApiFailure ? error : null;
+        const status = failure?.status ?? 0;
+        const retryable = status === 0 || status === 408 || status === 429 || status >= 500;
+        const message =
+          failure?.message ||
+          (error instanceof Error && error.message
+            ? error.message
+            : "追加指令未送达，请重试或稍后发送。");
+
+        if (retryable) {
+          lastFailedSteeringRef.current = {
+            sessionId: sid!,
+            runId: rid!,
+            clientId,
+            content: check.content,
+          };
+        } else if (lastFailedSteeringRef.current?.clientId === clientId) {
+          lastFailedSteeringRef.current = null;
+        }
+
+        const targetChatId =
+          chatsRef.current.find((item) => item.id === originChatId)?.id ??
+          chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
+        if (targetChatId) {
+          updateThread(targetChatId, (thread) =>
+            withReply(thread, originTurnId, originVersionId, (current) => ({
+              ...current,
+              steering: applySteeringPostFailure(current.steering, clientId, message, retryable),
+            })),
+          );
+        }
+
+        // 慢响应失败绝不覆盖用户已经开始输入的新草稿；仅当输入框仍为空且同会话时自动保留回填
+        const currentDraftNow = draftsRef.current[originChatId]?.text ?? "";
+        if (
+          !options.retryEntry &&
+          shouldRestoreDraftOnFailure({
+            activeSessionId: activeRef.current,
+            originSessionId: originChatId,
+            currentDraft: currentDraftNow,
+          })
+        ) {
+          setInputFor(originChatId, check.content);
+        }
+        if (activeRef.current === originChatId) {
+          setSteeringNotice(message);
+        }
+        announce(message);
+
+        // 疑似响应丢失时尝试只读对账 GET /steer，确认服务端是否已落库
+        if (retryable && sid && rid) {
+          void api
+            .listSteering(sid, rid, AbortSignal.timeout(5000))
+            .then((items) => {
+              const matched = items.find(
+                (item) => item.run_id === rid && item.client_id === clientId,
+              );
+              if (matched) {
+                if (lastFailedSteeringRef.current?.clientId === clientId) {
+                  lastFailedSteeringRef.current = null;
+                }
+                if ((draftsRef.current[originChatId]?.text ?? "") === check.content) {
+                  setInputFor(originChatId, "");
+                }
+                if (activeRef.current === originChatId) {
+                  setSteeringNotice(null);
+                }
+              }
+              const targetId =
+                chatsRef.current.find((item) => item.id === originChatId)?.id ??
+                chatsRef.current.find((item) => Boolean(item.thread.turns[originTurnId]))?.id;
+              if (!targetId) return;
+              updateThread(targetId, (thread) =>
+                withReply(thread, originTurnId, originVersionId, (current) => ({
+                  ...current,
+                  steering: reconcileSteeringHistory(current.steering, items, rid),
+                })),
+              );
+            })
+            .catch(() => {});
+        }
+      })
+      .finally(() => {
+        steeringInFlightRef.current = false;
+        setSteeringSending(false);
+      });
+  }
+
+  async function verifyTurnState(turnId: string, versionId: string) {
+    const targetChatId = activeRef.current;
+    const reply = chatsRef.current
+      .find((item) => item.id === targetChatId)
+      ?.thread.turns[turnId]?.versions.find((item) => item.id === versionId)?.reply;
+    const sid = reply?.runSessionId ?? reply?.trace?.session_id ?? chatId;
+    const rid = reply?.runId ?? reply?.trace?.run_id;
+    if (!sid) return;
+
+    updateThread(targetChatId, (thread) =>
+      withReply(thread, turnId, versionId, (current) => ({
+        ...current,
+        verifyNotice: current.verifyNotice
+          ? { ...current.verifyNotice, checking: true }
+          : undefined,
+      })),
+    );
+
+    try {
+      await onVerifySession?.(sid);
+      archive?.retry();
+      if (rid) {
+        const [detailRes, steerRes] = await Promise.allSettled([
+          api.runDetail(sid, rid, AbortSignal.timeout(6000)),
+          api.listSteering(sid, rid, AbortSignal.timeout(6000)),
+        ]);
+        const detail = detailRes.status === "fulfilled" ? detailRes.value : null;
+        const steerItems = steerRes.status === "fulfilled" ? steerRes.value : null;
+
+        let persistedAssistant: { id: string; content: string } | null = null;
+        if (detail?.assistant_id) {
+          try {
+            const rows = await api.listMessages(sid, AbortSignal.timeout(6000));
+            const hit = rows.find(
+              (row) => row.role === "assistant" && row.id === detail.assistant_id,
+            );
+            if (hit) persistedAssistant = { id: hit.id, content: hit.content };
+          } catch {
+            // 忽略读取失败，保留已有核对信息
+          }
+        }
+
+        updateThread(targetChatId, (thread) =>
+          withReply(thread, turnId, versionId, (current) => {
+            const nextSteering = steerItems
+              ? reconcileSteeringHistory(current.steering, steerItems, rid)
+              : current.steering;
+            if (!detail) {
+              return {
+                ...current,
+                steering: nextSteering,
+                verifyNotice: current.verifyNotice
+                  ? {
+                      ...current.verifyNotice,
+                      checking: false,
+                      message: "暂未查到该轮记录，请确认会话历史。",
+                    }
+                  : undefined,
+              };
+            }
+            if (detail.status === "completed" && persistedAssistant) {
+              return {
+                ...current,
+                trace: detail,
+                assistantId: persistedAssistant.id,
+                text: persistedAssistant.content,
+                shown: persistedAssistant.content.length,
+                status: "done",
+                streamDone: true,
+                stopping: false,
+                connectionState: "live",
+                verifyNotice: undefined,
+                cancelState: "idle",
+                cancelMessage: undefined,
+                steering: settleSteeringOnRunEnd(nextSteering),
+              };
+            }
+            if (isConfirmedStopStatus(detail.status, detail.reason)) {
+              return {
+                ...current,
+                trace: detail,
+                status: "stopped",
+                streamDone: true,
+                stopping: false,
+                connectionState: "live",
+                verifyNotice: undefined,
+                cancelState: "confirmed",
+                cancelMessage: undefined,
+                stopSavedCheckpoint: detail.status === "paused" && detail.reason === "cancelled",
+                steering: settleSteeringOnRunEnd(nextSteering),
+                publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
+                approvals: current.approvals.map((item) =>
+                  item.status === "pending"
+                    ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+                    : item,
+                ),
+              };
+            }
+            const statusText =
+              detail.status === "running"
+                ? "服务端该轮仍在运行，尚未落库；请稍后再次核对或刷新。"
+                : detail.reason === "restart"
+                  ? "服务端已重启，该轮未继续；已完成步骤与断点已保留。"
+                  : `服务端记录状态：${detail.status}，已同步最新快照。`;
+            return {
+              ...current,
+              trace: detail,
+              steering:
+                detail.status === "running" ? nextSteering : settleSteeringOnRunEnd(nextSteering),
+              cancelState: current.cancelState === "unconfirmed" ? "idle" : current.cancelState,
+              cancelMessage: undefined,
+              verifyNotice: {
+                reason: current.verifyNotice?.reason ?? detail.reason ?? "verified",
+                status: detail.status,
+                message: statusText,
+                checking: false,
+              },
+            };
+          }),
+        );
+      }
+      announce("已向服务端核对当前轮状态");
+    } catch {
+      updateThread(targetChatId, (thread) =>
+        withReply(thread, turnId, versionId, (current) => ({
+          ...current,
+          verifyNotice: current.verifyNotice
+            ? {
+                ...current.verifyNotice,
+                checking: false,
+                message: "核对失败，请检查网络连接后重试。",
+              }
+            : undefined,
+        })),
+      );
+      announce("核对状态失败，请重试");
+    }
   }
 
   function scrollToBottom() {
@@ -3648,8 +4775,13 @@ export function AiChat({
       return;
     }
     if (missingModelRequested) setMissingModelRequested(false);
+    setSteeringNotice(null);
     if (!silent) stopAutoplay();
-    if (stream) stopReply();
+    if (stream) {
+      // 切到别的会话发起新轮时仅断开旧读流释放连接，绝不误取消其他会话的后台任务
+      if (stream.chatId !== activeRef.current) detachStream();
+      else stopReply();
+    }
 
     const chatId = activeRef.current;
     const turnId = nextId("turn");
@@ -3700,7 +4832,10 @@ export function AiChat({
       return;
     }
     stopAutoplay();
-    if (stream) stopReply();
+    if (stream) {
+      if (stream.chatId !== activeRef.current) detachStream();
+      else stopReply();
+    }
     const chatId = activeRef.current;
     const turn = chatsRef.current.find((item) => item.id === chatId)?.thread.turns[turnId];
     if (!turn) return;
@@ -3840,6 +4975,32 @@ export function AiChat({
       );
       announce(approved ? "已确认审批，等待工具执行结果" : "已拒绝工具执行");
     },
+    retrySteering: (turnId, versionId, entry) => {
+      submitSteering({
+        hasSlashTrigger: false,
+        retryEntry: entry,
+        targetTurnId: turnId,
+        targetVersionId: versionId,
+      });
+    },
+    refillDraft: (text) => {
+      const targetId = activeRef.current;
+      const existing = draftsRef.current[targetId]?.text ?? "";
+      const next = appendToDraftWithoutOverwrite(existing, text);
+      setInputFor(targetId, next);
+      setSteeringNotice(null);
+      requestAnimationFrame(() => {
+        const area = inputRef.current;
+        if (!area || !area.isConnected || area.disabled) return;
+        area.focus({ preventScroll: true });
+        area.setSelectionRange(area.value.length, area.value.length);
+      });
+      announce("已回填到输入框");
+    },
+    verifyRun: (turnId, versionId) => {
+      void verifyTurnState(turnId, versionId);
+    },
+    retryStop: () => stopReply(),
     copied: (ok) => announce(ok ? "Copied to clipboard" : "Could not copy"),
   };
   const actionsRef = useRef(actions);
@@ -3854,6 +5015,10 @@ export function AiChat({
       select: (...args) => actionsRef.current.select(...args),
       feedback: (...args) => actionsRef.current.feedback(...args),
       decideApproval: (...args) => actionsRef.current.decideApproval(...args),
+      retrySteering: (...args) => actionsRef.current.retrySteering(...args),
+      refillDraft: (...args) => actionsRef.current.refillDraft(...args),
+      verifyRun: (...args) => actionsRef.current.verifyRun(...args),
+      retryStop: () => actionsRef.current.retryStop(),
       copied: (...args) => actionsRef.current.copied(...args),
     }),
     [],
@@ -3916,6 +5081,7 @@ export function AiChat({
     if (id === activeRef.current) return;
     stopAutoplay();
     setMissingModelRequested(false);
+    setSteeringNotice(null);
     saveScroll();
     activeRef.current = id;
     setActiveId(id);
@@ -3928,6 +5094,7 @@ export function AiChat({
   function newChat() {
     stopAutoplay();
     setMissingModelRequested(false);
+    setSteeringNotice(null);
     const empty = chatsRef.current.find((item) => !item.thread.root && !item.title);
     if (empty) {
       openChat(empty.id);
@@ -4314,6 +5481,12 @@ export function AiChat({
             sessionKey={chat.id}
             value={input}
             busy={busy}
+            canSteer={canSteer}
+            cancelling={cancelling}
+            reconnecting={reconnecting}
+            steeringSending={steeringSending}
+            steeringNotice={steeringNotice}
+            onDismissSteeringNotice={() => setSteeringNotice(null)}
             waitingApproval={waitingApproval}
             placeholder={placeholder}
             attachments={attachments}
@@ -4342,9 +5515,11 @@ export function AiChat({
             onRegisterComposerFocus={onRegisterComposerFocus}
             onChange={(value) => {
               stopAutoplay();
+              if (steeringNotice) setSteeringNotice(null);
               setInput(value);
             }}
             onSubmit={() => send(input)}
+            onSteer={({ hasSlashTrigger }) => submitSteering({ text: input, hasSlashTrigger })}
             onStop={stopReply}
             onAttach={(files) => {
               stopAutoplay();

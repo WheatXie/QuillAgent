@@ -2005,7 +2005,325 @@
 
 @media (prefers-reduced-motion: reduce) {
   .slashBtn,
-  .modelSetupBtn {
+  .modelSetupBtn,
+  .stopCompactBtn,
+  .steeringBtn,
+  .runBannerBtn {
     transition: none;
+  }
+}
+
+/* 右下角动作组：运行中可追加时同时保留紧凑停止键与主发送键，270px 窄栏不重叠 */
+.composerRightActions {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.composerRightActions .send {
+  margin-left: 0;
+}
+
+.stopCompactBtn {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:global(:root[data-theme="dark"]) .stopCompactBtn {
+  background: var(--surface-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stopCompactBtn:not(:disabled):hover {
+    border-color: color-mix(in oklab, var(--danger) 40%, var(--border));
+    background: color-mix(in oklab, var(--danger) 10%, var(--surface));
+    color: var(--danger);
+  }
+}
+
+.stopCompactBtn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.steeringNoticeBar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--warning) 12%, var(--surface));
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.steeringNoticeText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 回合内的运行中追加记录列表：与审批卡/时间线共享 surface-muted 层级，明暗分明 */
+.steeringList {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steeringItem {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--surface-muted) 68%, var(--surface));
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.steeringHead {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.steeringBadge {
+  display: inline-flex;
+  height: 19px;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+:global(:root[data-theme="dark"]) .steeringBadge {
+  background: var(--surface-inset);
+}
+
+.steeringBadge[data-tone="accent"] {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+
+.steeringBadge[data-tone="success"] {
+  background: color-mix(in oklab, var(--success) 14%, var(--surface));
+  color: color-mix(in oklab, var(--success) 82%, var(--foreground));
+}
+
+.steeringBadge[data-tone="warning"] {
+  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
+}
+
+.steeringBadge[data-tone="danger"] {
+  background: color-mix(in oklab, var(--danger) 13%, var(--surface));
+  color: var(--danger);
+}
+
+.steeringSeq {
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.steeringActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.steeringActions .action {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.steeringBtn {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+:global(:root[data-theme="dark"]) .steeringBtn {
+  background: var(--surface-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .steeringBtn:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.steeringContent {
+  margin: 0;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.steeringError {
+  margin: 0;
+  color: var(--danger);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* 断线重连 / 正在停止 / 停止失败的行内横幅 */
+.runBanner {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.runBanner[data-tone="warning"] {
+  background: color-mix(in oklab, var(--warning) 12%, var(--surface));
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
+}
+
+.runBanner[data-tone="danger"] {
+  background: color-mix(in oklab, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+
+.runBannerText {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.runBannerBtn {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+:global(:root[data-theme="dark"]) .runBannerBtn {
+  background: var(--surface-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .runBannerBtn:hover {
+    background: var(--surface-hover);
+  }
+}
+
+/* 续接失效 / 待核对提示卡（不提供自动重发，仅引导只读核对） */
+.verifyBox {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in oklab, var(--warning) 32%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.verifyIcon {
+  flex: none;
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
+}
+
+.verifyBody {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verifyTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.verifyText {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 284px) {
+  .composerRightActions {
+    gap: 3px;
+  }
+
+  .stopCompactBtn {
+    width: 26px;
+    height: 26px;
   }
 }

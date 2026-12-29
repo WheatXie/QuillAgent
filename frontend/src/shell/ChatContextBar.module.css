@@ -166,6 +166,11 @@
   color: color-mix(in oklab, var(--warning) 86%, var(--foreground));
 }
 
+.status[data-tone="danger"] {
+  background: color-mix(in oklab, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+}
+
 .detailsClip {
   overflow: hidden;
 }

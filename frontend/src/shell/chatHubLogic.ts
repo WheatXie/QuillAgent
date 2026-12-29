@@ -557,6 +557,7 @@ export type SlashKeyAction =
   | { type: "dismiss" }
   | { type: "submit-plain" }
   | { type: "submit" }
+  | { type: "steer" }
   | { type: "stop" }
   | { type: "passthrough" };
 
@@ -569,6 +570,7 @@ export function resolveSlashKeyAction(input: {
   itemCount: number;
   activeIndex: number;
   busy: boolean;
+  allowSteer?: boolean;
 }): SlashKeyAction {
   if (input.isComposing || input.keyCode === 229) {
     return { type: "ignore" };
@@ -613,7 +615,8 @@ export function resolveSlashKeyAction(input: {
   }
 
   if (input.key === "Enter" && !input.shiftKey) {
-    return input.busy ? { type: "ignore" } : { type: "submit" };
+    if (!input.busy) return { type: "submit" };
+    return input.allowSteer ? { type: "steer" } : { type: "ignore" };
   }
   if (input.key === "Escape" && input.busy) {
     return { type: "stop" };

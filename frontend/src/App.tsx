@@ -49,6 +49,7 @@ import { buildTree, type Shelf } from "@/shell/model";
 import { buildOutline, outlineBox, outlineRows, type OutlineEntry } from "@/shell/outline";
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
 import { noticeOf } from "@/shell/failureNotice";
+import { runResumableTurn } from "@/shell/runControl";
 import { useSessions } from "@/shell/useSessions";
 import { position, rememberPosition } from "@/shell/workspacePosition";
 
@@ -457,37 +458,51 @@ function Shell() {
           modelSupportsVision: turnSupportsVision,
         });
 
-        const stream = api.streamTurn(
-          sessionId,
-          {
-            content: text,
-            effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
-            resume_id: options.resumeId,
-            ...(effectiveModelId ? { model: effectiveModelId } : {}),
-            ...(paperId ? { file_id: paperId } : {}),
-            ...(turnScope ? { scope: turnScope } : {}),
-            mode: snapshotMode,
-            team: meta?.team,
-            trace: true,
-            ...(readerWire.active_file_id ? { active_file_id: readerWire.active_file_id } : {}),
-            ...(readerWire.reading_context ? { reading_context: readerWire.reading_context } : {}),
-          },
-          options.signal,
-        );
+        const useResumableAgent = snapshotMode === "agent" && Boolean(turnScope);
+        const turnInput = {
+          content: text,
+          effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
+          resume_id: options.resumeId,
+          ...(effectiveModelId ? { model: effectiveModelId } : {}),
+          ...(paperId ? { file_id: paperId } : {}),
+          ...(turnScope ? { scope: turnScope } : {}),
+          mode: snapshotMode,
+          team: meta?.team,
+          trace: true,
+          ...(useResumableAgent ? { resumable: true } : {}),
+          ...(readerWire.active_file_id ? { active_file_id: readerWire.active_file_id } : {}),
+          ...(readerWire.reading_context ? { reading_context: readerWire.reading_context } : {}),
+        };
+
+        const stream = useResumableAgent
+          ? runResumableTurn(sessionId, turnInput, { signal: options.signal })
+          : api.streamTurn(sessionId, turnInput, options.signal);
+
         for await (const event of stream) {
           if (event.type === "approval_resolved")
             approvalSessionsRef.current.delete(event.approval_id);
           if (
+            event.type === "run_started" ||
             event.type === "trace" ||
+            event.type === "steering" ||
+            event.type === "stream_disconnected" ||
+            event.type === "stream_reconnected" ||
             event.type === "text" ||
             event.type === "tool_call" ||
             event.type === "tool_result" ||
             event.type === "approval_resolved"
           ) {
             yield event;
-          } else if (event.type === "approval_required") {
+          } else if (event.type === "approval_required" || event.type === "approval_reverified") {
             approvalSessionsRef.current.set(event.approval_id, sessionId);
             yield event;
+          } else if (
+            event.type === "stream_invalid" ||
+            event.type === "run_stopped" ||
+            event.type === "run_ended"
+          ) {
+            yield event;
+            return;
           } else if (event.type === "error") {
             yield { type: "error", message: event.message };
             return;
@@ -1366,6 +1381,7 @@ function Shell() {
                   onReloadStudioLayer={handleReloadStudioLayer}
                   draftRequest={draftRequest}
                   onTurnDispatched={() => setVisualConsentFor(null)}
+                  onVerifySession={sessions.refreshMessages}
                 />
               </div>
             </div>
