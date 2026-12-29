@@ -11,15 +11,14 @@ import {
 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import type { ResearchContext, ResearchRun, RunDetail } from "@/api";
-import { elapsed, explainStatus, recordedSteps, runHistory } from "./runTrace";
+import { elapsed, explainStatus, runHistory } from "./runTrace";
 import { TeamSummary } from "./TeamSummary";
 import { RunArchive } from "./useRunArchive";
 import { SteeringArchive } from "./useArchivedSteering";
 import { HistoricalSteeringSection } from "./InlineActivityStream";
 import { TimelineContext } from "./TimelineContext";
 import {
-  buildTimelineSteps,
-  deriveInlineSummary,
+  deriveTimelineSummary,
   shortDuration,
   isSameTimelineTarget,
   matchArchivedRun,
@@ -45,8 +44,6 @@ interface Props {
   reconnecting?: boolean;
   needsVerify?: boolean;
   team?: Team;
-  resumed?: boolean;
-  refCount?: number;
 }
 
 function ToneIcon({ tone, reduced }: { tone: InlineTone; reduced: boolean }) {
@@ -78,7 +75,7 @@ function ToneIcon({ tone, reduced }: { tone: InlineTone; reduced: boolean }) {
   return <X size={13} strokeWidth={1.9} aria-hidden="true" />;
 }
 
-/** 回答流内的精简摘要卡：只留极短动作摘要、可读状态、受控依据和独立图标文字按钮，点击打开独立浮窗 */
+/** 行内展示状态和时长，完整步骤由时间线浮窗按需生成。 */
 export function ResearchTimeline({
   sessionId,
   turnId,
@@ -92,7 +89,6 @@ export function ResearchTimeline({
   reconnecting = false,
   needsVerify = false,
   team,
-  refCount = 0,
 }: Props) {
   const archive = useContext(RunArchive);
   const timeline = useContext(TimelineContext);
@@ -132,27 +128,16 @@ export function ResearchTimeline({
     return team ? <TeamSummary team={team} className={s.teamInline} /> : null;
   }
 
-  const traceSteps = detail ? recordedSteps(detail, active ? clock : null) : [];
-  const steps = buildTimelineSteps({
-    traceSteps,
-    detail,
-    calls,
-    now: active ? clock : null,
-    live,
-  });
   const duration = current ? elapsed(current, active ? clock : null) : null;
-  const summary = deriveInlineSummary({
+  const summary = deriveTimelineSummary({
     run,
     detail,
-    steps,
     calls,
     live,
     stopped,
     stopping,
     reconnecting,
     needsVerify,
-    durationMs: duration,
-    refCount,
   });
 
   const targetKey = timelineTargetKey({
@@ -201,9 +186,7 @@ export function ResearchTimeline({
           </span>
         ) : null}
 
-        {summary.durationMs !== null ? (
-          <span className={s.duration}>{shortDuration(summary.durationMs)}</span>
-        ) : null}
+        {duration !== null ? <span className={s.duration}>{shortDuration(duration)}</span> : null}
 
         <button
           ref={openBtnRef}
@@ -211,11 +194,7 @@ export function ResearchTimeline({
           className={s.openBtn}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
-          title={
-            summary.durationMs === null
-              ? "任务时间线"
-              : `任务时间线 · ${shortDuration(summary.durationMs)}`
-          }
+          title={duration === null ? "任务时间线" : `任务时间线 · ${shortDuration(duration)}`}
           aria-label={`打开任务时间线（${summary.statusLabel}）`}
           onClick={openFloat}
         >

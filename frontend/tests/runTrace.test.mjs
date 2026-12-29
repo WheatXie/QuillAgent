@@ -19,7 +19,7 @@ import {
   applyPublicToolEvent,
   buildTimelineSteps,
   canDeleteTimelineRun,
-  deriveInlineSummary,
+  deriveTimelineSummary,
   formatLocationBadges,
   formatSanitizedCopySummary,
   isHistoricalReadOnly,
@@ -30,7 +30,6 @@ import {
   sanitizePublicText,
   settlePublicToolCalls,
   shortDuration,
-  summarizeInlineToolTrail,
   timelineTargetKey,
 } from "../src/shell/timelineModel.ts";
 
@@ -592,6 +591,8 @@ test("事件聚合去重、审批确认不等于已写入（以 tool_result.ok �
   );
   assert.equal(calls.length, 2);
   assert.equal(calls[1].status, "approval");
+  const live = { live: true, stopped: false };
+  assert.equal(deriveTimelineSummary({ ...live, calls }).statusLabel, "等待确认");
 
   calls = applyPublicToolEvent(
     calls,
@@ -605,6 +606,11 @@ test("事件聚合去重、审批确认不等于已写入（以 tool_result.ok �
     base + 200,
   );
   assert.equal(calls[1].status, "approved_pending");
+  assert.deepEqual(deriveTimelineSummary({ ...live, calls }), {
+    statusLabel: "已批准",
+    tone: "running",
+    headline: "预演 PDF 改动 · 等待执行结果",
+  });
   assert.equal(calls[1].resultOk, undefined);
   assert.doesNotMatch(calls[1].summary ?? "", /已写入|已完成/);
 
@@ -622,6 +628,13 @@ test("事件聚合去重、审批确认不等于已写入（以 tool_result.ok �
     base + 260,
   );
   assert.equal(revoked[1].status, "error");
+  const ended = { live: false, stopped: false, calls: revoked };
+  assert.equal(deriveTimelineSummary(ended).statusLabel, "失败");
+  assert.equal(deriveTimelineSummary({ ...ended, stopped: true }).statusLabel, "已停止");
+  assert.equal(
+    deriveTimelineSummary({ ...ended, run: { ...run, status: "completed" } }).statusLabel,
+    "已完成",
+  );
   assert.equal(revoked[1].resultOk, false);
   const revokedSteps = buildTimelineSteps({
     traceSteps: [],
@@ -753,26 +766,30 @@ test("脱敏边界与未知事件回退：reasoning、参数、凭据、图像�
   assert.equal(explainStatus("future_status", "secret_reason"), "状态未知");
 
   // 回答内联摘要区分停止中与超时，复制摘要不含敏感信息
-  const stoppingSummary = deriveInlineSummary({
+  const stoppingSummary = deriveTimelineSummary({
     run,
     steps: weirdSteps,
     calls: afterResult,
     live: false,
     stopped: true,
     stopping: true,
-    durationMs: 320,
   });
   assert.equal(stoppingSummary.tone, "stopping");
   assert.equal(stoppingSummary.statusLabel, "停止中");
-  assert.deepEqual(stoppingSummary.evidenceBadges, ["E1 · 第 4 页"]);
+  const publicSteps = buildTimelineSteps({
+    traceSteps: [],
+    calls: afterResult,
+    now: null,
+    live: false,
+  });
+  assert.deepEqual(publicSteps[0].locationBadges, ["E1 · 第 4 页"]);
 
-  const timeoutSummary = deriveInlineSummary({
+  const timeoutSummary = deriveTimelineSummary({
     run: { ...run, status: "interrupted", reason: "timeout" },
     steps: [],
     calls: [],
     live: false,
     stopped: false,
-    durationMs: 12000,
   });
   assert.equal(timeoutSummary.statusLabel, "已超时");
 
@@ -780,14 +797,14 @@ test("脱敏边界与未知事件回退：reasoning、参数、凭据、图像�
     mode: "agent",
     statusLabel: "已完成",
     durationMs: 120,
-    steps: buildTimelineSteps({ traceSteps: [], calls: afterResult, now: null, live: false }),
+    steps: publicSteps,
   });
   assert.match(copied, /研究过程 · 已完成 · 120ms/);
   assert.match(copied, /E1 · 第 4 页/);
   assert.doesNotMatch(copied, /secret|abcdef123456|2026-/);
 });
 
-test("#16 多工具回合内联摘要：保留工具顺序、相邻重复合并、过多折叠且不泄露原始载荷", () => {
+test("#16 多工具回合浮窗摘要：保留工具顺序、相邻重复合并、过多折叠且不泄露原始载荷", () => {
   const detail = {
     ...run,
     status: "completed",
@@ -871,32 +888,18 @@ test("#16 多工具回合内联摘要：保留工具顺序、相邻重复合并�
     now: null,
     live: false,
   });
-  const trail = summarizeInlineToolTrail({ steps, calls, maxVisible: 3 });
-
-  // 相邻两次 list_files 合并为 ×2，后续不同工具保持顺序
-  assert.equal(trail.items.length, 5);
-  assert.equal(trail.items[0].label, "查看目录");
-  assert.equal(trail.items[0].count, 2);
-  assert.equal(trail.items[1].label, "检索文献");
-  assert.equal(trail.items[1].purpose, "共 2 条");
-  assert.equal(trail.items[3].label, "读取文件标记");
-  assert.equal(trail.items[3].purpose, "已读取标记");
-  assert.equal(trail.items[4].label, "预演 PDF 改动");
-  assert.equal(trail.items[4].purpose, "已采纳");
-
-  // 超过 3 组时保留前 2 组 + 末组，中间 2 组折叠
-  assert.equal(trail.visible.length, 3);
-  assert.equal(trail.overflowCount, 2);
-  assert.deepEqual(trail.overflowNames, ["精读段落", "读取文件标记"]);
-
-  const summary = deriveInlineSummary({
+  // 折叠只影响标题，浮窗仍展示全部步骤及回执。
+  assert.deepEqual(
+    steps.map((step) => step.summary),
+    calls.map((call) => call.summary),
+  );
+  const summary = deriveTimelineSummary({
     run: detail,
     detail,
     steps,
     calls,
     live: false,
     stopped: false,
-    durationMs: 1850,
   });
   assert.equal(summary.headline, "查看目录 ×2 · 检索文献 · +2 项 · 预演 PDF 改动");
   assert.doesNotMatch(summary.headline, /共 \d+ 步/);
@@ -908,38 +911,63 @@ test("#16 多工具回合内联摘要：保留工具顺序、相邻重复合并�
   assert.match(explainStatus("failed", "studio_unsafe"), /安全展示/);
   assert.match(explainStatus("failed", "studio_busy"), /正在编辑/);
 
-  // #24 部分采纳回执与运行中工具不重复工具名
-  const runningTrail = summarizeInlineToolTrail({
-    steps: [],
-    calls: [
-      {
-        id: "p1",
-        name: "propose_studio",
-        label: "预演 PDF 改动",
-        status: "running",
-        summary: "进行中：预演活动 PDF 的改动",
-        evidenceIds: [],
-        locations: [],
-      },
-    ],
-  });
-  assert.equal(runningTrail.visible[0].label, "预演 PDF 改动");
-  assert.notEqual(runningTrail.visible[0].purpose, runningTrail.visible[0].label);
+  const headline = (calls) =>
+    deriveTimelineSummary({ run: detail, steps: [], calls, live: false, stopped: false }).headline;
+  // 旧记录没有工具节点时按公开调用回退，失败、非相邻及未知工具不能合并。
+  assert.equal(headline(calls), summary.headline);
+  assert.equal(headline([calls[0], calls[2], calls[0]]), "查看目录 · 检索文献 · 查看目录");
+  assert.equal(headline([calls[0], { ...calls[1], status: "error" }]), "查看目录 · 查看目录");
+  const unknown = { ...calls[0], name: "unknown", label: "secret-label" };
+  assert.equal(headline([unknown, unknown]), "核验步骤 · 核验步骤");
+});
 
-  const partialTrail = summarizeInlineToolTrail({
-    steps: [],
-    calls: [
-      {
-        id: "p2",
-        name: "propose_studio",
-        label: "预演 PDF 改动",
-        status: "success",
-        resultOk: true,
-        summary: "已采纳第 2 项（1/2），原 PDF 保持不变。",
-        evidenceIds: [],
-        locations: [],
-      },
-    ],
+test("浮窗与行内读取同一运行状态，流中审批、重连、停止和断线优先级一致", () => {
+  const detail = {
+    ...run,
+    nodes: [node("a", "approval", 0, null, run.run_id, { name: "propose_studio" })],
+  };
+  const steps = buildTimelineSteps({
+    traceSteps: recordedSteps(detail, null),
+    detail,
+    now: null,
+    live: true,
   });
-  assert.equal(partialTrail.visible[0].purpose, "采纳 1/2 项");
+  const state = { detail, live: true, stopped: false };
+  for (const [overrides, label] of [
+    [{}, "等待确认"],
+    [{ reconnecting: true }, "重连中"],
+    [{ reconnecting: true, needsVerify: true }, "待核对"],
+    [{ needsVerify: true, stopping: true }, "停止中"],
+    [{ live: false }, "连接中断"],
+    [{ live: false, stopped: true }, "停止中"],
+    [{ live: false, detail: localSnapshot(detail, true) }, "停止中"],
+    [{ live: false, detail: localSnapshot(detail, false) }, "意外中断"],
+  ]) {
+    const inline = deriveTimelineSummary({ ...state, ...overrides });
+    const dialog = deriveTimelineSummary({ ...state, ...overrides, steps });
+    assert.equal(inline.statusLabel, label);
+    assert.equal(dialog.statusLabel, label);
+    assert.equal(dialog.tone, inline.tone);
+  }
+});
+
+test("#24 流中显示最新工具动作，部分采纳按实际回执展示", () => {
+  let calls = applyPublicToolEvent([], { type: "tool_call", call_id: "p1", name: "read_file" });
+  calls = applyPublicToolEvent(calls, { type: "tool_call", call_id: "p2", name: "propose_studio" });
+  const live = deriveTimelineSummary({ live: true, stopped: false, calls });
+  assert.equal(live.headline, "预演活动 PDF 的改动");
+  const partial = "已采纳第 2 项（1/2），原 PDF 保持不变。";
+  calls = applyPublicToolEvent(calls, {
+    type: "tool_result",
+    call_id: "p2",
+    name: "propose_studio",
+    ok: true,
+    summary: partial,
+  });
+  const steps = buildTimelineSteps({ traceSteps: [], calls, live: true, now: null });
+  assert.equal(steps[1].summary, partial);
+  assert.equal(
+    deriveTimelineSummary({ live: true, stopped: false, calls, steps }).headline,
+    "阅读文献片段，核对原文",
+  );
 });

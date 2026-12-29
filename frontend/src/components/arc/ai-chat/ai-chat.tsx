@@ -1932,14 +1932,12 @@ function ReplyView({
           assistantId={reply.assistantId ?? reply.id}
           trace={reply.trace}
           team={reply.team}
-          resumed={reply.resumed}
           calls={reply.publicTools}
           live={live && !reply.streamDone}
           stopped={reply.status === "stopped"}
           stopping={Boolean(reply.stopping)}
           reconnecting={reply.connectionState === "reconnecting"}
           needsVerify={Boolean(reply.verifyNotice)}
-          refCount={reply.refs.length}
         />
       </div>
       {reply.connectionState === "reconnecting" && live ? (
@@ -3057,10 +3055,6 @@ export function AiChat({
 
   const resolvedTimelineTurnData: TimelineTurnData | undefined = resolvedTimelineTurn
     ? {
-        turnId: resolvedTimelineTurn.turn.id,
-        versionId: resolvedTimelineTurn.version.id,
-        assistantId:
-          resolvedTimelineTurn.version.reply.assistantId ?? resolvedTimelineTurn.version.reply.id,
         trace: resolvedTimelineTurn.version.reply.trace,
         calls: resolvedTimelineTurn.version.reply.publicTools,
         team: resolvedTimelineTurn.version.reply.team,
@@ -3074,7 +3068,6 @@ export function AiChat({
         reconnecting: resolvedTimelineTurn.version.reply.connectionState === "reconnecting",
         needsVerify: Boolean(resolvedTimelineTurn.version.reply.verifyNotice),
         steeringSummary: summarizeSteeringForTimeline(resolvedTimelineTurn.version.reply.steering),
-        refCount: resolvedTimelineTurn.version.reply.refs.length,
       }
     : undefined;
 

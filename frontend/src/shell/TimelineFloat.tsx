@@ -49,7 +49,7 @@ import {
 import {
   buildTimelineSteps,
   canDeleteTimelineRun,
-  deriveInlineSummary,
+  deriveTimelineSummary,
   shortDuration,
   formatSanitizedCopySummary,
   isHistoricalReadOnly,
@@ -64,9 +64,6 @@ type Team = NonNullable<ResearchContext["team"]>;
 type Usage = NonNullable<ReturnType<typeof runUsage>>;
 
 export interface TimelineTurnData {
-  turnId: string;
-  versionId: string;
-  assistantId?: string;
   trace?: RunDetail;
   calls: PublicToolCall[];
   team?: Team;
@@ -77,7 +74,6 @@ export interface TimelineTurnData {
   reconnecting?: boolean;
   needsVerify?: boolean;
   steeringSummary?: TimelineSteeringSummary;
-  refCount: number;
 }
 
 export interface TimelineFloatProps {
@@ -280,7 +276,7 @@ export function TimelineFloat({
 
   const focusPoints = attention(traceSteps);
   const duration = current ? elapsed(current, active ? clock : null) : null;
-  const inlineSummary = deriveInlineSummary({
+  const summary = deriveTimelineSummary({
     run: targetRun,
     detail,
     steps,
@@ -290,8 +286,6 @@ export function TimelineFloat({
     stopping,
     reconnecting: Boolean(turnData?.reconnecting),
     needsVerify: Boolean(turnData?.needsVerify),
-    durationMs: duration,
-    refCount: turnData?.refCount ?? 0,
   });
   const archivedSteeringEntries =
     targetRun && targetRun.mode === "agent"
@@ -384,7 +378,7 @@ export function TimelineFloat({
   async function handleCopySummary() {
     const text = formatSanitizedCopySummary({
       mode: current?.mode,
-      statusLabel: inlineSummary.statusLabel,
+      statusLabel: summary.statusLabel,
       durationMs: duration,
       steps,
       usageText,
@@ -498,17 +492,16 @@ export function TimelineFloat({
                       ) : null}
                     </div>
                     <DialogPrimitive.Description className={s.subtitle}>
-                      <span className={s.statusPill} data-tone={inlineSummary.tone}>
-                        {inlineSummary.statusLabel}
+                      <span className={s.statusPill} data-tone={summary.tone}>
+                        {summary.statusLabel}
                       </span>
-                      {inlineSummary.headline &&
-                      inlineSummary.headline !== inlineSummary.statusLabel ? (
+                      {summary.headline && summary.headline !== summary.statusLabel ? (
                         <span className={s.headline}>
-                          {inlineSummary.headline.startsWith(`${inlineSummary.statusLabel}，`)
-                            ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 1)
-                            : inlineSummary.headline.startsWith(`${inlineSummary.statusLabel} · `)
-                              ? inlineSummary.headline.slice(inlineSummary.statusLabel.length + 3)
-                              : inlineSummary.headline}
+                          {summary.headline.startsWith(`${summary.statusLabel}，`)
+                            ? summary.headline.slice(summary.statusLabel.length + 1)
+                            : summary.headline.startsWith(`${summary.statusLabel} · `)
+                              ? summary.headline.slice(summary.statusLabel.length + 3)
+                              : summary.headline}
                         </span>
                       ) : null}
                       {duration !== null ? (
@@ -535,7 +528,7 @@ export function TimelineFloat({
                       {steeringSummaryLabel}
                     </p>
                   ) : null}
-                  {inlineSummary.tone === "waiting" ? (
+                  {summary.tone === "waiting" ? (
                     <p className={s.policyNote}>
                       审批预演与批准/拒绝操作在对话内进行，时间线仅同步状态。
                     </p>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { api } from "../src/api.ts";
 import { resolveSlashKeyAction } from "../src/shell/chatHubLogic.ts";
-import { deriveInlineSummary } from "../src/shell/timelineModel.ts";
+import { deriveTimelineSummary } from "../src/shell/timelineModel.ts";
 import {
   appendToDraftWithoutOverwrite,
   applySteeringPostFailure,
@@ -786,24 +786,22 @@ test("#23 真实停止终态与竞态：paused+cancelled 显示已保存，超�
   assert.equal(isConfirmedStopStatus("completed", null), false);
 
   // 内联摘要区分 paused+cancelled 与 paused+timeout
-  const savedStopSummary = deriveInlineSummary({
+  const savedStopSummary = deriveTimelineSummary({
     run: makeRun({ status: "paused", reason: "cancelled" }),
     steps: [],
     calls: [],
     live: false,
     stopped: true,
-    durationMs: 500,
   });
   assert.equal(savedStopSummary.statusLabel, "已停止");
   assert.equal(savedStopSummary.headline, "已停止，进度已保存");
 
-  const timeoutPausedSummary = deriveInlineSummary({
+  const timeoutPausedSummary = deriveTimelineSummary({
     run: makeRun({ status: "paused", reason: "timeout" }),
     steps: [],
     calls: [],
     live: false,
     stopped: false,
-    durationMs: 500,
   });
   assert.equal(timeoutPausedSummary.statusLabel, "已暂停");
   assert.match(timeoutPausedSummary.headline, /超时/);
