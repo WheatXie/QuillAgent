@@ -1,0 +1,3284 @@
+{
+  "case_source_count_by_split": {
+    "dev": 24,
+    "holdout": 24
+  },
+  "citation_evidence": {
+    "batch_citation_edges": 0,
+    "checked_at": "2026-12-29",
+    "crossref_reference_records_scanned": 1726,
+    "edge_provenance": "The checked batch contains no identified direct citation edge. Question co-use edges are recomputed separately from paper_group_ids.",
+    "plos_reference_records_scanned": 1726,
+    "reference_match_keys": [
+      "DOI",
+      "exact normalized full title"
+    ],
+    "scope": "Only identifiers exposed by the two public metadata APIs were compared. This is not a global alias search.",
+    "selected_doi_and_title_matches": 24,
+    "selected_papers_checked": 24,
+    "services": [
+      "Crossref REST API",
+      "PLOS Search API"
+    ]
+  },
+  "citation_record_count": 0,
+  "confirmation_status": "exploratory",
+  "coverage_counts": {
+    "actual_historical_source_count": 96,
+    "actual_selected_source_count": 24,
+    "expected_historical_source_count": 96,
+    "expected_selected_source_count": 24,
+    "historical_metadata_checked_count": 44,
+    "selected_metadata_checked_count": 24
+  },
+  "graph": {
+    "components": [
+      {
+        "component_id": "computed-e794ca687f78",
+        "paper_group_ids": [
+          "EV4-P001",
+          "EV4-P003"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-8f0423468a39",
+        "paper_group_ids": [
+          "EV4-P002",
+          "EV4-P004"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-31b84f20df7f",
+        "paper_group_ids": [
+          "EV4-P005"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-8e066fb594fe",
+        "paper_group_ids": [
+          "EV4-P006"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-45666eefb400",
+        "paper_group_ids": [
+          "EV4-P007",
+          "EV4-P009"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-e4a69410a728",
+        "paper_group_ids": [
+          "EV4-P008",
+          "EV4-P010"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-83b3bc608bb2",
+        "paper_group_ids": [
+          "EV4-P011"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-8a48b56241f9",
+        "paper_group_ids": [
+          "EV4-P012"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-843f6fe5dc1c",
+        "paper_group_ids": [
+          "EV4-P013",
+          "EV4-P015"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-66451689c685",
+        "paper_group_ids": [
+          "EV4-P014",
+          "EV4-P016"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-6dd4993eea02",
+        "paper_group_ids": [
+          "EV4-P017"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-9ce8d1626811",
+        "paper_group_ids": [
+          "EV4-P018"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-4cba85faf55e",
+        "paper_group_ids": [
+          "EV4-P019",
+          "EV4-P021"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-d6d8595b3ac2",
+        "paper_group_ids": [
+          "EV4-P020",
+          "EV4-P022"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      },
+      {
+        "component_id": "computed-c96c953d1bbd",
+        "paper_group_ids": [
+          "EV4-P023"
+        ],
+        "splits": [
+          "dev"
+        ]
+      },
+      {
+        "component_id": "computed-495554a13b78",
+        "paper_group_ids": [
+          "EV4-P024"
+        ],
+        "splits": [
+          "holdout"
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P001",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P003"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P002",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P004"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P007",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P009"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P008",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P010"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P013",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P015"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P014",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P016"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P019",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P021"
+      },
+      {
+        "case_count": 1,
+        "from_paper_group_id": "EV4-P020",
+        "kind": "shared_case_source",
+        "to_paper_group_id": "EV4-P022"
+      }
+    ],
+    "nodes": [
+      "EV4-P001",
+      "EV4-P002",
+      "EV4-P003",
+      "EV4-P004",
+      "EV4-P005",
+      "EV4-P006",
+      "EV4-P007",
+      "EV4-P008",
+      "EV4-P009",
+      "EV4-P010",
+      "EV4-P011",
+      "EV4-P012",
+      "EV4-P013",
+      "EV4-P014",
+      "EV4-P015",
+      "EV4-P016",
+      "EV4-P017",
+      "EV4-P018",
+      "EV4-P019",
+      "EV4-P020",
+      "EV4-P021",
+      "EV4-P022",
+      "EV4-P023",
+      "EV4-P024"
+    ],
+    "split_conflicts": [],
+    "unresolved": []
+  },
+  "hard_stop_reasons": [],
+  "historical_alias_overlaps": [],
+  "historical_identity_gaps": [],
+  "historical_identity_overlaps": [],
+  "historical_source_count": 96,
+  "historical_sources": [
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1109/tits.2021.3082767",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P001",
+      "title": "Urban Air Mobility: History, Ecosystem, Market Potential, and Challenges",
+      "url": "https://doi.org/10.1109/tits.2021.3082767"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2603.05581",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P002",
+      "title": "Spatiotemporal Heterogeneity of AI-Driven Traffic Flow Patterns and Land Use Interaction: A GeoAI-Based Analysis of Multimodal Urban Mobility",
+      "url": "https://arxiv.org/abs/2603.05581"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2012.15267",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P003",
+      "title": "Similarity Classification of Public Transit Stations",
+      "url": "https://arxiv.org/abs/2012.15267"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1109/tits.2020.3000761",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P004",
+      "title": "Deep Learning Architecture for Short-Term Passenger Flow Forecasting in Urban Rail Transit",
+      "url": "https://doi.org/10.1109/tits.2020.3000761"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2109.03873",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P005",
+      "title": "Limitations of gravity models in predicting fine-scale spatial-temporal urban mobility networks",
+      "url": "https://arxiv.org/abs/2109.03873"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1016/j.trb.2023.02.004",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P006",
+      "title": "Robust Path Recommendations During Public Transit Disruptions Under Demand Uncertainty",
+      "url": "https://arxiv.org/abs/2201.01437"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2203.10301",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P007",
+      "title": "Exploring the impact of spatiotemporal granularity on the demand prediction of dynamic ride-hailing",
+      "url": "https://arxiv.org/abs/2203.10301"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1007/978-3-030-17798-0_2",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "https://doi.org/10.1007/978-3-030-17798-0",
+          "relation_type": "is-part-of"
+        }
+      ],
+      "source_id": "P008",
+      "title": "Data-Driven Multi-step Demand Prediction for Ride-hailing Services Using Convolutional Neural Network",
+      "url": "https://arxiv.org/abs/1911.03441"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1007/s42421-021-00041-4",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P009",
+      "title": "Short term prediction of demand for ride hailing services: A deep learning approach",
+      "url": "https://arxiv.org/abs/2212.03956"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1613/jair.1.12450",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P010",
+      "title": "Efficient Large-Scale Multi-Drone Delivery Using Transit Networks",
+      "url": "https://doi.org/10.1613/jair.1.12450"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2508.04811",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P011",
+      "title": "HCRide: Harmonizing Passenger Fairness and Driver Preference for Human-Centered Ride-Hailing",
+      "url": "https://arxiv.org/abs/2508.04811"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2009.01359",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P012",
+      "title": "Adaptive Reinforcement Learning Model for Simulation of Urban Mobility during Crises",
+      "url": "https://arxiv.org/abs/2009.01359"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.5194/wes-7-2271-2022",
+      "known_preprint_aliases": [
+        {
+          "checked_at": "2026-12-29",
+          "doi": "10.5194/wes-2022-24",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Fwes-2022-24",
+          "relationship": "has-preprint",
+          "title": "Wind farm flow control: prospects and challenges"
+        }
+      ],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.5194/wes-2022-24",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-AC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-AC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2022-24-AC1",
+          "relation_type": "has-review"
+        }
+      ],
+      "source_id": "P013",
+      "title": "Wind farm flow control: prospects and challenges",
+      "url": "https://doi.org/10.5194/wes-7-2271-2022"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.5194/wes-7-53-2022",
+      "known_preprint_aliases": [
+        {
+          "checked_at": "2026-12-29",
+          "doi": "10.5194/wes-2021-19",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Fwes-2021-19",
+          "relationship": "has-preprint",
+          "title": "A reference open-source controller for fixed and floating offshore wind turbines"
+        }
+      ],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.5194/wes-2021-19",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/wes-2021-19-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5281/zenodo.5748043",
+          "relation_type": "is-part-of"
+        }
+      ],
+      "source_id": "P014",
+      "title": "A reference open-source controller for fixed and floating offshore wind turbines",
+      "url": "https://doi.org/10.5194/wes-7-53-2022"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1038/s41586-023-06180-8",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P015",
+      "title": "Accelerating the energy transition towards photovoltaic and wind in China",
+      "url": "https://doi.org/10.1038/s41586-023-06180-8"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1038/s41467-023-41107-x",
+      "known_preprint_aliases": [
+        {
+          "checked_at": "2026-12-29",
+          "doi": "10.21203/rs.3.rs-2724691/v1",
+          "metadata_source_url": "https://api.crossref.org/works/10.21203%2Frs.3.rs-2724691%2Fv1",
+          "relationship": "has-preprint",
+          "title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources"
+        }
+      ],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.21203/rs.3.rs-2724691/v1",
+          "relation_type": "has-preprint"
+        }
+      ],
+      "source_id": "P016",
+      "title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources",
+      "url": "https://doi.org/10.1038/s41467-023-41107-x"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1038/s41467-022-30747-0",
+      "known_preprint_aliases": [
+        {
+          "checked_at": "2026-12-29",
+          "doi": "10.21203/rs.3.rs-783278/v1",
+          "metadata_source_url": "https://api.crossref.org/works/10.21203%2Frs.3.rs-783278%2Fv1",
+          "relationship": "has-preprint",
+          "title": "Cost increments of electricity supply to achieve carbon neutrality in China"
+        }
+      ],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.21203/rs.3.rs-783278/v1",
+          "relation_type": "has-preprint"
+        }
+      ],
+      "source_id": "P017",
+      "title": "Cost increase in the electricity supply to achieve carbon neutrality in China",
+      "url": "https://doi.org/10.1038/s41467-022-30747-0"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2609.06194",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P018",
+      "title": "Predicting Wind Turbine Power Using Machine Learning and Weather Forecasts",
+      "url": "https://arxiv.org/abs/2609.06194"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2407.13320",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P019",
+      "title": "Deep Reinforcement Learning for Multi-Objective Optimization: Enhancing Wind Turbine Energy Generation while Mitigating Noise Emissions",
+      "url": "https://arxiv.org/abs/2407.13320"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2601.06533",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P020",
+      "title": "Short-term electricity load forecasting with multi-frequency reconstruction diffusion",
+      "url": "https://arxiv.org/abs/2601.06533"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2204.00411",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P021",
+      "title": "Synthetic Photovoltaic and Wind Power Forecasting Data",
+      "url": "https://arxiv.org/abs/2204.00411"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": false,
+      "doi": "10.1038/s41597-024-03427-5",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.6084/m9.figshare.24798654",
+          "relation_type": "references"
+        }
+      ],
+      "source_id": "P022",
+      "title": "SDWPF: A Dataset for Spatial Dynamic Wind Power Forecasting Challenge at KDD Cup 2022",
+      "url": "https://arxiv.org/abs/2208.04360"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1016/j.esr.2022.100864",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P023",
+      "title": "Novel application of Relief Algorithm in cascaded artificial neural network to predict wind speed for wind power resource assessment in India",
+      "url": "https://arxiv.org/abs/2401.14065"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1016/j.jclepro.2019.118573",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P024",
+      "title": "Application of a new information priority accumulated grey model with time power to predict short-term wind turbine capacity",
+      "url": "https://arxiv.org/abs/1910.08699"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1186/s40561-022-00192-z",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P025",
+      "title": "Educational data mining: prediction of students' academic performance using machine learning algorithms",
+      "url": "https://doi.org/10.1186/s40561-022-00192-z"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1007/s10639-021-10831-6",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P026",
+      "title": "Learning design to support student-AI collaboration: perspectives of leading teachers for AI in education",
+      "url": "https://doi.org/10.1007/s10639-021-10831-6"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1186/s40723-021-00081-x",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P027",
+      "title": "Storytelling in early childhood education: Time to go digital",
+      "url": "https://doi.org/10.1186/s40723-021-00081-x"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1186/s41239-023-00437-y",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P028",
+      "title": "Students' digital technology attitude, literacy and self-efficacy and their effect on online learning engagement",
+      "url": "https://doi.org/10.1186/s41239-023-00437-y"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1145/3340531.3412733",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P029",
+      "title": "Peer-inspired Student Performance Prediction in Interactive Online Question Pools with Graph Neural Network",
+      "url": "https://arxiv.org/abs/2008.01613"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2612.09120",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P030",
+      "title": "When Was the Design Decided? A Provenance Test for Human-Centred Learning Analytics",
+      "url": "https://arxiv.org/abs/2612.09120"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2612.09276",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P031",
+      "title": "Is Generative AI Reshaping Research Topics? Evidence from Fifteen Years of Learning Analytics",
+      "url": "https://arxiv.org/abs/2612.09276"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2101.11335",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P032",
+      "title": "On the Interpretability of Deep Learning Based Models for Knowledge Tracing",
+      "url": "https://arxiv.org/abs/2101.11335"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2501.14256",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P033",
+      "title": "DKT2: Revisiting Applicable and Comprehensive Knowledge Tracing in Large-Scale Data",
+      "url": "https://arxiv.org/abs/2501.14256"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.1905.04201",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P034",
+      "title": "A survival model for course-course interactions in a Massive Open Online Course platform",
+      "url": "https://arxiv.org/abs/1905.04201"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1111/bjet.13370",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P035",
+      "title": "Practical and ethical challenges of large language models in education: A systematic scoping review",
+      "url": "https://doi.org/10.1111/bjet.13370"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2407.12153",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P036",
+      "title": "A Comparative Analysis of Student Performance Predictions in Online Courses using Heterogeneous Knowledge Graphs",
+      "url": "https://arxiv.org/abs/2407.12153"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1080/1351847x.2020.1772335",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P037",
+      "title": "Fintech, financial inclusion and income inequality: a quantile regression approach",
+      "url": "https://doi.org/10.1080/1351847x.2020.1772335"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1257/aer.20171201",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P038",
+      "title": "Dominant Currency Paradigm",
+      "url": "https://doi.org/10.1257/aer.20171201"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2603.19288",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P039",
+      "title": "Joint Return and Risk Modeling with Deep Neural Networks for Portfolio Construction",
+      "url": "https://arxiv.org/abs/2603.19288"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2611.39911",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P040",
+      "title": "Portfolio Optimisation with Causal Networks",
+      "url": "https://arxiv.org/abs/2611.39911"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2605.17307",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P041",
+      "title": "Deep Reinforcement Learning Framework for Diversified Portfolio Management Across Global Equity Markets",
+      "url": "https://arxiv.org/abs/2605.17307"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2606.27462",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P042",
+      "title": "Decision-Aware Evaluation of Covariance Estimators under Heavy Tails, with Application to Minimum-Variance Portfolios",
+      "url": "https://arxiv.org/abs/2606.27462"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2607.03858",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P043",
+      "title": "A Spectral Generalisation of the Variance Ratio: Eigenstructure of Long-Horizon Portfolio Covariance and a Multi-Memory Factor Model of U.S. Equity Returns",
+      "url": "https://arxiv.org/abs/2607.03858"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2410.01175",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P044",
+      "title": "Forecasting short-term inflation in Argentina with Random Forest Models",
+      "url": "https://arxiv.org/abs/2410.01175"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2606.30040",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P045",
+      "title": "The Shape of Macroeconomic Beliefs",
+      "url": "https://arxiv.org/abs/2606.30040"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2509.16115",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P046",
+      "title": "A Korean Macroeconomic Database for Data-Rich Policy Analysis and U.S.--Korea Dependence",
+      "url": "https://arxiv.org/abs/2509.16115"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.1910.11840",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P047",
+      "title": "Sparsity and Stability for Minimum-Variance Portfolios",
+      "url": "https://arxiv.org/abs/1910.11840"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2610.36491",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P048",
+      "title": "Simple Portfolios that Deliver Consistent Decent Returns",
+      "url": "https://arxiv.org/abs/2610.36491"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.5194/essd-13-3907-2021",
+      "known_preprint_aliases": [
+        {
+          "checked_at": "2026-12-29",
+          "doi": "10.5194/essd-2021-7",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Fessd-2021-7",
+          "relationship": "has-preprint",
+          "title": "30 m annual land cover and its dynamics in China from 1990 to 2019"
+        }
+      ],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "https://doi.org/10.5194/essd-13-3907-2021-supplement",
+          "relation_type": "has-part"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-AC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-AC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/essd-2021-7-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5281/zenodo.4417810",
+          "relation_type": "is-part-of"
+        },
+        {
+          "identifier": "10.6084/m9.figshare.11513178.v1",
+          "relation_type": "is-part-of"
+        },
+        {
+          "identifier": "10.1007/s43621-025-01410-7",
+          "relation_type": "is-referenced-by"
+        },
+        {
+          "identifier": "10.1007/s10980-025-02236-4",
+          "relation_type": "is-referenced-by"
+        },
+        {
+          "identifier": "10.1186/s13021-026-00443-3",
+          "relation_type": "is-referenced-by"
+        },
+        {
+          "identifier": "10.1038/s41598-025-34039-7",
+          "relation_type": "is-referenced-by"
+        },
+        {
+          "identifier": "10.1007/s44288-025-00285-5",
+          "relation_type": "is-referenced-by"
+        },
+        {
+          "identifier": "10.1007/s41748-026-01275-4",
+          "relation_type": "is-referenced-by"
+        }
+      ],
+      "source_id": "P049",
+      "title": "The 30 m annual land cover dataset and its dynamics in China from 1990 to 2019",
+      "url": "https://doi.org/10.5194/essd-13-3907-2021"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.5194/tc-14-3033-2020",
+      "known_preprint_aliases": [
+        {
+          "checked_at": "2026-12-29",
+          "doi": "10.5194/tc-2019-324",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Ftc-2019-324",
+          "relationship": "has-preprint",
+          "title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century"
+        }
+      ],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.5194/tc-2019-324",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324",
+          "relation_type": "has-preprint"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-AC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-RC1",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5194/tc-2019-324-RC2",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.5281/zenodo.3940766",
+          "relation_type": "is-part-of"
+        },
+        {
+          "identifier": "10.5281/zenodo.3940768",
+          "relation_type": "is-part-of"
+        }
+      ],
+      "source_id": "P050",
+      "title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century",
+      "url": "https://doi.org/10.5194/tc-14-3033-2020"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1073/pnas.2024792118",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P051",
+      "title": "Global urban population exposure to extreme heat",
+      "url": "https://doi.org/10.1073/pnas.2024792118"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1029/2019jd032361",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.5194/acp-23-9963-2023",
+          "relation_type": "has-part"
+        },
+        {
+          "identifier": "10.5194/acp-24-13371-2024",
+          "relation_type": "has-part"
+        },
+        {
+          "identifier": "10.5194/acp-24-11275-2024",
+          "relation_type": "has-part"
+        },
+        {
+          "identifier": "10.5194/esd-14-1165-2023",
+          "relation_type": "has-part"
+        }
+      ],
+      "source_id": "P052",
+      "title": "An Updated Assessment of Near‐Surface Temperature Change From 1850: The HadCRUT5 Data Set",
+      "url": "https://doi.org/10.1029/2019jd032361"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1038/s41467-021-26768-w",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [
+        {
+          "identifier": "10.32388/BVMH33",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.32388/A1KN3N",
+          "relation_type": "has-review"
+        },
+        {
+          "identifier": "10.32388/X4L0MU",
+          "relation_type": "has-review"
+        }
+      ],
+      "source_id": "P053",
+      "title": "The role of urban trees in reducing land surface temperatures in European cities",
+      "url": "https://doi.org/10.1038/s41467-021-26768-w"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2611.25075",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P054",
+      "title": "Evaluation of machine-learning and deep-learning SPEI drought forecasts against persistence across timescales and lead times in Bangladesh",
+      "url": "https://arxiv.org/abs/2611.25075"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1016/j.scitotenv.2020.143702",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P055",
+      "title": "Projected changes in the Iberian Peninsula drought characteristics",
+      "url": "https://arxiv.org/abs/2401.07104"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1029/2023JD039920",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P056",
+      "title": "Changes in mesoscale convective system precipitation structures in response to a warming climate",
+      "url": "https://arxiv.org/abs/2406.10410"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2409.09639",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P057",
+      "title": "GPC/m: Global Precipitation Climatology by Machine Learning; Quasi-global, Daily, and One Degree Spatial Resolution",
+      "url": "https://arxiv.org/abs/2409.09639"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2412.16306",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P058",
+      "title": "Dependence of convective precipitation extremes on near-surface relative humidity",
+      "url": "https://arxiv.org/abs/2412.16306"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1016/j.ocemod.2026.102782",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P059",
+      "title": "Deep Learning Weather Models for Subregional Ocean Forecasting: A Case Study on the Canary Current Upwelling System",
+      "url": "https://arxiv.org/abs/2505.24429"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2310.15871",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P060",
+      "title": "A strategy to compute convective timescales of the Indian monsoon with the WRF model",
+      "url": "https://arxiv.org/abs/2310.15871"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": false,
+      "doi": "10.1051/0004-6361/202038107",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P061",
+      "title": "The SPHERE infrared survey for exoplanets (SHINE): III. The demographics of young giant exoplanets below 300 au with SPHERE",
+      "url": "https://doi.org/10.1051/0004-6361/202038107"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.3847/1538-4357/abbf58",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P062",
+      "title": "When Do Stalled Stars Resume Spinning Down? Advancing Gyrochronology with Ruprecht 147",
+      "url": "https://doi.org/10.3847/1538-4357/abbf58"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1051/0004-6361/202039767",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P063",
+      "title": "Six transiting planets and a chain of Laplace resonances in TOI-178",
+      "url": "https://doi.org/10.1051/0004-6361/202039767"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1051/0004-6361/201936049",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P064",
+      "title": "Beyond the exoplanet mass-radius relation",
+      "url": "https://arxiv.org/abs/1909.07392"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.3847/1538-3881/ab8237",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P065",
+      "title": "Evolution of the Radius Valley around Low-mass Stars from Kepler and K2",
+      "url": "https://doi.org/10.3847/1538-3881/ab8237"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1007/s10686-025-09985-9",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P066",
+      "title": "The PLATO mission",
+      "url": "https://doi.org/10.1007/s10686-025-09985-9"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": false,
+      "doi": "10.1051/0004-6361/202142146",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P067",
+      "title": "Stellar and substellar companions from Gaia EDR3: Proper-motion anomaly and resolved common proper-motion pairs",
+      "url": "https://doi.org/10.1051/0004-6361/202142146"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": false,
+      "doi": "10.1051/0004-6361/202245591",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P068",
+      "title": "Gaia Data Release 3: All-sky classification of 12.4 million variable sources into 25 classes",
+      "url": "https://doi.org/10.1051/0004-6361/202245591"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1007/s10686-020-09679-4",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P069",
+      "title": "The CHEOPS mission",
+      "url": "https://doi.org/10.1007/s10686-020-09679-4"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1093/mnras/staa315",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P070",
+      "title": "Signatures of the core-powered mass-loss mechanism in the exoplanet population: dependence on stellar properties and observational predictions",
+      "url": "https://doi.org/10.1093/mnras/staa315"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1051/0004-6361/201936482",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P071",
+      "title": "Revisited mass-radius relations for exoplanets below 120 M ⊕",
+      "url": "https://doi.org/10.1051/0004-6361/201936482"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.3847/1538-4357/ad2704",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P072",
+      "title": "ULTRASAT: A Wide-field Time-domain UV Space Telescope",
+      "url": "https://doi.org/10.3847/1538-4357/ad2704"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2612.22387",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P073",
+      "title": "From Structural Distances to Metric Learning: A Conceptual Review of Architectural Floor Plan Retrieval Methods",
+      "url": "https://arxiv.org/abs/2612.22387"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2609.19876",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P074",
+      "title": "SlugTrails: An Egocentric Benchmark for Floor Plan Localization in Large Buildings",
+      "url": "https://arxiv.org/abs/2609.19876"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2611.33656",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P075",
+      "title": "Online Identification Can Replace a Floor-Plan Prior on Unseen Buildings",
+      "url": "https://arxiv.org/abs/2611.33656"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2306.13333",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P076",
+      "title": "Energy Optimization for HVAC Systems in Multi-VAV Open Offices: A Deep Reinforcement Learning Approach",
+      "url": "https://arxiv.org/abs/2306.13333"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2611.22144",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P077",
+      "title": "When does deep reinforcement learning pay off in HVAC supervisory control? Four small Modelica case studies trained directly on FMUs",
+      "url": "https://arxiv.org/abs/2611.22144"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2208.09628",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P078",
+      "title": "Are You Comfortable Now: Deep Learning the Temporal Variation in Thermal Comfort in Winters",
+      "url": "https://arxiv.org/abs/2208.09628"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2204.12380",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P079",
+      "title": "Multi-task Learning for Concurrent Prediction of Thermal Comfort, Sensation, and Preference",
+      "url": "https://arxiv.org/abs/2204.12380"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.1109/jiot.2020.2992117",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P080",
+      "title": "DeepComfort: Energy-Efficient Thermal Comfort Control in Buildings Via Reinforcement Learning",
+      "url": "https://doi.org/10.1109/jiot.2020.2992117"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2309.09073",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P081",
+      "title": "Enhancing personalised thermal comfort models with Active Learning for improved HVAC controls",
+      "url": "https://arxiv.org/abs/2309.09073"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2206.14202",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P082",
+      "title": "Building Matters: Spatial Variability in Machine Learning Based Thermal Comfort Prediction in Winters",
+      "url": "https://arxiv.org/abs/2206.14202"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2609.05314",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P083",
+      "title": "Large Language Models for HVAC Operations in Building Energy Systems: A Critical Review of Methods, Applications, and Deployment Readiness",
+      "url": "https://arxiv.org/abs/2609.05314"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.1905.10934",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P084",
+      "title": "HVAC Energy Cost Optimization for a Multi-zone Building via a Decentralized Approach",
+      "url": "https://arxiv.org/abs/1905.10934"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2510.21544",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P085",
+      "title": "Quantum Similarity-Driven QUBO Framework for Multi-Period Supply Chain Allocation using Time-Multiplexed Coherent Ising Machines and Simulated Quantum Annealing",
+      "url": "https://arxiv.org/abs/2510.21544"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2505.16319",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P086",
+      "title": "FreshRetailNet-50K: A Stockout-Annotated Censored Demand Dataset for Latent Demand Recovery and Forecasting in Fresh Retail",
+      "url": "https://arxiv.org/abs/2505.16319"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2007.05278",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P087",
+      "title": "Product age based demand forecast model for fashion retail",
+      "url": "https://arxiv.org/abs/2007.05278"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2510.12049",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P088",
+      "title": "Generative AI and Sales Productivity: Field Experiments in Online Retail",
+      "url": "https://arxiv.org/abs/2510.12049"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2505.23421",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P089",
+      "title": "OTPTO: Joint Product Selection and Inventory Optimization in Fresh E-commerce Front-End Warehouses",
+      "url": "https://arxiv.org/abs/2505.23421"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2602.04464",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P090",
+      "title": "Discounted Sales of Expiring Perishables: Challenges for Demand Forecasting in Grocery Retail Practice",
+      "url": "https://arxiv.org/abs/2602.04464"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2609.13539",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P091",
+      "title": "Assortment Control Unlocks the Value of Dynamic Pricing in Mixed Last-Mile Delivery",
+      "url": "https://arxiv.org/abs/2609.13539"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2412.00920",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P092",
+      "title": "Neural Network Approach to Demand Estimation and Dynamic Pricing in Retail",
+      "url": "https://arxiv.org/abs/2412.00920"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2611.08840",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P093",
+      "title": "What Matters for LLM Persona Simulation: Signal Form in Cold-Start E-Commerce Advertising",
+      "url": "https://arxiv.org/abs/2611.08840"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2608.07055",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P094",
+      "title": "Teacher Retains Full Tokens, Student Merges Efficiently: TM20K for E-Commerce Sequence Modeling in Ad Recommendation",
+      "url": "https://arxiv.org/abs/2608.07055"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "http_404",
+      "crossref_title_match": null,
+      "doi": "10.48550/arXiv.2607.13331",
+      "known_preprint_aliases": [],
+      "metadata_checked": false,
+      "relation_targets": [],
+      "source_id": "P095",
+      "title": "Accuracy-Preserving Stability Regularization for Large-Scale Retail Demand Forecasting",
+      "url": "https://arxiv.org/abs/2607.13331"
+    },
+    {
+      "alias_review_complete": false,
+      "crossref_status": "returned",
+      "crossref_title_match": true,
+      "doi": "10.18653/v1/2021.ecnlp-1.3",
+      "known_preprint_aliases": [],
+      "metadata_checked": true,
+      "relation_targets": [],
+      "source_id": "P096",
+      "title": "ASR Adaptation for E-commerce Chatbots using Cross-Utterance Context and Multi-Task Language Modeling",
+      "url": "https://arxiv.org/abs/2106.09532"
+    }
+  ],
+  "identity_collisions": [],
+  "lock_fingerprint": "2081e34c2d243f5b0201c73a90830ac74ced207625a6263ca06015031a6a225d",
+  "metadata_coverage": {
+    "alias_review_complete": false,
+    "confirmation_policy": "Keep the evidence-v4 cohort exploratory until unresolved identity metadata and title discrepancies are adjudicated.",
+    "expected_historical_source_count": 96,
+    "expected_selected_source_count": 24,
+    "historical_metadata_checked_count": 44,
+    "historical_metadata_complete": false,
+    "historical_metadata_note": "44 non-arXiv DOI records were returned by Crossref. The remaining 52 10.48550/arXiv DOI records are DataCite-registered per the arXiv DOI policy and await DataCite metadata review; arXiv URL metadata was rate-limited.",
+    "scope": "No exact overlap found within verified DOI/title/URL keys and Crossref version relationships; arXiv metadata lookup was rate-limited and global alias exhaustiveness cannot be proven.",
+    "selected_metadata_checked_count": 24,
+    "unresolved": "52 historical Crossref DOI lookups returned 404; 64 arXiv URL metadata keys were in a batch that received HTTP 429; four Crossref title discrepancies remain explicitly listed in history-identity-review.v1.json."
+  },
+  "negative_control": {
+    "expected": "rejected",
+    "fixture": "synthetic_cross_split_citation",
+    "observed": "rejected"
+  },
+  "offline_recomputable": true,
+  "paper_count": 24,
+  "papers": [
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0312263",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0312263"
+          }
+        ],
+        "title": "Coral growth along a natural gradient of seawater temperature, pH, and oxygen in a nearshore seagrass bed on Dongsha Atoll, Taiwan"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P001",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0312593",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0312593"
+          }
+        ],
+        "title": "Coupling and de-coupling of the El Niño Southern Oscillation to the supply of larval fishes to benthic populations in the Hawaiian Islands"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P002",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0311344",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0311344"
+          }
+        ],
+        "title": "Spatial variability of sedimentary assemblages reflects variations in bioerosion pressure of adjacent coral reefs"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P003",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0303779",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0303779"
+          }
+        ],
+        "title": "Corals that survive repeated thermal stress show signs of selection and acclimatization"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P004",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0306897",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0306897"
+          }
+        ],
+        "title": "Shifts in biodiversity and physical structure of seagrass beds across 5 decades at Carriacou, Grenadines"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P005",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0327594",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0327594"
+          }
+        ],
+        "title": "Characterizing the trophic ecology of herbivorous coral reef fishes using stable isotope and fatty acid biomarkers"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P006",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0296692",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0296692"
+          }
+        ],
+        "title": "Effects of Pieris japonica (Ericaceae) dominance on cool temperate forest altered-understory environments and soil microbiomes in Southern Japan"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P007",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0290608",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0290608"
+          }
+        ],
+        "title": "A perennial living mulch system fosters a more diverse and balanced soil bacterial community"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P008",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0277529",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0277529"
+          }
+        ],
+        "title": "Soil microbiome disruption reveals specific and general plant-bacterial relationships in three agroecosystem soils"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P009",
+      "source_license": {
+        "attribution": "not_required_by_cc0; recommended_as_source_credit",
+        "conditions": [
+          "CC0 does not remove publicity, privacy, moral, patent, or trademark rights.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "recommended",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC0-1.0",
+        "status": "verified_license",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0266347",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0266347"
+          }
+        ],
+        "title": "Beneficial effect on the soil microenvironment of Trichoderma applied after fumigation for cucumber production"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P010",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0245180",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0245180"
+          }
+        ],
+        "title": "Response of soil microbiome structure and its network profiles to four soil amendments in monocropping strawberry greenhouse"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P011",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0241371",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0241371"
+          }
+        ],
+        "title": "High nitrogen concentration alter microbial community in Allium fistulosum rhizosphere"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P012",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0316250",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0316250"
+          }
+        ],
+        "title": "Factors associated with retention in Quitline counseling for smoking cessation among HIV-positive smokers receiving care at HIV outpatient clinics in Vietnam"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P013",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0316450",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0316450"
+          }
+        ],
+        "title": "Impact of vitamin C on the reduction of opioid consumption for acute musculoskeletal pain: A double-blind randomized control pilot study"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P014",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0298546",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0298546"
+          }
+        ],
+        "title": "The longitudinal association of stressful life events with depression remission among SHARP trial participants with depression and hypertension or diabetes in Malawi"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P015",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0273274",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0273274"
+          }
+        ],
+        "title": "Understanding depression treatment and perinatal service preferences of Kenyan pregnant adolescents: A discrete choice experiment"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P016",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0279619",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0279619"
+          }
+        ],
+        "title": "The cross-sectional association of stressful life events with depression severity among patients with hypertension and diabetes in Malawi"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P017",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0260819",
+        "known_preprint_aliases": [
+          {
+            "checked_at": "2026-12-29",
+            "doi": "10.21203/rs.3.rs-871529/v1",
+            "industry_v1_match": false,
+            "metadata_source_url": "https://api.crossref.org/works/10.21203%2Frs.3.rs-871529%2Fv1",
+            "relationship": "Crossref has-preprint",
+            "search_scope": "exact DOI and normalized title in the 96-row industry.v1 manifest; arXiv service gap does not affect this Research Square DOI lookup",
+            "title": "Prevalence and Factors Associated with Anxiety and Depression Amongst Hospitalised COVID-19 patients in Laquintinie Hospital Douala, Cameroon",
+            "version": "v1"
+          }
+        ],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0260819"
+          },
+          {
+            "role": "known_preprint_v1",
+            "scheme": "doi",
+            "value": "10.21203/rs.3.rs-871529/v1"
+          }
+        ],
+        "title": "Prevalence and factors associated with anxiety and depression amongst hospitalised COVID-19 patients in Laquintinie Hospital Douala, Cameroon"
+      },
+      "identity_key_count": 3,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P018",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0306815",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0306815"
+          }
+        ],
+        "title": "Effects of brief mindfulness intervention on mental fatigue and recovery in basketball tactical performance"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P019",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0316190",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0316190"
+          }
+        ],
+        "title": "Longer-term consequences of increased body checking in women at risk for eating disorders–a naturalistic experimental online study"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P020",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0304715",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0304715"
+          }
+        ],
+        "title": "Cognitive-behavioral statuses in depression and internet gaming disorder of adolescents: A transdiagnostic approach"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P021",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0302023",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0302023"
+          }
+        ],
+        "title": "Falling into the trap: A study of the cognitive neural mechanisms of immediate rewards impact on consumer attitudes toward forwarding perk advertisements"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P022",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0300401",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0300401"
+          }
+        ],
+        "title": "How do social networks, perception of social isolation, and loneliness affect depressive symptoms among Japanese adults?"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P023",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "dev"
+    },
+    {
+      "annotation_license": {
+        "attribution": {
+          "note": "No separate annotation license is recorded.",
+          "status": "unknown"
+        },
+        "conditions": [
+          "Do not infer annotation rights from the original PDF license."
+        ],
+        "derivatives": "unknown_without_separate_license",
+        "evidence": "unknown",
+        "ingestion": "unknown_without_separate_license",
+        "link": {
+          "status": "unknown",
+          "url": null
+        },
+        "local_use": "unknown_without_separate_license",
+        "redistribution": "unknown_without_separate_license",
+        "repository_storage": "unknown_without_separate_license",
+        "status": "not_separately_licensed"
+      },
+      "identifiers": {
+        "alias_review_status": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
+        "doi": "10.1371/journal.pone.0299060",
+        "known_preprint_aliases": [],
+        "persistent_ids": [
+          {
+            "role": "publisher_version_of_record",
+            "scheme": "doi",
+            "value": "10.1371/journal.pone.0299060"
+          }
+        ],
+        "title": "“It was very nice to be in a room where everyone had ADD—that’s kind of VIP”: Exploring clients’ perceptions of group CBT for ADHD inattentive presentation"
+      },
+      "identity_key_count": 2,
+      "identity_review": {
+        "alias_review_complete": false,
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "metadata_checked": true,
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata"
+      },
+      "paper_group_id": "EV4-P024",
+      "source_license": {
+        "attribution": "required",
+        "conditions": [
+          "Credit the creator and source, retain supplied notices, link the license, and indicate changes.",
+          "Do not imply endorsement.",
+          "Third-party content marked separately may have different rights."
+        ],
+        "derivatives": "permitted_under_license_with_conditions",
+        "ingestion": "permitted_under_license_with_conditions",
+        "link": "required_license_and_source_link",
+        "local_use": "permitted_under_license",
+        "redistribution": "permitted_under_license_with_conditions",
+        "repository_storage": "permitted_under_license_with_conditions",
+        "spdx_id": "CC-BY-4.0",
+        "status": "verified_license",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "split": "holdout"
+    }
+  ],
+  "pdf_digest_collisions": [],
+  "per_row_evidence_counts": {
+    "historical_alias_review_complete": 0,
+    "historical_primary_metadata_checked": 44,
+    "selected_alias_review_complete": 0,
+    "selected_primary_metadata_checked": 24
+  },
+  "recompute_command": "PYTHON_DOTENV_DISABLED=1 PYTHONPATH=backend/src:scripts backend/.venv/bin/python -B eval/source_audit.py --data-dir eval/datasets/evidence-v4 --legacy-manifest eval/datasets/industry.v1.json --legacy-metadata-evidence eval/datasets/evidence-v4/history-identity-review.v1.json --output eval/datasets/evidence-v4/source-audit.v1.json",
+  "schema_version": 1
+}

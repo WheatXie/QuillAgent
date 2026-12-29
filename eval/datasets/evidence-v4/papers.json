@@ -4,7 +4,7 @@
   "status": "self_constructed_independent_pilot",
   "question_language": "zh",
   "source_language": "en",
-  "question_authoring": "manual paraphrase from primary article PDFs; no external QA annotations or model-generated answers used",
+  "question_authoring": "Model-generated Chinese questions derived from the primary article PDFs; the questions are not human-authored. The authoring provenance of gold answers and evidence annotations is not independently verified here and is not claimed as human review.",
   "total_cases_expected": 48,
   "sources": {
     "publisher": "Public Library of Science (PLOS)",
@@ -15,8 +15,19 @@
     "annotations": {
       "status": "not_separately_licensed",
       "license_id": null,
-      "note": "The source PDF license does not automatically license the newly authored question, answer, and evidence annotations."
-    }
+      "note": "The source PDF license does not automatically license the newly authored question, answer, and evidence annotations.",
+      "reuse_assessment": {
+        "attribution": "unknown",
+        "link": "unknown",
+        "local_use": "unknown_without_a_separate_annotation_license",
+        "derivatives": "unknown_without_a_separate_annotation_license",
+        "ingestion": "unknown_without_a_separate_annotation_license",
+        "repository_storage": "unknown_without_a_separate_annotation_license",
+        "redistribution": "unknown_without_a_separate_annotation_license",
+        "rule": "No annotation rights are inferred from a source PDF license; unknown permissions are treated conservatively."
+      }
+    },
+    "license_policy_checked_at": "2026-12-29"
   },
   "identity_review": {
     "historical_collection": "study/benchmarks/industry-v1",
@@ -26,10 +37,29 @@
     "historical_pdf_files_total": 89,
     "historical_p_prefixed_pdf_files_mapped_to_manifest": 85,
     "historical_manifest_rows_without_a_matching_pdf_filename": 11,
-    "comparison": "Compared every selected DOI and normalized title against all 96 historical manifest records; no matches. The 85 P-prefixed legacy PDF filenames map to those manifest paper IDs. Exact DOI/title/version aliases were not exhaustively checked beyond that manifest; a Crossref relation/title probe completed for 9 of 24 papers with no exact-title alternate DOI returned.",
+    "comparison": "Checked every selected DOI and normalized title against all 96 history records; supplemented with Crossref DOI and relationship metadata. Exact overlaps were not found in the checked identifiers.",
     "doi_matches": 0,
     "normalized_title_matches": 0,
-    "review_status": "exact_doi_title_clear; preprint_alias_review_incomplete"
+    "review_status": "no_overlap_found_within_checked_identifiers; exploratory_due_to_incomplete_alias_coverage",
+    "initial_crossref_probes_completed": 9,
+    "supplemental_crossref_history_records_returned": 44,
+    "supplemental_crossref_history_records_404": 52,
+    "supplemental_crossref_exact_doi_matches": 44,
+    "supplemental_crossref_title_discrepancies": [
+      "P022",
+      "P061",
+      "P067",
+      "P068"
+    ],
+    "crossref_preprint_aliases_checked": 6,
+    "crossref_preprint_alias_overlap_count": 0,
+    "arxiv_metadata_status": "unresolved_http_429; no retry; not counted as no alias",
+    "alias_completeness": "incomplete; results apply only to the identifiers and metadata sources listed in history-identity-review.v1.json",
+    "selected_crossref_relation_records_checked": 24,
+    "selected_plos_reference_records_checked": 24,
+    "selected_crossref_reference_records_checked": 24,
+    "crossref_404_explanation": "The 52 10.48550/arXiv DOI records are expected to be registered with DataCite rather than Crossref; DataCite review is pending ticket 67.",
+    "datacite_review_status": "pending_ticket_67"
   },
   "split_policy": "Assign complete source and evidence components by paper before question authoring; every source in a cross-paper case must share a split.",
   "papers": [
@@ -48,7 +78,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0312263%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -57,7 +87,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0312263",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0312263.pdf",
@@ -73,7 +119,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P001"
+      "study_family_id": "EV4-FAMILY-EV4-P001",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0312263",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 87,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 87,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P002",
@@ -90,7 +167,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0312593%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -99,7 +176,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0312593",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0312593.pdf",
@@ -115,7 +208,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P002"
+      "study_family_id": "EV4-FAMILY-EV4-P002",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0312593",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 57,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 57,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P003",
@@ -132,7 +256,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0311344%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -141,7 +265,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0311344",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0311344.pdf",
@@ -157,7 +297,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P003"
+      "study_family_id": "EV4-FAMILY-EV4-P003",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0311344",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 90,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 90,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P004",
@@ -174,7 +345,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0303779%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -183,7 +354,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0303779",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0303779.pdf",
@@ -199,7 +386,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P004"
+      "study_family_id": "EV4-FAMILY-EV4-P004",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0303779",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 132,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 132,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P005",
@@ -216,7 +434,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0306897%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -225,7 +443,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0306897",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0306897.pdf",
@@ -241,7 +475,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P005"
+      "study_family_id": "EV4-FAMILY-EV4-P005",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0306897",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 95,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 95,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P006",
@@ -258,7 +523,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0327594%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -267,7 +532,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0327594",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0327594.pdf",
@@ -283,7 +564,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P006"
+      "study_family_id": "EV4-FAMILY-EV4-P006",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0327594",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 131,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 131,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P007",
@@ -300,7 +612,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0296692%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -309,7 +621,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0296692",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0296692.pdf",
@@ -325,7 +653,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P007"
+      "study_family_id": "EV4-FAMILY-EV4-P007",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0296692",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 55,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 55,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P008",
@@ -342,7 +701,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0290608%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -351,7 +710,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0290608",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0290608.pdf",
@@ -367,7 +742,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P008"
+      "study_family_id": "EV4-FAMILY-EV4-P008",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0290608",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 75,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 75,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P009",
@@ -384,7 +790,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0277529%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC0-1.0",
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -393,7 +799,23 @@
           "pdf_page": 1,
           "observed_url": "https://creativecommons.org/publicdomain/zero/1.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0277529",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "not_required_by_cc0; source credit recommended",
+          "link": "license link recommended; retain source DOI for provenance",
+          "local_use": "permitted_under_cc0_subject_to_noncopyright_rights",
+          "derivatives": "permitted_under_cc0_subject_to_noncopyright_rights",
+          "ingestion": "permitted_under_cc0_subject_to_noncopyright_rights",
+          "repository_storage": "permitted_under_cc0_subject_to_noncopyright_rights",
+          "redistribution": "permitted_under_cc0_subject_to_noncopyright_rights",
+          "conditions": [
+            "CC0 does not remove publicity, privacy, moral, patent, or trademark rights.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0277529.pdf",
@@ -409,7 +831,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P009"
+      "study_family_id": "EV4-FAMILY-EV4-P009",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0277529",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 86,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 86,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P010",
@@ -426,7 +879,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0266347%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -435,7 +888,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0266347",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0266347.pdf",
@@ -451,7 +920,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P010"
+      "study_family_id": "EV4-FAMILY-EV4-P010",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0266347",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 60,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 60,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P011",
@@ -468,7 +968,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0245180%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -477,7 +977,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0245180",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0245180.pdf",
@@ -493,7 +1009,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P011"
+      "study_family_id": "EV4-FAMILY-EV4-P011",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0245180",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 73,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 73,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P012",
@@ -510,7 +1057,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0241371%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -519,7 +1066,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0241371",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0241371.pdf",
@@ -535,7 +1098,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P012"
+      "study_family_id": "EV4-FAMILY-EV4-P012",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0241371",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 42,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 42,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P013",
@@ -552,7 +1146,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0316250%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -561,7 +1155,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0316250",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0316250.pdf",
@@ -577,7 +1187,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P013"
+      "study_family_id": "EV4-FAMILY-EV4-P013",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0316250",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 54,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 54,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P014",
@@ -594,7 +1235,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0316450%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -603,7 +1244,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0316450",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0316450.pdf",
@@ -619,7 +1276,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P014"
+      "study_family_id": "EV4-FAMILY-EV4-P014",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0316450",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 46,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 46,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P015",
@@ -636,7 +1324,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0298546%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -645,7 +1333,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0298546",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0298546.pdf",
@@ -662,7 +1366,38 @@
         "normalized_title_match": false
       },
       "study_family_id": "EV4-FAMILY-SHARP-MW-BASELINE",
-      "study_family_note": "Articles analyze overlapping baseline participants from the SHARP Malawi trial; kept together in dev."
+      "study_family_note": "Articles analyze overlapping baseline participants from the SHARP Malawi trial; kept together in dev.",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0298546",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 70,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 70,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P016",
@@ -679,7 +1414,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0273274%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -688,7 +1423,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0273274",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0273274.pdf",
@@ -704,7 +1455,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P016"
+      "study_family_id": "EV4-FAMILY-EV4-P016",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0273274",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 61,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 61,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P017",
@@ -721,7 +1503,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0279619%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -730,7 +1512,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0279619",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0279619.pdf",
@@ -747,7 +1545,38 @@
         "normalized_title_match": false
       },
       "study_family_id": "EV4-FAMILY-SHARP-MW-BASELINE",
-      "study_family_note": "Articles analyze overlapping baseline participants from the SHARP Malawi trial; kept together in dev."
+      "study_family_note": "Articles analyze overlapping baseline participants from the SHARP Malawi trial; kept together in dev.",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0279619",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 66,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 66,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P018",
@@ -763,8 +1592,19 @@
       "article_url": "https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0260819",
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0260819%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
-      "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "known_preprint_aliases": [
+        {
+          "doi": "10.21203/rs.3.rs-871529/v1",
+          "title": "Prevalence and Factors Associated with Anxiety and Depression Amongst Hospitalised COVID-19 patients in Laquintinie Hospital Douala, Cameroon",
+          "version": "v1",
+          "relationship": "Crossref has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.21203%2Frs.3.rs-871529%2Fv1",
+          "checked_at": "2026-12-29",
+          "industry_v1_match": false,
+          "search_scope": "exact DOI and normalized title in the 96-row industry.v1 manifest; arXiv service gap does not affect this Research Square DOI lookup"
+        }
+      ],
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -773,7 +1613,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0260819",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0260819.pdf",
@@ -789,7 +1645,43 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P018"
+      "study_family_id": "EV4-FAMILY-EV4-P018",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0260819",
+          "role": "publisher_version_of_record"
+        },
+        {
+          "scheme": "doi",
+          "value": "10.21203/rs.3.rs-871529/v1",
+          "role": "known_preprint_v1"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 29,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 29,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P019",
@@ -806,7 +1698,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0306815%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -815,7 +1707,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0306815",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0306815.pdf",
@@ -831,7 +1739,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P019"
+      "study_family_id": "EV4-FAMILY-EV4-P019",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0306815",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 90,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 90,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P020",
@@ -848,7 +1787,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0316190%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -857,7 +1796,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0316190",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0316190.pdf",
@@ -873,7 +1828,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P020"
+      "study_family_id": "EV4-FAMILY-EV4-P020",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0316190",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 69,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 69,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P021",
@@ -890,7 +1876,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0304715%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -899,7 +1885,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0304715",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0304715.pdf",
@@ -915,7 +1917,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P021"
+      "study_family_id": "EV4-FAMILY-EV4-P021",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0304715",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 69,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 69,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P022",
@@ -932,7 +1965,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0302023%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -941,7 +1974,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0302023",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0302023.pdf",
@@ -957,7 +2006,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P022"
+      "study_family_id": "EV4-FAMILY-EV4-P022",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0302023",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 84,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 84,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P023",
@@ -974,7 +2054,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0300401%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -983,7 +2063,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0300401",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0300401.pdf",
@@ -999,7 +2095,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P023"
+      "study_family_id": "EV4-FAMILY-EV4-P023",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0300401",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 61,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 61,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     },
     {
       "paper_group_id": "EV4-P024",
@@ -1016,7 +2143,7 @@
       "metadata_source_url": "https://api.plos.org/search?q=id%3A%2210.1371%2Fjournal.pone.0299060%22&fl=id%2Ctitle%2Cpagecount%2Cpublication_date&wt=json",
       "source_version": "publisher version of record",
       "known_preprint_aliases": [],
-      "preprint_alias_review": "not exhaustive; selected DOI and normalized article title checked against industry.v1 manifest",
+      "preprint_alias_review": "Crossref relation metadata and the 96-row industry.v1 DOI/title/URL manifest were checked on 2026-12-29. The search is not exhaustive; no global alias-completeness claim is made.",
       "source_license": {
         "spdx_id": "CC-BY-4.0",
         "url": "http://creativecommons.org/licenses/by/4.0/",
@@ -1025,7 +2152,23 @@
           "pdf_page": 1,
           "observed_url": "http://creativecommons.org/licenses/by/4.0/"
         },
-        "verified_at": "2026-12-29"
+        "verified_at": "2026-12-29",
+        "evidence_status": "verified_publisher_pdf_link_and_crossref_metadata",
+        "crossref_metadata_url": "https://api.crossref.org/works/10.1371%2Fjournal.pone.0299060",
+        "publisher_policy_url": "https://journals.plos.org/plosone/s/licenses-and-copyright",
+        "reuse_assessment": {
+          "attribution": "required",
+          "link": "include the source link and license link",
+          "local_use": "permitted_under_license",
+          "derivatives": "permitted_with_attribution_and_changes_indicated",
+          "ingestion": "permitted_under_license_for_text_and_data_mining",
+          "repository_storage": "permitted_under_license",
+          "redistribution": "permitted_with_attribution_and_license_conditions",
+          "conditions": [
+            "Credit creator and source; retain supplied notices; link the license; indicate changes; do not imply endorsement.",
+            "Third-party content marked separately may have different rights and is not individually cleared by this record."
+          ]
+        }
       },
       "source_pdf": {
         "local_filename": "10.1371_journal.pone.0299060.pdf",
@@ -1041,7 +2184,38 @@
         "doi_match": false,
         "normalized_title_match": false
       },
-      "study_family_id": "EV4-FAMILY-EV4-P024"
+      "study_family_id": "EV4-FAMILY-EV4-P024",
+      "persistent_ids": [
+        {
+          "scheme": "doi",
+          "value": "10.1371/journal.pone.0299060",
+          "role": "publisher_version_of_record"
+        }
+      ],
+      "identity_review": {
+        "primary_doi_title": "checked_against_crossref_and_plos_metadata",
+        "historical_scope": "exact DOI, normalized title, listed URL identifiers, and recorded Crossref preprint relations",
+        "alias_scope": "incomplete; external aliases may remain undiscovered",
+        "historical_identity_match": "none_found_within_checked_identifiers",
+        "metadata_checked": true,
+        "alias_review_complete": false
+      },
+      "citation_reference_audit": {
+        "metadata_sources": [
+          {
+            "source": "Crossref REST API",
+            "reference_records_returned": 44,
+            "matched_batch_targets": []
+          },
+          {
+            "source": "PLOS Search API",
+            "reference_records_returned": 44,
+            "matched_batch_targets": []
+          }
+        ],
+        "matching_rule": "exact normalized DOI, then exact normalized full title; DOI/title metadata only",
+        "scan_status": "complete_for_returned_reference_metadata"
+      }
     }
   ],
   "text_extraction": {
@@ -1058,5 +2232,44 @@
     "independent_passes_recorded": 0,
     "candidate_model_scored": false,
     "online_retrieval_run": false
+  },
+  "citation_review": {
+    "checked_at": "2026-12-29",
+    "services": [
+      "Crossref REST API",
+      "PLOS Search API"
+    ],
+    "selected_papers_checked": 24,
+    "selected_doi_and_title_matches": 24,
+    "crossref_reference_records_scanned": 1726,
+    "plos_reference_records_scanned": 1726,
+    "reference_match_keys": [
+      "DOI",
+      "exact normalized full title"
+    ],
+    "batch_citation_edges": 0,
+    "scope": "Only identifiers exposed by the two public metadata APIs were compared. This is not a global alias search.",
+    "edge_provenance": "The checked batch contains no identified direct citation edge. Question co-use edges are recomputed separately from paper_group_ids."
+  },
+  "batch_citation_records": [],
+  "source_audit_coverage": {
+    "alias_review_complete": false,
+    "historical_metadata_complete": false,
+    "scope": "No exact overlap found within verified DOI/title/URL keys and Crossref version relationships; arXiv metadata lookup was rate-limited and global alias exhaustiveness cannot be proven.",
+    "unresolved": "52 historical Crossref DOI lookups returned 404; 64 arXiv URL metadata keys were in a batch that received HTTP 429; four Crossref title discrepancies remain explicitly listed in history-identity-review.v1.json.",
+    "confirmation_policy": "Keep the evidence-v4 cohort exploratory until unresolved identity metadata and title discrepancies are adjudicated.",
+    "expected_selected_source_count": 24,
+    "selected_metadata_checked_count": 24,
+    "expected_historical_source_count": 96,
+    "historical_metadata_checked_count": 44,
+    "historical_metadata_note": "44 non-arXiv DOI records were returned by Crossref. The remaining 52 10.48550/arXiv DOI records are DataCite-registered per the arXiv DOI policy and await DataCite metadata review; arXiv URL metadata was rate-limited."
+  },
+  "component_assignment_review": {
+    "legacy_field": "evidence_component_id",
+    "status": "legacy labels are not accepted as evidence by source_audit.py",
+    "authoritative_components": "Recomputed by eval/source_audit.py from paper_group_ids co-used in cases and identifier-matched citation records.",
+    "computed_component_count": 16,
+    "computed_edge_count": 8,
+    "cross_split_edges": 0
   }
 }
