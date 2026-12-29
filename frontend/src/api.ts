@@ -204,6 +204,7 @@ export function teamReceipt({ research_context: context }: Message) {
 }
 
 export interface ResearchContext {
+  response_origin?: "local";
   turn_budget?: TeamMeter;
   candidate_id?: string;
   agreement_ids?: string[];

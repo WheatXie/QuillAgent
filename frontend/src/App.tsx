@@ -507,6 +507,7 @@ function Shell() {
               type: "saved",
               assistantId: event.assistant.id,
               model: event.assistant.model_id ?? null,
+              responseOrigin: event.assistant.research_context?.response_origin,
               team: teamReceipt(event.assistant),
               resumed: event.assistant.research_context?.resumed_steps !== undefined,
             };

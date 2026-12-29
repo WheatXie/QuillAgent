@@ -1,6 +1,7 @@
 /** 模型 id 到品牌图标的映射：认不出的用首字母方块，mark 缓存起来不在渲染里新建组件 */
 import { createElement } from "react";
 import type { ComponentType } from "react";
+import { Bot, Info } from "lucide-react";
 import Claude from "@lobehub/icons/es/Claude";
 import DeepSeek from "@lobehub/icons/es/DeepSeek";
 import Gemini from "@lobehub/icons/es/Gemini";
@@ -100,12 +101,28 @@ function initialMark(id: string): ChatMark {
   return Mark;
 }
 
+function iconMark(Icon: typeof Info, displayName: string): ChatMark {
+  const Mark = ({ className }: { className?: string }) =>
+    createElement(Icon, {
+      className,
+      size: "1em",
+      strokeWidth: 1.75,
+      "aria-hidden": true,
+    });
+  Mark.displayName = displayName;
+  return Mark;
+}
+
+const UNRECORDED_MODEL_MARK = iconMark(Bot, "UnrecordedModelMark");
+const LOCAL_NOTICE_MARK = iconMark(Info, "LocalNoticeMark");
+
 // 同一个 id 的 mark 只建一次：组件身份稳定，聊天记录重渲染时不会整段重挂
 const marks = new Map<string, ChatMark>();
 
 /** 一个 id 的图标组件，缓存命中就复用 */
 export function markFor(id: string): ChatMark {
-  const key = markKey(id);
+  const key = markKey(id).trim();
+  if (!key) return UNRECORDED_MODEL_MARK;
   const cached = marks.get(key);
   if (cached) return cached;
   const brand = brandOf(key);
@@ -119,11 +136,26 @@ export function providerLabel(id: string): string {
   return brandOf(markKey(id))?.label ?? "其他";
 }
 
+const UNRECORDED_MODEL_NAME = "未记录模型";
+const LOCAL_NOTICE_NAME = "本地提示";
+
 /** 一个模型 id 变成 ai-chat 的 ChatModel：名字就用 id，标注写供应商 */
 export function toChatModel(id: string): ChatModel {
-  if (!id) return { id, name: "未记录模型", mark: markFor("") };
+  if (!id.trim()) return { id: "", name: UNRECORDED_MODEL_NAME, mark: UNRECORDED_MODEL_MARK };
   const brand = brandOf(markKey(id));
   return { id, name: id, note: brand?.label, mark: markFor(id) };
+}
+
+/** 仅用于单条回复展示：无真实模型 id 且显式为 local 时归因本地提示，保留原始 id */
+export function displayReplyModel(model: ChatModel, responseOrigin?: string | null): ChatModel {
+  if (model.id.trim()) return model;
+  if (responseOrigin === "local") {
+    return { ...model, name: LOCAL_NOTICE_NAME, mark: LOCAL_NOTICE_MARK };
+  }
+  if (model.name === UNRECORDED_MODEL_NAME && model.mark === UNRECORDED_MODEL_MARK) {
+    return model;
+  }
+  return { ...model, name: UNRECORDED_MODEL_NAME, mark: UNRECORDED_MODEL_MARK };
 }
 
 export function toChatModels(ids: string[]): ChatModel[] {

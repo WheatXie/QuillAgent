@@ -150,6 +150,7 @@ function seedOf(rows: Message[], files: FileNode[]): AiChatMessage[] {
       role: "assistant" as const,
       content: row.content,
       model: row.model_id ?? undefined,
+      responseOrigin: row.research_context?.response_origin,
       team: teamReceipt(row),
       resumed: row.research_context?.resumed_steps !== undefined,
       refs: refChips(row.refs, files, paperId),

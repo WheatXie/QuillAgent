@@ -89,7 +89,7 @@ import {
   type SteeringEntry,
   type SteeringState,
 } from "@/shell/runControl";
-import { toChatModel } from "@/shell/modelMarks";
+import { displayReplyModel, toChatModel } from "@/shell/modelMarks";
 import { mergeTrace } from "@/shell/runTrace";
 import { ResearchTimeline, UnansweredRuns } from "@/shell/ResearchTimeline";
 import { RunArchive } from "@/shell/useRunArchive";
@@ -238,6 +238,7 @@ export interface AiChatMessage {
   content: string;
   /** Model id that wrote an assistant message. */
   model?: string;
+  responseOrigin?: ResearchContext["response_origin"];
   reasoning?: string;
   thoughtFor?: number;
   team?: ResearchContext["team"];
@@ -275,6 +276,7 @@ export type ChatStreamEvent =
       type: "saved";
       assistantId: string;
       model?: string | null;
+      responseOrigin?: ResearchContext["response_origin"];
       team?: ResearchContext["team"];
       resumed?: boolean;
     }
@@ -391,6 +393,7 @@ export interface AiChatProps {
 interface ThreadReply {
   id: string;
   model: string;
+  responseOrigin?: ResearchContext["response_origin"];
   status: ChatReplyStatus | "unanswered";
   text: string;
   shown: number;
@@ -2371,6 +2374,7 @@ function replyToMessage(reply: ThreadReply): AiChatMessage {
     role: "assistant",
     content: reply.text.slice(0, reply.shown),
     model: reply.model,
+    responseOrigin: reply.responseOrigin,
     tools: reply.tools,
     sources: reply.sources,
     refs: reply.refs,
@@ -2406,6 +2410,7 @@ function threadFromMessages(messages: AiChatMessage[], prefix: string, playModel
         ...last.reply,
         id: message.id ?? last.reply.id,
         model: message.model ?? "",
+        responseOrigin: message.responseOrigin,
         status: message.status ?? "done",
         text: message.content,
         shown: message.content.length,
@@ -3241,7 +3246,13 @@ export function AiChat({
           patch((current) => ({
             ...current,
             assistantId: event.assistantId,
-            model: event.model === undefined ? current.model : (event.model ?? ""),
+            model:
+              event.responseOrigin === "local" && !event.model?.trim()
+                ? ""
+                : event.model === undefined
+                  ? current.model
+                  : (event.model ?? ""),
+            responseOrigin: event.responseOrigin,
             team: event.team,
             resumed: !!resumeId || event.resumed,
             stopping: false,
@@ -3790,6 +3801,7 @@ export function AiChat({
               trace: detail,
               assistantId: persistedAssistant.id,
               model: persistedAssistant.model ?? "",
+              responseOrigin: persistedAssistant.responseOrigin,
               refs: persistedAssistant.refs ?? [],
               team: persistedAssistant.team,
               resumed: persistedAssistant.resumed,
@@ -4427,7 +4439,10 @@ export function AiChat({
                           sessionId={timelineSessionId}
                           turn={turn}
                           version={turn.version}
-                          model={resolveModel(turn.version.reply.model)}
+                          model={displayReplyModel(
+                            resolveModel(turn.version.reply.model),
+                            turn.version.reply.responseOrigin,
+                          )}
                           last={index === turns.length - 1}
                           busy={busy}
                           reduced={reduced}
