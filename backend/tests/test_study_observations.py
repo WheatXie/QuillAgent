@@ -260,12 +260,27 @@ def test_advice_partial_pair_retains_counts_usage_and_terminal_missing() -> None
     experiment = OBSERVATIONS["advice134-9ab9e42"]
     result = experiment.project(summary, a, b, stopped, hashes=hashes)
     view = experiment.view(result)
-    assert result["fields"] == 5 and result["ties"] == result["unresolved"] == 1
-    assert result["sent"] == 3 and result["completed"] == 2 and result["missing"] == 2
+    assert result == {
+        "fields_no_advice": 5,
+        "fields_with_advice": 5,
+        "usage": {"no_advice": {"input": 258, "output": 584}, "with_advice": {"input": 283, "output": 638}},
+        "output_requested": 600,
+        "stop_status": 503,
+        "sent": 3,
+        "completed": 2,
+        "missing": 2,
+        "unattempted": 1,
+        "unknown_pairs": 1,
+        "wins": {"no_advice": 0, "with_advice": 0, "ties": 1, "unresolved": 1},
+        "possible_wins": {"no_advice_min": 0, "no_advice_max": 1, "with_advice_min": 0, "with_advice_max": 1},
+    }
     assert view["readings"][0]["value"] == "5/5 对 5/5"
-    assert "超出 38" in view["readings"][3]["note"]
-    assert "S2-A 未发" in view["readings"][4]["note"]
-    assert "无用量" in view["readings"][4]["note"]
+    assert "超请求上限 38" in view["readings"][3]["note"]
+    assert view["readings"][2]["label"] == "无建议"
+    assert view["readings"][3]["label"] == "带建议"
+    assert "未发送 1" in view["readings"][4]["note"]
+    assert "1 项未评分" in view["readings"][4]["note"]
+    assert "S2-A" not in str(view)
 
 
 def test_advice_summary_output_digests_must_match_the_three_rows() -> None:

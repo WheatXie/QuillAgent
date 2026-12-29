@@ -401,18 +401,22 @@ def _feedback133_view(result: Record) -> Record:
 
 
 def _advice134(summary: Record, a: Record, b: Record, stopped: Record, *, hashes: Record) -> Record:
-    """Recompute the complete first pair and retain the provider stop as missing."""
+    """Recompute the first complete pair and keep the terminal request missing."""
     names = {path.rsplit("/", 1)[-1]: digest for path, digest in hashes.items()}
     _check(set(names) == {"summary.json", "S1-A.json", "S1-B.json", "S2-B.json"})
     _check(all(summary["hashes"][name] == names[name] for name in ("S1-A.json", "S1-B.json", "S2-B.json")))
     _check(
         (summary["revision"], summary["protocol"], summary["status"], summary["stop"])
         == ("9ab9e42", "suggestion_exploratory.1", "partial_unpublished", "http_503")
-        and (a["request_id"], b["request_id"], stopped["request_id"]) == ("S1-A", "S1-B", "S2-B")
-        and type(summary["planned"]) is int
-        and summary["planned"] == 4
+        and (a["request_id"], b["request_id"], stopped["request_id"])
+        == ("S1-A", "S1-B", "S2-B")
         and summary["unattempted"] == ["S2-A"]
     )
+    count_fields = (
+        "planned", "sent", "completed", "missing", "wins_A", "wins_B", "ties", "unresolved",
+        "max_output_tokens_requested",
+    )
+    _check(all(type(summary[key]) is int and summary[key] >= 0 for key in count_fields))
     fields_a = a["judgement"]["field_pass"]
     fields_b = b["judgement"]["field_pass"]
     usage_a, usage_b = a["usage"], b["usage"]
@@ -423,10 +427,9 @@ def _advice134(summary: Record, a: Record, b: Record, stopped: Record, *, hashes
         and fields_a.keys() == fields_b.keys()
         and len(fields_a) == 5
         and all(type(v) is bool and v is True for v in (*fields_a.values(), *fields_b.values()))
-        and all(type(value) is int for value in (*inputs, *outputs))
+        and all(type(v) is int for v in (*inputs, *outputs))
         and summary["matched_response_input_tokens"] == inputs
         and summary["matched_response_output_tokens_provider_reported"] == outputs
-        and type(summary["max_output_tokens_requested"]) is int
         and outputs[1] > summary["max_output_tokens_requested"]
         and stopped["status"] == 503
         and stopped["usage"] == {"input_tokens": None, "output_tokens": None, "total_tokens": None}
@@ -435,48 +438,85 @@ def _advice134(summary: Record, a: Record, b: Record, stopped: Record, *, hashes
     )
     sent = len((a, b, stopped))
     completed = sum(row["status"] == 200 for row in (a, b, stopped))
-    missing = summary["planned"] - completed
-    ties, unresolved = int(all(fields_a.values())), int(stopped["status"] == 503)
+    unattempted, unresolved = len(summary["unattempted"]), int(stopped["status"] == 503)
+    missing, ties = unattempted + unresolved, int(all(fields_a.values()))
+    wins_a = wins_b = 0
+    unknown_pairs = min(unattempted, unresolved)
     _check(
-        (summary["sent"], summary["completed"], summary["missing"]) == (sent, completed, missing)
+        (sent, completed, missing, ties, unresolved) == (3, 2, 2, 1, 1)
+        and (summary["sent"], summary["completed"], summary["missing"])
+        == (sent, completed, missing)
         and (summary["wins_A"], summary["wins_B"], summary["ties"], summary["unresolved"])
-        == (0, 0, ties, unresolved)
-        and summary["ties"] == ties == 1
-        and summary["unresolved"] == unresolved == 1
-        and summary["possible_A_wins"] == summary["possible_B_wins"] == [0, 1]
+        == (wins_a, wins_b, ties, unresolved)
+        and summary["planned"] == completed + missing
+        and len(summary["pairs"]) == 2
+        and summary["possible_A_wins"] == [wins_a, wins_a + unknown_pairs]
+        and summary["possible_B_wins"] == [wins_b, wins_b + unknown_pairs]
         and summary["pairs"][0]["fields"] == len(fields_a)
         and summary["pairs"][0]["pair"] == "tie"
         and summary["pairs"][1]["pair"] == "unresolved"
     )
     return {
-        "fields": len(fields_a),
-        "a_usage": usage_a,
-        "b_usage": usage_b,
+        "fields_no_advice": len(fields_a),
+        "fields_with_advice": len(fields_b),
+        "usage": {
+            "no_advice": {"input": inputs[0], "output": outputs[0]},
+            "with_advice": {"input": inputs[1], "output": outputs[1]},
+        },
         "output_requested": summary["max_output_tokens_requested"],
         "stop_status": stopped["status"],
         "sent": sent,
         "completed": completed,
         "missing": missing,
-        "unattempted": summary["unattempted"],
-        "wins_a": summary["wins_A"],
-        "wins_b": summary["wins_B"],
-        "ties": summary["ties"],
-        "unresolved": summary["unresolved"],
-        "possible_a_wins": summary["possible_A_wins"],
-        "possible_b_wins": summary["possible_B_wins"],
+        "unattempted": unattempted,
+        "unknown_pairs": unknown_pairs,
+        "wins": {
+            "no_advice": wins_a,
+            "with_advice": wins_b,
+            "ties": ties,
+            "unresolved": unresolved,
+        },
+        "possible_wins": {
+            "no_advice_min": wins_a,
+            "no_advice_max": wins_a + unknown_pairs,
+            "with_advice_min": wins_b,
+            "with_advice_max": wins_b + unknown_pairs,
+        },
     }
 
 
 def _advice134_view(result: Record) -> Record:
+    usage_rows = []
+    for label, usage in (
+        ("无建议", result["usage"]["no_advice"]),
+        ("带建议", result["usage"]["with_advice"]),
+    ):
+        note = "提供方报告"
+        if usage["output"] > result["output_requested"]:
+            note += f"；超请求上限 {usage['output'] - result['output_requested']}"
+        usage_rows.append(
+            _row(label, f"{usage['input']} 输入 / {usage['output']} 输出 token", note)
+        )
     return _view(
-        "HY 建议字段小试",
-        "独立小试，双方题本均要求换算；只有首题完整配对，第二题 503 停组。不能判断模型改善或成本对等。",
+        "建议字段小测",
+        "两边都要求换算。只有首题配对完整；结果不足以判断回答质量或费用差异。",
         [
-            _row("完整配对字段", f"{result['fields']}/{result['fields']} 对 {result['fields']}/{result['fields']}", "首题两侧均全对，配对为平局"),
-            _row("配对结果", f"A 胜 {result['wins_a']} · B 胜 {result['wins_b']} · 平 {result['ties']} · 未决 {result['unresolved']}", f"可能胜场 A {result['possible_a_wins']}，B {result['possible_b_wins']}"),
-            _row("首题 A 用量", f"{result['a_usage']['input_tokens']} 输入 / {result['a_usage']['output_tokens']} 输出 token", "提供方报告"),
-            _row("首题 B 用量", f"{result['b_usage']['input_tokens']} 输入 / {result['b_usage']['output_tokens']} 输出 token", f"请求上限 {result['output_requested']}；实报超出 {result['b_usage']['output_tokens'] - result['output_requested']}，不作成本对等判断"),
-            _row("终止与缺失", f"HTTP {result['stop_status']}；已发 {result['sent']} / 完成 {result['completed']} / 缺失 {result['missing']}", f"{', '.join(result['unattempted'])} 未发；停组记录无用量，不补记为零"),
+            _row(
+                "完整配对字段",
+                f"{result['fields_no_advice']}/5 对 {result['fields_with_advice']}/5",
+                "无建议与带建议均全对，平局",
+            ),
+            _row(
+                "胜负与未决",
+                f"无建议胜 {result['wins']['no_advice']} · 带建议胜 {result['wins']['with_advice']} · 平 {result['wins']['ties']} · 未决 {result['wins']['unresolved']}",
+                f"未发 {result['unattempted']}、未评分 {result['wins']['unresolved']}，构成 {result['unknown_pairs']} 组未决；可能胜场：无建议 {result['possible_wins']['no_advice_min']}–{result['possible_wins']['no_advice_max']}，带建议 {result['possible_wins']['with_advice_min']}–{result['possible_wins']['with_advice_max']}",
+            ),
+            *usage_rows,
+            _row(
+                "停止与缺失",
+                f"HTTP {result['stop_status']}；已发 {result['sent']} / 完成 {result['completed']} / 缺失 {result['missing']}",
+                f"未发送 {result['unattempted']}，另有 {result['wins']['unresolved']} 项未评分；无 token 记录保留为缺失",
+            ),
         ],
         [],
     )
