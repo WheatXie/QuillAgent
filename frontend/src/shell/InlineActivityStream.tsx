@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useCopyFeedback } from "@/components/arc/lib/use-copy-feedback";
+import { AgentRunFold } from "@/components/arc/agent-run/agent-run";
 import { api, type ResearchRun, type RunDetail } from "@/api";
 import {
   AgentApprovalCard,
@@ -31,6 +32,7 @@ import {
 } from "./AgentApprovalCard";
 import {
   buildHistoricalToolRecords,
+  completedActivitySummary,
   formatCommandDisplay,
   groupActivitySegments,
   summarizeToolGroup,
@@ -414,6 +416,7 @@ interface StreamProps extends Omit<AgentApprovalCardProps, "approval" | "fileNam
   steeringEntries: readonly SteeringEntry[];
   cropPreview?: CropPreview;
   waiting: boolean;
+  settled?: boolean;
   children: ReactNode;
   resolveFileName?: (fileId: string) => string | undefined;
   onRetrySteering?: (entry: SteeringEntry) => void;
@@ -428,6 +431,7 @@ export function InlineActivityStream({
   steeringEntries,
   cropPreview,
   waiting,
+  settled = false,
   children,
   resolveFileName,
   onRetrySteering,
@@ -443,56 +447,67 @@ export function InlineActivityStream({
   const spinner = waiting && !children && !segments.some((s) => s.kind === "tool_running");
   if (!segments.length && !spinner) return null;
 
+  const answerIndex = segments.findIndex((segment) => segment.kind === "answer");
+  const trailingAnswer =
+    answerIndex >= 0 && answerIndex === segments.length - 1 ? segments[answerIndex] : undefined;
+  const bodySegments = trailingAnswer ? segments.slice(0, -1) : segments;
+  const foldSummary = settled ? completedActivitySummary(segments) : undefined;
+
   return (
     <div className={s.stream} data-activity-stream="true">
-      {segments.map((segment) => {
-        const { key } = segment;
-        switch (segment.kind) {
-          case "tools":
-            return <CommandDisclosure key={key} calls={segment.calls} />;
-          case "tool_running":
-            return <RunningTools key={key} calls={segment.calls} />;
-          case "progress":
-            return (
-              <p key={key} className={s.progressParagraph}>
-                {segment.message}
-              </p>
-            );
-          case "crop":
-            return <CropSegment key={key} preview={cropPreview} />;
-          case "approval": {
-            const approval = approvals.find((item) => item.approvalId === segment.approvalId);
-            return (
-              approval && (
-                <AgentApprovalCard
-                  key={key}
-                  approval={approval}
-                  fileName={
-                    approval.preview ? resolveFileName?.(approval.preview.file_id) : undefined
-                  }
-                  {...approvalActions}
-                />
-              )
-            );
-          }
-          case "steering": {
-            const entry = steeringEntries.find((item) => item.key === segment.entryKey);
-            return (
-              entry && (
-                <InlineSteeringItem
-                  key={key}
-                  entry={entry}
-                  onRetry={onRetrySteering}
-                  onRefill={onRefillDraft}
-                  onCopied={onCopied}
-                />
-              )
-            );
-          }
-          case "answer":
-            return <div key={key}>{children}</div>;
-        }
-      })}
+      {bodySegments.length > 0 && (
+        <AgentRunFold active={!!foldSummary} summary={foldSummary ?? ""}>
+          {bodySegments.map((segment) => {
+            const { key } = segment;
+            switch (segment.kind) {
+              case "tools":
+                return <CommandDisclosure key={key} calls={segment.calls} />;
+              case "tool_running":
+                return <RunningTools key={key} calls={segment.calls} />;
+              case "progress":
+                return (
+                  <p key={key} className={s.progressParagraph}>
+                    {segment.message}
+                  </p>
+                );
+              case "crop":
+                return <CropSegment key={key} preview={cropPreview} />;
+              case "approval": {
+                const approval = approvals.find((item) => item.approvalId === segment.approvalId);
+                return (
+                  approval && (
+                    <AgentApprovalCard
+                      key={key}
+                      approval={approval}
+                      fileName={
+                        approval.preview ? resolveFileName?.(approval.preview.file_id) : undefined
+                      }
+                      {...approvalActions}
+                    />
+                  )
+                );
+              }
+              case "steering": {
+                const entry = steeringEntries.find((item) => item.key === segment.entryKey);
+                return (
+                  entry && (
+                    <InlineSteeringItem
+                      key={key}
+                      entry={entry}
+                      onRetry={onRetrySteering}
+                      onRefill={onRefillDraft}
+                      onCopied={onCopied}
+                    />
+                  )
+                );
+              }
+              case "answer":
+                return <div key={key}>{children}</div>;
+            }
+          })}
+        </AgentRunFold>
+      )}
+      {trailingAnswer && <div key={trailingAnswer.key}>{children}</div>}
       {spinner && (
         <div className={s.bottomSpinner} aria-hidden="true">
           <LoaderCircle size={13} strokeWidth={1.6} className={s.spin} />

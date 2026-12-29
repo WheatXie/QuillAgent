@@ -1864,6 +1864,12 @@ function ReplyView({
         <InlineActivityStream
           entries={reply.activity}
           calls={reply.publicTools}
+          settled={
+            reply.status === "done" &&
+            reply.streamDone &&
+            reply.shown >= reply.text.length &&
+            !reply.verifyNotice
+          }
           approvals={reply.approvals}
           steeringEntries={reply.steering.entries}
           cropPreview={cropPreview}

@@ -4,6 +4,7 @@ import { captureLocalSelectionCrop } from "../src/shell/localCropPreview.ts";
 import { api } from "../src/api.ts";
 import {
   appendActivityEvent,
+  completedActivitySummary,
   buildHistoricalToolRecords,
   deriveStopMessage,
   formatCommandDisplay,
@@ -824,4 +825,57 @@ test("#102 仅在授权、当前文件、当前页、选区和底图一致时读
     if (prev === undefined) delete globalThis.document;
     else globalThis.document = prev;
   }
+});
+
+test("#231 仅在完整成功批次且最终回答收尾时折叠过程", () => {
+  const answer = { kind: "answer", key: "answer:main" };
+  const progress = (key) => ({ kind: "progress", key, message: "核对公开摘要" });
+  const tools = (...calls) => ({ kind: "tools", key: `group:${calls[0].id}`, calls });
+  const done = [
+    makeCall({ id: "fold-a", status: "success", resultOk: true, approvalId: undefined }),
+    makeCall({ id: "fold-b", status: "success", resultOk: true, approvalId: undefined }),
+  ];
+  const success = [progress("p1"), tools(...done), progress("p2"), answer];
+  const summary = completedActivitySummary(success);
+  assert.equal(typeof summary, "string");
+  assert.ok(summary.length > 0);
+
+  const approval = { kind: "approval", key: "approval:a", approvalId: APR_ID, callId: "fold-a" };
+  const crop = { kind: "crop", key: "crop:once" };
+  const steering = { kind: "steering", key: "steering:s1", entryKey: "s1" };
+  const negatives = [
+    [tools(...done), answer], // 单一工具组
+    [progress("p1"), tools(makeCall({ id: "only-one" })), progress("p2"), answer], // 调用不足
+    [progress("p1"), tools(...done), steering, answer], // 追加指令
+    [progress("p1"), tools(...done), approval, answer], // 审批
+    [progress("p1"), tools(...done), crop, answer], // 图片步骤
+    [
+      progress("p1"),
+      {
+        kind: "tool_running",
+        key: "run:a",
+        calls: [makeCall({ id: "pending", status: "running", resultOk: undefined })],
+      },
+      progress("p2"),
+      answer,
+    ],
+    [
+      progress("p1"),
+      tools(done[0], makeCall({ id: "failed", status: "error", resultOk: false })),
+      progress("p2"),
+      answer,
+    ],
+    [answer, progress("late")], // 回答后仍有步骤
+    [progress("p1"), tools(...done), answer, answer], // answer 不唯一
+    [
+      progress("p1"),
+      tools(
+        done[0],
+        makeCall({ id: "approved", status: "success", resultOk: true, approvalId: APR_ID }),
+      ),
+      progress("p2"),
+      answer,
+    ],
+  ];
+  for (const segments of negatives) assert.equal(completedActivitySummary(segments), undefined);
 });
