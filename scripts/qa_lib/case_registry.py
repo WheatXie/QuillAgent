@@ -75,6 +75,12 @@ def write_cases(detail: Row, run_dir: Path, index: int) -> Row:
     raw = (json.dumps(detail, ensure_ascii=False, allow_nan=False) + "\n").encode()
     (run_dir / path).parent.mkdir()
     (run_dir / path).write_bytes(raw)
+    return case_index(detail, raw, index)
+
+
+def case_index(detail: Row, raw: bytes, index: int) -> Row:
+    """按实际落盘字节投影可复核的索引，路径仅从步骤编号派生。"""
+    path = f"artifacts/{index}/cases.json"
     return detail | {
         "path": path,
         "sha256": sha256(raw).hexdigest(),
