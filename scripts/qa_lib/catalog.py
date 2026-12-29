@@ -178,6 +178,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_resumable_stream.py",
             "backend/tests/test_steering.py",
             "backend/tests/test_public_progress.py",
+            "backend/tests/test_agent_activity.py",
             "backend/tests/test_model_client.py",
         ),
         frontend_tests=(
