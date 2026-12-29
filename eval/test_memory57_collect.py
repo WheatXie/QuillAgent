@@ -5,13 +5,16 @@ import json
 import os
 import subprocess
 import sys
+from argparse import Namespace
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pytest
+import eval.memory57_collect as collector
 from eval.memory57_collect import _deny_network
+from eval.memory57_prepare import load_fresh_snapshots
 
 
 def _case(i: int):
@@ -92,8 +95,15 @@ def test_synthetic_cli(tmp_path: Path) -> None:
     fresh = (tmp_path / "fresh.json").read_bytes()
     evidence = (tmp_path / "audit.json").read_text()
     audit = json.loads(evidence)
+    fresh_payload = json.loads(fresh)
+    assert set(fresh_payload) == {"schema", "collection_code", "cases"}
+    assert fresh_payload["schema"] == "quill.memory57.fresh-input.v1"
+    assert len(load_fresh_snapshots(tmp_path / "fresh.json")) == 8
+    assert audit["evidence_kind"] == "synthetic_product_replay"
+    assert audit["formal_collection"] is False
+    assert audit["independent_review_eligible"] is False
     assert sha256(fresh).hexdigest() == audit["fresh_sha256"]
-    rows = json.loads(fresh)["cases"]
+    rows = fresh_payload["cases"]
     assert len({r["project_id"] for r in rows}) == 8
     assert all(r["project_id"] not in evidence and r["file_id"] not in evidence for r in rows)
     assert "synthetic-000" not in evidence and "英文" not in evidence
@@ -115,6 +125,30 @@ def test_synthetic_cli(tmp_path: Path) -> None:
     assert all(s["source"]["tool"] == "read_file" for s in rows[5]["signals"])
     assert _run(tmp_path, pack).returncode != 0
     assert fresh == (tmp_path / "fresh.json").read_bytes()
+    assert evidence == (tmp_path / "audit.json").read_text()
+
+
+def test_output_failure_removes_only_new_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed second exclusive write cleans this run's audit, preserving existing files."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    seeds = tmp_path / "seeds.json"
+    seeds.write_text("synthetic seed")
+    audit = tmp_path / "audit.json"
+    output = tmp_path / "missing" / "fresh.json"
+    sentinel = tmp_path / "keep.json"
+    sentinel.write_text("keep existing bytes")
+    monkeypatch.setenv("QUILL_DATA_DIR", str(data_dir))
+    monkeypatch.setattr(collector, "_run", lambda _seeds, _root: (b"fresh", b"audit"))
+
+    with pytest.raises(FileNotFoundError):
+        collector._collect(Namespace(seeds=seeds, output=output, audit=audit))
+
+    assert not audit.exists()
+    assert not output.exists()
+    assert sentinel.read_text() == "keep existing bytes"
 
 
 def test_untrusted_fields(tmp_path: Path) -> None:
@@ -127,6 +161,22 @@ def test_untrusted_fields(tmp_path: Path) -> None:
     assert not (tmp_path / "fresh.json").exists()
     with pytest.raises(RuntimeError):
         _deny_network("socket.connect", ())
+
+
+def test_cli_help_marks_replay_as_synthetic(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "eval.memory57_collect", "--help"],
+        env=_env(tmp_path),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 0
+    help_text = " ".join(result.stdout.split())
+    assert "synthetic fixtures" in help_text
+    assert "not formal data collection" in help_text
+    assert "Private fresh-input payload in the existing preparation schema" in help_text
 
 
 def test_rewrite_and_epoch(tmp_path: Path) -> None:

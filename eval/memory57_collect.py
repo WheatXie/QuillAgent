@@ -1,4 +1,8 @@
-"""Collect #57 once from label-free --seeds into private --output and anonymous --audit."""
+"""Replay label-free #57 seeds through isolated product APIs with synthetic fixtures.
+
+This validates the local product seams. It is not formal or independently reviewed
+data collection; the fresh-input payload keeps its existing preparation schema.
+"""
 
 import argparse
 import asyncio
@@ -44,6 +48,9 @@ def _run(seeds: bytes, root: Path) -> tuple[bytes, bytes]:
     fresh = _encode(payload)
     audit = {
         "schema": "quill.memory57.collection-audit.v1",
+        "evidence_kind": "synthetic_product_replay",
+        "formal_collection": False,
+        "independent_review_eligible": False,
         "seeds_sha256": sha256(seeds).hexdigest(),
         "fresh_sha256": sha256(fresh).hexdigest(),
         "collector_sha256": {
@@ -70,17 +77,43 @@ def _collect(args: argparse.Namespace) -> None:
         }
         with patch.dict(os.environ, env, clear=True):
             fresh, evidence = _run(args.seeds.read_bytes(), root)
-    with args.audit.open("xb") as audit:
-        audit.write(evidence)
-    with args.output.open("xb") as output:
-        output.write(fresh)
+    audit_created = False
+    output_created = False
+    try:
+        with args.audit.open("xb") as audit:
+            audit_created = True
+            audit.write(evidence)
+        with args.output.open("xb") as output:
+            output_created = True
+            output.write(fresh)
+    except BaseException:
+        if output_created:
+            args.output.unlink(missing_ok=True)
+        if audit_created:
+            args.audit.unlink(missing_ok=True)
+        raise
 
 
 def main() -> int:
     """Standalone process only. Never log values, identifiers or exception text."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("--seeds", "--output", "--audit"):
-        parser.add_argument(option, required=True, type=Path)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Replay label-free #57 seeds through isolated product APIs using synthetic fixtures. "
+            "This is not formal data collection or eligible for independent review."
+        )
+    )
+    parser.add_argument(
+        "--seeds", required=True, type=Path, help="Synthetic, label-free seed pack"
+    )
+    parser.add_argument(
+        "--output",
+        required=True,
+        type=Path,
+        help="Private fresh-input payload in the existing preparation schema",
+    )
+    parser.add_argument(
+        "--audit", required=True, type=Path, help="Audit marked synthetic_product_replay"
+    )
     args = parser.parse_args()
     os.umask(0o077)
     logging.disable(logging.CRITICAL)
