@@ -967,6 +967,43 @@ def _steering(report: Record, *, hashes: Record) -> Record:
     return row | _counts(report["candidate_detail"], "duplicate_count")
 
 
+def _team175(report: Record, *, hashes: Record) -> Record:
+    _check(
+        len(hashes) == 1
+        and report["revision"] == "05e4a94"
+        and report["protocol"] == "team175-local-1"
+        and report["engine_source"] == "local_graph_with_synthetic_tool_and_model"
+        and report["scoring"] == "conditional_per_arm_registered_expectations"
+        and report["recount"] == "local_calls_separate_identical_inputs"
+        and set(report["arms"]) == {"single", "team"}
+    )
+    result = {}
+    fields = "trials matched prompt_chars tool_calls recounted_model_calls unauthorized_writes provider_calls"
+    for arm, raw in report["arms"].items():
+        row = _counts(raw, fields)
+        _check(row["matched"] <= row["trials"] and not row["provider_calls"])
+        if arm == "team":
+            row.update(
+                _counts(raw, "timeout_recovered_conflict same_source_dedup write_intercepted")
+            )
+        result[arm] = row
+    return result
+
+
+def _preamble169(report: Record, *, hashes: Record) -> Record:
+    _check(
+        len(hashes) == 1 and report["head"] == "73ff2df" and report["baseline"] == "ui129a-ac6774f"
+    )
+    source = report["model_preamble"]
+    pair = source["in_following_inputs_identical_3_tools"]
+    _check(isinstance(pair, list) and len(pair) == 2)
+    result = _pick(source, "host_progress_reinjected calls_first_comparison public")
+    result.update(before=pair[0], after=pair[1])
+    result.update(_pick(report["redaction"], "traces matches_in_traces"))
+    _total(result)
+    return result
+
+
 def _table(
     label: str, scope: str, *rows: tuple[dict[str, str], str, str]
 ) -> Callable[[Record], Record]:
@@ -1053,6 +1090,55 @@ def _runtime_observation(  # noqa: PLR0913, PLR0917
 
 # 待章节验收后与对应快照一并加入 EXPERIMENTS。
 OBSERVATIONS = {
+    "team175-05e4a94": Experiment(
+        "team-arm-expectations",
+        "runtime",
+        "#175",
+        "synthetic_mechanism_observation",
+        "local_execution",
+        "conditional_per_arm_registered_expectations",
+        ("team175-05e4a94/summary.json",),
+        _team175,
+        _table(
+            "单助手和协作各自符合预期的任务数",
+            "合成任务按各组预先登记的条件核对。两组预算上限相同，实际消耗不同。模型调用数另用相同输入在本地复核。",
+            (
+                {"single": "单助手", "team": "协作"},
+                "符合预期 {matched}/{trials}",
+                "合计输入 {prompt_chars} 字符，工具调用 {tool_calls} 次，本地模型调用 {recounted_model_calls} 次，在线调用 {provider_calls} 次，未授权写入 {unauthorized_writes} 次",
+            ),
+            (
+                {"team": "协作边界"},
+                "超时后保留冲突 {timeout_recovered_conflict} 次",
+                "同源去重 {same_source_dedup} 次，拦截写入 {write_intercepted} 次",
+            ),
+        ),
+        day="2026-12-30",
+    ),
+    "preamble169-73ff2df": Experiment(
+        "tool-preamble-isolation",
+        "runtime",
+        "#169",
+        "synthetic_mechanism_observation",
+        "local_execution",
+        "tool_preamble_reinjection",
+        ("ui169a-73ff2df/review.json",),
+        _preamble169,
+        _table(
+            "工具调用附带文字的隔离",
+            "受控模型与模拟文献，仅检查消息流转和追踪记录中的预设标记，不评价回答质量。",
+            (
+                {"": "未核验前言进入后续输入"},
+                "{before} → {after}",
+                "相同三步工具任务，主请求 {calls_first_comparison} 次",
+            ),
+            (
+                {"": "宿主阶段文字进入后续输入"},
+                "{host_progress_reinjected}",
+                "公开的未核验前言 {public} 次，{traces} 份追踪记录中预设标记命中 {matches_in_traces} 次",
+            ),
+        ),
+    ),
     "advice134-9ab9e42": Experiment(
         "advice-field-pilot",
         "evaluation",
