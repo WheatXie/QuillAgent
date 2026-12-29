@@ -203,6 +203,9 @@ class _Trace:
         self.paused = False
         self.cancel_requested = False
         self.detached = False
+        self.timeout: float | None = None
+        self.deadline: asyncio.Timeout | None = None
+        self.committing = False
         self.assistant_id: str | None = None
         self.failure: str | None = None
         self.model_id: str | None = None
@@ -321,6 +324,8 @@ class _Trace:
         if self.cancel_requested or self.detached:
             step.status = "cancelled" if self.cancel_requested else "disconnected"
             step.reason = step.status
+        elif self.deadline and self.deadline.expired():
+            step.status, step.reason = "interrupted", "timeout"
         elif (
             parent
             and self.nodes[parent]["kind"] == "agent"
@@ -355,13 +360,15 @@ class _Trace:
             self.citation_count = _citation_count(assistant.get("refs"))
             self.finish(Step())
         else:
-            self.finish(Step("failed", self.failure or "stream_error"))
+            paused = self.paused and self.failure == "timeout"
+            self.finish(Step("paused" if paused else "failed", self.failure or "stream_error"))
         self.events.put_nowait(event)
 
     async def produce(self, source: AsyncGenerator[Event]) -> None:
         token = _context.set((self, None))
+        self.deadline = asyncio.timeout(self.timeout)
         try:
-            async with aclosing(source) as stream:
+            async with self.deadline, aclosing(source) as stream:
                 async for event in stream:
                     if event["type"] in {"done", "error"}:
                         await self._terminal(event)
@@ -371,8 +378,10 @@ class _Trace:
                     self.resume.clear()
             await self._terminal({"type": "error", "message": "回答未完成"})
         except Exception as exc:  # noqa: BLE001  流已建立，保留失败位置，不把异常原文发给客户端
-            self.failure = _reason(exc)
-            await self._terminal({"type": "error", "message": "回答未完成，请重试"})
+            expired = self.deadline.expired()
+            self.failure = "timeout" if expired else _reason(exc)
+            message = "运行超时，请核对历史和研究进度。" if expired else "回答未完成，请重试"
+            await self._terminal({"type": "error", "message": message})
         finally:
             if self.inbox:
                 await self.inbox.close()
@@ -501,11 +510,25 @@ def pause_available() -> None:
         context[0].paused = True
 
 
-async def observe(
+def observe(
     factory: Factory, session_id: str, mode: Mode, source: AsyncGenerator[Event], emit: bool
 ) -> AsyncGenerator[Event]:
     """生产者等待模型或审批期间独立转发增量节点，旧客户端只接收原协议。"""
-    trace = _Trace(session_id, mode, emit)
+    return _observe(factory, _Trace(session_id, mode, emit), source)
+
+
+def tracked_stream(
+    factory: Factory, session_id: str, mode: Mode, source: AsyncGenerator[Event], timeout: float
+) -> tuple[str, AsyncGenerator[Event]]:
+    """续接与诊断共用宿主生成的运行号。根节点报告停止或中断的实际结果。"""
+    trace = _Trace(session_id, mode, True)
+    trace.timeout = timeout
+    return trace.id, _observe(factory, trace, source)
+
+
+async def _observe(
+    factory: Factory, trace: _Trace, source: AsyncGenerator[Event]
+) -> AsyncGenerator[Event]:
     _active[trace.id] = trace
     trace.writer = asyncio.create_task(trace.persist(factory))
     trace.producer = asyncio.create_task(trace.produce(source))
@@ -524,11 +547,22 @@ async def observe(
         await asyncio.wait((trace.writer,), timeout=_SAVE_TIMEOUT + _SAVE_WINDOW)
 
 
+def committing() -> None:
+    """最后一次数据库提交开始后，不能再承诺取消本轮。"""
+    if context := _context.get():
+        trace = context[0]
+        if trace.cancel_requested:
+            raise asyncio.CancelledError
+        trace.committing = True
+
+
 def cancel(session_id: str, run_id: str) -> None:
     """主动取消与客户端静默断连分开归因。"""
     trace = _active.get(run_id)
     if not trace or trace.session_id != session_id or trace.ended.is_set():
         raise ApiError(ErrorCode.RUN_MISSING)
+    if trace.committing:
+        raise ApiError(ErrorCode.RUN_SETTLING)
     trace.cancel_requested = True
     if trace.inbox:
         trace.inbox.stopping = True
