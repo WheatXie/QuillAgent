@@ -143,6 +143,22 @@ export function summarizeToolGroup(calls: readonly PublicToolCall[]) {
 type CommandGroup = { kind: "tool_running" | "tools"; key: string; calls: PublicToolCall[] };
 type Segment = Exclude<ActivityEntry, { kind: "tool" }> | CommandGroup;
 
+export function completedActivitySummary(segments: readonly Segment[]): string | undefined {
+  if (segments.length < 3 || segments[segments.length - 1]?.kind !== "answer") return undefined;
+  const calls: PublicToolCall[] = [];
+  for (let i = 0; i < segments.length - 1; i++) {
+    const segment = segments[i];
+    if (segment.kind === "progress") continue;
+    if (segment.kind !== "tools") return undefined;
+    for (const call of segment.calls) {
+      if (call.status !== "success" || call.resultOk !== true || call.approvalId) return undefined;
+      calls.push(call);
+    }
+  }
+  if (calls.length < 2) return undefined;
+  return summarizeToolGroup(calls).successText || undefined;
+}
+
 export function groupActivitySegments({
   entries,
   calls,
