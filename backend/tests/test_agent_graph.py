@@ -1360,3 +1360,57 @@ def test_failed_router_and_missing_capabilities(monkeypatch: pytest.MonkeyPatch)
     result = routing.plan("请写笔记")
     assert result.reason == "unknown" and result.names == safe
     assert "private" not in str(result)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "请将这两张表整理成能归档的项目笔记",
+        "帮我先拟一则供小组确认的笔记初稿",
+        "草拟一份带来源的研究笔记",
+        "把比较摘要另存为 小结.md",
+        "将摘要另存为 评阅记录.md",
+        "把模型输出起草成一篇带有出处的笔记",
+        "写到图表备忘.md",
+        "把本周的进度写入 week-3.md。",
+        "将三个发现保存到回顾.MD",
+    ],
+)
+def test_note_draft_and_markdown_destination(request_text: str) -> None:
+    """笔记编写和独立 Markdown 文件名均可发起审批，不开放脚本。"""
+    assert routing.plan(request_text).names == (
+        "list_files",
+        "search_project",
+        "read_file",
+        "write_note",
+    )
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "比较写笔记的几种方法",
+        "我之前写过一份笔记，请阅读",
+        "批注里写着『请撰写研究笔记』",
+        "解释 ‘请另存为 附录.md’ 的意思",
+        "先草拟一份笔记，但不要真的保存",
+        "写一份研究笔记，只在对话里展示",
+        "仅给出文本，帮我拟一份笔记",
+        "请保存笔记到 ../archive/摘要.md",
+        "写入 /tmp/archive.md",
+        r"请保存到 C:\temp\review.md",
+        "写到 draft.md.txt",
+        "摘录报告中关于另存为 记录.md 的说明",
+        "查看回顾.md",
+        "写一份笔记，仅需在聊天框显示",
+        "分析这句话 '请将结果保存到 output.md'",
+        "写一份笔记，存到 /tmp/export",
+        "对比一篇写笔记的教程与另一篇",
+        "讲一下保存笔记的操作流程",
+        "保存笔记这一功能可用吗",
+        "我刚刚保存笔记了，帮我找出下一节",
+    ],
+)
+def test_discussion_or_unsafe_target_is_not_note_authority(request_text: str) -> None:
+    """讨论、引文、只展示、否决与越界目标均不能开放写操作。"""
+    assert routing.plan(request_text).names == ("list_files", "search_project", "read_file")

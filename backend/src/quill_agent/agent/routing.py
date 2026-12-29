@@ -23,9 +23,26 @@ _DENY = re.compile(
     r"\b(?:no|not|never|without|don't|how to|explain|if)\b",
     re.I,
 )
+# 动词须连接明确的笔记对象或单个 Markdown 文件名；不猜测其他文件类型。
 _NOTE = re.compile(
-    r"(?:写|保存|存|记录|整理|记)(?:下|为|入|到|成)?(?:一?[份个篇条])?(?:研究|项目|到项目的)?笔记|"
-    r"笔记(?:保存|写入|落盘)|\b(?:save|write|create) (?:a |the )?(?:research )?notes?\b",
+    r"(?:(?:撰写|起草|草拟|拟写|拟定|生成|新建|创建|写|保存|存|记录|记|做|(?<![模虚])拟)"
+    r"(?:下|为|入|到|成)?|(?:整理|汇总|归纳|编排)(?:成|为))"
+    r"(?:一?[份个篇条则段])?(?:[\u4e00-\u9fff]{1,12}的)?(?:研究|项目|阅读|文献|学习|实验|会议)?笔记|"
+    r"(?:另存|保存|存|写)(?:为|成|入|到|至)\s*[\w-]+(?:\.[\w-]+)*\.md(?=$|[\s，。；！？,;!?]|[.](?:\s|$))|"
+    r"笔记(?:保存|写入|落盘)|\b(?:save|write|create|draft) (?:a |the )?(?:research )?notes?\b",
+    re.I,
+)
+_NOTE_VETO = re.compile(
+    r"(?:不要|无需|不用|不必|禁止|取消|别|不需要|不)(?:再|真的|实际|直接|自动|进行)?"
+    r"(?:写|存|保存|落盘|创建|新建|生成|导出|调用)|"
+    r"(?:只|仅)(?:需|要|需要|限于)?(?:在|给出|给我|回复|输出|展示|显示)?"
+    r"(?:当前|本次)?(?:对话|聊天|会话|这里|此处|文本|文字|正文|草稿|展示|显示|预览)|"
+    r"笔记(?:的|这[一项个种]{0,2})(?:几种|操作)?(?:方法|步骤|教程|流程|功能|技巧|好处|问题|原因|说明)|"
+    r"(?:刚刚|刚才|已经?|之前|曾经|正在)(?:保存|写入|写|创建)笔记|笔记了|"
+    r"(?:关于|讨论|介绍|了解|解释|摘录).{0,8}(?:写笔记|另存为)|"
+    r"(?:存|写|放)(?:笔记)?(?:入|到|至|为)\s*[^，。；！？,;!?\s]*[/\\]|"
+    r"(?:/|\\|\.\.)[^\s，。；！？,;!?]{0,255}\.md\b|"
+    r"\b(?:chat only|do not save|don't save|without saving)\b",
     re.I,
 )
 _COMPUTE = re.compile(
@@ -33,7 +50,9 @@ _COMPUTE = re.compile(
     r"(?:运行|执行)\s*python(?![a-z])|\b(?:calculate|recompute|run python)\b",
     re.I,
 )
-_QUOTED = re.compile(r'“[^”]*”|「[^」]*」|《[^》]*》|"[^"]*"|`[^`]*`')
+_QUOTED = re.compile(
+    r"""“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|《[^》]*》|"[^"]*"|(?<![a-zA-Z])'[^']*'|`[^`]*`"""
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +91,7 @@ def _select(text: str, snapshot: reading.Snapshot | None, studio: bool) -> Plan:
     denied = bool(_ONLY_READ.search(text))
     allowed = set(READ_ONLY_TOOLS)
     if not denied:
-        if _requested(_NOTE, text) and not re.search(r"不落盘|不保存|不写入", text):
+        if _requested(_NOTE, text) and not _NOTE_VETO.search(text):
             allowed.add("write_note")
         if _requested(_COMPUTE, text) and not re.search(r"不执行|不运行|不计算", text):
             allowed.add("run_python")
