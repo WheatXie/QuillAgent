@@ -114,6 +114,7 @@ class Inbox:
         self.active = True
         self.stopping = False
         self.followed_up = False
+        self.before_approval = True
         self.approval: asyncio.Future[bool] | None = None
         self.pause_id: str | None = None
         self.client_ordered = False
@@ -122,6 +123,7 @@ class Inbox:
 
     async def resume(self) -> None:
         """仅在停顿凭据已经核验、轮换后调用，外键随断点一起轮换。"""
+        self.before_approval = False
         if self.pause_id is None:
             return
         async with self.lock, self.factory() as db:
@@ -152,6 +154,7 @@ class Inbox:
 
     def watch_approval(self, future: asyncio.Future[bool]) -> None:
         """新指令使旧批次尚未执行的授权失效，包括稍后才抵达的审批请求。"""
+        self.before_approval = False
         self.approval = future
         if self.pending or self.stopping:
             future.set_result(False)

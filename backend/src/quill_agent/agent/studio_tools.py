@@ -19,7 +19,7 @@ from quill_agent.model_providers.settings import ModelSettings
 from quill_agent.studio import assistant, revisions, store
 from quill_agent.studio.operations import Confirm, Job, Review
 from quill_agent.studio.research_focus import Focus, edit_page
-from quill_agent.studio.types import Kind, Record, Version
+from quill_agent.studio.types import Box, Kind, Record, Version
 
 _READ: ToolDefinition = {
     "type": "function",
@@ -85,6 +85,9 @@ def _failure(exc: ApiError) -> str:
 
 
 _PAIR_SIZE = 2
+_PAIR = re.compile(r"这两处|那两处|刚.{0,4}两处|我[圈框画标]的两处")
+_COLORS = {"蓝": "azure", "红": "rose", "绿": "jade", "紫": "iris", "黄": "ochre"}
+_KEEP = re.compile(r"请?保留([蓝红绿紫黄])色的?那(?:个|处)[，,]只改另一处[。！!]?")
 
 
 class AmbiguousError(ValueError):
@@ -119,14 +122,11 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
     page = args.page or target or source.page or (marks[0]["page"] if ids else 1)
     if ids and any(m["page"] != page for m in marks):
         raise AmbiguousError
-    if args.action != "edit" and re.search(
-        r"这两处|那两处|刚.{0,4}两处|我[圈框画标]的两处", question
-    ):
+    if args.action != "edit" and _PAIR.search(question):
         pages = {m["id"]: m["page"] for m in marks}
         ids = _pair_ids(ids, pages, page, target or source.page, payload["truncated"])
     elif match := re.search(r"(蓝|红|绿|紫|黄)色(?:的)?(?:那|这|标|圈|批注)", question):
-        colors = {"蓝": "azure", "红": "rose", "绿": "jade", "紫": "iris", "黄": "ochre"}
-        matches = [m for m in marks if m["ink"] == colors[match[1]] and m["page"] == page]
+        matches = [m for m in marks if m["ink"] == _COLORS[match[1]] and m["page"] == page]
         if len(matches) != 1 or (payload["truncated"] and not ids):
             raise AmbiguousError
         ids = (matches[0]["id"],)
@@ -145,6 +145,68 @@ def _focus(args: ProposalArgs, question: str, source: reading.Snapshot) -> Focus
     )
 
 
+def _intersects(a: Box, b: Box) -> bool:
+    return a[0] <= b[2] and a[2] >= b[0] and a[1] <= b[3] and a[3] >= b[1]
+
+
+@dataclass(frozen=True, slots=True)
+class Redirect:
+    """仅活在本次决策中。不将保护区域、追加记录或改写后的指令写入图状态。"""
+
+    original: str
+    focus: Focus
+    protected: Box
+
+    def accepts(self, step: studio_preview.Change) -> bool:
+        """逐项核对实际预演的中心位置和覆盖范围。"""
+        target, box = self.focus.box, step.box
+        if (
+            not target
+            or not box
+            or step.page != self.focus.page
+            or _intersects(box, self.protected)
+        ):
+            return False
+        x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        return target[0] <= x <= target[2] and target[1] <= y <= target[3]
+
+
+def redirect(original: str, update: str, source: reading.Snapshot) -> Redirect | None:
+    """仅从原形状请求和本轮冻结的两处标记解析一次排除，不扩展原权限。"""
+    keep = _KEEP.fullmatch(re.sub(r"\s+", "", update))
+    shape = reading.requested_shape(original)
+    if not keep or not shape or not _PAIR.search(original) or source.visual:
+        return None
+    if reading.actions(original) not in (["draw"], ["draw", "annotate"]):
+        return None
+    pair = _focus(ProposalArgs(action="draw"), original, source)
+    marks = [m for m in json.loads(source.payload)["marks"] if m["id"] in pair.ids]
+    if (
+        source.truncated
+        or len(marks) != _PAIR_SIZE
+        or any(m["ink"] not in _COLORS.values() for m in marks)
+    ):
+        raise AmbiguousError
+    ink = _COLORS[keep[1]]
+    protected, target = sorted(marks, key=lambda m: m["ink"] != ink)
+    if (
+        protected["ink"] != ink
+        or target["ink"] == ink
+        or _intersects(protected["box"], target["box"])
+    ):
+        raise AmbiguousError
+    verb = "画圈" if shape == "ellipse" else "画框"
+    focus = Focus(
+        action="draw",
+        page=pair.page,
+        question=f"只在选中的这一处{verb}" + ("并说明" if "说明" in original else ""),
+        box=target["box"],
+        ids=(target["id"],),
+        intent=shape,
+    )
+    return Redirect(original, focus, protected["box"])
+
+
 @dataclass(slots=True)
 class Session:
     """只活在这一条流内。中断恢复重用同一租约，断点和事件都没有租约。"""
@@ -157,6 +219,7 @@ class Session:
     preview: studio_preview.Preview | None = None
     approval_id: str = ""
     expired: bool = False
+    redirected: Redirect | None = field(default=None, repr=False)
     receipt: studio_preview.Receipt | None = None
 
     def authorize(self, approval_id: str, selected: list[int] | None) -> None:
@@ -236,6 +299,14 @@ class Session:
             raise ApiError(ErrorCode.LAYER_CONFLICT)
         return layer.version, review
 
+    def _check_request(self, args: ProposalArgs, question: str) -> Redirect | None:
+        narrowed, self.redirected = self.redirected, None
+        if narrowed and args.page and args.page != narrowed.focus.page:
+            raise AmbiguousError
+        if args.action not in reading.actions(narrowed.original if narrowed else question):
+            raise ValueError
+        return narrowed
+
     async def prepare(
         self,
         project_id: str,
@@ -245,17 +316,20 @@ class Session:
     ) -> None:
         """只允许当前用户问题触发，模型的参数不能代替用户原话。"""
         try:
-            args = ProposalArgs.model_validate_json(call["arguments"])
-            if not snapshot or not snapshot.pdf or args.action not in reading.actions(question):
+            if not snapshot or not snapshot.pdf:
                 raise ValueError
+            args = ProposalArgs.model_validate_json(call["arguments"])
+            narrowed = self._check_request(args, question)
             async with self.factory() as db:
                 source = await reading.for_tool(db, project_id, snapshot)
-                focus = _focus(args, question, source)
+                focus = narrowed.focus if narrowed else _focus(args, question, source)
                 version, review = await self._plan(db, source, focus)
             if not review.content:
                 call["failure"] = "studio_ambiguous"
                 return
             self.preview = studio_preview.build(self.file_id, version, review)
+            if narrowed and not all(narrowed.accepts(step) for step in self.preview.steps):
+                raise AmbiguousError
             if not studio_preview.matches(self.preview, focus):
                 call["failure"] = "studio_invalid"
                 return

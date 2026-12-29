@@ -12,7 +12,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict, cast
@@ -46,6 +46,7 @@ from quill_agent.agent.reading import asks_about_marks
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
     NOTE_WRITE_FAILURES,
+    READ_ONLY_TOOLS,
     EvidenceRegistry,
     ToolContext,
     ToolOutput,
@@ -764,6 +765,31 @@ def _model_view(
     )
 
 
+def _decision_route(
+    question: str,
+    instructions: Sequence[str],
+    context: ToolContext | None,
+    studio: studio_tools.Session | None,
+    fresh: bool,
+) -> routing.Plan:
+    """只从原路由收窄，不把旧授权或其他写工具带给追加指令。"""
+    snapshot = context.reading if context else None
+    if studio:
+        studio.redirected = None
+    if studio and snapshot and fresh and len(instructions) == 1:
+        original = routing.plan(question, snapshot=snapshot, studio=True)
+        if set(original.names) - READ_ONLY_TOOLS == {studio_tools.NAME}:
+            try:
+                studio.redirected = studio_tools.redirect(question, instructions[0], snapshot)
+            except studio_tools.AmbiguousError:
+                return routing.Plan((), "studio_ambiguous", 0)
+            if studio.redirected:
+                return original
+    return routing.plan(
+        instructions[-1] if instructions else question, snapshot=snapshot, studio=bool(studio)
+    )
+
+
 async def _decide(
     state: AgentState,
     settings: ModelSettings,
@@ -774,7 +800,6 @@ async def _decide(
     closed = state.get("force_final") or state.get("explain_marks") == "crop"
     inbox = tracing.current_inbox()
     steps = state.get("step_count", 0)
-    can_continue = not closed and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
     updates: AgentState = {}
 
     meter: schemas.TeamMeter | None = state.get("turn_budget")
@@ -782,22 +807,31 @@ async def _decide(
         meter = {**meter, "outputs": list(meter["outputs"])}
         updates["turn_budget"] = meter
         closed = closed or team_budget.closed(meter)
-        can_continue = can_continue and not closed
+    can_continue = not closed and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
 
-    def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
+    async def request(instructions: Sequence[str] = ()) -> ToolCompletion:
         route = routing.Plan((), "closed", 0)
         if not closed and not (meter and team_budget.closed(meter)):
             hooks = get_runtime(CheckpointHooks).context if context else None
-            route = routing.plan(
-                instructions[-1] if instructions else state.get("question", ""),
-                snapshot=context.reading if context else None,
-                studio=bool(hooks and hooks.studio and not meter),
+            route = _decision_route(
+                state.get("question", ""),
+                instructions,
+                context,
+                hooks.studio if hooks and not meter else None,
+                bool(
+                    inbox
+                    and inbox.before_approval
+                    and not inbox.applied
+                    and (steps or inbox.followed_up)
+                ),
             )
         updates.update(
             allowed_tools=route.names,
             route_reason=route.reason,
             route_candidates=route.candidate_count,
         )
+        if route.reason == "studio_ambiguous":
+            return ToolCompletion("", "", (), None)
         window = _model_view({**state, **updates}, instructions, routing.catalog(route.definitions))
         if window.changed:
             updates["window"] = window.state
@@ -805,10 +839,10 @@ async def _decide(
                 updates.get("compressed_count", state.get("compressed_count", 0)) + 1
             )
         if meter:
-            return team_budget.decide(
+            return await team_budget.decide(
                 meter, caller, settings, window.messages, route.definitions or None
             )
-        return caller(settings, window.messages, tools=route.definitions or None)
+        return await caller(settings, window.messages, tools=route.definitions or None)
 
     while True:
         async with tracing.span("model") as call_step:
@@ -1300,6 +1334,12 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
 
 def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> AgentState:
     """节点 6：确定性 Citation Verifier，校验防伪引用并展开精确行级 MessageRef。"""
+    if state.get("route_reason") == "studio_ambiguous":
+        return {
+            "final_answer": "无法确定要保留哪一处。请选中要修改的标记，或告诉我它在第几页的什么位置。",
+            "final_refs": [],
+            "forged_citations": [],
+        }
     trace = state.get("tool_trace", [])
     if trace and trace[-1].get("name") == studio_tools.NAME and trace[-1].get("summary"):
         return {"final_answer": trace[-1]["summary"], "final_refs": [], "forged_citations": []}
@@ -1406,7 +1446,14 @@ async def _stage_studio(response: AgentState, tool_ctx: ToolContext, question: s
             ]
         else:
             async with tracing.span("prepare", "studio_preview") as step:
-                await hooks.studio.prepare(tool_ctx.project_id, tool_ctx.reading, question, change)
+                inbox = tracing.current_inbox()
+                if not inbox or await inbox.allow_action():
+                    await hooks.studio.prepare(
+                        tool_ctx.project_id, tool_ctx.reading, question, change
+                    )
+                if inbox and not await inbox.allow_action():
+                    change.pop("preview", None)
+                    change["failure"] = "studio_revoked"
                 if change.get("failure"):
                     step.status, step.reason = "failed", "invalid_input"
 
