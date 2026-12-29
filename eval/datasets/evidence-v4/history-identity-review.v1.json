@@ -1,0 +1,2552 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-12-29",
+  "scope": "Public bibliographic identifiers and relationship metadata only; no historical PDF or full-text was downloaded or read.",
+  "initial_pass": {
+    "selected_papers": 24,
+    "historical_sources": 96,
+    "crossref_probes_completed": 9,
+    "exact_doi_matches": 0,
+    "normalized_title_matches": 0,
+    "alias_scope": "incomplete; primary DOI and title compared against the old manifest only"
+  },
+  "supplemental_pass": {
+    "crossref_lookup": {
+      "source": "Crossref REST API DOI endpoint",
+      "started_at": "2026-12-29T06:26:11Z",
+      "completed_at": "2026-12-29T06:27:42Z",
+      "requested": 96,
+      "returned": 44,
+      "http_404": 52,
+      "exact_returned_doi_matches": 44,
+      "html_normalized_exact_title_matches": 40,
+      "title_discrepancy_source_ids": [
+        "P022",
+        "P061",
+        "P067",
+        "P068"
+      ],
+      "relation_type_counts": {
+        "has-part": 5,
+        "has-preprint": 10,
+        "has-review": 32,
+        "is-part-of": 6,
+        "is-referenced-by": 6,
+        "references": 1
+      },
+      "version_aliases": [
+        {
+          "source_ids": [
+            "P016"
+          ],
+          "doi": "10.21203/rs.3.rs-2724691/v1",
+          "title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources",
+          "metadata_checked": true,
+          "match_to_evidence_v4": false
+        },
+        {
+          "source_ids": [
+            "P017"
+          ],
+          "doi": "10.21203/rs.3.rs-783278/v1",
+          "title": "Cost increments of electricity supply to achieve carbon neutrality in China",
+          "metadata_checked": true,
+          "match_to_evidence_v4": false
+        },
+        {
+          "source_ids": [
+            "P049"
+          ],
+          "doi": "10.5194/essd-2021-7",
+          "title": "30 m annual land cover and its dynamics in China from 1990 to 2019",
+          "metadata_checked": true,
+          "match_to_evidence_v4": false
+        },
+        {
+          "source_ids": [
+            "P050"
+          ],
+          "doi": "10.5194/tc-2019-324",
+          "title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century",
+          "metadata_checked": true,
+          "match_to_evidence_v4": false
+        },
+        {
+          "source_ids": [
+            "P014"
+          ],
+          "doi": "10.5194/wes-2021-19",
+          "title": "A reference open-source controller for fixed and floating offshore wind turbines",
+          "metadata_checked": true,
+          "match_to_evidence_v4": false
+        },
+        {
+          "source_ids": [
+            "P013"
+          ],
+          "doi": "10.5194/wes-2022-24",
+          "title": "Wind farm flow control: prospects and challenges",
+          "metadata_checked": true,
+          "match_to_evidence_v4": false
+        }
+      ],
+      "aliases_not_independently_checked": 52,
+      "http_404_explanation": "The 52 missing Crossref records use 10.48550/arXiv DOI prefixes; arXiv documentation identifies DataCite as the DOI registration agency. Crossref 404 is not treated as evidence that a source or alias does not exist."
+    },
+    "arxiv_metadata": {
+      "source": "arXiv Atom API",
+      "requested": "one id_list for 64 arXiv URLs",
+      "status": "rate_limited_http_429",
+      "observed_at": "2026-12-29T06:23:34Z",
+      "returned_entries": 0,
+      "retry_after_seconds": null,
+      "action": "Stopped the batch; did not retry or count as no alias.",
+      "affected_source_ids": [
+        "P002",
+        "P003",
+        "P005",
+        "P006",
+        "P007",
+        "P008",
+        "P009",
+        "P011",
+        "P012",
+        "P018",
+        "P019",
+        "P020",
+        "P021",
+        "P022",
+        "P023",
+        "P024",
+        "P029",
+        "P030",
+        "P031",
+        "P032",
+        "P033",
+        "P034",
+        "P036",
+        "P039",
+        "P040",
+        "P041",
+        "P042",
+        "P043",
+        "P044",
+        "P045",
+        "P046",
+        "P047",
+        "P048",
+        "P054",
+        "P055",
+        "P056",
+        "P057",
+        "P058",
+        "P059",
+        "P060",
+        "P064",
+        "P073",
+        "P074",
+        "P075",
+        "P076",
+        "P077",
+        "P078",
+        "P079",
+        "P081",
+        "P082",
+        "P083",
+        "P084",
+        "P085",
+        "P086",
+        "P087",
+        "P088",
+        "P089",
+        "P090",
+        "P091",
+        "P092",
+        "P093",
+        "P094",
+        "P095",
+        "P096"
+      ]
+    },
+    "datacite_metadata": {
+      "status": "pending_ticket_67",
+      "reason": "52 historical 10.48550/arXiv DOI records returned Crossref 404; DataCite is the registration agency for arXiv DOIs.",
+      "source": "https://info.arxiv.org/help/doi.html",
+      "no_request_made_by_this_task": true
+    }
+  },
+  "summary": {
+    "source_count": 96,
+    "crossref_returned": 44,
+    "crossref_404": 52,
+    "crossref_doi_exact_matches": 44,
+    "crossref_title_exact_matches_html_normalized": 40,
+    "crossref_title_discrepancy_source_ids": [
+      "P022",
+      "P061",
+      "P067",
+      "P068"
+    ],
+    "crossref_relation_type_counts": {
+      "has-part": 5,
+      "has-preprint": 10,
+      "has-review": 32,
+      "is-part-of": 6,
+      "is-referenced-by": 6,
+      "references": 1
+    },
+    "distinct_known_preprint_aliases": 6,
+    "distinct_known_preprint_aliases_with_metadata": 6,
+    "arxiv_urls": 64,
+    "arxiv_metadata_rows_returned": 0,
+    "exact_current_batch_alias_or_title_matches": 0
+  },
+  "records": [
+    {
+      "source_id": "P001",
+      "doi": "10.1109/tits.2021.3082767",
+      "title": "Urban Air Mobility: History, Ecosystem, Market Potential, and Challenges",
+      "url": "https://doi.org/10.1109/tits.2021.3082767",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1109/tits.2021.3082767",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Urban Air Mobility: History, Ecosystem, Market Potential, and Challenges",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P002",
+      "doi": "10.48550/arXiv.2603.05581",
+      "title": "Spatiotemporal Heterogeneity of AI-Driven Traffic Flow Patterns and Land Use Interaction: A GeoAI-Based Analysis of Multimodal Urban Mobility",
+      "url": "https://arxiv.org/abs/2603.05581",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2603.05581"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2603.05581",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P003",
+      "doi": "10.48550/arXiv.2012.15267",
+      "title": "Similarity Classification of Public Transit Stations",
+      "url": "https://arxiv.org/abs/2012.15267",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2012.15267"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2012.15267",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P004",
+      "doi": "10.1109/tits.2020.3000761",
+      "title": "Deep Learning Architecture for Short-Term Passenger Flow Forecasting in Urban Rail Transit",
+      "url": "https://doi.org/10.1109/tits.2020.3000761",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1109/tits.2020.3000761",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Deep Learning Architecture for Short-Term Passenger Flow Forecasting in Urban Rail Transit",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P005",
+      "doi": "10.48550/arXiv.2109.03873",
+      "title": "Limitations of gravity models in predicting fine-scale spatial-temporal urban mobility networks",
+      "url": "https://arxiv.org/abs/2109.03873",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2109.03873"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2109.03873",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P006",
+      "doi": "10.1016/j.trb.2023.02.004",
+      "title": "Robust Path Recommendations During Public Transit Disruptions Under Demand Uncertainty",
+      "url": "https://arxiv.org/abs/2201.01437",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2201.01437"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1016/j.trb.2023.02.004",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Robust path recommendations during public transit disruptions under demand uncertainty",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2201.01437",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P007",
+      "doi": "10.48550/arXiv.2203.10301",
+      "title": "Exploring the impact of spatiotemporal granularity on the demand prediction of dynamic ride-hailing",
+      "url": "https://arxiv.org/abs/2203.10301",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2203.10301"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2203.10301",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P008",
+      "doi": "10.1007/978-3-030-17798-0_2",
+      "title": "Data-Driven Multi-step Demand Prediction for Ride-hailing Services Using Convolutional Neural Network",
+      "url": "https://arxiv.org/abs/1911.03441",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "1911.03441"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1007/978-3-030-17798-0_2",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Data-Driven Multi-step Demand Prediction for Ride-Hailing Services Using Convolutional Neural Network",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "is-part-of",
+          "identifier": "https://doi.org/10.1007/978-3-030-17798-0"
+        }
+      ],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "1911.03441",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P009",
+      "doi": "10.1007/s42421-021-00041-4",
+      "title": "Short term prediction of demand for ride hailing services: A deep learning approach",
+      "url": "https://arxiv.org/abs/2212.03956",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2212.03956"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1007/s42421-021-00041-4",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Short-Term Prediction of Demand for Ride-Hailing Services: A Deep Learning Approach",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2212.03956",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P010",
+      "doi": "10.1613/jair.1.12450",
+      "title": "Efficient Large-Scale Multi-Drone Delivery Using Transit Networks",
+      "url": "https://doi.org/10.1613/jair.1.12450",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1613/jair.1.12450",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Efficient Large-Scale Multi-Drone Delivery using Transit Networks",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P011",
+      "doi": "10.48550/arXiv.2508.04811",
+      "title": "HCRide: Harmonizing Passenger Fairness and Driver Preference for Human-Centered Ride-Hailing",
+      "url": "https://arxiv.org/abs/2508.04811",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2508.04811"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2508.04811",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P012",
+      "doi": "10.48550/arXiv.2009.01359",
+      "title": "Adaptive Reinforcement Learning Model for Simulation of Urban Mobility during Crises",
+      "url": "https://arxiv.org/abs/2009.01359",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2009.01359"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2009.01359",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P013",
+      "doi": "10.5194/wes-7-2271-2022",
+      "title": "Wind farm flow control: prospects and challenges",
+      "url": "https://doi.org/10.5194/wes-7-2271-2022",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.5194/wes-7-2271-2022",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Wind farm flow control: prospects and challenges",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/wes-2022-24"
+        },
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/wes-2022-24"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-AC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-AC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2022-24-AC1"
+        }
+      ],
+      "known_preprint_aliases": [
+        {
+          "doi": "10.5194/wes-2022-24",
+          "title": "Wind farm flow control: prospects and challenges",
+          "relationship": "has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Fwes-2022-24",
+          "checked_at": "2026-12-29"
+        }
+      ],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P014",
+      "doi": "10.5194/wes-7-53-2022",
+      "title": "A reference open-source controller for fixed and floating offshore wind turbines",
+      "url": "https://doi.org/10.5194/wes-7-53-2022",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.5194/wes-7-53-2022",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "A reference open-source controller for fixed and floating offshore wind turbines",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/wes-2021-19"
+        },
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/wes-2021-19"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2021-19-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2021-19-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2021-19-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2021-19-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2021-19-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/wes-2021-19-RC1"
+        },
+        {
+          "relation_type": "is-part-of",
+          "identifier": "10.5281/zenodo.5748043"
+        }
+      ],
+      "known_preprint_aliases": [
+        {
+          "doi": "10.5194/wes-2021-19",
+          "title": "A reference open-source controller for fixed and floating offshore wind turbines",
+          "relationship": "has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Fwes-2021-19",
+          "checked_at": "2026-12-29"
+        }
+      ],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P015",
+      "doi": "10.1038/s41586-023-06180-8",
+      "title": "Accelerating the energy transition towards photovoltaic and wind in China",
+      "url": "https://doi.org/10.1038/s41586-023-06180-8",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1038/s41586-023-06180-8",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Accelerating the energy transition towards photovoltaic and wind in China",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P016",
+      "doi": "10.1038/s41467-023-41107-x",
+      "title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources",
+      "url": "https://doi.org/10.1038/s41467-023-41107-x",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1038/s41467-023-41107-x",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.21203/rs.3.rs-2724691/v1"
+        }
+      ],
+      "known_preprint_aliases": [
+        {
+          "doi": "10.21203/rs.3.rs-2724691/v1",
+          "title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources",
+          "relationship": "has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.21203%2Frs.3.rs-2724691%2Fv1",
+          "checked_at": "2026-12-29"
+        }
+      ],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P017",
+      "doi": "10.1038/s41467-022-30747-0",
+      "title": "Cost increase in the electricity supply to achieve carbon neutrality in China",
+      "url": "https://doi.org/10.1038/s41467-022-30747-0",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1038/s41467-022-30747-0",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Cost increase in the electricity supply to achieve carbon neutrality in China",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.21203/rs.3.rs-783278/v1"
+        }
+      ],
+      "known_preprint_aliases": [
+        {
+          "doi": "10.21203/rs.3.rs-783278/v1",
+          "title": "Cost increments of electricity supply to achieve carbon neutrality in China",
+          "relationship": "has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.21203%2Frs.3.rs-783278%2Fv1",
+          "checked_at": "2026-12-29"
+        }
+      ],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P018",
+      "doi": "10.48550/arXiv.2609.06194",
+      "title": "Predicting Wind Turbine Power Using Machine Learning and Weather Forecasts",
+      "url": "https://arxiv.org/abs/2609.06194",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.06194"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2609.06194",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P019",
+      "doi": "10.48550/arXiv.2407.13320",
+      "title": "Deep Reinforcement Learning for Multi-Objective Optimization: Enhancing Wind Turbine Energy Generation while Mitigating Noise Emissions",
+      "url": "https://arxiv.org/abs/2407.13320",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2407.13320"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2407.13320",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P020",
+      "doi": "10.48550/arXiv.2601.06533",
+      "title": "Short-term electricity load forecasting with multi-frequency reconstruction diffusion",
+      "url": "https://arxiv.org/abs/2601.06533",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2601.06533"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2601.06533",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P021",
+      "doi": "10.48550/arXiv.2204.00411",
+      "title": "Synthetic Photovoltaic and Wind Power Forecasting Data",
+      "url": "https://arxiv.org/abs/2204.00411",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2204.00411"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2204.00411",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P022",
+      "doi": "10.1038/s41597-024-03427-5",
+      "title": "SDWPF: A Dataset for Spatial Dynamic Wind Power Forecasting Challenge at KDD Cup 2022",
+      "url": "https://arxiv.org/abs/2208.04360",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2208.04360"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1038/s41597-024-03427-5",
+      "crossref_doi_match": true,
+      "crossref_title_match": false,
+      "crossref_returned_title": "SDWPF: A Dataset for Spatial Dynamic Wind Power Forecasting over a Large Turbine Array",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "references",
+          "identifier": "10.6084/m9.figshare.24798654"
+        }
+      ],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2208.04360",
+      "identity_review_status": "doi_confirmed_title_discrepancy"
+    },
+    {
+      "source_id": "P023",
+      "doi": "10.1016/j.esr.2022.100864",
+      "title": "Novel application of Relief Algorithm in cascaded artificial neural network to predict wind speed for wind power resource assessment in India",
+      "url": "https://arxiv.org/abs/2401.14065",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2401.14065"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1016/j.esr.2022.100864",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Novel application of Relief Algorithm in cascaded artificial neural network to predict wind speed for wind power resource assessment in India",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2401.14065",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P024",
+      "doi": "10.1016/j.jclepro.2019.118573",
+      "title": "Application of a new information priority accumulated grey model with time power to predict short-term wind turbine capacity",
+      "url": "https://arxiv.org/abs/1910.08699",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "1910.08699"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1016/j.jclepro.2019.118573",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Application of a new information priority accumulated grey model with time power to predict short-term wind turbine capacity",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "1910.08699",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P025",
+      "doi": "10.1186/s40561-022-00192-z",
+      "title": "Educational data mining: prediction of students' academic performance using machine learning algorithms",
+      "url": "https://doi.org/10.1186/s40561-022-00192-z",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1186/s40561-022-00192-z",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Educational data mining: prediction of students' academic performance using machine learning algorithms",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P026",
+      "doi": "10.1007/s10639-021-10831-6",
+      "title": "Learning design to support student-AI collaboration: perspectives of leading teachers for AI in education",
+      "url": "https://doi.org/10.1007/s10639-021-10831-6",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1007/s10639-021-10831-6",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Learning design to support student-AI collaboration: perspectives of leading teachers for AI in education",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P027",
+      "doi": "10.1186/s40723-021-00081-x",
+      "title": "Storytelling in early childhood education: Time to go digital",
+      "url": "https://doi.org/10.1186/s40723-021-00081-x",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1186/s40723-021-00081-x",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Storytelling in early childhood education: Time to go digital",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P028",
+      "doi": "10.1186/s41239-023-00437-y",
+      "title": "Students' digital technology attitude, literacy and self-efficacy and their effect on online learning engagement",
+      "url": "https://doi.org/10.1186/s41239-023-00437-y",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1186/s41239-023-00437-y",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Students' digital technology attitude, literacy and self-efficacy and their effect on online learning engagement",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P029",
+      "doi": "10.1145/3340531.3412733",
+      "title": "Peer-inspired Student Performance Prediction in Interactive Online Question Pools with Graph Neural Network",
+      "url": "https://arxiv.org/abs/2008.01613",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2008.01613"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1145/3340531.3412733",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Peer-inspired Student Performance Prediction in Interactive Online Question Pools with Graph Neural Network",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2008.01613",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P030",
+      "doi": "10.48550/arXiv.2612.09120",
+      "title": "When Was the Design Decided? A Provenance Test for Human-Centred Learning Analytics",
+      "url": "https://arxiv.org/abs/2612.09120",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.09120"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2612.09120",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P031",
+      "doi": "10.48550/arXiv.2612.09276",
+      "title": "Is Generative AI Reshaping Research Topics? Evidence from Fifteen Years of Learning Analytics",
+      "url": "https://arxiv.org/abs/2612.09276",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.09276"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2612.09276",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P032",
+      "doi": "10.48550/arXiv.2101.11335",
+      "title": "On the Interpretability of Deep Learning Based Models for Knowledge Tracing",
+      "url": "https://arxiv.org/abs/2101.11335",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2101.11335"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2101.11335",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P033",
+      "doi": "10.48550/arXiv.2501.14256",
+      "title": "DKT2: Revisiting Applicable and Comprehensive Knowledge Tracing in Large-Scale Data",
+      "url": "https://arxiv.org/abs/2501.14256",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2501.14256"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2501.14256",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P034",
+      "doi": "10.48550/arXiv.1905.04201",
+      "title": "A survival model for course-course interactions in a Massive Open Online Course platform",
+      "url": "https://arxiv.org/abs/1905.04201",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "1905.04201"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "1905.04201",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P035",
+      "doi": "10.1111/bjet.13370",
+      "title": "Practical and ethical challenges of large language models in education: A systematic scoping review",
+      "url": "https://doi.org/10.1111/bjet.13370",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1111/bjet.13370",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Practical and ethical challenges of large language models in education: A systematic scoping review",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P036",
+      "doi": "10.48550/arXiv.2407.12153",
+      "title": "A Comparative Analysis of Student Performance Predictions in Online Courses using Heterogeneous Knowledge Graphs",
+      "url": "https://arxiv.org/abs/2407.12153",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2407.12153"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2407.12153",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P037",
+      "doi": "10.1080/1351847x.2020.1772335",
+      "title": "Fintech, financial inclusion and income inequality: a quantile regression approach",
+      "url": "https://doi.org/10.1080/1351847x.2020.1772335",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1080/1351847x.2020.1772335",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Fintech, financial inclusion and income inequality: a quantile regression approach",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P038",
+      "doi": "10.1257/aer.20171201",
+      "title": "Dominant Currency Paradigm",
+      "url": "https://doi.org/10.1257/aer.20171201",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1257/aer.20171201",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Dominant Currency Paradigm",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P039",
+      "doi": "10.48550/arXiv.2603.19288",
+      "title": "Joint Return and Risk Modeling with Deep Neural Networks for Portfolio Construction",
+      "url": "https://arxiv.org/abs/2603.19288",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2603.19288"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2603.19288",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P040",
+      "doi": "10.48550/arXiv.2611.39911",
+      "title": "Portfolio Optimisation with Causal Networks",
+      "url": "https://arxiv.org/abs/2611.39911",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.39911"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2611.39911",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P041",
+      "doi": "10.48550/arXiv.2605.17307",
+      "title": "Deep Reinforcement Learning Framework for Diversified Portfolio Management Across Global Equity Markets",
+      "url": "https://arxiv.org/abs/2605.17307",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2605.17307"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2605.17307",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P042",
+      "doi": "10.48550/arXiv.2606.27462",
+      "title": "Decision-Aware Evaluation of Covariance Estimators under Heavy Tails, with Application to Minimum-Variance Portfolios",
+      "url": "https://arxiv.org/abs/2606.27462",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2606.27462"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2606.27462",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P043",
+      "doi": "10.48550/arXiv.2607.03858",
+      "title": "A Spectral Generalisation of the Variance Ratio: Eigenstructure of Long-Horizon Portfolio Covariance and a Multi-Memory Factor Model of U.S. Equity Returns",
+      "url": "https://arxiv.org/abs/2607.03858",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2607.03858"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2607.03858",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P044",
+      "doi": "10.48550/arXiv.2410.01175",
+      "title": "Forecasting short-term inflation in Argentina with Random Forest Models",
+      "url": "https://arxiv.org/abs/2410.01175",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2410.01175"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2410.01175",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P045",
+      "doi": "10.48550/arXiv.2606.30040",
+      "title": "The Shape of Macroeconomic Beliefs",
+      "url": "https://arxiv.org/abs/2606.30040",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2606.30040"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2606.30040",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P046",
+      "doi": "10.48550/arXiv.2509.16115",
+      "title": "A Korean Macroeconomic Database for Data-Rich Policy Analysis and U.S.--Korea Dependence",
+      "url": "https://arxiv.org/abs/2509.16115",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2509.16115"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2509.16115",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P047",
+      "doi": "10.48550/arXiv.1910.11840",
+      "title": "Sparsity and Stability for Minimum-Variance Portfolios",
+      "url": "https://arxiv.org/abs/1910.11840",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "1910.11840"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "1910.11840",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P048",
+      "doi": "10.48550/arXiv.2610.36491",
+      "title": "Simple Portfolios that Deliver Consistent Decent Returns",
+      "url": "https://arxiv.org/abs/2610.36491",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2610.36491"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2610.36491",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P049",
+      "doi": "10.5194/essd-13-3907-2021",
+      "title": "The 30 m annual land cover dataset and its dynamics in China from 1990 to 2019",
+      "url": "https://doi.org/10.5194/essd-13-3907-2021",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.5194/essd-13-3907-2021",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "The 30 m annual land cover dataset and its dynamics in China from 1990 to 2019",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-part",
+          "identifier": "https://doi.org/10.5194/essd-13-3907-2021-supplement"
+        },
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/essd-2021-7"
+        },
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/essd-2021-7"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-AC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-AC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/essd-2021-7-AC1"
+        },
+        {
+          "relation_type": "is-part-of",
+          "identifier": "10.5281/zenodo.4417810"
+        },
+        {
+          "relation_type": "is-part-of",
+          "identifier": "10.6084/m9.figshare.11513178.v1"
+        },
+        {
+          "relation_type": "is-referenced-by",
+          "identifier": "10.1007/s43621-025-01410-7"
+        },
+        {
+          "relation_type": "is-referenced-by",
+          "identifier": "10.1007/s10980-025-02236-4"
+        },
+        {
+          "relation_type": "is-referenced-by",
+          "identifier": "10.1186/s13021-026-00443-3"
+        },
+        {
+          "relation_type": "is-referenced-by",
+          "identifier": "10.1038/s41598-025-34039-7"
+        },
+        {
+          "relation_type": "is-referenced-by",
+          "identifier": "10.1007/s44288-025-00285-5"
+        },
+        {
+          "relation_type": "is-referenced-by",
+          "identifier": "10.1007/s41748-026-01275-4"
+        }
+      ],
+      "known_preprint_aliases": [
+        {
+          "doi": "10.5194/essd-2021-7",
+          "title": "30 m annual land cover and its dynamics in China from 1990 to 2019",
+          "relationship": "has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Fessd-2021-7",
+          "checked_at": "2026-12-29"
+        }
+      ],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P050",
+      "doi": "10.5194/tc-14-3033-2020",
+      "title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century",
+      "url": "https://doi.org/10.5194/tc-14-3033-2020",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.5194/tc-14-3033-2020",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/tc-2019-324"
+        },
+        {
+          "relation_type": "has-preprint",
+          "identifier": "10.5194/tc-2019-324"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-RC2"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-AC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-RC1"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.5194/tc-2019-324-RC2"
+        },
+        {
+          "relation_type": "is-part-of",
+          "identifier": "10.5281/zenodo.3940766"
+        },
+        {
+          "relation_type": "is-part-of",
+          "identifier": "10.5281/zenodo.3940768"
+        }
+      ],
+      "known_preprint_aliases": [
+        {
+          "doi": "10.5194/tc-2019-324",
+          "title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century",
+          "relationship": "has-preprint",
+          "metadata_source_url": "https://api.crossref.org/works/10.5194%2Ftc-2019-324",
+          "checked_at": "2026-12-29"
+        }
+      ],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P051",
+      "doi": "10.1073/pnas.2024792118",
+      "title": "Global urban population exposure to extreme heat",
+      "url": "https://doi.org/10.1073/pnas.2024792118",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1073/pnas.2024792118",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Global urban population exposure to extreme heat",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P052",
+      "doi": "10.1029/2019jd032361",
+      "title": "An Updated Assessment of Near‐Surface Temperature Change From 1850: The HadCRUT5 Data Set",
+      "url": "https://doi.org/10.1029/2019jd032361",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1029/2019jd032361",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "An Updated Assessment of Near‐Surface Temperature Change From 1850: The HadCRUT5 Data Set",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-part",
+          "identifier": "10.5194/acp-23-9963-2023"
+        },
+        {
+          "relation_type": "has-part",
+          "identifier": "10.5194/acp-24-13371-2024"
+        },
+        {
+          "relation_type": "has-part",
+          "identifier": "10.5194/acp-24-11275-2024"
+        },
+        {
+          "relation_type": "has-part",
+          "identifier": "10.5194/esd-14-1165-2023"
+        }
+      ],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P053",
+      "doi": "10.1038/s41467-021-26768-w",
+      "title": "The role of urban trees in reducing land surface temperatures in European cities",
+      "url": "https://doi.org/10.1038/s41467-021-26768-w",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1038/s41467-021-26768-w",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "The role of urban trees in reducing land surface temperatures in European cities",
+      "crossref_relation_field_status": "present",
+      "relation_targets": [
+        {
+          "relation_type": "has-review",
+          "identifier": "10.32388/BVMH33"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.32388/A1KN3N"
+        },
+        {
+          "relation_type": "has-review",
+          "identifier": "10.32388/X4L0MU"
+        }
+      ],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P054",
+      "doi": "10.48550/arXiv.2611.25075",
+      "title": "Evaluation of machine-learning and deep-learning SPEI drought forecasts against persistence across timescales and lead times in Bangladesh",
+      "url": "https://arxiv.org/abs/2611.25075",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.25075"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2611.25075",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P055",
+      "doi": "10.1016/j.scitotenv.2020.143702",
+      "title": "Projected changes in the Iberian Peninsula drought characteristics",
+      "url": "https://arxiv.org/abs/2401.07104",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2401.07104"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1016/j.scitotenv.2020.143702",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Projected changes in the Iberian Peninsula drought characteristics",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2401.07104",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P056",
+      "doi": "10.1029/2023JD039920",
+      "title": "Changes in mesoscale convective system precipitation structures in response to a warming climate",
+      "url": "https://arxiv.org/abs/2406.10410",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2406.10410"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1029/2023jd039920",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Changes in Mesoscale Convective System Precipitation Structures in Response to a Warming Climate",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2406.10410",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P057",
+      "doi": "10.48550/arXiv.2409.09639",
+      "title": "GPC/m: Global Precipitation Climatology by Machine Learning; Quasi-global, Daily, and One Degree Spatial Resolution",
+      "url": "https://arxiv.org/abs/2409.09639",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2409.09639"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2409.09639",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P058",
+      "doi": "10.48550/arXiv.2412.16306",
+      "title": "Dependence of convective precipitation extremes on near-surface relative humidity",
+      "url": "https://arxiv.org/abs/2412.16306",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2412.16306"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2412.16306",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P059",
+      "doi": "10.1016/j.ocemod.2026.102782",
+      "title": "Deep Learning Weather Models for Subregional Ocean Forecasting: A Case Study on the Canary Current Upwelling System",
+      "url": "https://arxiv.org/abs/2505.24429",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.24429"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1016/j.ocemod.2026.102782",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Deep learning weather models for subregional ocean forecasting: A case study on the Canary current upwelling system",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2505.24429",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P060",
+      "doi": "10.48550/arXiv.2310.15871",
+      "title": "A strategy to compute convective timescales of the Indian monsoon with the WRF model",
+      "url": "https://arxiv.org/abs/2310.15871",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2310.15871"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2310.15871",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P061",
+      "doi": "10.1051/0004-6361/202038107",
+      "title": "The SPHERE infrared survey for exoplanets (SHINE): III. The demographics of young giant exoplanets below 300 au with SPHERE",
+      "url": "https://doi.org/10.1051/0004-6361/202038107",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1051/0004-6361/202038107",
+      "crossref_doi_match": true,
+      "crossref_title_match": false,
+      "crossref_returned_title": "The SPHERE infrared survey for exoplanets (SHINE)",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_discrepancy"
+    },
+    {
+      "source_id": "P062",
+      "doi": "10.3847/1538-4357/abbf58",
+      "title": "When Do Stalled Stars Resume Spinning Down? Advancing Gyrochronology with Ruprecht 147",
+      "url": "https://doi.org/10.3847/1538-4357/abbf58",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.3847/1538-4357/abbf58",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "When Do Stalled Stars Resume Spinning Down? Advancing Gyrochronology with Ruprecht 147",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P063",
+      "doi": "10.1051/0004-6361/202039767",
+      "title": "Six transiting planets and a chain of Laplace resonances in TOI-178",
+      "url": "https://doi.org/10.1051/0004-6361/202039767",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1051/0004-6361/202039767",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Six transiting planets and a chain of Laplace resonances in TOI-178",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P064",
+      "doi": "10.1051/0004-6361/201936049",
+      "title": "Beyond the exoplanet mass-radius relation",
+      "url": "https://arxiv.org/abs/1909.07392",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "1909.07392"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1051/0004-6361/201936049",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Beyond the exoplanet mass-radius relation",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "1909.07392",
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P065",
+      "doi": "10.3847/1538-3881/ab8237",
+      "title": "Evolution of the Radius Valley around Low-mass Stars from Kepler and K2",
+      "url": "https://doi.org/10.3847/1538-3881/ab8237",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.3847/1538-3881/ab8237",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Evolution of the Radius Valley around Low-mass Stars from Kepler and K2",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P066",
+      "doi": "10.1007/s10686-025-09985-9",
+      "title": "The PLATO mission",
+      "url": "https://doi.org/10.1007/s10686-025-09985-9",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1007/s10686-025-09985-9",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "The PLATO mission",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P067",
+      "doi": "10.1051/0004-6361/202142146",
+      "title": "Stellar and substellar companions from Gaia EDR3: Proper-motion anomaly and resolved common proper-motion pairs",
+      "url": "https://doi.org/10.1051/0004-6361/202142146",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1051/0004-6361/202142146",
+      "crossref_doi_match": true,
+      "crossref_title_match": false,
+      "crossref_returned_title": "Stellar and substellar companions from\n                    <i>Gaia</i>\n                    EDR3",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_discrepancy"
+    },
+    {
+      "source_id": "P068",
+      "doi": "10.1051/0004-6361/202245591",
+      "title": "Gaia Data Release 3: All-sky classification of 12.4 million variable sources into 25 classes",
+      "url": "https://doi.org/10.1051/0004-6361/202245591",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1051/0004-6361/202245591",
+      "crossref_doi_match": true,
+      "crossref_title_match": false,
+      "crossref_returned_title": "<i>Gaia</i>\n                    Data Release 3",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_discrepancy"
+    },
+    {
+      "source_id": "P069",
+      "doi": "10.1007/s10686-020-09679-4",
+      "title": "The CHEOPS mission",
+      "url": "https://doi.org/10.1007/s10686-020-09679-4",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1007/s10686-020-09679-4",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "The CHEOPS mission",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P070",
+      "doi": "10.1093/mnras/staa315",
+      "title": "Signatures of the core-powered mass-loss mechanism in the exoplanet population: dependence on stellar properties and observational predictions",
+      "url": "https://doi.org/10.1093/mnras/staa315",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1093/mnras/staa315",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Signatures of the core-powered mass-loss mechanism in the exoplanet population: dependence on stellar properties and observational predictions",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P071",
+      "doi": "10.1051/0004-6361/201936482",
+      "title": "Revisited mass-radius relations for exoplanets below 120 M ⊕",
+      "url": "https://doi.org/10.1051/0004-6361/201936482",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1051/0004-6361/201936482",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "Revisited mass-radius relations for exoplanets below 120\n                    <i>M</i>\n                    <sub>⊕</sub>",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P072",
+      "doi": "10.3847/1538-4357/ad2704",
+      "title": "ULTRASAT: A Wide-field Time-domain UV Space Telescope",
+      "url": "https://doi.org/10.3847/1538-4357/ad2704",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.3847/1538-4357/ad2704",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "ULTRASAT: A Wide-field Time-domain UV Space Telescope",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P073",
+      "doi": "10.48550/arXiv.2612.22387",
+      "title": "From Structural Distances to Metric Learning: A Conceptual Review of Architectural Floor Plan Retrieval Methods",
+      "url": "https://arxiv.org/abs/2612.22387",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2612.22387"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2612.22387",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P074",
+      "doi": "10.48550/arXiv.2609.19876",
+      "title": "SlugTrails: An Egocentric Benchmark for Floor Plan Localization in Large Buildings",
+      "url": "https://arxiv.org/abs/2609.19876",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.19876"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2609.19876",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P075",
+      "doi": "10.48550/arXiv.2611.33656",
+      "title": "Online Identification Can Replace a Floor-Plan Prior on Unseen Buildings",
+      "url": "https://arxiv.org/abs/2611.33656",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.33656"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2611.33656",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P076",
+      "doi": "10.48550/arXiv.2306.13333",
+      "title": "Energy Optimization for HVAC Systems in Multi-VAV Open Offices: A Deep Reinforcement Learning Approach",
+      "url": "https://arxiv.org/abs/2306.13333",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2306.13333"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2306.13333",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P077",
+      "doi": "10.48550/arXiv.2611.22144",
+      "title": "When does deep reinforcement learning pay off in HVAC supervisory control? Four small Modelica case studies trained directly on FMUs",
+      "url": "https://arxiv.org/abs/2611.22144",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.22144"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2611.22144",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P078",
+      "doi": "10.48550/arXiv.2208.09628",
+      "title": "Are You Comfortable Now: Deep Learning the Temporal Variation in Thermal Comfort in Winters",
+      "url": "https://arxiv.org/abs/2208.09628",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2208.09628"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2208.09628",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P079",
+      "doi": "10.48550/arXiv.2204.12380",
+      "title": "Multi-task Learning for Concurrent Prediction of Thermal Comfort, Sensation, and Preference",
+      "url": "https://arxiv.org/abs/2204.12380",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2204.12380"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2204.12380",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P080",
+      "doi": "10.1109/jiot.2020.2992117",
+      "title": "DeepComfort: Energy-Efficient Thermal Comfort Control in Buildings Via Reinforcement Learning",
+      "url": "https://doi.org/10.1109/jiot.2020.2992117",
+      "persistent_ids": [],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.1109/jiot.2020.2992117",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "DeepComfort: Energy-Efficient Thermal Comfort Control in Buildings Via Reinforcement Learning",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "not_applicable",
+      "arxiv_identifier": null,
+      "identity_review_status": "doi_confirmed_title_exact"
+    },
+    {
+      "source_id": "P081",
+      "doi": "10.48550/arXiv.2309.09073",
+      "title": "Enhancing personalised thermal comfort models with Active Learning for improved HVAC controls",
+      "url": "https://arxiv.org/abs/2309.09073",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2309.09073"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2309.09073",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P082",
+      "doi": "10.48550/arXiv.2206.14202",
+      "title": "Building Matters: Spatial Variability in Machine Learning Based Thermal Comfort Prediction in Winters",
+      "url": "https://arxiv.org/abs/2206.14202",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2206.14202"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2206.14202",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P083",
+      "doi": "10.48550/arXiv.2609.05314",
+      "title": "Large Language Models for HVAC Operations in Building Energy Systems: A Critical Review of Methods, Applications, and Deployment Readiness",
+      "url": "https://arxiv.org/abs/2609.05314",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.05314"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2609.05314",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P084",
+      "doi": "10.48550/arXiv.1905.10934",
+      "title": "HVAC Energy Cost Optimization for a Multi-zone Building via a Decentralized Approach",
+      "url": "https://arxiv.org/abs/1905.10934",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "1905.10934"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "1905.10934",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P085",
+      "doi": "10.48550/arXiv.2510.21544",
+      "title": "Quantum Similarity-Driven QUBO Framework for Multi-Period Supply Chain Allocation using Time-Multiplexed Coherent Ising Machines and Simulated Quantum Annealing",
+      "url": "https://arxiv.org/abs/2510.21544",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2510.21544"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2510.21544",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P086",
+      "doi": "10.48550/arXiv.2505.16319",
+      "title": "FreshRetailNet-50K: A Stockout-Annotated Censored Demand Dataset for Latent Demand Recovery and Forecasting in Fresh Retail",
+      "url": "https://arxiv.org/abs/2505.16319",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.16319"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2505.16319",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P087",
+      "doi": "10.48550/arXiv.2007.05278",
+      "title": "Product age based demand forecast model for fashion retail",
+      "url": "https://arxiv.org/abs/2007.05278",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2007.05278"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2007.05278",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P088",
+      "doi": "10.48550/arXiv.2510.12049",
+      "title": "Generative AI and Sales Productivity: Field Experiments in Online Retail",
+      "url": "https://arxiv.org/abs/2510.12049",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2510.12049"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2510.12049",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P089",
+      "doi": "10.48550/arXiv.2505.23421",
+      "title": "OTPTO: Joint Product Selection and Inventory Optimization in Fresh E-commerce Front-End Warehouses",
+      "url": "https://arxiv.org/abs/2505.23421",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2505.23421"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2505.23421",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P090",
+      "doi": "10.48550/arXiv.2602.04464",
+      "title": "Discounted Sales of Expiring Perishables: Challenges for Demand Forecasting in Grocery Retail Practice",
+      "url": "https://arxiv.org/abs/2602.04464",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2602.04464"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2602.04464",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P091",
+      "doi": "10.48550/arXiv.2609.13539",
+      "title": "Assortment Control Unlocks the Value of Dynamic Pricing in Mixed Last-Mile Delivery",
+      "url": "https://arxiv.org/abs/2609.13539",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2609.13539"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2609.13539",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P092",
+      "doi": "10.48550/arXiv.2412.00920",
+      "title": "Neural Network Approach to Demand Estimation and Dynamic Pricing in Retail",
+      "url": "https://arxiv.org/abs/2412.00920",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2412.00920"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2412.00920",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P093",
+      "doi": "10.48550/arXiv.2611.08840",
+      "title": "What Matters for LLM Persona Simulation: Signal Form in Cold-Start E-Commerce Advertising",
+      "url": "https://arxiv.org/abs/2611.08840",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2611.08840"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2611.08840",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P094",
+      "doi": "10.48550/arXiv.2608.07055",
+      "title": "Teacher Retains Full Tokens, Student Merges Efficiently: TM20K for E-Commerce Sequence Modeling in Ad Recommendation",
+      "url": "https://arxiv.org/abs/2608.07055",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2608.07055"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2608.07055",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P095",
+      "doi": "10.48550/arXiv.2607.13331",
+      "title": "Accuracy-Preserving Stability Regularization for Large-Scale Retail Demand Forecasting",
+      "url": "https://arxiv.org/abs/2607.13331",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2607.13331"
+        }
+      ],
+      "crossref_status": "http_404",
+      "crossref_returned_doi": null,
+      "crossref_doi_match": null,
+      "crossref_title_match": null,
+      "crossref_returned_title": null,
+      "crossref_relation_field_status": "not_available",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2607.13331",
+      "identity_review_status": "source_keys_present_arxiv_metadata_unresolved"
+    },
+    {
+      "source_id": "P096",
+      "doi": "10.18653/v1/2021.ecnlp-1.3",
+      "title": "ASR Adaptation for E-commerce Chatbots using Cross-Utterance Context and Multi-Task Language Modeling",
+      "url": "https://arxiv.org/abs/2106.09532",
+      "persistent_ids": [
+        {
+          "scheme": "arxiv",
+          "value": "2106.09532"
+        }
+      ],
+      "crossref_status": "returned",
+      "crossref_returned_doi": "10.18653/v1/2021.ecnlp-1.3",
+      "crossref_doi_match": true,
+      "crossref_title_match": true,
+      "crossref_returned_title": "ASR Adaptation for E-commerce Chatbots using Cross-Utterance Context and Multi-Task Language Modeling",
+      "crossref_relation_field_status": "absent_or_empty",
+      "relation_targets": [],
+      "known_preprint_aliases": [],
+      "arxiv_api_status": "unresolved_due_to_rate_limit",
+      "arxiv_identifier": "2106.09532",
+      "identity_review_status": "doi_confirmed_title_exact"
+    }
+  ]
+}
