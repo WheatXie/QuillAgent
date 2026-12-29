@@ -240,6 +240,7 @@ export type SlashItemIcon =
   | "project"
   | "team"
   | "memory"
+  | "timeline"
   | "skill"
   | "annotate"
   | "draw"
@@ -251,6 +252,7 @@ export type SlashItemAction =
   | { kind: "scope"; scope: ChatScope }
   | { kind: "toggle-team" }
   | { kind: "open-memory" }
+  | { kind: "open-timeline" }
   | { kind: "insert-skill"; name: string }
   | { kind: "open-skill-settings" }
   | { kind: "prefill"; prefix: string };
@@ -279,6 +281,10 @@ export interface SlashCatalogContext {
   team: boolean;
   memoryEnabled: boolean;
   memoryHasBrief: boolean;
+  /** 当前会话是否存在可打开的任务时间线记录 */
+  hasTimeline?: boolean;
+  /** 当前会话是否有进行中的运行 */
+  timelineRunning?: boolean;
   skills: readonly Skill[];
   skillsStatus: ProjectSkillsStatus;
 }
@@ -379,6 +385,33 @@ export function buildSlashItems(ctx: SlashCatalogContext): SlashCommandItem[] {
       active: ctx.memoryEnabled && ctx.memoryHasBrief,
       badge: !ctx.memoryEnabled ? "已暂停" : ctx.memoryHasBrief ? "有约定" : undefined,
       action: { kind: "open-memory" },
+    },
+    {
+      id: "capability-timeline",
+      command: "/timeline",
+      label: "任务时间线",
+      description: ctx.timelineRunning
+        ? "在独立浮窗查看当前进行中的逐步动作与耗时"
+        : ctx.hasTimeline
+          ? "打开最近一轮的独立任务时间线浮窗"
+          : "当前会话暂无可查看的任务时间线记录",
+      keywords: [
+        "timeline",
+        "trace",
+        "steps",
+        "log",
+        "时间线",
+        "任务时间线",
+        "过程",
+        "步骤",
+        "耗时",
+      ],
+      group: "capability",
+      icon: "timeline",
+      available: Boolean(ctx.hasTimeline || ctx.timelineRunning),
+      active: Boolean(ctx.timelineRunning),
+      badge: ctx.timelineRunning ? "进行中" : ctx.hasTimeline ? "浮窗" : "暂无记录",
+      action: { kind: "open-timeline" },
     },
   ];
 
