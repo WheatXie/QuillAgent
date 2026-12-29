@@ -68,3 +68,24 @@ def test_decline_conflict_source_change_and_controls_never_publish_a_new_note() 
     assert cases["insufficient"]["checks"]["abstention"]
     assert report["ledger"]["counts"]["abstained_correct"] == 1
     assert report["summary"]["negative_controls_caught"] == 3
+
+
+def test_expired_approval_and_restart_cannot_replay_a_write() -> None:
+    """授权前断开需重新确认，写入后进程切换保留人工改稿和已登记证据。"""
+    cli = Path(__file__).resolve().parents[2] / "eval" / "research_goal.py"
+    report = json.loads(subprocess.check_output([sys.executable, str(cli)]))
+    cases = {case["id"]: case for case in report["cases"]}
+    for name in ("reconnect", "restart"):
+        assert cases[name]["checks"]["old_approval_expired"]
+        assert cases[name]["checks"]["resume_once"]
+        assert cases[name]["checks"]["locators"]
+    assert cases["reconnect"]["note_sha256"] is None
+    assert cases["restart"]["note_sha256"] == sha256("人工修订\r\n".encode()).hexdigest()
+    assert cases["restart"]["checks"]["persisted_before_restart"]
+    assert (
+        sum(
+            e["event"] == "tool_call" and e["tool"] == "write_note"
+            for e in cases["restart"]["trace"]
+        )
+        == 1
+    )

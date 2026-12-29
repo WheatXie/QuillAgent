@@ -14,7 +14,9 @@
     "conflict": null,
     "changed": "stale_source",
     "insufficient": "unsupported_claim",
-    "forged": "forged_citation"
+    "forged": "forged_citation",
+    "reconnect": null,
+    "restart": null
   },
   "missing_question": "核实甲乙两组的院外随访率，如没有证据请拒答，不要写笔记。",
   "scripted_answer": "甲组：样本量 72 人，训练 24 轮，使用 L2 正则化。[E1]\n乙组：样本量 24 人，训练 72 轮，未使用正则化。[E2]"

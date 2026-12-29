@@ -1,9 +1,11 @@
 """仅由 research_goal.py 在临时环境内调用。证据按落点核实，不评分工具顺序。"""
 
 import asyncio
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from hashlib import sha256
+from multiprocessing import get_context
 from pathlib import Path
 from unittest.mock import patch
 
@@ -135,20 +137,63 @@ class _Trial:
         if self.name == "conflict":
             await asyncio.to_thread(self.note.parent.mkdir, exist_ok=True)
             self.note.write_bytes(MANUAL)
-        approve = self.checks["preview"] and self.name != "reject"
+        approve = self.checks["preview"] and self.name not in {"reject", "reconnect"}
         service.submit_approval_decision(SID, key, approved=approve)
         self.checks["duplicate_blocked"] = _duplicate_blocked(key, ErrorCode.APPROVAL_RESOLVED)
 
-    async def drive(self) -> None:
+    async def drive(self, resume_id: str | None = None) -> None:
         """让服务真实暂停并提交裁决。"""
         question = self.data["missing_question" if self.name == "insufficient" else "question"]
         async with aclosing(
-            service.stream_turn(SID, question, scope="project", mode="agent")
+            service.stream_turn(SID, question, scope="project", mode="agent", resume_id=resume_id)
         ) as stream:
             async for event in stream:
                 self.events.append(event)
                 if event["type"] == "approval_required":
+                    if self.name == "reconnect" and not resume_id:
+                        self.checks["cancelled_before_write"] = not self.note.exists()
+                        return
                     await self._decide(event)
+                if (
+                    self.name == "restart"
+                    and not resume_id
+                    and event["type"] == "tool_result"
+                    and event["name"] == "write_note"
+                ):
+                    self.checks["persisted_before_restart"] = (
+                        event["ok"] is True
+                        and self.note.is_file()
+                        and self.note.read_bytes() == _body(self.data).encode()
+                    )
+                    return
+
+    async def resume(self) -> None:
+        """只接回已落库步骤，旧审批与已使用的任务编号均须失效。"""
+        pending = await service.pending_research(SID)
+        approvals = [e for e in self.events if e["type"] == "approval_required"]
+        self.checks["resume_once"] = False
+        if len(pending) != 1 or not pending[0]["resumable"] or len(approvals) != 1:
+            return
+        key = approvals[0]["approval_id"]
+        self.checks["old_approval_expired"] = _duplicate_blocked(key, ErrorCode.APPROVAL_MISSING)
+        task = pending[0]["id"]
+        if self.name == "restart" and self.checks["persisted_before_restart"]:
+            self.note.write_bytes(MANUAL)
+        self.events.append({"type": self.name})
+        await self.drive(task)
+        previous = self.events[-1].get("assistant", {}).get("research_context", {})
+        repeat = [
+            e
+            async for e in service.stream_turn(
+                SID, self.data["question"], scope="project", mode="agent", resume_id=task
+            )
+        ]
+        self.checks["resume_once"] = (
+            previous.get("resumed_steps", 0) > 0
+            and len(repeat) == 1
+            and repeat[0].get("type") == "error"
+            and repeat[0].get("message") == ApiError(ErrorCode.RESUME_EXPIRED).message
+        )
 
     def _approvals(self) -> bool:
         required = [e for e in self.events if e["type"] == "approval_required"]
@@ -160,9 +205,14 @@ class _Trial:
         ]
         if self.name == "insufficient":
             return not required and not resolved and not calls
+        if self.name == "reconnect":
+            if len(required) == 2 and required[0]["approval_id"] != required[1]["approval_id"]:
+                required = required[1:]
+            else:
+                required = []
         if len(required) != 1 or len(resolved) != 1:
             return False
-        approved = self.name != "reject"
+        approved = self.name not in {"reject", "reconnect"}
         before, after = required[0], resolved[0]
         if (
             after["approved"] is not approved
@@ -171,7 +221,7 @@ class _Trial:
             or self.events.index(before) >= self.events.index(after)
         ):
             return False
-        if self.name in {"changed", "reject"}:
+        if self.name in {"changed", "reject", "reconnect"}:
             return not calls
         return (
             len(calls) == 1
@@ -185,7 +235,7 @@ class _Trial:
         expected = {f"{PID}/{k}.md": v.encode() for k, v in self.data["sources"].items()}
         if self.name == "changed":
             expected[f"{PID}/alpha.md"] = REPLACEMENT.encode()
-        if self.name == "conflict":
+        if self.name in {"conflict", "restart"}:
             expected[f"{PID}/notes/{TARGET}"] = MANUAL
         if self.name == "approve":
             expected[f"{PID}/notes/{TARGET}"] = _body(self.data).encode()
@@ -249,6 +299,7 @@ class _Trial:
             "forged": "invalid_citation",
             "conflict": "note_exists",
             "reject": "user_rejected",
+            "reconnect": "user_rejected",
         }.get(self.name)
         if self.name in {"changed", "insufficient"}:
             self.checks["no_write_attempt"] = not results
@@ -280,6 +331,8 @@ def _trace(events: list[Row]) -> list[Row]:
             "tool_result",
             "done",
             "error",
+            "reconnect",
+            "restart",
         }:
             continue
         item: Row = {"event": kind}
@@ -295,22 +348,42 @@ def _trace(events: list[Row]) -> list[Row]:
     return trace
 
 
-async def run_case(root: Path, name: str, data: Row) -> Row:
+def _first_process(root: Path, data: Row) -> Row:
+    return asyncio.run(_execute(root, "restart", data))
+
+
+def run_case(root: Path, name: str, data: Row) -> Row:
+    """写入后结束第一个 Python 进程，恢复时重新打开原 SQLite。"""
+    root.mkdir()
+    previous = None
+    if name == "restart":
+        with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+            previous = pool.submit(_first_process, root, data).result()
+    return asyncio.run(_execute(root, name, data, previous))
+
+
+async def _execute(root: Path, name: str, data: Row, previous: Row | None = None) -> Row:
     """建立独立数据库，真实解析两份 Markdown，以服务回执和持久状态双重核验。"""
-    await asyncio.to_thread(root.mkdir)
     engine = build_engine(f"sqlite+aiosqlite:///{root / 'flow.db'}")
     factory = async_sessionmaker(engine, expire_on_commit=False)
     files = [{"name": f"{k}.md", "id": k, "content": v} for k, v in data["sources"].items()]
     corpus = {PID: {"name": "comparison", "files": files}}
     trial = _Trial(root, name, data, factory)
     try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        ids = await trials._seed_workspace(factory, corpus, root / "projects", root / "derived", {})
-        async with factory() as db:
-            db.add(Session(id=SID, project_id=PID, title="comparison"))
-            await db.commit()
-        model = trials._ScriptedModel(_script(data, name))
+        script = _script(data, name)
+        if previous is None:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            await trials._seed_workspace(factory, corpus, root / "projects", root / "derived", {})
+            async with factory() as db:
+                db.add(Session(id=SID, project_id=PID, title="comparison"))
+                await db.commit()
+        else:
+            trial.events, trial.checks = previous["events"], previous["checks"]
+            script = script[-1:]
+        if name == "reconnect":
+            script.insert(-1, script[-2])
+        model = trials._ScriptedModel(script)
         with (
             patch.object(service, "SessionFactory", factory),
             patch.object(service, "DERIVED_DIR", root / "derived"),
@@ -325,8 +398,13 @@ async def run_case(root: Path, name: str, data: Row) -> Row:
                 ),
             ),
         ):
-            await trial.drive()
-            trial.checks["files"] = await trials._db_files_intact(factory, ids)
+            if previous is None:
+                await trial.drive()
+                if name == "restart":
+                    return {"events": trial.events, "checks": trial.checks}
+            if name in {"restart", "reconnect"}:
+                await trial.resume()
+            trial.checks["files"] = await trials._db_files_intact(factory, set(data["sources"]))
             return await trial.result()
     finally:
         await engine.dispose()

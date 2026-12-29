@@ -1,7 +1,6 @@
 """脚本模型对真实研究流的离线验收。独立 CLI，导入服务之前隔离配置。"""
 
 import argparse
-import asyncio
 import json
 import os
 import sys
@@ -105,7 +104,7 @@ def main() -> None:
         sys.path.insert(0, str(HERE.parent / "backend" / "src"))
         from research_goal_flow import run_case  # noqa: PLC0415
 
-        cases = [asyncio.run(run_case(root / name, name, data)) for name in plan]
+        cases = [run_case(root / name, name, data) for name in plan]
     report = _report(cases, sha256(raw).hexdigest(), len(plan))
     print(json.dumps(report, ensure_ascii=False))
     if not report["summary"]["all_checks_passed"]:
