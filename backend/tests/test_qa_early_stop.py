@@ -1,5 +1,6 @@
 """#69 从单次模拟执行到可移地复核，不接触 Docker、样本库或模型。"""
 
+import asyncio
 import json
 import subprocess
 import sys
@@ -290,3 +291,39 @@ def test_unknown_before_task(capsys: pytest.CaptureFixture[str], tmp_path: Path)
     stop = details["team-contrast"]["early_stop"]
     assert not stop["failed"] and not stop["completed"] and stop["earliest_stage"] is None
     assert "01.query" in stop["not_run"]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_approval_samples_same_draft_once(changed: bool) -> None:
+    """只读取一次拒绝后的草稿，保留响应、指纹关系和实际终态。"""
+    path = "/PRIVATE/draft"
+    code = 40918 if changed else 40917
+    body = {"approved": True, "fingerprint": "PRIVATE" if changed else "0" * 64}
+    request = repro.httpx.Request("POST", "http://local" + path + "/approve", json=body)
+    response = repro.httpx.Response(409, request=request, json={"code": code, "error": "PRIVATE"})
+    paper = Mock(path="/PRIVATE")
+    paper.api.post = AsyncMock(return_value=response)
+    paper.api.get = AsyncMock()
+    draft = Mock(id="draft", fingerprint="PRIVATE")
+    after = Mock(
+        id="draft",
+        fingerprint="PRIVATE",
+        stale=changed,
+        approved_at=None,
+        state="review",
+        result=None,
+    )
+    with patch.object(repro, "_report", return_value=after):
+        m = asyncio.run(repro._approval(paper, draft, body, code))
+    paper.api.post.assert_awaited_once_with(path + "/approve", json=body)
+    paper.api.get.assert_awaited_once_with(path)
+    assert m == {
+        "http_status": 409,
+        "service_code": code,
+        "repeat": 0,
+        "same_fingerprint": int(changed),
+        "stale": int(changed),
+        "approved": 0,
+        "review": 1,
+    }
+    assert "PRIVATE" not in json.dumps(m)

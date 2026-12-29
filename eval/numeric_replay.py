@@ -83,18 +83,25 @@ def _history(rows: list[dict[str, Any]], registry: _Registry) -> dict[str, objec
 def _controls(registry: _Registry) -> list[dict[str, object]]:
     cases = {key.split("-")[0]: case for key, case in registry.items()}
     rows = []
-    for qid, eid, sentence, expected in _PROBES:
+    for index, (qid, eid, sentence, expected) in enumerate(_PROBES, 1):
         answer = f"{sentence} [{eid}]"
         evidence = {eid: cases[qid][eid]}
         result = _state(answer, evidence)
+        checks = audit(answer, evidence)
         rows.append(
             {
                 "id": qid + "/" + eid,
                 "expected": expected,
                 "actual": result,
-                "values": len(audit(answer, evidence)),
+                "values": len(checks),
             }
         )
+        if expected == "review":
+            rows[-1]["audit"] = {
+                "probe": index,
+                "matched": sum(bool(check.matched) for check in checks),
+                "missing": sum(not check.matched for check in checks),
+            }
     return rows
 
 
