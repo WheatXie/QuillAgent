@@ -266,13 +266,19 @@ def concepts(*, live: bool) -> dict[str, Any]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--live", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--live", action="store_true")
+    mode.add_argument("--qa-stdout", action="store_true")
     args = parser.parse_args()
-    OUTPUT.mkdir(exist_ok=True, parents=True)
+    if not args.qa_stdout:
+        OUTPUT.mkdir(exist_ok=True, parents=True)
     semantic = concepts(live=args.live)
-    print({k: v for k, v in semantic.items() if k != "cases"}, flush=True)
+    if not args.qa_stdout:
+        print({k: v for k, v in semantic.items() if k != "cases"}, flush=True)
     editing = edits()
+    report = {"changes": editing, "meaning": semantic}
+    if args.qa_stdout:
+        print(json.dumps(report))
+        raise SystemExit(0)
     print({k: v for k, v in editing.items() if k != "details"})
-    (OUTPUT / "edits.json").write_text(
-        json.dumps({"changes": editing, "meaning": semantic}, indent=2) + "\n"
-    )
+    (OUTPUT / "edits.json").write_text(json.dumps(report, indent=2) + "\n")

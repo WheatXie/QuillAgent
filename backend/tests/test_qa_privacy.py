@@ -34,11 +34,9 @@ assert out == Path(sys.argv[1])
 Path("scratch-location").write_text(str(out))
 private = dict(zip(("key","question","answer","reasoning","arguments","config","paper"),sys.argv[2:]))
 private["paper"] *= 1000
-print(private)
 print(private, file=sys.stderr)
-(out / "hidden-answer").write_text(str(private))
-(out / "search-after.json").write_text(json.dumps(
-    dict(private, cold_ms=12, p50_ms=3, p95_ms=5)))
+print(json.dumps(dict(private, cold_ms=12, p50_ms=3, p95_ms=5)), flush=True)
+assert not list(out.iterdir())
 """
 
 
@@ -81,6 +79,34 @@ def test_success_projects_only_metrics_and_diagnostic_digests(tmp_path: Path) ->
             (),
             "nonzero_exit",
         ),
+        (
+            (sys.executable, "-c", CHILD + "os.kill(os.getpid(), 9)", "{artifact_dir}", *MARKERS),
+            (),
+            "nonzero_exit",
+        ),
+        (
+            (
+                sys.executable,
+                "-c",
+                CHILD + "raise RuntimeError(private)",
+                "{artifact_dir}",
+                *MARKERS,
+            ),
+            (),
+            "nonzero_exit",
+        ),
+        ((sys.executable, "-c", "print('  ')"), (), "report_missing"),
+        ((sys.executable, "-c", "print('{')"), (), "invalid_metrics"),
+        (
+            (sys.executable, "-c", """print('{"cold_ms":1,"cold_ms":2,"p50_ms":3,"p95_ms":4}')"""),
+            (),
+            "invalid_metrics",
+        ),
+        (
+            (sys.executable, "-c", CHILD + "print('truncated')", "{artifact_dir}", *MARKERS),
+            (),
+            "invalid_metrics",
+        ),
         ((MARKERS[5] + "/hidden-answer",), (), "launch_error"),
         ((sys.executable, "-c", "pass"), (MARKERS[5],), "missing_prerequisite"),
         ((sys.executable, "-c", "pass"), (), "report_missing"),
@@ -88,7 +114,7 @@ def test_success_projects_only_metrics_and_diagnostic_digests(tmp_path: Path) ->
             (
                 sys.executable,
                 "-c",
-                CHILD + '\n(out/"search-after.json").write_bytes(b"\\xff")',
+                CHILD + "sys.stdout.buffer.write(bytes([255]))",
                 "{artifact_dir}",
                 *MARKERS,
             ),
