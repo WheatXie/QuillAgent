@@ -113,6 +113,8 @@ def test_incremental_projection_and_readback() -> None:
                 "[E1]",
                 "file_id=paper",
                 "page=1",
+                "page_start=1 page_end=1",
+                "元数据（非入参）",
                 "hash=hash-abc",
                 "revision=3",
                 "1.27 kPa",
