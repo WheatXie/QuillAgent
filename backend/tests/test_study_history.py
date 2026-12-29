@@ -263,6 +263,23 @@ def test_review_copy_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         history.review_copy(nodes)
 
 
+def test_review_titles_are_statements(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """标题禁问句，题解可保留问题，陈述句不因相邻字符被误拦。"""
+    path = tmp_path / "review.json"
+    monkeypatch.setattr(history, "REVIEW", path)
+    quiz = {"a": {"question": "为什么分块？", "answer": "保留上下文。"}}
+
+    def review(title: str) -> dict:
+        path.write_text(json.dumps({"titles": {"a": title}, "quiz": quiz, "glossary": []}))
+        return history.review_copy([_node()])
+
+    for title in ("无论如何都需核验", "任何时候都保留原件"):
+        assert review(title)["quiz"] == quiz
+    for title in ("缓存？", "为什么分块", "结果如何核验", "选哪一种索引"):
+        with pytest.raises(ValueError, match="title"):
+            review(title)
+
+
 def test_append_and_recheck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """同协议追加只读取新登记，拒绝缺件、错版、旧登记路径漂移。"""
     records = history.snapshot()
