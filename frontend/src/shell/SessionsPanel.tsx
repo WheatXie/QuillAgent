@@ -15,6 +15,7 @@ import { RunArchive, useRunArchive } from "./useRunArchive";
 import { SteeringArchive, useArchivedSteering } from "./useArchivedSteering";
 import {
   send,
+  teamReceipt,
   type ChatMode,
   type ChatScope,
   type FileNode,
@@ -148,7 +149,7 @@ function seedOf(rows: Message[], modelId: string, files: FileNode[]): AiChatMess
       role: "assistant" as const,
       content: row.content,
       model: modelId,
-      team: row.research_context?.team,
+      team: teamReceipt(row),
       resumed: row.research_context?.resumed_steps !== undefined,
       refs: refChips(row.refs, files, paperId),
     };
@@ -234,11 +235,16 @@ export function SessionsPanel({
   const [visualResetForSelection, setVisualResetForSelection] = useState<string | null>(null);
 
   // 协作核对与记忆弹窗均绑定到当前会话/项目，切换时自然隔离，不跨项目残留
-  const scopeKey = session?.id ?? projectId;
+  const scopeKey =
+    projectId && (!session || session.project_id === projectId)
+      ? projectId + "/" + (session?.id ?? "")
+      : null;
   const [teamFor, setTeamFor] = useState<string | null>(null);
   const team = teamFor !== null && teamFor === scopeKey && chatMode === "agent";
   const [memoryOpenFor, setMemoryOpenFor] = useState<string | null>(null);
   const memoryOpen = memoryOpenFor !== null && memoryOpenFor === scopeKey;
+  if (memoryOpenFor && !memoryOpen) setMemoryOpenFor(null);
+  if (teamFor && teamFor !== scopeKey) setTeamFor(null);
 
   // 按项目隔离拉取真实 ProjectSkill，切项目后旧项目技能立即失效
   const [skillsState, setSkillsState] = useState<{
@@ -602,7 +608,7 @@ export function SessionsPanel({
         {team ? (
           <span className={styles.teamTag} role="status">
             <UsersRound size={11} strokeWidth={1.9} aria-hidden="true" />
-            <span>协作核对 · 下轮双助手核查</span>
+            <span>协作核对 · 下轮按需分工</span>
             <button
               type="button"
               className={styles.tagDismiss}
@@ -736,16 +742,23 @@ export function SessionsPanel({
         memoryEnabled={memoryEnabled}
       />
 
-      <ResearchMemory
-        key={scopeKey ?? "none"}
-        session={session}
-        messages={messages}
-        onSave={onSaveMemory}
-        open={memoryOpen}
-        onOpenChange={(next) => setMemoryOpenFor(next ? scopeKey : null)}
-        onReturnFocus={restoreComposerFocus}
-        hideTrigger
-      />
+      {projectId && scopeKey && (
+        <ResearchMemory
+          key={scopeKey}
+          projectId={projectId}
+          session={session}
+          files={files}
+          messages={memoryOpen ? messages.filter((row) => row.session_id === session?.id) : []}
+          onSave={onSaveMemory}
+          open={memoryOpen}
+          onClose={() => setMemoryOpenFor((current) => (current === scopeKey ? null : current))}
+          onReturnFocus={restoreComposerFocus}
+          onLocate={(target) => {
+            setMemoryOpenFor(null);
+            onRefSelect(target);
+          }}
+        />
+      )}
 
       <RunArchive.Provider value={archive}>
         <SteeringArchive.Provider value={steeringArchive}>

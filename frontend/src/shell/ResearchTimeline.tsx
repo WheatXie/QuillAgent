@@ -12,6 +12,7 @@ import {
 import { useReducedMotion } from "motion/react";
 import type { ResearchContext, ResearchRun, RunDetail } from "@/api";
 import { elapsed, explainStatus, recordedSteps, runHistory } from "./runTrace";
+import { TeamSummary } from "./TeamSummary";
 import { RunArchive } from "./useRunArchive";
 import { SteeringArchive } from "./useArchivedSteering";
 import { HistoricalSteeringSection } from "./InlineActivityStream";
@@ -83,25 +84,6 @@ function ToneIcon({ tone, reduced }: { tone: InlineTone; reduced: boolean }) {
   return <X size={13} strokeWidth={1.9} aria-hidden="true" />;
 }
 
-function CompactTeamWarning({ team }: { team: Team }) {
-  const labels = {
-    completed: "已完成",
-    failed: "失败",
-    timeout: "超时",
-    unverified: "未通过核验",
-    empty: "未找到依据",
-  };
-  const partial = team.evidence_scout !== "completed" || team.claim_reviewer !== "completed";
-  return (
-    <div className={s.teamInline} data-partial={partial || undefined}>
-      <span>
-        协作核对：找依据 {labels[team.evidence_scout]} · 查局限 {labels[team.claim_reviewer]} · 登记{" "}
-        {team.registered} 条依据
-      </span>
-    </div>
-  );
-}
-
 /** 回答流内的精简摘要卡：只留极短动作摘要、可读状态、受控依据和独立图标文字按钮，点击打开独立浮窗 */
 export function ResearchTimeline({
   sessionId,
@@ -153,7 +135,7 @@ export function ResearchTimeline({
 
   if (removed) return null;
   if (!run && calls.length === 0) {
-    return team ? <CompactTeamWarning team={team} /> : null;
+    return team ? <TeamSummary team={team} className={s.teamInline} /> : null;
   }
 
   const traceSteps = detail ? recordedSteps(detail, active ? clock : null) : [];
@@ -198,9 +180,6 @@ export function ResearchTimeline({
         }
       : null;
   const isOpen = isSameTimelineTarget(timeline?.activeTarget ?? null, candidateTarget);
-  const partialTeam =
-    team && (team.evidence_scout !== "completed" || team.claim_reviewer !== "completed");
-
   function openFloat() {
     if (!timeline || !candidateTarget) return;
     timeline.open(candidateTarget, openBtnRef.current);
@@ -246,7 +225,7 @@ export function ResearchTimeline({
         </button>
       </div>
 
-      {partialTeam && team ? <CompactTeamWarning team={team} /> : null}
+      {team ? <TeamSummary compact team={team} className={s.teamInline} /> : null}
     </div>
   );
 }

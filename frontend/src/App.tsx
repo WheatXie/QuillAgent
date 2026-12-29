@@ -4,6 +4,7 @@ import {
   ApiFailure,
   api,
   hasPayload,
+  teamReceipt,
   type BBox,
   type BlocksPayload,
   type ChatMode,
@@ -518,7 +519,7 @@ function Shell() {
             yield {
               type: "saved",
               assistantId: event.assistant.id,
-              team: event.assistant.research_context?.team,
+              team: teamReceipt(event.assistant),
               resumed: event.assistant.research_context?.resumed_steps !== undefined,
             };
             return;

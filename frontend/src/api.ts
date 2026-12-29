@@ -1,5 +1,7 @@
 /** 后端接口封装，字段与 backend/src/quill_agent/main.py 一致；解析产物见 backend/src/quill_agent/blocks.py。 */
 
+import { buildStreamTurnUrl, buildTurnRequestPayload } from "./shell/turnRequest.ts";
+
 /** 研究项目，磁盘上对应 data/projects/<id>/ */
 export interface Project {
   id: string;
@@ -178,9 +180,41 @@ export interface PausedResearch {
 
 type HelperResult = "completed" | "failed" | "timeout" | "unverified" | "empty";
 
+export interface TeamMeter {
+  limits: {
+    calls: number;
+    tools: number;
+    input_chars: number;
+    output_tokens: number;
+    seconds: number;
+  };
+  calls: number;
+  tools: number;
+  input_chars: number;
+  tokens: number | null;
+  outputs: (number | null)[];
+  elapsed_ms: number;
+  stop?: "budget" | "timeout";
+}
+
+export function teamReceipt({ research_context: context }: Message) {
+  return context?.team && context.turn_budget
+    ? { ...context.team, turn_budget: context.turn_budget }
+    : context?.team;
+}
+
 export interface ResearchContext {
+  turn_budget?: TeamMeter;
+  candidate_id?: string;
+  agreement_ids?: string[];
   file_revision?: number;
   team?: {
+    turn_budget?: TeamMeter;
+    strategy?: "single" | "parallel" | "dependent";
+    fallback?: "simple" | "budget" | "timeout" | "steering" | "unavailable" | "stale";
+    branches?: { role: string; status: HelperResult; meter: TeamMeter }[];
+    duplicates?: number;
+    conflicts?: number[][];
     evidence_scout: HelperResult;
     claim_reviewer: HelperResult;
     registered: number;
@@ -682,41 +716,10 @@ async function* streamTurnRequest(
   input: StreamTurnInput,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const payloadBody: Record<string, unknown> = { content: input.content };
-  if (input.effort) payloadBody.effort = input.effort;
-  if (input.resume_id) payloadBody.resume_id = input.resume_id;
-  if (input.show_reasoning !== undefined) payloadBody.show_reasoning = input.show_reasoning;
-  if (input.model) payloadBody.model = input.model;
-  if (input.file_id) payloadBody.file_id = input.file_id;
-  if (input.scope) payloadBody.scope = input.scope;
-  if (input.mode) payloadBody.mode = input.mode;
-  if (input.team && input.mode === "agent" && !input.resume_id) payloadBody.team = true;
-  if (input.active_file_id) payloadBody.active_file_id = input.active_file_id;
-  if (input.active_file_id && input.reading_context && input.mode !== "rag") {
-    const rc = input.reading_context;
-    const sanitizedContext: ReadingContextInput = {
-      ...(rc.source_hash ? { source_hash: rc.source_hash } : {}),
-      ...(rc.notes_version !== undefined ? { notes_version: rc.notes_version } : {}),
-      ...(rc.page !== undefined ? { page: rc.page } : {}),
-      ...(rc.selection ? { selection: rc.selection } : {}),
-      ...(rc.selected_ids?.length ? { selected_ids: rc.selected_ids } : {}),
-      ...(!input.resume_id && rc.visual?.allow_once ? { visual: rc.visual } : {}),
-    };
-    if (Object.keys(sanitizedContext).length > 0) {
-      payloadBody.reading_context = sanitizedContext;
-    }
-  }
-
-  const basePath = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
-  const params = new URLSearchParams();
-  if (input.resumable) params.set("resumable", "true");
-  if (input.trace) params.set("trace", "true");
-  if (input.activity) params.set("activity", "true");
-  const qs = params.toString();
-  const response = await fetch(qs ? `${basePath}?${qs}` : basePath, {
+  const response = await fetch(buildStreamTurnUrl(sessionId, input), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(payloadBody),
+    body: JSON.stringify(buildTurnRequestPayload(input)),
     signal,
   });
   if (!response.ok) throw await failureOf(response);
