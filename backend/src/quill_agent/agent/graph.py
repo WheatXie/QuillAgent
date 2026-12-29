@@ -305,6 +305,10 @@ _COMPUTE_FAILURES = {
 }
 
 
+def _file_count(out: ToolOutput) -> int:
+    return sum(1 for line in out.content.splitlines() if line.startswith("- file_id="))
+
+
 def _summarize_tool_result(name: str, out: ToolOutput) -> str:
     """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
     if not out.ok:
@@ -322,8 +326,7 @@ def _summarize_tool_result(name: str, out: ToolOutput) -> str:
         "write_note": "已写入笔记",
     }
     if name == "list_files":
-        count = sum(1 for line in out.content.splitlines() if line.startswith("- file_id="))
-        return f"共 {count} 篇文献"
+        return f"共 {_file_count(out)} 篇文献"
     return summary_map.get(name, "执行完成")
 
 
@@ -938,6 +941,18 @@ async def _execute_single_decision(
             "ok": out.ok,
             "summary": summary,
             "output": out.content[:TOOL_OUTPUT_PREVIEW_LIMIT],
+            "locations": [
+                {
+                    "evidence_id": eid,
+                    **{
+                        key: entry.source_locators[0].get(key)
+                        for key in ("file_id", "parse_revision", "page", "line_start", "line_end")
+                    },
+                }
+                for eid in evidence_ids
+                if (entry := registry.get(eid)) and entry.source_locators
+            ],
+            **({"file_count": _file_count(out)} if name == "list_files" and out.ok else {}),
             "evidence_ids": evidence_ids,
             "duration_ms": duration_ms,
             "error": out.error,

@@ -472,6 +472,14 @@ def test_agent_mode_multitool_sse_and_line_locators_persisted(
                 "search_project",
             ]
             assert "3.2x" in events[-2]["delta"]
+            location = next(
+                e for e in events if e["type"] == "tool_result" and e["name"] == "search_project"
+            )["locations"][0]
+            assert (location["file_id"], location["page"], location["evidence_id"]) == (
+                env.file_a_id,
+                1,
+                "E1",
+            )
 
             ref = events[-1]["assistant"]["refs"][0]
             assert (ref["file_id"], ref["block_id"], ref["page"]) == (env.file_a_id, "fa_sram", 1)
@@ -552,7 +560,6 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
             assert stream_resp.status_code == 200
             events = _parse_sse_text(stream_resp.text)
             assert [e["type"] for e in events] == [
-                "reasoning",
                 "approval_required",
                 "approval_resolved",
                 "tool_call",
@@ -560,10 +567,13 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
                 "text",
                 "done",
             ]
-            assert events[1]["approval_id"] == events[2]["approval_id"] == approval_id
-            assert events[1]["call_id"] == "py_1" and events[2]["approved"] is True
-            assert events[3]["name"] == "run_python" and events[4]["ok"] is True
-            assert "2.8" in events[4]["output"] and "2.8" in events[-1]["assistant"]["content"]
+            assert events[0]["approval_id"] == events[1]["approval_id"] == approval_id
+            assert len({e["call_id"] for e in events[:4]}) == 1 and events[1]["approved"] is True
+            assert "print" in events[0]["arguments"]["code"] and json.loads(
+                events[0]["arguments"]["data_json"]
+            ) == {"ratios": [3.2, 2.4]}
+            assert events[2]["name"] == "run_python" and events[3]["ok"] is True
+            assert "output" not in events[3] and "2.8" in events[-1]["assistant"]["content"]
             assert executed_tools == ["run_python"]
             assert (env.session_id, approval_id) not in service._PENDING_APPROVALS
         finally:
@@ -615,7 +625,10 @@ def test_agent_mode_approval_reject_skips_note_write_and_degrades_gracefully(
 
             resolved = next(e for e in events if e["type"] == "approval_resolved")
             tool_result = next(e for e in events if e["type"] == "tool_result")
-            assert resolved["approval_id"] == approval_id and resolved["call_id"] == "note_1"
+            assert (
+                resolved["approval_id"] == approval_id
+                and resolved["call_id"] == tool_result["call_id"]
+            )
             assert resolved["approved"] is False
             assert tool_result["ok"] is False and tool_result["error"] == "user_rejected"
             assert events[-1]["type"] == "done"
@@ -769,7 +782,7 @@ def test_agent_stream_cancel_cleans_pending_approval_and_provider_error_no_half_
                 _messages: Sequence[ToolChatMessage],
                 _tools: Sequence[ToolDefinition] | None,
             ) -> ToolCompletion:
-                raise ProviderError("上游连接重置")
+                raise ProviderError("上游连接重置 sk-PRIVATE_TEST")
 
             _patch_agent_model(monkeypatch, _ScriptedModel([boom_model]))
             transport = httpx.ASGITransport(app=app)
@@ -780,7 +793,9 @@ def test_agent_stream_cancel_cleans_pending_approval_and_provider_error_no_half_
                 )
             assert resp.status_code == 200
             events = _parse_sse_text(resp.text)
-            assert events == [{"type": "error", "message": "上游连接重置"}]
+            assert events == [
+                {"type": "error", "message": "回答未完成，请检查模型设置与网络连接后重试"}
+            ]
 
             async with env.session_factory() as db:
                 rows = (

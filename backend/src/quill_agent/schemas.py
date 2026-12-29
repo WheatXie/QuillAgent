@@ -4,10 +4,11 @@
 响应用 TypedDict 描述，FastAPI 按它做运行期校验，字段漏了会当场报错。
 """
 
+import re
 from datetime import UTC, datetime
-from typing import Literal, NotRequired, TypedDict, cast
+from typing import Annotated, Literal, NotRequired, TypedDict, cast
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, field_validator
 
 from .db.models import Dir, File, Message, Project, Session
 from .model_providers.settings import (
@@ -298,6 +299,25 @@ class SessionOut(TypedDict):
     updated_at: str
 
 
+_CREDENTIAL = re.compile(
+    r"""(?i)\b(?:sk-[\w-]{6,}|bearer\s+\S+|(?:api[_-]?key|password|access_token|secret)["']?\s*[:=]\s*\S+)"""
+)
+
+
+def contains_credential(value: str) -> bool:
+    """对仍需展示的引用短摘与审批预览，拦截常见凭据形态。"""
+    return bool(_CREDENTIAL.search(value))
+
+
+def evidence_labels(values: list[object]) -> list[str]:
+    """消息引用与实时工具进展只能关联本轮 E 编号。"""
+    return [x for x in values if isinstance(x, str) and re.fullmatch(r"E[1-9][0-9]{0,5}", x)]
+
+
+def _excerpt(value: str) -> str:
+    return "" if contains_credential(value) else value[:160]
+
+
 class MessageRef(TypedDict, total=False):
     """消息指向的一条来源。
 
@@ -313,9 +333,13 @@ class MessageRef(TypedDict, total=False):
     page: int
     line_start: int | None
     line_end: int | None
-    snippet: str
+    snippet: Annotated[str, AfterValidator(_excerpt)]
     locatable: bool
-    evidence_ids: list[str]
+    evidence_ids: Annotated[list[str], AfterValidator(evidence_labels)]
+
+
+message_refs = TypeAdapter(list[MessageRef])
+research_receipt = TypeAdapter(ResearchContext | None)
 
 
 class MessageOut(TypedDict):
@@ -364,7 +388,7 @@ class StreamTurn(CreateTurn):
     model: str | None = None
     effort: AnswerEffort = "balanced"
     resume_id: str | None = Field(default=None, min_length=1, max_length=32)
-    show_reasoning: bool = True
+    show_reasoning: bool = Field(default=False, deprecated=True)  # 兼容旧请求，不授予私有流权限
     team: bool = Field(default=False, strict=True)
 
 
@@ -523,8 +547,8 @@ def message_out(row: Message) -> MessageOut:
         "session_id": row.session_id,
         "role": row.role,
         "content": row.content,
-        "refs": list(row.refs or []),
-        "research_context": cast(ResearchContext | None, row.research_context),
+        "refs": message_refs.validate_python(row.refs or [], strict=True),
+        "research_context": research_receipt.validate_python(row.research_context, strict=True),
         "created_at": iso(row.created_at),
     }
 

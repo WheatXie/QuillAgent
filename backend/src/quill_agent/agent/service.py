@@ -431,7 +431,7 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             session_id=session_id,
             role="user",
             content=content,
-            refs=list(user_refs or []),
+            refs=schemas.message_refs.validate_python(list(user_refs or []), strict=True),
             created_at=now,
         )
         assistant = Message(
@@ -439,8 +439,10 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             session_id=session_id,
             role="assistant",
             content=reply,
-            refs=list(assistant_refs or []),
-            research_context=dict(research_context) if research_context else None,
+            refs=schemas.message_refs.validate_python(list(assistant_refs or []), strict=True),
+            research_context=schemas.research_receipt.validate_python(
+                research_context, strict=True
+            ),
             created_at=now + timedelta(microseconds=1),
         )
         if first_turn:
