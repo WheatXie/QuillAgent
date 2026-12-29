@@ -1,0 +1,100 @@
+"""只复核四套冻结归档，报告由原始离线 CLI 在内存中传递。"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "eval")]
+from qa_lib.case_registry import project_cases  # noqa: E402
+from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
+
+
+def _report(suite: str) -> bytes:
+    spec = EVAL_BY_ID[suite]
+    return subprocess.check_output(
+        [sys.executable, "-B", spec.script, *spec.args],
+        cwd=ROOT,
+        env={"PATH": os.defpath, "PYTHON_DOTENV_DISABLED": "1"},
+    )
+
+
+def _groups(suite: str) -> dict[str, Any]:
+    detail = project_cases(suite, _report(suite))
+    assert detail["reason"] is None
+    groups = detail["groups"]
+    assert all(g["ledger"]["run"]["source"] == "frozen_replay" for g in groups)
+    return {g["ledger"]["run"]["variant"]: g for g in groups}
+
+
+def test_q11_keeps_attempts_and_pending_cause() -> None:
+    """q11 的三次尝试保留原顺序与定位失败的待核项。"""
+    groups = _groups("agent-reliability")
+    assert len(groups) == 2
+    for version, passed, failed in (("c4ae3db", 22, [3]), ("208dbaa", 21, [1, 3])):
+        group = groups[f"reliability.{version}"]
+        run = group["ledger"]["run"]
+        assert run["scope"] == "eight-by-three"
+        assert run["version"] == version
+        assert run["comparability_key"] == "locator-or-abstain.v1"
+        assert group["grading_source"] == "local_execution"
+        s = group["summary"]
+        assert s["unique_cases"] == 8 and s["eligible"] == s["total_trials"] == 24
+        assert s["regular"]["passed"] == passed
+        assert s["counts"]["abstained_correct"] == 6
+        assert s["categories"] == {"UNKNOWN_PENDING": 24 - passed}
+        trials = [r for r in group["ledger"]["rows"] if r["task_id"] == "q11"]
+        assert sorted(r["attempt"] for r in trials if r["status"] == "failed") == failed
+        for row in trials:
+            if "failure" in row:
+                assert row["failure"]["earliest_stage"] == "locator"
+                assert row["failure"]["unknown_items"] == ["retrieval", "parse", "grading"]
+
+
+def test_reject_changed_or_absent_detail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """缺件和只有字节不一致都不能凭汇总补出明细。"""
+    suite = "agent-reliability"
+    report = _report(suite)
+    read = Path.read_bytes
+    target = ROOT / "eval/baselines/agent-reliability.v1.json"
+
+    def changed(path: Path) -> bytes:
+        if path == target:
+            return read(path) + b" "
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", changed)
+    detail = project_cases(suite, report)
+    assert not detail["groups"] and detail["reason"] == "fingerprint_mismatch"
+
+    def missing(path: Path) -> bytes:
+        if path == target:
+            raise FileNotFoundError
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", missing)
+    detail = project_cases(suite, report)
+    assert not detail["groups"] and detail["reason"] == "missing_resource"
+
+
+def test_forged_judgment_and_boolean_counts_are_rejected() -> None:
+    """报告的判据、归因或计数无法用自由字段或同值布尔替换。"""
+    suite = "agent-reliability"
+    raw = _report(suite)
+    for change in ("judgment", "boolean", "extra"):
+        report = json.loads(raw)
+        if change == "judgment":
+            report["before"]["by_task"]["q11"][2] = "pass"
+        elif change == "boolean":
+            assert report["before"]["forged"] == 0
+            report["before"]["forged"] = False
+        else:
+            report["failure"] = {"earliest_stage": "retrieval", "secret": "sk-test"}
+        detail = project_cases(suite, json.dumps(report).encode())
+        assert not detail["groups"] and detail["reason"] == "invalid_report"
+        assert "sk-test" not in str(detail)

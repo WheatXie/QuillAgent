@@ -137,15 +137,26 @@ def _reliability(out: Record) -> None:
     _pair(out, "reliability.c4ae3db", "reliability.208dbaa")
 
 
-def build_archive(*, memory: bool = False) -> Record:
-    """以独立台账保留每组执行来源、口径、切分和版本。"""
-    out: Record = {
+def _empty_archive() -> Record:
+    return {
         "schema_version": "historical-cases.v1",
         "intent": "historical_replay",
         "ledgers": {},
         "pairs": {},
         "summaries": {},
     }
+
+
+def build_frozen(suite: str) -> Record:
+    """仅复算指定历史套件，QA 不加载其他套件的数据或运行可选策略。"""
+    out = _empty_archive()
+    {"agent-reliability": _reliability}[suite](out)
+    return out
+
+
+def build_archive(*, memory: bool = False) -> Record:
+    """以独立台账保留每组执行来源、口径、切分和版本。"""
+    out = _empty_archive()
     _reliability(out)
     _transfer(out)
     _scifact(out)
