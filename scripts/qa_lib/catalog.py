@@ -100,6 +100,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_blocks.py",
             "backend/tests/test_parse.py",
             "backend/tests/test_parse_lifecycle.py",
+            "backend/tests/test_parse_queue.py",
             "backend/tests/test_merge.py",
             "backend/tests/test_chunking.py",
             "backend/tests/test_reading_doc.py",
@@ -121,6 +122,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_retrieval.py",
             "backend/tests/test_hybrid_retrieval.py",
             "backend/tests/test_retrieval_providers.py",
+            "backend/tests/test_arxiv.py",
             "backend/tests/test_search_cache.py",
             "backend/tests/test_draft_search.py",
             "backend/tests/test_agent_hybrid_qa.py",
@@ -184,7 +186,10 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         name="team",
         title="只读协作",
         description="只读研究子助手与父模型协作回归",
-        backend_tests=("backend/tests/test_research_team.py",),
+        backend_tests=(
+            "backend/tests/test_research_team.py",
+            "backend/tests/test_team_budget.py",
+        ),
         frontend_tests=(),
     ),
     ModuleSpec(
@@ -250,7 +255,10 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         name="skills",
         title="项目 Skill 指引",
         description="项目指引匹配、完整篇预算、导入校验与前端管理",
-        backend_tests=("backend/tests/test_project_skills.py",),
+        backend_tests=(
+            "backend/tests/test_project_skills.py",
+            "backend/tests/test_skill_choice93.py",
+        ),
         frontend_tests=("frontend/tests/skills.test.mjs",),
     ),
     ModuleSpec(
@@ -312,6 +320,8 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "eval/test_compression_paired.py",
             "eval/test_runtime36_protocol.py",
             "eval/test_memory53_panel.py",
+            "eval/test_memory_evolution56.py",
+            "eval/test_parse_quality91.py",
             "eval/test_formula_score.py",
             "eval/test_industry_score.py",
             "eval/test_memory_paired.py",
