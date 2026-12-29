@@ -535,10 +535,10 @@ def _focus162(before: Record, corrected: Record, summary: Record, *, hashes: Rec
 
 
 def _catalog165(  # noqa: PLR0913 each source remains independently registered and ordered
-    summary: Record, long_fixed: Record, long_minimal: Record,
-    short_minimal: Record, short_fixed: Record, *, hashes: Record,
+    summary: Record, list_fixed: Record, list_minimal: Record,
+    search_minimal: Record, search_fixed: Record, *, hashes: Record,
 ) -> Record:
-    return _catalog165_counts(summary, long_fixed, long_minimal, short_minimal, short_fixed, hashes=hashes)
+    return _catalog165_counts(summary, list_fixed, list_minimal, search_minimal, search_fixed, hashes=hashes)
 
 
 def _sandbox92(
@@ -1408,7 +1408,7 @@ OBSERVATIONS = {
                 "各臂 {cases} 题合计",
             ),
             (
-                {"long_pair": "较长题时长", "short_pair": "较短题时长"},
+                {"list_pair": "list_files 时长", "search_pair": "search_project 时长"},
                 "固定 5 项 {fixed_ms} ms → 精简 3 项 {minimal_ms} ms",
                 "仅记录本轮同题时长",
             ),

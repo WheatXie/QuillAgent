@@ -20,16 +20,26 @@ def _counts(values: Any) -> list[int]:
     return [_count(value) for value in values]
 
 
-def focus162(before: Record, corrected: Record, summary: Record, *, hashes: Record) -> Record:  # noqa: ARG001
+def _index(rows: list[Record], key: str) -> Record:
+    indexed = {row[key]: row for row in rows}
+    _need(len(indexed) == len(rows))
+    return indexed
+
+
+def focus162(before: Record, corrected: Record, summary: Record, *, hashes: Record) -> Record:  # noqa: ARG001, PLR0915
     """Recompute paired visibility and structural counts without retaining text."""
     _need(
         summary["protocol"] == "ctx160.pair.1"
         and summary["before"] == before["revision"]
         and summary["corrected"] == corrected["revision"]
     )
-    old = {row["code"]: row for row in before["rows"]}
-    new = {row["code"]: row for row in corrected["rows"]}
-    _need(set(old) == set(new) == {pair["id"] for pair in summary["pairs"]})
+    old = _index(before["rows"], "code")
+    new = _index(corrected["rows"], "code")
+    pair_ids = [pair["id"] for pair in summary["pairs"]]
+    _need(
+        len(pair_ids) == len(set(pair_ids)) == len(old) == len(new)
+        and set(old) == set(new) == set(pair_ids)
+    )
     changed = control = old_seen = new_seen = old_control = new_control = 0
     added: list[int] = []
     gates = {
@@ -67,8 +77,7 @@ def focus162(before: Record, corrected: Record, summary: Record, *, hashes: Reco
                 gates[phase][name] += value
     retrofit = summary["retrofit"]
     _need(type(retrofit["unmodified_state"]) is bool)
-    for rows in gates.values():
-        rows["cases"] = len(summary["pairs"])
+    gates = {phase: {**rows, "cases": len(summary["pairs"])} for phase, rows in gates.items()}
     return {
         "changed_cases": changed,
         "before_visible": old_seen,
@@ -90,10 +99,10 @@ def focus162(before: Record, corrected: Record, summary: Record, *, hashes: Reco
 
 def catalog165(  # noqa: PLR0913
     summary: Record,
-    long_fixed: Record,
-    long_minimal: Record,
-    short_minimal: Record,
-    short_fixed: Record,
+    list_fixed: Record,
+    list_minimal: Record,
+    search_minimal: Record,
+    search_fixed: Record,
     *,
     hashes: Record,
 ) -> Record:
@@ -105,16 +114,19 @@ def catalog165(  # noqa: PLR0913
             for name in ("L-F.json", "L-M.json", "S-M.json", "S-F.json")
         )
     )
-    fixed, minimal = (long_fixed, short_fixed), (long_minimal, short_minimal)
-    pairs = {"L": (long_fixed, long_minimal), "S": (short_fixed, short_minimal)}
+    fixed, minimal = (list_fixed, search_fixed), (list_minimal, search_minimal)
+    pairs = {"L": (list_fixed, list_minimal), "S": (search_fixed, search_minimal)}
     _need(summary["order"] == ["fixed5", "minimal3"])
+    _need(
+        len(summary["pairs"]) == len(pairs)
+        and {pair["case"] for pair in summary["pairs"]} == set(pairs)
+    )
     for row in (*fixed, *minimal):
         _need(type(row["matched"]) is bool)
         _count(row["executed"])
         _count(row["latency_ms"])
         _count(row["usage"]["prompt_tokens"])
         _count(row["usage"]["completion_tokens"])
-    _need(len(summary["pairs"]) == len(pairs))
     resolved = 0
     for pair in summary["pairs"]:
         f_row, m_row = pairs[pair["case"]]
@@ -146,12 +158,12 @@ def catalog165(  # noqa: PLR0913
         and _counts(summary["ok"]) == [values["fixed5"]["choices"], values["minimal3"]["choices"]]
     )
     return values | {
-        "long_pair": {
-            "fixed_ms": long_fixed["latency_ms"],
-            "minimal_ms": long_minimal["latency_ms"],
+        "list_pair": {
+            "fixed_ms": list_fixed["latency_ms"],
+            "minimal_ms": list_minimal["latency_ms"],
         },
-        "short_pair": {
-            "fixed_ms": short_fixed["latency_ms"],
-            "minimal_ms": short_minimal["latency_ms"],
+        "search_pair": {
+            "fixed_ms": search_fixed["latency_ms"],
+            "minimal_ms": search_minimal["latency_ms"],
         },
     }

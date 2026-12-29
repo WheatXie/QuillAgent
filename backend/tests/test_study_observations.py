@@ -503,8 +503,8 @@ def _catalog_fixture() -> tuple[dict, dict, dict, dict, dict, dict]:
             "usage": {"prompt_tokens": prompt, "completion_tokens": completion},
         }
 
-    long_fixed, long_minimal = item("L-F", 947, 35, 1629), item("L-M", 710, 35, 10935)
-    short_minimal, short_fixed = item("S-M", 712, 49, 3329), item("S-F", 949, 58, 2488)
+    list_fixed, list_minimal = item("L-F", 947, 35, 1629), item("L-M", 710, 35, 10935)
+    search_minimal, search_fixed = item("S-M", 712, 49, 3329), item("S-F", 949, 58, 2488)
     summary = {
         "protocol": "catalog_pair_1", "mode": "real_hy_synthetic_unexecuted",
         "order": ["fixed5", "minimal3"], "calls": 4, "planned": 4,
@@ -518,7 +518,7 @@ def _catalog_fixture() -> tuple[dict, dict, dict, dict, dict, dict]:
     }
     exp = OBSERVATIONS["catalog165-aac9184"]
     hashes = {f"eval/runs/{exp.batch}/{name}": "b" * 64 for name in exp.files}
-    return summary, long_fixed, long_minimal, short_minimal, short_fixed, hashes
+    return summary, list_fixed, list_minimal, search_minimal, search_fixed, hashes
 
 
 def test_focus_and_catalog_observations_recompute_numeric_projections() -> None:
@@ -544,13 +544,13 @@ def test_focus_and_catalog_observations_recompute_numeric_projections() -> None:
     catalog = _catalog165(*catalog_inputs[:-1], hashes=catalog_inputs[-1])
     assert (catalog["fixed5"]["choices"], catalog["minimal3"]["choices"]) == (2, 2)
     assert (catalog["fixed5"]["input"], catalog["minimal3"]["input"]) == (1896, 1422)
-    assert catalog["long_pair"]["minimal_ms"] > catalog["long_pair"]["fixed_ms"]
-    assert catalog["short_pair"]["minimal_ms"] > catalog["short_pair"]["fixed_ms"]
+    assert catalog["list_pair"] == {"fixed_ms": 1629, "minimal_ms": 10935}
+    assert catalog["search_pair"] == {"fixed_ms": 2488, "minimal_ms": 3329}
     assert all(type(value) is int for group in catalog.values() for value in group.values())
 
 
-def test_new_observation_projections_reject_bool_counts() -> None:
-    """A boolean cannot stand in for an integer observation."""
+def test_new_observation_projections_reject_bool_counts_and_duplicate_pairs() -> None:
+    """Reject boolean counts and duplicated pair identities."""
     before, corrected, summary, hashes = _focus_fixture()
     before["rows"][0]["checks"]["follow_up"] = True
     with pytest.raises(ValueError, match="binding"):
@@ -566,6 +566,16 @@ def test_new_observation_projections_reject_bool_counts() -> None:
     with pytest.raises(ValueError, match="binding"):
         _catalog165(*inputs[:-1], hashes=inputs[-1])
 
+    inputs = list(_catalog_fixture())
+    inputs[0]["pairs"][1]["case"] = "L"
+    with pytest.raises(ValueError, match="binding"):
+        _catalog165(*inputs[:-1], hashes=inputs[-1])
+
+    before, corrected, summary, hashes = _focus_fixture()
+    summary["pairs"][1]["id"] = summary["pairs"][0]["id"]
+    with pytest.raises(ValueError, match="binding"):
+        _focus162(before, corrected, summary, hashes=hashes)
+
 
 def test_new_observations_append_through_registered_paths(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -580,10 +590,10 @@ def test_new_observations_append_through_registered_paths(
     sources: dict[str, dict] = {}
     before, corrected, focus_summary, _ = _focus_fixture()
     sources[keys[0]] = {"before.json": before, "corrected.json": corrected, "summary.json": focus_summary}
-    catalog_summary, long_fixed, long_minimal, short_minimal, short_fixed, _ = _catalog_fixture()
+    catalog_summary, list_fixed, list_minimal, search_minimal, search_fixed, _ = _catalog_fixture()
     catalog_reports = {
-        "L-F.json": long_fixed, "L-M.json": long_minimal,
-        "S-M.json": short_minimal, "S-F.json": short_fixed,
+        "L-F.json": list_fixed, "L-M.json": list_minimal,
+        "S-M.json": search_minimal, "S-F.json": search_fixed,
     }
     catalog_summary["hashes"] = {
         name: hashlib.sha256(json.dumps(report).encode()).hexdigest()
