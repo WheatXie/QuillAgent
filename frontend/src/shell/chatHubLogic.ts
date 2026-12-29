@@ -8,6 +8,28 @@
  */
 import type { ChatMode, ChatScope } from "@/api";
 import type { Skill } from "./skillFile";
+import { stripVisualFromMeta } from "./readingContext.ts";
+
+/** 已提交的消息按落库顺序保留。重试仅移走同一条未保存的失败项，再排到末尾。 */
+export function appendChatTurn<T extends { id: string; version: { reply: { status: string } } }>(
+  thread: readonly T[],
+  next: T,
+): T[] {
+  return [
+    ...thread.filter((turn) => turn.id !== next.id || turn.version.reply.status !== "error"),
+    next,
+  ];
+}
+
+/** 重问只用原有快照。缺少阅读绑定时明确留空，不能借用当前页或再用一次性授权。 */
+export function reaskMeta(meta: unknown): Record<string, unknown> {
+  const original = stripVisualFromMeta(meta);
+  return {
+    fileId: null,
+    readingBinding: null,
+    ...(original && typeof original === "object" ? original : {}),
+  };
+}
 
 export interface TurnSnapshotMeta {
   /** 当前 API 检索锁定文件：全项目范围时为 null，避免把活动文件锁成单篇过滤 */

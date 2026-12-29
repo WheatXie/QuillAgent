@@ -383,7 +383,8 @@ function Shell() {
         if (activeBinding && turnScope === "file" && paperId && activeBinding.fileId !== paperId) {
           activeBinding = null;
         }
-        if (!activeBinding && snapshotMode !== "rag" && readingRef.current) {
+        // 重问时显式的 null 表示原问题没有阅读绑定，不能补入此刻打开的 PDF。
+        if (meta?.readingBinding === undefined && snapshotMode !== "rag" && readingRef.current) {
           const opened = readingRef.current;
           if (!isMarkdown(opened.name) && (!paperId || opened.id === paperId)) {
             activeBinding = {

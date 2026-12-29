@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  appendChatTurn,
   applyDraftPrefix,
   buildSlashItems,
   createTurnSnapshot,
@@ -11,6 +12,7 @@ import {
   parseSlashTrigger,
   promoteSessionDraft,
   readTurnMeta,
+  reaskMeta,
   resolveChatModel,
   resolveSlashKeyAction,
   selectedChatModel,
@@ -466,4 +468,48 @@ test("斜杠 /timeline 定位任务时间线，中英文匹配、状态徽标与
     text: "已有草稿内容",
     caret: 6,
   });
+});
+
+test("#138 编辑后重新提问追加到末尾，原回答、型号和来源不受新问题失败影响", () => {
+  const turn = (id, model, status = "done") => ({
+    id,
+    version: { prompt: "同文问题", reply: { model, status, refs: [id] } },
+  });
+  const old = [turn("a", "glm"), turn("b", "hy"), turn("c", "glm")];
+  const edited = turn("d", "hy", "thinking");
+  const next = appendChatTurn(old, edited);
+  edited.version.reply.status = "error";
+  assert.deepEqual(
+    next.map((row) => row.id),
+    ["a", "b", "c", "d"],
+  );
+  assert.deepEqual(next.slice(0, 3), old);
+  assert.equal(next[0], old[0]);
+  assert.equal(next[0].version.reply.model, "glm");
+  assert.deepEqual(next[0].version.reply.refs, ["a"]);
+});
+
+test("#138 重试移走原失败项，保留同文回答和其他错误，末尾再次重试不重复", () => {
+  const turn = (id, status) => ({ id, version: { prompt: "相同", reply: { status } } });
+  const old = [turn("a", "error"), turn("b", "done"), turn("c", "error")];
+  const failedAgain = appendChatTurn(old, turn("a", "error"));
+  assert.deepEqual(
+    failedAgain.map((row) => row.id),
+    ["b", "c", "a"],
+  );
+  const success = appendChatTurn(failedAgain, turn("a", "done"));
+  assert.deepEqual(success, [old[1], old[2], turn("a", "done")]);
+  assert.equal(old[0].version.reply.status, "error");
+});
+
+test("#138 重问不补当前 PDF，保留原文件和页码，单次图片授权不沿用", () => {
+  assert.deepEqual(reaskMeta({ fileId: null }), { fileId: null, readingBinding: null });
+  assert.deepEqual(reaskMeta({ fileId: "f" }), { fileId: "f", readingBinding: null });
+  const binding = { fileId: "f", page: 4, visualAllowOnce: true };
+  const snapshot = { fileId: null, scope: "project", mode: "agent", readingBinding: binding };
+  assert.deepEqual(reaskMeta(snapshot), {
+    ...snapshot,
+    readingBinding: { ...binding, visualAllowOnce: false },
+  });
+  assert.equal(binding.visualAllowOnce, true);
 });
