@@ -1024,6 +1024,16 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
     }
 
 
+def _search_queries(messages: Sequence[ToolChatMessage]) -> dict[str, str]:
+    """新旧断点共用消息中的请求，tool_trace 无须再保存一份原始参数。"""
+    return {
+        call["id"]: str(_safe_parse_json_object(call["function"]["arguments"]).get("query", ""))
+        for message in messages
+        for call in message.get("tool_calls") or []
+        if call["function"]["name"] == "search_project"
+    }
+
+
 def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     """节点 5：按阈值压缩早期超长工具输出并检查 max_steps 护栏，严禁改动 evidence_registry。"""
     messages, did_compress = compress_early_tool_messages(
@@ -1031,11 +1041,7 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
         compress_chars,
         question=state.get("question", ""),
         neighbor_chars=EXPANDED_NEIGHBOR_CHARS if state.get("expanded_context") else NEIGHBOR_CHARS,
-        queries={
-            call["call_id"]: str(call["arguments"].get("query", ""))
-            for call in state.get("tool_trace", [])
-            if call["name"] == "search_project"
-        },
+        queries=_search_queries(state.get("messages", [])),
     )
     compressed_count = int(state.get("compressed_count", 0)) + (1 if did_compress else 0)
     step_count = int(state.get("step_count", 0))
