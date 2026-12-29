@@ -49,7 +49,7 @@ PRIVATE = re.compile(
 )
 FRONTEND = re.compile(
     r"前端实现|前端组件|界面布局|页面布局|视觉设计|界面设计|点击按钮|点击右上|"
-    r"\b(?:frontend|css|jsx|tsx|react|vue|tailwind|dom|webkit|canvas)\b",
+    r"\b(?:frontend|css|jsx|tsx|react|vue|tailwind|dom|webkit|canvas|openui)\b",
     re.I,
 )
 
