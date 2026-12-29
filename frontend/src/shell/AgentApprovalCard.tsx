@@ -20,15 +20,31 @@ import {
   ChevronDown,
   CircleAlert,
   FilePen,
+  MapPin,
+  PenTool,
   RotateCcw,
   ShieldAlert,
   Terminal,
-  X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { ApiFailure, type NormalizedBox, type StudioPreview } from "@/api";
 import { CodeBlock } from "@/components/arc/code-block/code-block";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import { inkColor, type Ink } from "@/studio/ink";
+import {
+  describeStudioDiffText,
+  formatStepNumbers,
+  initialStepSelection,
+  isRetryableSelectionError,
+  linkedStepIndices,
+  normalizeAcceptedSteps,
+  resolveStudioApprovalOutcome,
+  studioOperationLabel,
+  studioShapeLabel,
+  supportsStepSelection,
+  toggleStepSelection,
+} from "./readingContext";
 import styles from "./AgentApprovalCard.module.css";
 
 export type AgentApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -39,13 +55,31 @@ export interface AgentApprovalItem {
   tool: string;
   arguments: Record<string, unknown>;
   reason: string;
+  preview?: StudioPreview;
+  previewUnsafe?: boolean;
+  /** 本轮实际提交或由服务端 approval_resolved 确认的 0 基采纳序号 */
+  acceptedSteps?: number[];
+  /** 同 call_id 对应的 tool_result，作为实际写入/采纳状态的唯一依据 */
+  result?: {
+    ok: boolean;
+    error?: string | null;
+    summary?: string;
+  };
   status: AgentApprovalStatus;
 }
 
 export interface AgentApprovalCardProps {
   approval: AgentApprovalItem;
-  onApprove: (approvalId: string) => Promise<void>;
+  fileName?: string;
+  onApprove: (approvalId: string, acceptedSteps?: number[]) => Promise<void>;
   onDeny: (approvalId: string) => Promise<void>;
+  onLocatePreview?: (target: {
+    fileId: string;
+    kind: "notes" | "draft";
+    page: number | null;
+    box?: NormalizedBox | null;
+  }) => void;
+  onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
 }
 
 type DecisionAction = "approve" | "deny";
@@ -173,14 +207,44 @@ function DecisionButton({
   );
 }
 
-function toolMeta(tool: string): {
+function toolMeta(
+  tool: string,
+  preview?: StudioPreview,
+  selection?: { enabled: boolean; selectedCount: number },
+): {
   title: string;
+  shortTitle: string;
   approveLabel: string;
   icon: ReactNode;
 } {
+  if (tool === "propose_studio") {
+    const isDraft = preview?.kind === "draft";
+    const count = preview?.steps.length ?? 0;
+    let approveLabel = count > 1 ? `采纳本组 ${count} 项` : "采纳本组改动";
+    if (selection?.enabled && count > 0) {
+      if (selection.selectedCount === 0) {
+        approveLabel = "请选择改动项";
+      } else if (selection.selectedCount === count) {
+        approveLabel = count > 1 ? `采纳全部 ${count} 项` : "采纳此项";
+      } else {
+        approveLabel = `采纳所选 ${selection.selectedCount}/${count} 项`;
+      }
+    }
+    return {
+      title: isDraft ? "编辑稿修改预演" : "批注与图示预演",
+      shortTitle: isDraft ? "编辑稿预演" : "批注预演",
+      approveLabel,
+      icon: isDraft ? (
+        <FilePen size={14} strokeWidth={1.75} aria-hidden="true" />
+      ) : (
+        <PenTool size={14} strokeWidth={1.75} aria-hidden="true" />
+      ),
+    };
+  }
   if (tool === "run_python") {
     return {
       title: "执行 Python 代码",
+      shortTitle: "执行 Python",
       approveLabel: "批准执行",
       icon: <Terminal size={14} strokeWidth={1.75} aria-hidden="true" />,
     };
@@ -188,21 +252,32 @@ function toolMeta(tool: string): {
   if (tool === "write_note") {
     return {
       title: "写入项目笔记",
+      shortTitle: "写入笔记",
       approveLabel: "批准写入",
       icon: <FilePen size={14} strokeWidth={1.75} aria-hidden="true" />,
     };
   }
   return {
     title: `执行工具 ${tool}`,
+    shortTitle: tool,
     approveLabel: "批准执行",
     icon: <ShieldAlert size={14} strokeWidth={1.75} aria-hidden="true" />,
   };
 }
 
-function statusTagMeta(status: AgentApprovalStatus): {
-  tone: "warning" | "success" | "neutral";
+function statusTagMeta(
+  status: AgentApprovalStatus,
+  studioOutcome?: ReturnType<typeof resolveStudioApprovalOutcome>,
+): {
+  tone: "warning" | "success" | "danger" | "neutral";
   label: string;
 } {
+  if (studioOutcome) {
+    if (studioOutcome.tone === "success") return { tone: "success", label: studioOutcome.badge };
+    if (studioOutcome.tone === "danger") return { tone: "danger", label: studioOutcome.badge };
+    if (studioOutcome.tone === "neutral") return { tone: "neutral", label: studioOutcome.badge };
+    return { tone: "warning", label: studioOutcome.badge };
+  }
   switch (status) {
     case "pending":
       return { tone: "warning", label: "需确认" };
@@ -223,7 +298,27 @@ function stringArg(args: Record<string, unknown>, keys: string[]): string {
   return "";
 }
 
-function payloadTargetSummary(tool: string, args: Record<string, unknown>): string {
+function settledHeadline(
+  tool: string,
+  args: Record<string, unknown>,
+  shortTitle: string,
+  preview?: StudioPreview,
+  acceptedSteps?: readonly number[],
+  resultOk?: boolean,
+): string {
+  if (tool === "propose_studio") {
+    if (!preview) return shortTitle;
+    const total = preview.steps.length;
+    if (
+      resultOk === true &&
+      acceptedSteps &&
+      acceptedSteps.length > 0 &&
+      acceptedSteps.length < total
+    ) {
+      return `${shortTitle} · ${formatStepNumbers(acceptedSteps)} (${acceptedSteps.length}/${total})`;
+    }
+    return `${shortTitle} · ${total} 项`;
+  }
   if (tool === "run_python") {
     const code = stringArg(args, ["code", "script", "source"]);
     const lines = code ? code.split("\n").length : 0;
@@ -234,7 +329,7 @@ function payloadTargetSummary(tool: string, args: Record<string, unknown>): stri
     return rawName.startsWith("notes/") ? rawName : `notes/${rawName}`;
   }
   const keys = Object.keys(args);
-  return keys.length > 0 ? `参数 · ${keys.length} 项` : "查看详情";
+  return keys.length > 0 ? `${shortTitle} · ${keys.length} 项` : shortTitle;
 }
 
 function formatDataPreview(value: unknown): string | null {
@@ -361,6 +456,244 @@ function NotePayload({ args }: { args: Record<string, unknown> }) {
   );
 }
 
+function StudioPreviewPayload({
+  preview,
+  unsafe,
+  expired,
+  isPending,
+  approvalStatus,
+  result,
+  fileName,
+  canSelectSteps,
+  selectedSteps,
+  acceptedSteps,
+  receiptText,
+  selectionDisabled,
+  onToggleStep,
+  onSelectAllSteps,
+  onClearAllSteps,
+  onLocatePreview,
+}: {
+  preview?: StudioPreview;
+  unsafe?: boolean;
+  expired: boolean;
+  isPending: boolean;
+  approvalStatus: AgentApprovalStatus;
+  result?: AgentApprovalItem["result"];
+  fileName?: string;
+  canSelectSteps: boolean;
+  selectedSteps: readonly number[];
+  acceptedSteps?: readonly number[];
+  receiptText?: string;
+  selectionDisabled: boolean;
+  onToggleStep: (index: number) => void;
+  onSelectAllSteps: () => void;
+  onClearAllSteps: () => void;
+  onLocatePreview?: AgentApprovalCardProps["onLocatePreview"];
+}) {
+  const [inspectedIndex, setInspectedIndex] = useState<number | null>(null);
+
+  if (unsafe || !preview) {
+    return (
+      <div className={styles.studioUnsafe} role="alert">
+        无法安全展示预演差异，已拦截确认；原件与已有批注保持不变。
+      </div>
+    );
+  }
+
+  const kindLabel = preview.kind === "draft" ? "编辑稿" : "批注图层";
+  const total = preview.steps.length;
+  const selectedSet = new Set(selectedSteps);
+  const settledAcceptedSet = new Set(
+    acceptedSteps && acceptedSteps.length > 0
+      ? acceptedSteps
+      : preview.steps.map((_, index) => index),
+  );
+  const allSelected = selectedSteps.length === total;
+
+  return (
+    <div className={styles.studioBox}>
+      {!isPending && receiptText ? (
+        <div className={styles.studioReceipt} role="status">
+          <span className={styles.studioReceiptLead}>回执</span>
+          <span>{receiptText}</span>
+        </div>
+      ) : null}
+
+      <div className={styles.studioMeta}>
+        <span className={styles.studioKind}>{kindLabel}</span>
+        {fileName ? (
+          <span className={styles.studioFile} title={fileName}>
+            {fileName}
+          </span>
+        ) : null}
+        <span className={styles.studioVersion}>基准 v{preview.version}</span>
+        <span className={styles.studioCount}>
+          {isPending && canSelectSteps
+            ? `已选 ${selectedSteps.length}/${total} 项`
+            : `共 ${total} 项`}
+        </span>
+        {expired ? <span className={styles.studioExpired}>已过期</span> : null}
+        {isPending && canSelectSteps && total > 1 ? (
+          <button
+            type="button"
+            className={styles.studioSelectAllBtn}
+            disabled={selectionDisabled}
+            onClick={() => (allSelected ? onClearAllSteps() : onSelectAllSteps())}
+          >
+            {allSelected ? "取消全选" : "全选"}
+          </button>
+        ) : null}
+      </div>
+
+      <ol className={styles.studioSteps} aria-label="预演改动明细">
+        {preview.steps.map((step, index) => {
+          const opLabel = studioOperationLabel(step.operation);
+          const shapeLabel = studioShapeLabel(step.shape);
+          const beforeText = describeStudioDiffText(step, step.before);
+          const afterText = describeStudioDiffText(step, step.after);
+          const locationText =
+            step.page !== null
+              ? `第 ${step.page} 页`
+              : preview.kind === "draft"
+                ? "编辑稿"
+                : "当前页";
+          const members = canSelectSteps ? linkedStepIndices(preview.steps, index) : [index];
+          const isLinked = canSelectSteps && members.length > 1;
+          const isChecked = canSelectSteps ? selectedSet.has(index) : true;
+          const isInspected = inspectedIndex === index;
+
+          let settledTag: { label: string; tone: "success" | "muted" | "warning" } | null = null;
+          if (!isPending) {
+            if (result?.ok === true) {
+              settledTag = settledAcceptedSet.has(index)
+                ? { label: "已采纳", tone: "success" }
+                : { label: "未采纳", tone: "muted" };
+            } else if (approvalStatus === "approved" && !result) {
+              settledTag = settledAcceptedSet.has(index)
+                ? { label: "待回执", tone: "warning" }
+                : { label: "未选择", tone: "muted" };
+            } else {
+              settledTag = { label: "未采纳", tone: "muted" };
+            }
+          }
+
+          const mutedRow = isPending ? canSelectSteps && !isChecked : settledTag?.tone === "muted";
+
+          return (
+            <li
+              key={`${preview.proposal_id}-${index}`}
+              className={styles.studioStep}
+              data-muted={mutedRow || undefined}
+              data-inspected={isInspected || undefined}
+            >
+              <div className={styles.studioStepHead}>
+                <div className={styles.studioStepLead}>
+                  {isPending && canSelectSteps ? (
+                    <input
+                      type="checkbox"
+                      className={styles.studioCheckbox}
+                      checked={isChecked}
+                      disabled={selectionDisabled}
+                      aria-label={`选择第 ${index + 1} 项：${opLabel}`}
+                      onChange={() => onToggleStep(index)}
+                    />
+                  ) : null}
+
+                  <button
+                    type="button"
+                    className={styles.studioInspectBtn}
+                    aria-expanded={isInspected}
+                    title="点击查看前后差异对比"
+                    onClick={() =>
+                      setInspectedIndex((current) => (current === index ? null : index))
+                    }
+                  >
+                    <span className={styles.studioIndex}>#{index + 1}</span>
+                    {step.ink ? (
+                      <span
+                        className={styles.studioInkDot}
+                        style={{ background: inkColor(step.ink as Ink) }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className={styles.studioOpText}>{opLabel}</span>
+                    {shapeLabel ? <span className={styles.studioShape}>{shapeLabel}</span> : null}
+                  </button>
+                </div>
+
+                <div className={styles.studioStepRight}>
+                  {settledTag ? (
+                    <span className={styles.studioStepBadge} data-tone={settledTag.tone}>
+                      {settledTag.label}
+                    </span>
+                  ) : null}
+
+                  {onLocatePreview ? (
+                    <button
+                      type="button"
+                      className={styles.studioLocateBtn}
+                      title={`定位到${locationText}`}
+                      onClick={() =>
+                        onLocatePreview({
+                          fileId: preview.file_id,
+                          kind: preview.kind,
+                          page: step.page,
+                          box: step.box,
+                        })
+                      }
+                    >
+                      <MapPin size={11} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{locationText}</span>
+                    </button>
+                  ) : (
+                    <span className={styles.studioPlace}>{locationText}</span>
+                  )}
+                </div>
+              </div>
+
+              {isLinked ? (
+                <div
+                  className={styles.studioLinkHint}
+                  title="涉及同一对象或关联段落，勾选或取消时会整组联动"
+                >
+                  关联组 · 与{formatStepNumbers(members)}联选
+                </div>
+              ) : null}
+
+              {beforeText ? (
+                <div
+                  className={styles.studioDiffRow}
+                  data-side="before"
+                  data-expanded={isInspected || undefined}
+                >
+                  <span className={styles.studioDiffLabel}>原</span>
+                  <span className={styles.studioDiffText}>{beforeText}</span>
+                </div>
+              ) : isInspected ? (
+                <div className={styles.studioDiffRow} data-side="before" data-expanded="true">
+                  <span className={styles.studioDiffLabel}>原</span>
+                  <span className={styles.studioDiffEmpty}>无（新增内容）</span>
+                </div>
+              ) : null}
+              {afterText ? (
+                <div
+                  className={styles.studioDiffRow}
+                  data-side="after"
+                  data-expanded={isInspected || undefined}
+                >
+                  <span className={styles.studioDiffLabel}>{beforeText ? "改为" : "新增"}</span>
+                  <span className={styles.studioDiffText}>{afterText}</span>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function GenericPayload({ args }: { args: Record<string, unknown> }) {
   const formatted = JSON.stringify(args, null, 2) ?? "{}";
   return (
@@ -370,35 +703,138 @@ function GenericPayload({ args }: { args: Record<string, unknown> }) {
   );
 }
 
-export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApprovalCardProps) {
+export function AgentApprovalCard({
+  approval,
+  fileName,
+  onApprove,
+  onDeny,
+  onLocatePreview,
+  onReloadStudioLayer,
+}: AgentApprovalCardProps) {
   const reduced = useReducedMotion() ?? false;
   const titleId = useId();
   const payloadId = useId();
   const [submission, setSubmission] = useState<SubmissionState>({ phase: "idle" });
-  /** 已落定（批准/拒绝/停止）后默认收束请求详情，用户随时可一键展开核查原始请求 */
+  const [staleSubmission, setStaleSubmission] = useState(false);
+  /** 已落定（批准/拒绝/停止）后默认收束请求详情，用户随时可一键展开核查原始请求与回执 */
   const [settledExpanded, setSettledExpanded] = useState(false);
   const inFlightRef = useRef(false);
 
-  const meta = toolMeta(approval.tool);
-  const tag = statusTagMeta(approval.status);
+  const isStudio = approval.tool === "propose_studio";
+  const preview = approval.preview;
+  const proposalKey = preview?.proposal_id ?? approval.approvalId;
+  const previewSteps = preview?.steps ?? [];
+  const canSelectSteps = isStudio && Boolean(preview) && supportsStepSelection(previewSteps);
+
+  const [selectionState, setSelectionState] = useState<{
+    key: string;
+    steps: number[];
+  }>(() => ({
+    key: proposalKey,
+    steps: initialStepSelection(previewSteps),
+  }));
+  const selectedSteps =
+    selectionState.key === proposalKey ? selectionState.steps : initialStepSelection(previewSteps);
+
+  const expiresMs = preview ? Date.parse(preview.expires_at) : Number.NaN;
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const isPending = approval.status === "pending";
+
+  useEffect(() => {
+    if (!isStudio || !isPending || !Number.isFinite(expiresMs)) return;
+    if (expiresMs <= Date.now()) return;
+    const delay = Math.min(30_000, Math.max(250, expiresMs - Date.now() + 50));
+    const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [isStudio, isPending, expiresMs, nowMs]);
+
+  const expired = isStudio && isPending && Number.isFinite(expiresMs) && expiresMs <= nowMs;
+  const studioOutcome = isStudio
+    ? resolveStudioApprovalOutcome({
+        status: approval.status,
+        expired: expired || staleSubmission,
+        result: approval.result,
+        acceptedSteps: approval.acceptedSteps,
+        totalSteps: previewSteps.length || undefined,
+      })
+    : undefined;
+
+  const meta = toolMeta(approval.tool, preview, {
+    enabled: canSelectSteps,
+    selectedCount: selectedSteps.length,
+  });
+  const tag = statusTagMeta(approval.status, studioOutcome);
   const submittingAction =
     isPending && submission.phase === "submitting" ? submission.action : null;
   const showPayload = isPending || settledExpanded;
-  const summaryLabel = payloadTargetSummary(approval.tool, approval.arguments);
+  const compactSettledTitle = settledHeadline(
+    approval.tool,
+    approval.arguments,
+    meta.shortTitle,
+    preview,
+    approval.acceptedSteps,
+    approval.result?.ok,
+  );
+
+  const noStepsSelected = canSelectSteps && selectedSteps.length === 0;
+  const approveBlocked =
+    isStudio &&
+    (expired || staleSubmission || Boolean(approval.previewUnsafe) || !preview || noStepsSelected);
+
+  function handleToggleStep(index: number) {
+    if (!isPending || submittingAction !== null || !canSelectSteps) return;
+    const next = toggleStepSelection(previewSteps, selectedSteps, index);
+    setSelectionState({ key: proposalKey, steps: next });
+    if (submission.phase === "error") setSubmission({ phase: "idle" });
+  }
+
+  function handleSelectAllSteps() {
+    if (!isPending || submittingAction !== null || !canSelectSteps) return;
+    setSelectionState({ key: proposalKey, steps: initialStepSelection(previewSteps) });
+    if (submission.phase === "error") setSubmission({ phase: "idle" });
+  }
+
+  function handleClearAllSteps() {
+    if (!isPending || submittingAction !== null || !canSelectSteps) return;
+    setSelectionState({ key: proposalKey, steps: [] });
+    if (submission.phase === "error") setSubmission({ phase: "idle" });
+  }
 
   async function submit(action: DecisionAction) {
     if (!isPending || inFlightRef.current) return;
+    if (action === "approve" && approveBlocked) return;
+    let acceptedToSend: number[] | undefined;
+    if (action === "approve" && canSelectSteps) {
+      const normalized = normalizeAcceptedSteps(previewSteps, selectedSteps);
+      if (!normalized) {
+        setSubmission({
+          phase: "error",
+          action: "approve",
+          message: "请至少选择完整的一组修订项，或点击拒绝",
+        });
+        return;
+      }
+      acceptedToSend = normalized;
+    }
     inFlightRef.current = true;
     setSubmission({ phase: "submitting", action });
     try {
       if (action === "approve") {
-        await onApprove(approval.approvalId);
+        await onApprove(approval.approvalId, acceptedToSend);
       } else {
         await onDeny(approval.approvalId);
       }
       setSubmission({ phase: "idle" });
     } catch (error) {
+      // 40970 表示拆组或越界：后端保留待审租约，保持交互态允许调整勾选后重提
+      const retryableSelection = isStudio && isRetryableSelectionError(error);
+      const permanentConflict =
+        !retryableSelection &&
+        error instanceof ApiFailure &&
+        (error.status === 404 || error.status === 409);
+      if (permanentConflict && isStudio) {
+        setStaleSubmission(true);
+      }
       const message = error instanceof Error && error.message ? error.message : "提交失败，请重试";
       setSubmission({ phase: "error", action, message });
     } finally {
@@ -407,7 +843,7 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
   }
 
   function handleCardKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!isPending || submittingAction !== null) return;
+    if (!isPending || submittingAction !== null || approveBlocked) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();
@@ -415,16 +851,38 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
     }
   }
 
+  // 终态仅在等待回执或发生异常/冲突时在底部保留反馈条；正常终态缩成顶部单行摘要，详情内保留完整回执
+  const showSettledFooter =
+    !isPending &&
+    isStudio &&
+    Boolean(
+      studioOutcome &&
+      (studioOutcome.tone === "waiting_receipt" ||
+        studioOutcome.tone === "danger" ||
+        studioOutcome.tone === "warning"),
+    );
+
   const footerKey = !isPending
-    ? `settled-${approval.status}`
+    ? `settled-${approval.status}-${approval.result ? (approval.result.ok ? "ok" : "err") : "wait"}`
     : submission.phase === "error"
       ? `error-${submission.action}`
-      : "pending";
+      : expired || staleSubmission
+        ? "expired"
+        : "pending";
+
+  const receiptText = isStudio
+    ? studioOutcome?.message
+    : approval.status === "approved"
+      ? "已批准执行"
+      : approval.status === "rejected"
+        ? "已拒绝 · 未执行"
+        : "已停止 · 未执行";
 
   return (
     <section
       className={styles.card}
       data-status={approval.status}
+      data-settled={!isPending || undefined}
       aria-labelledby={titleId}
       onKeyDown={handleCardKeyDown}
     >
@@ -432,29 +890,25 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
 
       <header className={styles.header}>
         <span className={styles.toolWell}>{meta.icon}</span>
-        <h4 id={titleId} className={styles.title}>
-          {meta.title}
+        <h4
+          id={titleId}
+          className={styles.title}
+          title={isPending ? meta.title : compactSettledTitle}
+        >
+          {isPending ? meta.title : compactSettledTitle}
         </h4>
         <span className={styles.statusTag} data-tone={tag.tone}>
           {tag.label}
         </span>
-      </header>
-
-      {approval.reason ? <p className={styles.reason}>{approval.reason}</p> : null}
-
-      {!isPending ? (
-        <button
-          type="button"
-          className={styles.settledDisclosure}
-          aria-expanded={settledExpanded}
-          aria-controls={payloadId}
-          onClick={() => setSettledExpanded((open) => !open)}
-        >
-          <span className={styles.settledSummary} title={summaryLabel}>
-            {summaryLabel}
-          </span>
-          <span className={styles.settledAction}>
-            <span>{settledExpanded ? "收起" : "查看"}</span>
+        {!isPending ? (
+          <button
+            type="button"
+            className={styles.settledToggle}
+            aria-expanded={settledExpanded}
+            aria-controls={payloadId}
+            onClick={() => setSettledExpanded((open) => !open)}
+          >
+            <span>{settledExpanded ? "收起" : "详情"}</span>
             <ChevronDown
               size={13}
               strokeWidth={1.75}
@@ -462,9 +916,11 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
               data-open={settledExpanded || undefined}
               aria-hidden="true"
             />
-          </span>
-        </button>
-      ) : null}
+          </button>
+        ) : null}
+      </header>
+
+      {isPending && approval.reason ? <p className={styles.reason}>{approval.reason}</p> : null}
 
       <AnimatePresence initial={false}>
         {showPayload ? (
@@ -485,143 +941,197 @@ export function AgentApprovalCard({ approval, onApprove, onDeny }: AgentApproval
             }
           >
             <div className={styles.payload}>
-              {approval.tool === "run_python" ? (
-                <PythonPayload args={approval.arguments} reduced={reduced} />
-              ) : approval.tool === "write_note" ? (
-                <NotePayload args={approval.arguments} />
+              {approval.tool === "propose_studio" ? (
+                <StudioPreviewPayload
+                  preview={preview}
+                  unsafe={approval.previewUnsafe}
+                  expired={expired || staleSubmission}
+                  isPending={isPending}
+                  approvalStatus={approval.status}
+                  result={approval.result}
+                  fileName={fileName}
+                  canSelectSteps={canSelectSteps}
+                  selectedSteps={selectedSteps}
+                  acceptedSteps={approval.acceptedSteps}
+                  receiptText={receiptText}
+                  selectionDisabled={submittingAction !== null || expired || staleSubmission}
+                  onToggleStep={handleToggleStep}
+                  onSelectAllSteps={handleSelectAllSteps}
+                  onClearAllSteps={handleClearAllSteps}
+                  onLocatePreview={onLocatePreview}
+                />
               ) : (
-                <GenericPayload args={approval.arguments} />
+                <div className={styles.payloadStack}>
+                  {!isPending && receiptText ? (
+                    <div className={styles.studioReceipt} role="status">
+                      <span className={styles.studioReceiptLead}>回执</span>
+                      <span>{receiptText}</span>
+                    </div>
+                  ) : null}
+                  {approval.tool === "run_python" ? (
+                    <PythonPayload args={approval.arguments} reduced={reduced} />
+                  ) : approval.tool === "write_note" ? (
+                    <NotePayload args={approval.arguments} />
+                  ) : (
+                    <GenericPayload args={approval.arguments} />
+                  )}
+                </div>
               )}
             </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
 
-      <AutoHeight reduced={reduced} className={styles.footerSlot}>
-        <AnimatePresence initial={false} mode="popLayout">
-          {!isPending ? (
-            <motion.div
-              key={footerKey}
-              className={styles.resultRow}
-              initial={{ opacity: 0, y: reduced ? 0 : 2 }}
-              animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
-              exit={{
-                opacity: 0,
-                pointerEvents: "none",
-                transition: reduced ? INSTANT : EXIT_TWEEN,
-              }}
-            >
-              {approval.status === "approved" ? (
-                <>
-                  <Check
-                    size={14}
-                    strokeWidth={2}
-                    className={styles.resultIcon}
-                    data-tone="success"
-                    aria-hidden="true"
-                  />
-                  <span>已批准，继续执行</span>
-                </>
-              ) : approval.status === "rejected" ? (
-                <>
-                  <X
-                    size={14}
-                    strokeWidth={2}
-                    className={styles.resultIcon}
-                    data-tone="muted"
-                    aria-hidden="true"
-                  />
-                  <span>已拒绝 · 未执行</span>
-                </>
-              ) : (
-                <>
-                  <X
-                    size={14}
-                    strokeWidth={2}
-                    className={styles.resultIcon}
-                    data-tone="muted"
-                    aria-hidden="true"
-                  />
-                  <span>已停止 · 未执行</span>
-                </>
-              )}
-            </motion.div>
-          ) : submission.phase === "error" ? (
-            <motion.div
-              key={footerKey}
-              className={styles.errorBox}
-              role="alert"
-              initial={{ opacity: 0, y: reduced ? 0 : 2 }}
-              animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
-              exit={{
-                opacity: 0,
-                pointerEvents: "none",
-                transition: reduced ? INSTANT : EXIT_TWEEN,
-              }}
-            >
-              <p className={styles.errorText}>
-                <CircleAlert
-                  size={14}
-                  strokeWidth={1.75}
-                  className={styles.resultIcon}
-                  data-tone="danger"
-                  aria-hidden="true"
-                />
-                <span>{submission.message}</span>
-              </p>
-              <div className={styles.actions}>
-                <DecisionButton
-                  tone="secondary"
-                  reduced={reduced}
-                  onClick={() => void submit("deny")}
-                >
-                  拒绝
-                </DecisionButton>
-                <DecisionButton
-                  tone="primary"
-                  reduced={reduced}
-                  onClick={() => void submit(submission.action)}
-                >
-                  <RotateCcw size={13} strokeWidth={1.75} aria-hidden="true" />
-                  重试
-                </DecisionButton>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key={footerKey}
-              className={styles.actions}
-              initial={{ opacity: 0, y: reduced ? 0 : 2 }}
-              animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
-              exit={{
-                opacity: 0,
-                pointerEvents: "none",
-                transition: reduced ? INSTANT : EXIT_TWEEN,
-              }}
-            >
-              <DecisionButton
-                tone="secondary"
-                loading={submittingAction === "deny"}
-                disabled={submittingAction !== null}
-                reduced={reduced}
-                onClick={() => void submit("deny")}
+      {isPending || showSettledFooter ? (
+        <AutoHeight reduced={reduced} className={styles.footerSlot}>
+          <AnimatePresence initial={false} mode="popLayout">
+            {!isPending && showSettledFooter && studioOutcome ? (
+              <motion.div
+                key={footerKey}
+                className={styles.resultRow}
+                initial={{ opacity: 0, y: reduced ? 0 : 2 }}
+                animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
+                exit={{
+                  opacity: 0,
+                  pointerEvents: "none",
+                  transition: reduced ? INSTANT : EXIT_TWEEN,
+                }}
               >
-                拒绝
-              </DecisionButton>
-              <DecisionButton
-                tone="primary"
-                loading={submittingAction === "approve"}
-                disabled={submittingAction !== null}
-                reduced={reduced}
-                shortcut="⌘↵"
-                onClick={() => void submit("approve")}
+                <div className={styles.studioResultWrap}>
+                  <span className={styles.studioResultMain}>
+                    {studioOutcome.tone === "waiting_receipt" ? (
+                      <span className={styles.btnSpinner} aria-hidden="true" />
+                    ) : studioOutcome.tone === "danger" || studioOutcome.tone === "warning" ? (
+                      <CircleAlert
+                        size={14}
+                        strokeWidth={1.8}
+                        className={styles.resultIcon}
+                        data-tone="danger"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Check
+                        size={14}
+                        strokeWidth={2}
+                        className={styles.resultIcon}
+                        data-tone="success"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{studioOutcome.message}</span>
+                  </span>
+                  {studioOutcome.canReloadLayer && preview && onReloadStudioLayer ? (
+                    <button
+                      type="button"
+                      className={styles.reloadLayerBtn}
+                      onClick={() => onReloadStudioLayer(preview.file_id, preview.kind)}
+                    >
+                      <RotateCcw size={12} strokeWidth={1.8} aria-hidden="true" />
+                      <span>重新载入图层</span>
+                    </button>
+                  ) : null}
+                </div>
+              </motion.div>
+            ) : submission.phase === "error" ? (
+              <motion.div
+                key={footerKey}
+                className={styles.errorBox}
+                role="alert"
+                initial={{ opacity: 0, y: reduced ? 0 : 2 }}
+                animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
+                exit={{
+                  opacity: 0,
+                  pointerEvents: "none",
+                  transition: reduced ? INSTANT : EXIT_TWEEN,
+                }}
               >
-                {meta.approveLabel}
-              </DecisionButton>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </AutoHeight>
+                <p className={styles.errorText}>
+                  <CircleAlert
+                    size={14}
+                    strokeWidth={1.75}
+                    className={styles.resultIcon}
+                    data-tone="danger"
+                    aria-hidden="true"
+                  />
+                  <span>{submission.message}</span>
+                </p>
+                <div className={styles.actions}>
+                  {isStudio && staleSubmission && preview && onReloadStudioLayer ? (
+                    <button
+                      type="button"
+                      className={styles.reloadLayerBtn}
+                      onClick={() => onReloadStudioLayer(preview.file_id, preview.kind)}
+                    >
+                      <RotateCcw size={12} strokeWidth={1.8} aria-hidden="true" />
+                      <span>重新载入图层</span>
+                    </button>
+                  ) : null}
+                  <DecisionButton
+                    tone="secondary"
+                    reduced={reduced}
+                    onClick={() => void submit("deny")}
+                  >
+                    拒绝
+                  </DecisionButton>
+                  {!approveBlocked ? (
+                    <DecisionButton
+                      tone="primary"
+                      reduced={reduced}
+                      onClick={() => void submit(submission.action)}
+                    >
+                      <RotateCcw size={13} strokeWidth={1.75} aria-hidden="true" />
+                      重试
+                    </DecisionButton>
+                  ) : null}
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={footerKey}
+                className={styles.actionsWrap}
+                initial={{ opacity: 0, y: reduced ? 0 : 2 }}
+                animate={{ opacity: 1, y: 0, transition: reduced ? INSTANT : ENTER_TWEEN }}
+                exit={{
+                  opacity: 0,
+                  pointerEvents: "none",
+                  transition: reduced ? INSTANT : EXIT_TWEEN,
+                }}
+              >
+                {isStudio && (expired || staleSubmission) && studioOutcome ? (
+                  <p className={styles.expiredNote} role="status">
+                    {studioOutcome.message}
+                  </p>
+                ) : noStepsSelected ? (
+                  <p className={styles.selectionHint} role="status">
+                    未选中任何项；请至少勾选 1 项，或点击拒绝。
+                  </p>
+                ) : null}
+                <div className={styles.actions}>
+                  <DecisionButton
+                    tone="secondary"
+                    loading={submittingAction === "deny"}
+                    disabled={submittingAction !== null}
+                    reduced={reduced}
+                    onClick={() => void submit("deny")}
+                  >
+                    拒绝
+                  </DecisionButton>
+                  <DecisionButton
+                    tone="primary"
+                    loading={submittingAction === "approve"}
+                    disabled={submittingAction !== null || approveBlocked}
+                    reduced={reduced}
+                    shortcut={approveBlocked ? undefined : "⌘↵"}
+                    onClick={() => void submit("approve")}
+                  >
+                    {meta.approveLabel}
+                  </DecisionButton>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </AutoHeight>
+      ) : null}
     </section>
   );
 }

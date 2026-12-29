@@ -20,8 +20,10 @@
   transition: background-color var(--duration-standard) var(--ease-standard);
 }
 
-/* 确认后保持 block 面不挖暗坑，仅略降视觉强调把注意力交还正文 */
-.card:not([data-status="pending"]) {
+/* 确认后缩成紧凑单行摘要，把注意力交还正文 */
+.card[data-settled] {
+  gap: 7px;
+  padding: 8px 10px 8px 13px;
   background: var(--surface-muted);
 }
 
@@ -116,6 +118,11 @@
   color: color-mix(in oklab, var(--success) 82%, var(--foreground));
 }
 
+.statusTag[data-tone="danger"] {
+  background: color-mix(in oklab, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+}
+
 .statusTag[data-tone="neutral"] {
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
   color: var(--text-muted);
@@ -129,61 +136,40 @@
   overflow-wrap: anywhere;
 }
 
-/* 确认后收束为紧凑一行，浅色反回 card、暗色抬升至 inset，不画描边 */
-.settledDisclosure {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 28px;
+.settledToggle {
+  display: inline-flex;
+  flex: none;
+  height: 22px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 8px;
+  gap: 2px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--surface);
   color: var(--text-secondary);
   font: inherit;
-  font-size: var(--text-xs);
-  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard);
 }
 
-:global(:root[data-theme="dark"]) .settledDisclosure {
+:global(:root[data-theme="dark"]) .settledToggle {
   background: var(--surface-inset);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settledDisclosure:hover {
+  .settledToggle:hover {
     background: var(--surface-hover);
     color: var(--foreground);
   }
 
-  :global(:root[data-theme="dark"]) .settledDisclosure:hover {
+  :global(:root[data-theme="dark"]) .settledToggle:hover {
     background: color-mix(in oklab, var(--foreground) 7%, var(--surface-inset));
   }
-}
-
-.settledSummary {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settledAction {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
 }
 
 .payloadClip {
@@ -438,6 +424,394 @@
   padding: 3px;
 }
 
+.actionsWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.expiredNote {
+  margin: 0;
+  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.selectionHint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.studioReceipt {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+:global(:root[data-theme="dark"]) .studioReceipt {
+  background: var(--surface-inset);
+}
+
+.studioReceiptLead {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.studioSelectAllBtn {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.studioSelectAllBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .studioSelectAllBtn:not(:disabled):hover {
+    background: var(--accent-subtle);
+  }
+}
+
+.studioUnsafe {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.studioBox {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studioMeta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.studioKind {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+:global(:root[data-theme="dark"]) .studioKind {
+  background: var(--surface-inset);
+}
+
+.studioFile {
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studioVersion,
+.studioCount {
+  font-variant-numeric: tabular-nums;
+}
+
+.studioExpired {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--warning) 16%, var(--surface));
+  color: color-mix(in oklab, var(--warning) 86%, var(--foreground));
+  font-weight: 500;
+}
+
+.studioSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studioStep {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--surface);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+:global(:root[data-theme="dark"]) .studioStep {
+  background: var(--surface-inset);
+}
+
+.studioStep[data-muted] {
+  opacity: 0.62;
+}
+
+.studioStep[data-inspected] {
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--border));
+}
+
+.studioStepHead {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studioStepLead {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.studioCheckbox {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.studioCheckbox:disabled {
+  cursor: not-allowed;
+}
+
+.studioInspectBtn {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.studioIndex {
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.studioOpText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studioStepRight {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.studioStepBadge {
+  display: inline-flex;
+  height: 18px;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.studioStepBadge[data-tone="success"] {
+  background: color-mix(in oklab, var(--success) 14%, var(--surface-muted));
+  color: color-mix(in oklab, var(--success) 82%, var(--foreground));
+}
+
+.studioStepBadge[data-tone="warning"] {
+  background: color-mix(in oklab, var(--warning) 15%, var(--surface-muted));
+  color: color-mix(in oklab, var(--warning) 85%, var(--foreground));
+}
+
+.studioStepBadge[data-tone="muted"] {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.studioLinkHint {
+  color: var(--accent-strong);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.studioDiffEmpty {
+  min-width: 0;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.studioInkDot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 9999px;
+}
+
+.studioShape {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.studioLocateBtn {
+  display: inline-flex;
+  flex: none;
+  height: 22px;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .studioLocateBtn:hover {
+    background: var(--accent-subtle-hover);
+  }
+}
+
+.studioPlace {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.studioDiffRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.studioDiffLabel {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.studioDiffText {
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.studioDiffRow[data-side="before"] .studioDiffText {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--text-muted) 65%, transparent);
+}
+
+.studioResultWrap {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studioResultMain {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 140px;
+  align-items: center;
+  gap: 6px;
+}
+
+.reloadLayerBtn {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:global(:root[data-theme="dark"]) .reloadLayerBtn {
+  background: var(--surface-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reloadLayerBtn:hover {
+    background: var(--surface-hover);
+  }
+}
+
 .actions {
   display: flex;
   min-width: 0;
@@ -626,7 +1000,8 @@
   .card,
   .statusRail,
   .toolWell,
-  .settledDisclosure,
+  .settledToggle,
+  .studioStep,
   .dataToggle,
   .dataChevron,
   .noteToggle,

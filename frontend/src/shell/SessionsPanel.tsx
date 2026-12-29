@@ -1,6 +1,15 @@
 /** 会话栏：单一 Work 输入中枢。顶部仅保留紧凑上下文与运行态，范围切换、斜杠命令、技能与记忆统一收拢进输入区 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileText, FolderOpen, MessagesSquare, UsersRound, X, Zap } from "lucide-react";
+import {
+  FileText,
+  FolderOpen,
+  MessagesSquare,
+  Scan,
+  ScanEye,
+  UsersRound,
+  X,
+  Zap,
+} from "lucide-react";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { RunArchive, useRunArchive } from "./useRunArchive";
 import {
@@ -10,8 +19,18 @@ import {
   type FileNode,
   type MemorySettings,
   type Message,
+  type NormalizedBox,
   type Session,
+  type StudioPreview,
 } from "@/api";
+import { inkColor, type Ink } from "@/studio/ink";
+import { isMarkdown } from "./markdownSource";
+import {
+  evaluateVisualConsentGuard,
+  type AttachedMark,
+  type AttachedSelection,
+  type ReaderBinding,
+} from "./readingContext";
 import {
   AiChat,
   type AiChatActivity,
@@ -64,7 +83,11 @@ export interface SessionsPanelProps {
   modelIds: string[];
   modelId: string;
   respond: ChatRespond;
-  onApprovalDecision: (approvalId: string, approved: boolean) => Promise<void>;
+  onApprovalDecision: (
+    approvalId: string,
+    approved: boolean,
+    acceptedSteps?: number[],
+  ) => Promise<void>;
   onSelect: (id: string) => void;
   onCreate: () => void;
   onModel: (id: string) => void;
@@ -75,6 +98,33 @@ export interface SessionsPanelProps {
   skillsRefreshKey?: number;
   /** 点引用条目，交给外层核对文件与位置再跳 */
   onRefSelect: (target: RefTarget) => void;
+  /** 阅读区当前页码（PDF） */
+  readerPage?: number;
+  /** 当前打开 PDF 的 notes 图层元数据（source_hash + version） */
+  notesMeta?: { fileId: string; sourceHash: string; version: number } | null;
+  /** 当前 PDF 临时选区（单框或引句） */
+  attachedSelection?: AttachedSelection | null;
+  /** 当前 PDF 已选中的多处批注标记（上限 8） */
+  attachedMarks?: readonly AttachedMark[];
+  /** 单框单轮局部读图授权（默认 false，发问/换文件/换会话/换模型/改选区即刻复位） */
+  visualConsent?: boolean;
+  /** 当前保存与选中的模型是否声明 supports_vision */
+  modelSupportsVision?: boolean;
+  onVisualConsentChange?: (next: boolean) => void;
+  onRemoveSelection?: () => void;
+  onRemoveMark?: (markId: string) => void;
+  onClearReadingContext?: () => void;
+  onLocateSelection?: (target: { page: number; box?: NormalizedBox | null }) => void;
+  onLocatePreview?: (target: {
+    fileId: string;
+    kind: "notes" | "draft";
+    page: number | null;
+    box?: NormalizedBox | null;
+  }) => void;
+  onStudioApplied?: (preview: StudioPreview, acceptedSteps?: number[]) => void;
+  onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
+  draftRequest?: { seq: number; text: string } | null;
+  onTurnDispatched?: () => void;
 }
 
 /**
@@ -145,6 +195,22 @@ export function SessionsPanel({
   onOpenSettings,
   skillsRefreshKey = 0,
   onRefSelect,
+  readerPage = 1,
+  notesMeta = null,
+  attachedSelection = null,
+  attachedMarks = [],
+  visualConsent = false,
+  modelSupportsVision = false,
+  onVisualConsentChange,
+  onRemoveSelection,
+  onRemoveMark,
+  onClearReadingContext,
+  onLocateSelection,
+  onLocatePreview,
+  onStudioApplied,
+  onReloadStudioLayer,
+  draftRequest = null,
+  onTurnDispatched,
 }: SessionsPanelProps) {
   const currentFileId = paper?.id ?? null;
   const currentFileName = paper?.name ?? null;
@@ -212,13 +278,52 @@ export function SessionsPanel({
     openTimelineRef.current = opener;
   }, []);
 
-  // 发问那一刻的活动文件、范围、模式与协作意图随本轮定格：中途切换不污染正在执行的回合
+  const isPdfPaper = Boolean(paper && !isMarkdown(paper.name));
+  const activeNotesMeta = notesMeta && paper && notesMeta.fileId === paper.id ? notesMeta : null;
+  const currentBinding: ReaderBinding | null = useMemo(
+    () =>
+      paper && isPdfPaper
+        ? {
+            fileId: paper.id,
+            fileName: paper.name,
+            isPdf: true,
+            page: readerPage,
+            sourceHash: activeNotesMeta?.sourceHash ?? null,
+            notesVersion: activeNotesMeta?.version ?? null,
+            selection: attachedSelection,
+            selectedMarks: attachedMarks,
+            visualAllowOnce: visualConsent,
+          }
+        : null,
+    [
+      paper,
+      isPdfPaper,
+      readerPage,
+      activeNotesMeta?.sourceHash,
+      activeNotesMeta?.version,
+      attachedSelection,
+      attachedMarks,
+      visualConsent,
+    ],
+  );
+  const visualGuard = useMemo(
+    () =>
+      evaluateVisualConsentGuard({
+        binding: currentBinding,
+        modelSupportsVision,
+        chatMode,
+      }),
+    [currentBinding, modelSupportsVision, chatMode],
+  );
+
+  // 发问那一刻的活动文件、范围、模式、阅读绑定与协作意图随本轮定格：中途切换不污染正在执行的回合
   const snapshotRef = useRef({
     activeFileId: currentFileId,
     activeFileName: currentFileName,
     scope: chatScope,
     mode: chatMode,
     team,
+    readingBinding: currentBinding,
   });
   useEffect(() => {
     snapshotRef.current = {
@@ -227,8 +332,9 @@ export function SessionsPanel({
       scope: chatScope,
       mode: chatMode,
       team,
+      readingBinding: currentBinding,
     };
-  }, [currentFileId, currentFileName, chatScope, chatMode, team]);
+  }, [currentFileId, currentFileName, chatScope, chatMode, team, currentBinding]);
 
   const handleActivityChange = useCallback((next: AiChatActivity) => {
     setActivity((prev) =>
@@ -436,8 +542,13 @@ export function SessionsPanel({
     </Tooltip>
   );
 
+  const attachedCount = (attachedSelection ? 1 : 0) + attachedMarks.length;
+  const showVisualConsentControl = Boolean(
+    isPdfPaper && attachedSelection?.box && attachedMarks.length <= 1 && chatMode === "agent",
+  );
+
   const composerBanner =
-    chatMode === "rag" || team ? (
+    chatMode === "rag" || team || attachedCount > 0 ? (
       <>
         {chatMode === "rag" ? (
           <span className={styles.modeTag}>
@@ -468,6 +579,110 @@ export function SessionsPanel({
               <X size={11} strokeWidth={2} aria-hidden="true" />
             </button>
           </span>
+        ) : null}
+        {attachedSelection ? (
+          <span className={styles.contextTag}>
+            <button
+              type="button"
+              className={styles.contextLocate}
+              title={`定位到第 ${attachedSelection.page} 页选区`}
+              onClick={() =>
+                onLocateSelection?.({
+                  page: attachedSelection.page,
+                  box: attachedSelection.box,
+                })
+              }
+            >
+              <Scan size={11} strokeWidth={1.85} aria-hidden="true" />
+              <span className={styles.contextText}>
+                第 {attachedSelection.page} 页 ·{" "}
+                {attachedSelection.box
+                  ? "框选区域"
+                  : attachedSelection.quote
+                    ? attachedSelection.quote.slice(0, 16)
+                    : "选区"}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={styles.tagDismiss}
+              aria-label="移除选区"
+              title="移除选区"
+              onClick={() => onRemoveSelection?.()}
+            >
+              <X size={11} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        ) : null}
+        {attachedMarks.map((mark) => (
+          <span key={mark.id} className={styles.contextTag}>
+            <button
+              type="button"
+              className={styles.contextLocate}
+              title={`定位到第 ${mark.page} 页标注：${mark.label}`}
+              onClick={() =>
+                onLocateSelection?.({
+                  page: mark.page,
+                  box: mark.box,
+                })
+              }
+            >
+              <span
+                className={styles.markDot}
+                style={{ background: inkColor(mark.ink as Ink) }}
+                aria-hidden="true"
+              />
+              <span className={styles.contextText}>
+                P{mark.page} · {mark.label}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={styles.tagDismiss}
+              aria-label={`移除第 ${mark.page} 页标注`}
+              title="移除此标注"
+              onClick={() => onRemoveMark?.(mark.id)}
+            >
+              <X size={11} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {showVisualConsentControl ? (
+          <Tooltip
+            content={
+              visualGuard.allowed
+                ? visualConsent
+                  ? "仅本轮发送此单个选框截图，发送或改动选区后自动失效"
+                  : "默认不发送图像；点击仅允许本轮发送此单个选框供视觉模型查看"
+                : (visualGuard.message ?? "当前无法开启局部读图")
+            }
+          >
+            <button
+              type="button"
+              className={styles.visionToggle}
+              aria-pressed={visualConsent && visualGuard.allowed}
+              disabled={!visualGuard.allowed}
+              onClick={() => onVisualConsentChange?.(!visualConsent)}
+            >
+              <ScanEye size={12} strokeWidth={1.85} aria-hidden="true" />
+              <span>
+                {visualConsent && visualGuard.allowed
+                  ? "本次允许读图"
+                  : !modelSupportsVision
+                    ? "未声明视觉"
+                    : "允许本次读图"}
+              </span>
+            </button>
+          </Tooltip>
+        ) : null}
+        {attachedCount >= 2 ? (
+          <button
+            type="button"
+            className={styles.clearContextBtn}
+            onClick={() => onClearReadingContext?.()}
+          >
+            全部清空
+          </button>
         ) : null}
       </>
     ) : null;
@@ -515,10 +730,10 @@ export function SessionsPanel({
             greeting=""
             placeholder={
               chatScope === "project"
-                ? "围绕全项目提问，输入 / 查看命令与技能"
+                ? "问全项目，输入 / 调命令"
                 : paper
-                  ? "围绕当前论文提问，输入 / 查看命令与技能"
-                  : "输入问题，或输入 / 切换范围与命令"
+                  ? "问当前论文，输入 / 调命令"
+                  : "输入问题，或 / 调命令"
             }
             suggestions={SUGGESTIONS}
             composerScope={composerScope}
@@ -528,10 +743,19 @@ export function SessionsPanel({
             onSlashMenuOpenChange={handleSlashMenuOpenChange}
             onRegisterComposerFocus={registerComposerFocus}
             onRegisterTimelineOpener={registerTimelineOpener}
+            draftRequest={draftRequest}
+            onStudioApplied={onStudioApplied}
+            onLocatePreview={onLocatePreview}
+            onReloadStudioLayer={onReloadStudioLayer}
+            resolveFileName={(fileId) => files.find((item) => item.id === fileId)?.name}
             captureMeta={() => {
               const snap = snapshotRef.current;
               if (snap.team) setTeamFor(null);
-              return createTurnSnapshot(snap);
+              onTurnDispatched?.();
+              return {
+                ...createTurnSnapshot(snap),
+                ...(snap.readingBinding ? { readingBinding: snap.readingBinding } : {}),
+              };
             }}
             pausedContent={
               session &&

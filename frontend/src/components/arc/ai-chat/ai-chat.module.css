@@ -1294,12 +1294,15 @@
 .input {
   height: 100%;
   resize: none;
-  overflow-y: auto;
+  overflow-y: hidden;
   border: 0;
   outline: none;
   background: transparent;
   color: var(--foreground);
   scrollbar-width: thin;
+}
+.input[data-scrollable] {
+  overflow-y: auto;
 }
 .input::placeholder {
   color: var(--text-muted);

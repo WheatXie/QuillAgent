@@ -90,6 +90,8 @@ export type PDFViewerPageOverlayProps = {
   pageHeight: number;
   scale: number;
   rotation: number;
+  /** PDF 原文件页内原生旋转角（0/90/180/270），不随阅读器临时旋转按钮变化 */
+  nativeRotation?: number;
 };
 export type PDFViewerHandle = {
   scrollToPage: (pageNumber: number, options?: ScrollIntoViewOptions) => void;
@@ -1919,9 +1921,10 @@ function PDFViewerSelectionReleaseGuard({ documentId }: { documentId: string }) 
   const { plugin: selectionPlugin } = useSelectionPlugin();
   const { provides: selection } = useSelectionCapability();
   const lastSelectionModeIdRef = React.useRef<string | null>(null);
-  const { annotating } = React.useContext(PDFToolbarSlots);
+  const { annotating, selectingRegion } = React.useContext(PDFToolbarSlots);
+  const disableNativeSelection = Boolean(annotating || selectingRegion);
   React.useEffect(() => {
-    if (!selection || !annotating) return;
+    if (!selection || !disableNativeSelection) return;
     selection.clear(documentId);
     selection.enableForMode(
       "pointerMode",
@@ -1934,7 +1937,7 @@ function PDFViewerSelectionReleaseGuard({ documentId }: { documentId: string }) 
         { enableSelection: true, enableMarquee: false, showSelectionRects: true },
         documentId,
       );
-  }, [selection, documentId, annotating]);
+  }, [selection, documentId, disableNativeSelection]);
   React.useEffect(() => {
     if (!selection) return;
     return selection.forDocument(documentId).onBeginSelection(({ modeId }) => {
@@ -2651,6 +2654,7 @@ function PDFViewerInner({
                 pdfDocument?.pages[page.pageIndex]?.size.height ?? page.height / currentZoomLevel,
               scale: currentZoomLevel,
               rotation: rotationToDegrees(pageRotation),
+              nativeRotation: rotationToDegrees(basePageRotation),
             })}
           </PagePointerProvider>
         </Rotate>

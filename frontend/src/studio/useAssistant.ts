@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiFailure, send } from "@/api";
+import {
+  buildManualAcceptPayload,
+  initialStepSelection,
+  isRetryableSelectionError,
+  supportsStepSelection,
+  toggleStepSelection,
+} from "@/shell/readingContext";
 import type { Working } from "./document";
 import type { Content, Snapshot } from "./protocol";
 import type { Instruction, Job, Proposal, Stage } from "./assistant";
@@ -9,7 +16,7 @@ interface Run {
   url: string;
   server?: Job;
   abort: AbortController;
-  accept: (key: string) => Promise<void>;
+  accept: (proposal: Proposal, acceptedSteps?: number[]) => Promise<void>;
   accepting: boolean;
   released: boolean;
 }
@@ -85,15 +92,34 @@ export function useAssistant() {
       abort: new AbortController(),
       accepting: false,
       released: false,
-      async accept(key) {
+      async accept(proposal, acceptedSteps) {
         if (run.accepting || run.released || current.current !== run || !run.server) return;
+        let payload: {
+          version: number;
+          lease: string;
+          proposal_id: string;
+          accepted_steps?: number[];
+        };
+        try {
+          payload = buildManualAcceptPayload({
+            ...run.server,
+            proposal_id: proposal.proposal_id,
+            steps: proposal.steps,
+            selectedSteps: supportsStepSelection(proposal.steps) ? acceptedSteps : undefined,
+          });
+        } catch (err) {
+          setStage((s) => (s ? { ...s, selectionError: friendly(err) } : s));
+          return;
+        }
         run.accepting = true;
-        setStage((s) => s && { ...s, phase: "accepting", compare: false });
+        setStage(
+          (s) => s && { ...s, phase: "accepting", compare: false, selectionError: undefined },
+        );
         try {
           const saved = await send<Snapshot<T>>(
             "POST",
             url + "accept",
-            { ...run.server, proposal_id: key },
+            payload,
             AbortSignal.timeout(25000),
           );
           const prior = working.doc.get().doc?.content;
@@ -105,6 +131,11 @@ export function useAssistant() {
           }
         } catch (e) {
           run.accepting = false;
+          if (isRetryableSelectionError(e)) {
+            if (current.current !== run) return;
+            setStage((s) => (s ? { ...s, phase: "review", selectionError: friendly(e) } : s));
+            return;
+          }
           cancel(run);
           if (current.current !== run) return;
           current.current = null;
@@ -160,6 +191,7 @@ export function useAssistant() {
         phase: "playing",
         original: original.content,
         expires: Date.parse(proposal.expires_at),
+        selected: initialStepSelection(proposal.steps),
       });
     } catch (e) {
       cancel(run);
@@ -189,10 +221,46 @@ export function useAssistant() {
   function compare() {
     setStage((s) => (s?.phase === "review" ? { ...s, compare: !s.compare } : s));
   }
+  function toggleStep(index: number) {
+    setStage((s) => {
+      if (!s?.proposal || s.phase !== "review") return s;
+      const base = s.selected ?? initialStepSelection(s.proposal.steps);
+      return {
+        ...s,
+        selected: toggleStepSelection(s.proposal.steps, base, index),
+        selectionError: undefined,
+      };
+    });
+  }
+  function selectAllSteps() {
+    setStage((s) => {
+      if (!s?.proposal || s.phase !== "review") return s;
+      return {
+        ...s,
+        selected: initialStepSelection(s.proposal.steps),
+        selectionError: undefined,
+      };
+    });
+  }
   const accept = () => {
-    if (stage?.phase === "review" && stage.proposal)
-      void current.current?.accept(stage.proposal.proposal_id);
+    if (stage?.phase === "review" && stage.proposal) {
+      const selected = supportsStepSelection(stage.proposal.steps)
+        ? (stage.selected ?? initialStepSelection(stage.proposal.steps))
+        : undefined;
+      void current.current?.accept(stage.proposal, selected);
+    }
   };
-  return { stage, start, close, accept, land, inspect, compare, expire };
+  return {
+    stage,
+    start,
+    close,
+    accept,
+    land,
+    inspect,
+    compare,
+    expire,
+    toggleStep,
+    selectAllSteps,
+  };
 }
 export type Assistant = ReturnType<typeof useAssistant>;

@@ -29,6 +29,10 @@ export interface InkState {
   pending?: Set<string>;
   selected: string | null;
   disabled: boolean;
+  /** 已选入对话参考的标记 ID 列表（顺序决定编号徽标） */
+  chatMarkIds?: readonly string[];
+  /** Shift/Cmd/Ctrl 点击标记时快捷加入或移出对话参考 */
+  onToggleChatMark?: (mark: Mark) => void;
   drawTogether: (marks: Mark[]) => void;
   draw: (mark: Mark) => void;
   inspect: (mark: Mark | null) => void;
@@ -297,6 +301,15 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       if (before) state.remove(before.id);
       return;
     }
+    if (
+      tool === "select" &&
+      before &&
+      state.onToggleChatMark &&
+      (e.shiftKey || e.metaKey || e.ctrlKey)
+    ) {
+      state.onToggleChatMark(before);
+      return;
+    }
     if (before?.regions?.length && tool === "select") return;
     const origin = point(e);
     const corner = corners.find((name) => name === hit?.dataset.corner);
@@ -429,28 +442,51 @@ export function InkSurface({ state, page }: { state: InkState; page: PDFViewerPa
       onLostPointerCapture={cancel}
     >
       {selected && box && <div className={s.artArea} style={box} data-mark={selected.id} />}
-      {marks.map((mark) => (
-        <div key={mark.id} className={s.wrapper} data-pending={state.pending?.has(mark.id)}>
-          {mark.regions?.length ? (
-            <PassageHint
-              key={mark.id}
-              mark={mark}
-              active={tool === "select" && !state.disabled}
-              erasable={tool === "erase" && !state.disabled}
-              open={state.inspect}
-            />
-          ) : (
-            <Artwork
-              key={mark.id}
-              mark={mark}
-              selected={!art && state.selected === mark.id}
-              active={!state.disabled}
-              scale={scale}
-              {...paper}
-            />
-          )}
-        </div>
-      ))}
+      {marks.map((mark) => {
+        const chatOrder = state.chatMarkIds ? state.chatMarkIds.indexOf(mark.id) : -1;
+        const { x, y, r, b } = bounds(mark.points);
+        return (
+          <div
+            key={mark.id}
+            className={s.wrapper}
+            data-pending={state.pending?.has(mark.id)}
+            data-chat-picked={chatOrder >= 0 || undefined}
+          >
+            {mark.regions?.length ? (
+              <PassageHint
+                key={mark.id}
+                mark={mark}
+                active={tool === "select" && !state.disabled}
+                erasable={tool === "erase" && !state.disabled}
+                open={state.inspect}
+              />
+            ) : (
+              <Artwork
+                key={mark.id}
+                mark={mark}
+                selected={!art && state.selected === mark.id}
+                active={!state.disabled}
+                scale={scale}
+                {...paper}
+              />
+            )}
+            {chatOrder >= 0 ? (
+              <span
+                className={s.chatPickRing}
+                aria-hidden="true"
+                style={{
+                  left: x * 100 + "%",
+                  top: y * 100 + "%",
+                  width: Math.max(0.015, r - x) * 100 + "%",
+                  height: Math.max(0.015, b - y) * 100 + "%",
+                }}
+              >
+                <span className={s.chatPickNum}>{chatOrder + 1}</span>
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
       {selected && box && (
         <div
           ref={selection}

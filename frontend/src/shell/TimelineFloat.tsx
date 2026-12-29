@@ -473,7 +473,6 @@ export function TimelineFloat({
             >
               <motion.section
                 className={s.dialog}
-                aria-label="任务时间线"
                 initial={reduced ? { opacity: 0 } : { opacity: 0, x: 16, scale: 0.99 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={

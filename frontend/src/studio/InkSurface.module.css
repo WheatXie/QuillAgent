@@ -139,6 +139,31 @@
   visibility: hidden;
 }
 
+.chatPickRing {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px dashed var(--accent);
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+}
+
+.chatPickNum {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+}
+
 .artArea,
 .artFrame {
   position: absolute;

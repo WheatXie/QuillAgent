@@ -198,6 +198,9 @@ export function ResearchTimeline({
     timeline.open(candidateTarget, openBtnRef.current);
   }
 
+  const hasToolTrail = summary.toolTrail.visible.length > 0;
+  const showHeaderHeadline = !hasToolTrail || summary.tone === "stopping";
+
   return (
     <section
       className={s.strip}
@@ -221,9 +224,11 @@ export function ResearchTimeline({
           <span className={s.statusWord} data-tone={summary.tone} role="status">
             {summary.statusLabel}
           </span>
-          <span className={s.headline} title={summary.headline}>
-            {summary.headline}
-          </span>
+          {showHeaderHeadline ? (
+            <span className={s.headline} title={summary.headline}>
+              {summary.headline}
+            </span>
+          ) : null}
         </span>
 
         {summary.durationMs !== null ? (
@@ -243,6 +248,32 @@ export function ResearchTimeline({
           <span>时间线</span>
         </button>
       </div>
+
+      {hasToolTrail ? (
+        <ul className={s.toolTrail} aria-label="本轮操作概要">
+          {summary.toolTrail.visible.map((item, idx) => {
+            const showPurpose = Boolean(item.purpose && item.purpose !== summary.statusLabel);
+            return (
+              <li key={item.key} className={s.toolItem} data-outcome={item.outcome}>
+                <span className={s.toolDot} aria-hidden="true" />
+                <span className={s.toolName}>
+                  {item.count > 1 ? `${item.label} ×${item.count}` : item.label}
+                </span>
+                {showPurpose ? <span className={s.toolPurpose}>{item.purpose}</span> : null}
+                {summary.toolTrail.overflowCount > 0 &&
+                idx === summary.toolTrail.visible.length - 1 ? (
+                  <span
+                    className={s.toolOverflow}
+                    title={`已折叠：${summary.toolTrail.overflowNames.join("、")}`}
+                  >
+                    +{summary.toolTrail.overflowCount} 项
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
 
       {summary.evidenceBadges.length > 0 ? (
         <div className={s.evidenceRow} aria-label="关联依据">
