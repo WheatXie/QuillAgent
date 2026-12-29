@@ -2,20 +2,29 @@
 
 import argparse
 import hashlib
+import importlib
 import json
+import sys
 from pathlib import Path
 from statistics import fmean
 from typing import Any
 
 import agent_reliability
 import case_ledger
+import history_manifest
 import industry_score
 import memory_paired
+import qasper_evidence
 import rag_score
 import rag_transfer
 
 type Record = dict[str, Any]
 BASE = Path(__file__).resolve().parent
+
+# 直接运行本脚本时也使用 QA 的同一套逐题投影。
+if str(BASE.parent / "scripts") not in sys.path:
+    sys.path.insert(0, str(BASE.parent / "scripts"))
+case_registry = importlib.import_module("qa_lib.case_registry")
 
 
 def _read(path: Path, digest: str) -> Record:
@@ -399,6 +408,7 @@ _MODULES = {
         "search-bench-bm25",
         "stage2-hybrid-dev",
         "rag-scifact-v1",
+        "qasper-evidence-v1",
     ),
     "compression": ("compression-holdout", "compression-paired-v1"),
     "chunk": ("edit-bench-v1", "stage1-chunking-v1"),
@@ -418,16 +428,57 @@ _MODULES = {
 }
 
 
-def _coverage(out: Record) -> None:
-    history = _read(
-        BASE / "baselines/history.v1.json",
-        "4accb11389578cb78ea8d42026d896214cb8571195f4d6532f4bb105ddf73ecf",
+def _qasper(out: Record, item: Record) -> None:
+    report = qasper_evidence.replay_snapshot()
+    detail = case_registry.project_cases(
+        item["eval_target"], json.dumps(report, allow_nan=False).encode()
     )
+    groups = detail["groups"]
+    if detail["reason"] or len(groups) != 2:
+        raise ValueError("incomplete historical QASPER projection")
+    for arm, group in zip(("body", "section_context"), groups, strict=True):
+        ledger = group["ledger"]
+        run = ledger["run"]
+        if (
+            run["dataset"] != "qasper-dev-v0.3"
+            or run["variant"] != arm
+            or run["version"] != item["scope"]["data_version"]
+            or run["comparability_key"] != item["scope"]["comparability_key"]
+            or ledger["total_trials"] != 1005
+            or group["summary"]["eligible"] != 888
+        ):
+            raise ValueError("historical QASPER scope changed")
+        # 44 为每次执行生成随机运行标识。历史查询用稳定名称重新构建题次标识。
+        rows = [{k: v for k, v in row.items() if k != "trial_id"} for row in ledger["rows"]]
+        _record(
+            out,
+            f"qasper.{arm}",
+            rows,
+            ledger["total_trials"],
+            dataset=run["dataset"],
+            digest=run["dataset_sha256"],
+            scope=run["scope"],
+            metric=run["comparability_key"],
+            variant=arm,
+            version=run["version"],
+            source=run["source"],
+            grading=group["grading_source"],
+        )
+
+
+def _coverage(out: Record) -> None:
+    history = history_manifest.load_history(BASE / "baselines/history.v1.json")
     modules = {key: stage for stage, keys in _MODULES.items() for key in keys}
     coverage: Record = {}
     for item in history["entries"]:
         key = item["id"]
-        runs = [name for name, ledger in out["ledgers"].items() if ledger["run"]["dataset"] == key]
+        dataset = key
+        if key == "qasper-evidence-v1":
+            _qasper(out, item)
+            dataset = "qasper-dev-v0.3"
+        runs = [
+            name for name, ledger in out["ledgers"].items() if ledger["run"]["dataset"] == dataset
+        ]
         scope = item["scope"]
         coverage[key] = {
             "module": modules[key],
