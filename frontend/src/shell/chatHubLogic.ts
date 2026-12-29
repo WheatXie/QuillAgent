@@ -651,36 +651,22 @@ export interface BasicModel {
   name: string;
 }
 
-/**
- * 永远返回合法模型展示对象，绝不返回 undefined：
- * - 非 simulated 模式下绝不回落到 demo sampleModels
- * - 历史回答若携带旧模型 id，按原 id 展示名称，空列表中不崩溃
- */
+/** 显示历史回答时保留旧模型 id，只有未指定 id 才默认选第一项。 */
 export function resolveChatModel<T extends BasicModel>(
   id: string,
   models: readonly T[],
   fallbackFactory: (id: string) => T,
-  options: { simulated: boolean; sampleModels: readonly T[] },
 ): T {
-  const fromConfigured = models.find((item) => item.id === id);
-  if (fromConfigured) return fromConfigured;
-  if (options.simulated) {
-    const fromSample = options.sampleModels.find((item) => item.id === id);
-    if (fromSample) return fromSample;
-  }
-  if (!id && models.length > 0) return models[0];
-  return fallbackFactory(id);
+  const configured = id ? models.find((item) => item.id === id) : models[0];
+  return configured ?? fallbackFactory(id);
 }
 
-/** 判断当前是否可发出真实对话请求；不会拦截已配置但模型列表为空的合法服务 */
-export function canSendWithModels<T extends BasicModel>(input: {
-  simulated: boolean;
-  models: readonly T[];
-  selectedModelId: string;
-}): boolean {
-  if (input.simulated) return true;
-  if (input.models.length === 0) return false;
-  return Boolean(input.models.find((item) => item.id === input.selectedModelId) ?? input.models[0]);
+/** 发送时只能选用已配置的模型，原选择失效时沿用菜单的首项。 */
+export function selectedChatModel<T extends BasicModel>(
+  models: readonly T[],
+  selectedModelId: string,
+): T | undefined {
+  return models.find((item) => item.id === selectedModelId) ?? models[0];
 }
 
 /* ------------------------------------------------ per-session draft store */
