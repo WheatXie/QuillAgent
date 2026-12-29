@@ -1,9 +1,17 @@
-/** 会话栏：左卡里的对话。顶部整合检索范围与研究 Agent 模式栏，历史进 ai-chat 的菜单，回答走后端流式 */
+/** 会话栏：单一 Work 输入中枢。顶部仅保留紧凑上下文与运行态，范围切换、斜杠命令、技能与记忆统一收拢进输入区 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, MessagesSquare, UsersRound } from "lucide-react";
+import { FileText, FolderOpen, MessagesSquare, UsersRound, X, Zap } from "lucide-react";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { RunArchive, useRunArchive } from "./useRunArchive";
-import type { ChatMode, ChatScope, FileNode, MemorySettings, Message, Session } from "@/api";
+import {
+  send,
+  type ChatMode,
+  type ChatScope,
+  type FileNode,
+  type MemorySettings,
+  type Message,
+  type Session,
+} from "@/api";
 import {
   AiChat,
   type AiChatActivity,
@@ -17,6 +25,19 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ChatContextBar } from "./ChatContextBar";
 import { ContinueResearch } from "./ContinueResearch";
 import { ResearchMemory } from "./ResearchMemory";
+import {
+  applyDraftPrefix,
+  buildSlashItems,
+  createTurnSnapshot,
+  insertSkillMention,
+  inspectTurnSnapshotDiff,
+  readTurnMeta,
+  stripLeadingSlashToken,
+  type ProjectSkillsStatus,
+  type SlashCommandItem,
+  type SlashTrigger,
+} from "./chatHubLogic";
+import type { Library, Skill } from "./skillFile";
 import { refChips, type RefTarget } from "./refs";
 import { RefList } from "./RefList";
 import { JumpToSource } from "./sourceContext";
@@ -31,12 +52,12 @@ export interface SessionsPanelProps {
   messages: Message[];
   /** 项目内的文件，用来认引用指向哪一篇；已删除的文件查不到 */
   files: FileNode[];
-  /** 当前阅读器打开的文献（单篇模式下锁定此篇） */
+  /** 当前阅读器打开的文献（单篇模式下锁定此篇，全项目模式下作为活动文件保留快照） */
   paper: FileNode | null;
   /** 问答检索范围：单篇或全项目 */
   chatScope: ChatScope;
   onChatScopeChange: (scope: ChatScope) => void;
-  /** 对话模式：研究 Agent（agent）或快速单轮检索（rag） */
+  /** 对话模式：默认研究 Agent（agent），折叠支持快速问答（rag） */
   chatMode: ChatMode;
   onChatModeChange: (mode: ChatMode) => void;
   onSaveMemory: (settings: MemorySettings) => Promise<void>;
@@ -50,6 +71,8 @@ export interface SessionsPanelProps {
   preferences: { effort: ChatEffort; thinking: boolean };
   onPrefs: (prefs: { effort: ChatEffort; thinking: boolean }) => void;
   onOpenSettings: () => void;
+  /** 设置弹窗关闭后递增，触发当前项目 Skill 列表同步 */
+  skillsRefreshKey?: number;
   /** 点引用条目，交给外层核对文件与位置再跳 */
   onRefSelect: (target: RefTarget) => void;
 }
@@ -86,36 +109,14 @@ const SUGGESTIONS = [
   { label: "局限", prompt: "它有哪些局限和失败模式？" },
 ];
 
-interface TurnSnapshotMeta {
-  fileId?: string | null;
-  scope?: ChatScope;
-  mode?: ChatMode;
-}
-
-function readTurnMeta(meta: unknown): TurnSnapshotMeta | null {
-  if (!meta || typeof meta !== "object") return null;
-  const record = meta as Record<string, unknown>;
-  const parsed: TurnSnapshotMeta = {};
-  if ("fileId" in record) {
-    parsed.fileId = typeof record.fileId === "string" ? record.fileId : null;
-  }
-  if (record.scope === "file" || record.scope === "project") {
-    parsed.scope = record.scope;
-  }
-  if (record.mode === "agent" || record.mode === "rag") {
-    parsed.mode = record.mode;
-  }
-  return parsed;
-}
-
-const TEAM_HINT = "本次提问会并行调用两位只读助手，额外消耗模型用量。";
-
 const IDLE_ACTIVITY: AiChatActivity = {
   busy: false,
   waitingApproval: false,
   activeTools: 0,
   activeMeta: undefined,
 };
+
+const EMPTY_SKILLS: readonly Skill[] = [];
 
 export function SessionsPanel({
   hasProject,
@@ -140,9 +141,11 @@ export function SessionsPanel({
   preferences,
   onPrefs,
   onOpenSettings,
+  skillsRefreshKey = 0,
   onRefSelect,
 }: SessionsPanelProps) {
   const currentFileId = paper?.id ?? null;
+  const currentFileName = paper?.name ?? null;
   const models = useMemo(
     () => toChatModels(modelIds.length ? modelIds : modelId ? [modelId] : []),
     [modelIds, modelId],
@@ -151,24 +154,75 @@ export function SessionsPanel({
   const sources = useMemo(() => ({ files, jump: onRefSelect }), [files, onRefSelect]);
   const [activity, setActivity] = useState<AiChatActivity>(IDLE_ACTIVITY);
   const archive = useRunArchive(session?.id, activity.busy);
+
+  // 协作核对与记忆弹窗均绑定到当前会话/项目，切换时自然隔离，不跨项目残留
   const scopeKey = session?.id ?? projectId;
   const [teamFor, setTeamFor] = useState<string | null>(null);
   const team = teamFor !== null && teamFor === scopeKey && chatMode === "agent";
-  if (teamFor && !team) setTeamFor(null);
+  const [memoryOpenFor, setMemoryOpenFor] = useState<string | null>(null);
+  const memoryOpen = memoryOpenFor !== null && memoryOpenFor === scopeKey;
 
-  // 发问那一刻的文件、范围与模式随这一轮定格：中途切换不污染正在执行的回合
-  const snapshotRef = useRef<{ fileId: string | null; scope: ChatScope; mode: ChatMode }>({
-    fileId: currentFileId,
+  // 按项目隔离拉取真实 ProjectSkill，切项目后旧项目技能立即失效
+  const [skillsState, setSkillsState] = useState<{
+    projectId: string;
+    status: ProjectSkillsStatus;
+    items: Skill[];
+  }>({ projectId: "", status: "idle", items: [] });
+  const [skillRetry, setSkillRetry] = useState(0);
+
+  useEffect(() => {
+    if (!projectId) return;
+    const controller = new AbortController();
+    send<Library>("GET", "/api/projects/" + projectId + "/skills", undefined, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setSkillsState({ projectId, status: "ready", items: data.items });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setSkillsState({ projectId, status: "error", items: [] });
+        }
+      });
+    return () => controller.abort();
+  }, [projectId, skillsRefreshKey, skillRetry]);
+
+  const { projectId: skillsProjectId, status: skillsLoadStatus, items: skillsItems } = skillsState;
+  const projectSkills = useMemo(
+    () => (skillsProjectId === projectId ? skillsItems : EMPTY_SKILLS),
+    [skillsProjectId, skillsItems, projectId],
+  );
+  const projectSkillsStatus: ProjectSkillsStatus = !projectId
+    ? "idle"
+    : skillsProjectId === projectId
+      ? skillsLoadStatus
+      : "loading";
+
+  const restoreComposerFocusRef = useRef<(() => void) | null>(null);
+  const registerComposerFocus = useCallback((focus: (() => void) | null) => {
+    restoreComposerFocusRef.current = focus;
+  }, []);
+  const restoreComposerFocus = useCallback(() => {
+    restoreComposerFocusRef.current?.();
+  }, []);
+
+  // 发问那一刻的活动文件、范围、模式与协作意图随本轮定格：中途切换不污染正在执行的回合
+  const snapshotRef = useRef({
+    activeFileId: currentFileId,
+    activeFileName: currentFileName,
     scope: chatScope,
     mode: chatMode,
+    team,
   });
   useEffect(() => {
     snapshotRef.current = {
-      fileId: currentFileId,
+      activeFileId: currentFileId,
+      activeFileName: currentFileName,
       scope: chatScope,
       mode: chatMode,
+      team,
     };
-  }, [currentFileId, chatScope, chatMode]);
+  }, [currentFileId, currentFileName, chatScope, chatMode, team]);
 
   const handleActivityChange = useCallback((next: AiChatActivity) => {
     setActivity((prev) =>
@@ -180,6 +234,15 @@ export function SessionsPanel({
         : next,
     );
   }, []);
+
+  const handleSlashMenuOpenChange = useCallback(
+    (open: boolean) => {
+      if (open && projectId && projectSkillsStatus === "error") {
+        setSkillRetry((count) => count + 1);
+      }
+    },
+    [projectId, projectSkillsStatus],
+  );
 
   // 菜单里只放标题与 id，切过去由外层重新拉消息
   const history = useMemo<AiChatHistoryItem[]>(
@@ -193,6 +256,94 @@ export function SessionsPanel({
     [sessions],
   );
 
+  const memoryEnabled = session?.memory?.enabled ?? true;
+  const memoryHasBrief = Boolean(session?.memory?.brief);
+
+  const slashItems = useMemo(
+    () =>
+      buildSlashItems({
+        scope: chatScope,
+        mode: chatMode,
+        paperName: currentFileName,
+        fileCount: files.length,
+        team,
+        memoryEnabled,
+        memoryHasBrief,
+        skills: projectSkills,
+        skillsStatus: projectSkillsStatus,
+      }),
+    [
+      chatScope,
+      chatMode,
+      currentFileName,
+      files.length,
+      team,
+      memoryEnabled,
+      memoryHasBrief,
+      projectSkills,
+      projectSkillsStatus,
+    ],
+  );
+
+  const handleSlashSelect = useCallback(
+    (item: SlashCommandItem, context: { value: string; trigger: SlashTrigger | null }) => {
+      const stripped = stripLeadingSlashToken(context.value, context.trigger);
+      const action = item.action;
+      if (action.kind === "mode") {
+        onChatModeChange(action.mode);
+        if (action.mode === "rag") setTeamFor(null);
+        return context.trigger
+          ? { nextValue: stripped.text, nextCaret: stripped.caret }
+          : undefined;
+      }
+      if (action.kind === "scope") {
+        onChatScopeChange(action.scope);
+        return context.trigger
+          ? { nextValue: stripped.text, nextCaret: stripped.caret }
+          : undefined;
+      }
+      if (action.kind === "toggle-team") {
+        if (chatMode === "rag") {
+          onChatModeChange("agent");
+          setTeamFor(scopeKey);
+        } else {
+          setTeamFor(team ? null : scopeKey);
+        }
+        return context.trigger
+          ? { nextValue: stripped.text, nextCaret: stripped.caret }
+          : undefined;
+      }
+      if (action.kind === "open-memory") {
+        setMemoryOpenFor(scopeKey);
+        return {
+          nextValue: context.trigger ? stripped.text : context.value,
+          nextCaret: context.trigger ? stripped.caret : undefined,
+          keepFocus: false,
+        };
+      }
+      if (action.kind === "open-skill-settings") {
+        onOpenSettings();
+        return {
+          nextValue: context.trigger ? stripped.text : context.value,
+          nextCaret: context.trigger ? stripped.caret : undefined,
+          keepFocus: false,
+        };
+      }
+      if (action.kind === "insert-skill") {
+        if (chatMode === "rag") onChatModeChange("agent");
+        const inserted = insertSkillMention(stripped.text, action.name);
+        return { nextValue: inserted.text, nextCaret: inserted.caret };
+      }
+      if (action.kind === "prefill") {
+        if (chatMode === "rag") onChatModeChange("agent");
+        const prefilled = applyDraftPrefix(stripped.text, action.prefix);
+        return { nextValue: prefilled.text, nextCaret: prefilled.caret };
+      }
+      return undefined;
+    },
+    [chatMode, onChatModeChange, onChatScopeChange, onOpenSettings, scopeKey, team],
+  );
+
   if (!hasProject) {
     return (
       <section className="shelfMain" aria-label="会话">
@@ -204,59 +355,121 @@ export function SessionsPanel({
   }
 
   // 直接对比 AiChat 正在执行回合的真实 version.meta，重试/编辑/切栏审批都不需要额外镜像
-  const activeSnap = activity.busy ? readTurnMeta(activity.activeMeta) : null;
-  const activeTurnMode: ChatMode | null = activeSnap?.mode ?? null;
-  const lockedScope: ChatScope | null = activeSnap?.scope ?? (activeSnap?.fileId ? "file" : null);
-  const snapshotDiffers = Boolean(
-    activeSnap &&
-    ((lockedScope !== null && lockedScope !== chatScope) ||
-      (activeSnap.mode !== undefined && activeSnap.mode !== chatMode) ||
-      (lockedScope === "file" &&
-        "fileId" in activeSnap &&
-        (activeSnap.fileId ?? null) !== currentFileId)),
+  const rawActiveSnap = activity.busy ? readTurnMeta(activity.activeMeta) : null;
+  const activeSnap =
+    rawActiveSnap && rawActiveSnap.activeFileName === undefined
+      ? {
+          ...rawActiveSnap,
+          activeFileName:
+            (rawActiveSnap.activeFileId ?? rawActiveSnap.fileId)
+              ? (files.find(
+                  (item) => item.id === (rawActiveSnap.activeFileId ?? rawActiveSnap.fileId),
+                )?.name ?? null)
+              : null,
+        }
+      : rawActiveSnap;
+
+  const snapshotDiff = inspectTurnSnapshotDiff({
+    activeSnap,
+    nextScope: chatScope,
+    nextMode: chatMode,
+    nextFileId: currentFileId,
+    nextFileName: currentFileName,
+  });
+
+  const composerScope = (
+    <Tooltip
+      content={
+        chatScope === "file"
+          ? "当前范围：当前论文（点击切换到全项目）"
+          : `当前范围：全项目 · ${files.length} 篇（点击切换到当前论文）`
+      }
+    >
+      <button
+        type="button"
+        className={styles.scopeToggle}
+        data-scope={chatScope}
+        aria-label={
+          chatScope === "file"
+            ? "问答范围：当前论文，点击切换到全项目"
+            : "问答范围：全项目，点击切换到当前论文"
+        }
+        onClick={() => onChatScopeChange(chatScope === "file" ? "project" : "file")}
+      >
+        {chatScope === "project" ? (
+          <FolderOpen size={13} strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <FileText size={13} strokeWidth={1.75} aria-hidden="true" />
+        )}
+        <span className={styles.scopeTextFull}>
+          {chatScope === "project" ? "全项目" : "当前论文"}
+        </span>
+        <span className={styles.scopeTextShort} aria-hidden="true">
+          {chatScope === "project" ? "全项目" : "单篇"}
+        </span>
+      </button>
+    </Tooltip>
   );
+
+  const composerBanner =
+    chatMode === "rag" || team ? (
+      <>
+        {chatMode === "rag" ? (
+          <span className={styles.modeTag}>
+            <Zap size={11} strokeWidth={1.9} aria-hidden="true" />
+            <span>快速问答</span>
+            <button
+              type="button"
+              className={styles.tagDismiss}
+              aria-label="切回默认研究模式"
+              title="切回默认研究模式"
+              onClick={() => onChatModeChange("agent")}
+            >
+              <X size={11} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        ) : null}
+        {team ? (
+          <span className={styles.teamTag} role="status">
+            <UsersRound size={11} strokeWidth={1.9} aria-hidden="true" />
+            <span>协作核对 · 下轮双助手核查</span>
+            <button
+              type="button"
+              className={styles.tagDismiss}
+              aria-label="关闭协作核对"
+              title="关闭协作核对"
+              onClick={() => setTeamFor(null)}
+            >
+              <X size={11} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        ) : null}
+      </>
+    ) : null;
 
   return (
     <section className={`shelfMain ${styles.sessionsBody}`} aria-label="会话">
       <ChatContextBar
         scope={chatScope}
-        onScopeChange={onChatScopeChange}
         mode={chatMode}
-        onModeChange={onChatModeChange}
-        paperName={paper?.name ?? null}
+        paperName={currentFileName}
         fileCount={files.length}
         activity={activity}
-        activeTurnMode={activeTurnMode}
-        snapshotDiffers={snapshotDiffers}
-        memory={
-          <>
-            <Tooltip content={TEAM_HINT} side="bottom">
-              <button
-                type="button"
-                className={styles.team}
-                role="switch"
-                aria-checked={team}
-                onClick={() => setTeamFor(team ? null : scopeKey)}
-              >
-                {team ? <Check size={14} aria-hidden /> : <UsersRound size={14} aria-hidden />}
-                协作核对
-              </button>
-            </Tooltip>
-            <ResearchMemory
-              key={session?.id ?? projectId}
-              session={session}
-              messages={messages}
-              onSave={onSaveMemory}
-            />
-          </>
-        }
+        snapshotDiff={snapshotDiff}
+        team={team}
+        memoryEnabled={memoryEnabled}
       />
 
-      {team && !activity.busy && (
-        <p role="status" className={styles.teamNote}>
-          {TEAM_HINT}
-        </p>
-      )}
+      <ResearchMemory
+        key={scopeKey ?? "none"}
+        session={session}
+        messages={messages}
+        onSave={onSaveMemory}
+        open={memoryOpen}
+        onOpenChange={(next) => setMemoryOpenFor(next ? scopeKey : null)}
+        onReturnFocus={restoreComposerFocus}
+        hideTrigger
+      />
 
       <RunArchive.Provider value={archive}>
         <JumpToSource.Provider value={sources}>
@@ -277,20 +490,22 @@ export function SessionsPanel({
             greeting=""
             placeholder={
               chatScope === "project"
-                ? "围绕全项目文献提问"
+                ? "围绕全项目提问，输入 / 查看命令与技能"
                 : paper
-                  ? "围绕当前文献提问"
-                  : "输入问题"
+                  ? "围绕当前论文提问，输入 / 查看命令与技能"
+                  : "输入问题，或输入 / 切换范围与命令"
             }
             suggestions={SUGGESTIONS}
+            composerScope={composerScope}
+            composerBanner={composerBanner}
+            slashItems={slashItems}
+            onSlashSelect={handleSlashSelect}
+            onSlashMenuOpenChange={handleSlashMenuOpenChange}
+            onRegisterComposerFocus={registerComposerFocus}
             captureMeta={() => {
-              if (team) setTeamFor(null);
-              return {
-                fileId: snapshotRef.current.scope === "project" ? null : snapshotRef.current.fileId,
-                scope: snapshotRef.current.scope,
-                mode: snapshotRef.current.mode,
-                team,
-              };
+              const snap = snapshotRef.current;
+              if (snap.team) setTeamFor(null);
+              return createTurnSnapshot(snap);
             }}
             pausedContent={
               session &&

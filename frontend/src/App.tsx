@@ -91,6 +91,7 @@ function Shell() {
   };
   // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
   // 会话卡要给 ai-chat 腾出可读宽度；信息栏折起来时靠一个按钮叫回来
   const [shelfRequest, setShelfRequest] = useState<{ id: string; size: number }[] | null>(null);
   const [metaHidden, setMetaHidden] = useState(false);
@@ -152,26 +153,108 @@ function Shell() {
   // 会话列表跟着项目加载：切到文件页再回来不会重拉，也不会改动在跑的那一轮
   const sessions = useSessions(project?.id ?? null, project !== null, fail);
 
+  const settingsOpenRef = useRef(settingsOpen);
+  useEffect(() => {
+    settingsOpenRef.current = settingsOpen;
+  }, [settingsOpen]);
+  const providerSigRef = useRef<{ sig: string; listed: boolean } | null>(null);
+  const modelSyncRef = useRef<{ seq: number; controller: AbortController | null }>({
+    seq: 0,
+    controller: null,
+  });
+  const mountedRef = useRef(true);
+
+  const syncModelCatalog = useCallback(
+    async (options: { forceList: boolean; onError?: (error: unknown) => void }) => {
+      if (!mountedRef.current) return;
+      const syncState = modelSyncRef.current;
+      syncState.controller?.abort();
+      const controller = new AbortController();
+      const seq = syncState.seq + 1;
+      syncState.seq = seq;
+      syncState.controller = controller;
+      try {
+        const config = await api.getModelSettings(controller.signal);
+        if (!mountedRef.current || controller.signal.aborted || syncState.seq !== seq) {
+          return;
+        }
+        const hasConfiguredProvider = Boolean(
+          config.base_url.trim() || config.model.trim() || config.has_api_key,
+        );
+        if (!hasConfiguredProvider) {
+          providerSigRef.current = null;
+          setModelId("");
+          setModelIds([]);
+          return;
+        }
+
+        const nextProviderSig = JSON.stringify([config.base_url.trim(), config.has_api_key]);
+        const prevProvider = providerSigRef.current;
+        const providerChanged = prevProvider?.sig !== nextProviderSig;
+        const providerSwitched = prevProvider !== null && providerChanged;
+        if (providerChanged) {
+          providerSigRef.current = { sig: nextProviderSig, listed: false };
+        }
+
+        setModelId((current) => (providerSwitched ? config.model : current || config.model));
+        if (providerSwitched) {
+          setModelIds([]);
+        }
+
+        // 仅在首次加载、服务连接配置变更或上次清单未拉完时再向 provider 拉取模型列表
+        if (!options.forceList && !providerChanged && prevProvider?.listed) {
+          return;
+        }
+        const ids = await api.listModels({}).catch(() => [] as string[]);
+        if (!mountedRef.current || controller.signal.aborted || syncState.seq !== seq) {
+          return;
+        }
+        providerSigRef.current = { sig: nextProviderSig, listed: true };
+        setModelIds(ids);
+      } catch (error) {
+        if (!mountedRef.current || controller.signal.aborted || syncState.seq !== seq) {
+          return;
+        }
+        options.onError?.(error);
+      } finally {
+        if (syncState.controller === controller) {
+          syncState.controller = null;
+        }
+      }
+    },
+    [],
+  );
+
+  function handleSettingsOpenChange(next: boolean) {
+    const wasOpen = settingsOpenRef.current;
+    settingsOpenRef.current = next;
+    setSettingsOpen(next);
+    if (wasOpen && !next) {
+      setSkillsRefreshKey((count) => count + 1);
+      void syncModelCatalog({ forceList: false });
+    }
+  }
+
   // 模型清单与默认模型：进来拉一次，设置里改完再拉
   useEffect(() => {
     let live = true;
-    void (async () => {
-      try {
-        const [config, ids] = await Promise.all([
-          api.getModelSettings(),
-          api.listModels({}).catch(() => [] as string[]),
-        ]);
-        if (!live) return;
-        setModelId((current) => current || config.model);
-        setModelIds(ids);
-      } catch (error) {
-        if (live) fail(error, "设置读取失败");
-      }
-    })();
+    mountedRef.current = true;
+    const syncState = modelSyncRef.current;
+    void Promise.resolve().then(() => {
+      if (!live || !mountedRef.current) return;
+      void syncModelCatalog({
+        forceList: true,
+        onError: (error) => fail(error, "设置读取失败"),
+      });
+    });
     return () => {
       live = false;
+      mountedRef.current = false;
+      syncState.seq += 1;
+      syncState.controller?.abort();
+      syncState.controller = null;
     };
-  }, [fail]);
+  }, [syncModelCatalog, fail]);
 
   // 偏好放 ref：改它不该让已经在跑的对话换掉 respond 的身份
   const prefs = useRef({ effort, thinking });
@@ -242,7 +325,7 @@ function Shell() {
             effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
             resume_id: options.resumeId,
             show_reasoning: preference.thinking,
-            model: options.model.id,
+            ...(options.model?.id ? { model: options.model.id } : {}),
             ...(paperId ? { file_id: paperId } : {}),
             ...(turnScope ? { scope: turnScope } : {}),
             mode: snapshotMode,
@@ -889,6 +972,7 @@ function Shell() {
                     setThinking(next.thinking);
                   }}
                   onOpenSettings={() => setSettingsOpen(true)}
+                  skillsRefreshKey={skillsRefreshKey}
                 />
               </div>
             </div>
@@ -957,7 +1041,7 @@ function Shell() {
       <SettingsDialog
         project={project}
         open={settingsOpen}
-        onOpenChange={setSettingsOpen}
+        onOpenChange={handleSettingsOpenChange}
         modelId={modelId}
         onModelId={setModelId}
         effort={effort}

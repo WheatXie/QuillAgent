@@ -15,43 +15,130 @@
   --chat-column: 100%;
 }
 
-.team {
+/* 输入区底栏内的一步范围切换：默认显示完整中文，极窄栏自动切为「单篇 / 全项目」 */
+.scopeToggle {
   display: inline-flex;
+  flex: none;
+  height: 28px;
   align-items: center;
   gap: 4px;
-  flex: none;
-  padding: 4px 6px;
-  margin: -3px -4px;
+  padding: 0 7px;
   border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-secondary);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
   font: inherit;
   font-size: var(--text-xs);
   font-weight: 500;
-  line-height: 16px;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
-.team:hover {
-  background: var(--surface-hover);
+
+:global(:root[data-theme="dark"]) .scopeToggle {
+  background: var(--surface-inset);
 }
-.team[aria-checked="true"] {
+
+.scopeToggle[data-scope="project"] {
   background: var(--accent-subtle);
   color: var(--accent-strong);
 }
-.team:active {
+
+@media (hover: hover) and (pointer: fine) {
+  .scopeToggle:not([data-scope="project"]):hover {
+    background: var(--surface-hover);
+  }
+
+  .scopeToggle[data-scope="project"]:hover {
+    background: var(--accent-subtle-hover);
+  }
+}
+
+.scopeToggle:active {
   background: var(--surface-active);
 }
-.teamNote {
-  margin: 0;
-  padding: 6px 12px;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: 1.5;
+
+.scopeTextShort {
+  display: none;
 }
-@media (pointer: coarse) {
-  .team {
-    min-height: 44px;
+
+@container (max-width: 355px) {
+  .scopeToggle {
+    padding: 0 6px;
+  }
+
+  .scopeTextFull {
+    display: none;
+  }
+
+  .scopeTextShort {
+    display: inline;
+  }
+}
+
+@container (max-width: 284px) {
+  .scopeToggle {
+    gap: 3px;
+    padding: 0 5px;
+  }
+}
+
+/* 非默认模式与协作核对的轻量状态胶囊，仅在开启时出现在输入区顶部 */
+.modeTag,
+.teamTag {
+  display: inline-flex;
+  max-width: 100%;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.modeTag {
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+:global(:root[data-theme="dark"]) .modeTag {
+  background: var(--surface-inset);
+}
+
+.teamTag {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+
+.tagDismiss {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tagDismiss:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scopeToggle {
+    transition: none;
   }
 }
