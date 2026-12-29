@@ -168,6 +168,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
         description="研究状态图、阅读选区、执行中追加指令、人工审批 SSE、单篇问答、流式收尾、模型客户端与面板模块",
         backend_tests=(
             "backend/tests/test_agent_graph.py",
+            "backend/tests/test_note_routing.py",
             "backend/tests/test_mcp.py",
             "backend/tests/test_agent_approval_stream.py",
             "backend/tests/test_agent_qa.py",
