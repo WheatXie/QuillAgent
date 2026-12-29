@@ -201,7 +201,6 @@
     color: var(--foreground);
   }
 }
-/* 用 @container 而非 @media，确保桌面端 217-337px 窄侧栏也能触发紧凑头部与字号 */
 @container (max-width: 420px) {
   .header {
     min-height: 38px;
@@ -227,6 +226,25 @@
     padding: var(--space-3) 10px;
     font-size: 11.5px;
     line-height: 1.6;
+  }
+}
+
+@container (max-width: 240px) {
+  .header {
+    min-height: 34px;
+    gap: 4px;
+    padding: 3px 4px 3px 8px;
+  }
+  .file {
+    gap: 5px;
+  }
+  .language {
+    display: none;
+  }
+  .header :global(button) {
+    width: 26px;
+    min-height: 26px;
+    border-radius: 7px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

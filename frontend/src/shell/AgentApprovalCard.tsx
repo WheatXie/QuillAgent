@@ -525,7 +525,14 @@ function StudioPreviewPayload({
   const canSelect = isPending && canSelectSteps;
   const showSelectAll = canSelect && total > 1;
   const allSelected = selectedSteps.length === total;
-  const countText = canSelect ? `已选 ${selectedSteps.length}/${total} 项` : `共 ${total} 项`;
+  let countText = `共 ${total} 项`;
+  if (canSelect) {
+    if (total === 1) {
+      countText = selectedSteps.length > 0 ? "已选" : "未选";
+    } else {
+      countText = `已选 ${selectedSteps.length}/${total} 项`;
+    }
+  }
 
   return (
     <div className={styles.studioBox}>
@@ -1186,7 +1193,7 @@ export function AgentApprovalCard({
                   </p>
                 ) : noStepsSelected ? (
                   <p className={styles.selectionHint} role="status">
-                    未选任何项，至少勾选 1 项或拒绝。
+                    请至少勾选一项。
                   </p>
                 ) : null}
                 <div className={styles.actions}>

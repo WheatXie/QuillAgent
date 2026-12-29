@@ -41,22 +41,25 @@
   color: var(--text-muted);
 }
 
-.iconCell[data-tone="running"],
-.statusWord[data-tone="running"],
-.archiveState[data-tone="running"],
 .retry {
   color: var(--accent-strong);
 }
 
+.iconCell[data-tone="running"],
+.statusWord[data-tone="running"],
+.archiveState[data-tone="running"],
 .iconCell[data-tone="waiting"],
-.iconCell[data-tone="warning"],
 .iconCell[data-tone="stopping"],
 .statusWord[data-tone="waiting"],
+.statusWord[data-tone="stopping"] {
+  color: var(--text-secondary);
+}
+
+.iconCell[data-tone="warning"],
 .statusWord[data-tone="warning"],
-.statusWord[data-tone="stopping"],
 .archiveState[data-tone="warning"],
 .teamInline[data-partial] {
-  color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
+  color: var(--foreground);
 }
 
 .iconCell[data-tone="success"] {

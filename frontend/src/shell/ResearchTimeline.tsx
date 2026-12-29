@@ -170,7 +170,8 @@ export function ResearchTimeline({
     stopped ||
     run?.status === "cancelled" ||
     (run?.status === "paused" && run.reason === "cancelled");
-  const showInlineStatus = !isConfirmedStop && !stopping && !reconnecting && !needsVerify;
+  const showInlineStatus =
+    !isConfirmedStop && !stopping && !reconnecting && !needsVerify && summary.tone !== "waiting";
 
   return (
     <div className={s.lightEntry} data-tone={summary.tone} data-active={isOpen || undefined}>
