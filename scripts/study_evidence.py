@@ -241,6 +241,90 @@ def _point(label: str, value: int, unit: str) -> Record:
     return {"label": label, "value": value, "unit": unit}
 
 
+def _memory57(obs: Record, preflight: Record, freeze: Record, *, hashes: Record) -> Record:
+    static = obs["static_prompt_assessment"]
+    paired = static["paired_C_vs_B"]
+    arms = static["arms"]
+    _check(
+        len(hashes) == 3
+        and obs["static_only"] is True
+        and obs["formal_collection"] is False
+        and obs["independent_review_eligible"] is False
+        and preflight["formal_collection"] is False
+        and preflight["independent_review_eligible"] is False
+        and preflight["eligible_for_product_launch"] is False
+        and bool(freeze["frozen"])
+        and freeze["eligible_for_independent_review"] is False
+        and freeze["cases"] == 8
+    )
+    _check(all(arms[name]["episodes"] == 8 for name in ("A", "B", "C")))
+    _check(all(arms[name]["expected_steps"] == 4 for name in ("A", "B", "C")))
+    _check(all(arms[name]["expected_preferences"] == 4 for name in ("A", "B", "C")))
+    _check(all(arms[name]["repeated_correction_opportunities"] == 1 for name in ("A", "B", "C")))
+    _check(paired["pairs"] == 8 and paired["wins"] + paired["ties"] + paired["losses"] == 8)
+    return {
+        "cases": freeze["cases"],
+        "steps_expected": arms["C"]["expected_steps"],
+        "steps_covered": {name: arms[name]["steps_covered"] for name in ("A", "B", "C")},
+        "preferences_expected": arms["C"]["expected_preferences"],
+        "preferences_covered": {
+            name: arms[name]["preferences_covered"] for name in ("A", "B", "C")
+        },
+        "paired": _pick(paired, "pairs wins ties losses"),
+        "repeat_opportunities": arms["C"]["repeated_correction_opportunities"],
+        "repeat_misses": {
+            name: arms[name]["repeated_correction_static_misses"] for name in ("A", "B", "C")
+        },
+    }
+
+
+def _steer106(obs: Record, *, hashes: Record) -> Record:
+    rounds = obs["cases"]["resume_order"]["rounds"]
+    model_views = obs["cases"]["resume_order"]["model_sequence_views"]
+    gap = obs["cases"]["gap_block"]
+    _check(
+        len(hashes) == 1
+        and obs["status"] == "observed"
+        and len(rounds) == len(model_views) == 2
+        and model_views[1]["provider_ordinal"] == 2
+    )
+    _check(all(row["accepted_input_sequences"] == [2, 1, 2] for row in rounds))
+    _check(all(row["received_sequences"] == [2, 1] for row in rounds))
+    _check(all(row["applied_sequences"] == [1, 2] for row in rounds))
+    _check(gap["predecessor_gap_blocked"] is True and gap["applied_sequences"] == [])
+    resumed_view = model_views[1]["requests"][0]["sequence_view"]
+    _check(resumed_view == rounds[1]["applied_sequences"])
+    return {
+        "rounds": len(rounds),
+        "accepted_input_orders": [row["accepted_input_sequences"] for row in rounds],
+        "received_orders": [row["received_sequences"] for row in rounds],
+        "applied_orders": [row["applied_sequences"] for row in rounds],
+        "resumed_model_visible_order": resumed_view,
+        "gap_received": gap["received_sequences"],
+        "gap_applied_count": len(gap["applied_sequences"]),
+        "gap_blocked": int(gap["predecessor_gap_blocked"]),
+    }
+
+
+def _sandbox92(
+    observed: list[Record], retest: Record, budget: list[Record], *, hashes: Record
+) -> Record:
+    _check(len(hashes) == 3 and len(observed) == 6 and len(budget) == 2)
+    _check(all(type(row["matches_expected"]) is bool for row in observed))
+    _check(type(retest["matches_expected"]) is bool and retest["matches_expected"] is True)
+    _check(all(type(row["truncated"]) is bool for row in budget))
+    return {
+        "observed_cases": len(observed),
+        "observed_matches": sum(row["matches_expected"] for row in observed),
+        "observed_mismatches": sum(not row["matches_expected"] for row in observed),
+        "error_case_retests": 1,
+        "error_case_retest_matches": int(retest["matches_expected"]),
+        "traceback_budget_cases": len(budget),
+        "traceback_truncated": sum(row["truncated"] for row in budget),
+        "traceback_not_truncated": sum(not row["truncated"] for row in budget),
+    }
+
+
 def _parent_view(r: Record) -> Record:
     pairs = r["paired"]
     groups = r["diagnostic_group_delta"]
@@ -823,6 +907,92 @@ OBSERVATIONS = {
                 "候选成功，重复 {duplicate_count}",
             ),
             ({"": "负控漏检"}, "{negative_control_misses}/{negative_control_count}", "按负控单列"),
+        ),
+    ),
+    "memory57-f6c8907": Experiment(
+        "memory-learning-static-replay",
+        "memory",
+        "#57",
+        "static_replay_observation",
+        "local_execution",
+        "static_prompt_assessment",
+        (
+            "memory57-f6c8907/observations.json",
+            "memory57-f6c8907/preflight.json",
+            "memory57-f6c8907/freeze.json",
+        ),
+        _memory57,
+        _table(
+            "记忆静态回放",
+            "盲式静态小样本；分臂列示步骤、偏好和复发机会，不是人评或上线结果。",
+            ({"": "冻结样本"}, "{cases}", "静态回放共 {cases} 例"),
+            ({"": "A 步骤覆盖"}, "{steps_covered[A]}/{steps_expected}", "适用步骤"),
+            ({"": "B 步骤覆盖"}, "{steps_covered[B]}/{steps_expected}", "适用步骤"),
+            ({"": "C 步骤覆盖"}, "{steps_covered[C]}/{steps_expected}", "适用步骤"),
+            ({"": "A 偏好覆盖"}, "{preferences_covered[A]}/{preferences_expected}", "预期偏好"),
+            ({"": "B 偏好覆盖"}, "{preferences_covered[B]}/{preferences_expected}", "预期偏好"),
+            ({"": "C 偏好覆盖"}, "{preferences_covered[C]}/{preferences_expected}", "预期偏好"),
+            (
+                {"": "配对结果"},
+                "{paired[wins]}/{paired[pairs]} 胜，{paired[ties]} 平，{paired[losses]} 负",
+                "C 对 B",
+            ),
+            ({"": "A 复发静态漏项"}, "{repeat_misses[A]}", "唯一复发机会"),
+            ({"": "B 复发静态漏项"}, "{repeat_misses[B]}", "唯一复发机会"),
+            ({"": "C 复发静态漏项"}, "{repeat_misses[C]}", "唯一复发机会"),
+        ),
+    ),
+    "steer106-a2dc471": Experiment(
+        "steering-order",
+        "runtime",
+        "#106",
+        "synthetic_protocol_observation",
+        "local_synthetic_http_sse",
+        "received_and_applied_order",
+        ("steer106-a2dc471/observation.json",),
+        _steer106,
+        _table(
+            "追加指令顺序",
+            "两轮合成续接；序号只表示次序，不是计数或时延。",
+            ({"": "输入次序"}, "{accepted_input_orders}", "两轮各自的输入序号"),
+            ({"": "已接收"}, "{received_orders}", "两轮各自的接收顺序"),
+            ({"": "实际采用"}, "{applied_orders}", "两轮各自的采用顺序"),
+            ({"": "续接后模型可见"}, "{resumed_model_visible_order}", "模型看到的序号顺序"),
+            ({"": "缺前序时接收"}, "{gap_received}", "序号次序"),
+            (
+                {"": "缺前序时采用数"},
+                "{gap_applied_count}",
+                "阻断标记 {gap_blocked}；无前序时未采用",
+            ),
+        ),
+    ),
+    "sandbox92-5f1ddd7": Experiment(
+        "sandbox-errors",
+        "runtime",
+        "#92",
+        "sandbox_diagnostic_observation",
+        "local_execution",
+        "error_and_output_budget",
+        (
+            "sandbox92-5f1ddd7/observed.json",
+            "sandbox92-5f1ddd7/calc-error-retest.json",
+            "sandbox92-5f1ddd7/traceback-budget.json",
+        ),
+        _sandbox92,
+        _table(
+            "沙箱错误诊断",
+            "原观察、单个错误用例复测和 traceback 预算分列；不合并为全通过。",
+            (
+                {"": "原观察匹配"},
+                "{observed_matches}/{observed_cases}",
+                "另有 {observed_mismatches} 项不匹配",
+            ),
+            ({"": "错误用例复测"}, "{error_case_retest_matches}/{error_case_retests}", "仅复测一个错误用例"),
+            (
+                {"": "traceback 预算"},
+                "{traceback_truncated} 截断 / {traceback_not_truncated} 未截断",
+                "共 {traceback_budget_cases} 项",
+            ),
         ),
     ),
 }
