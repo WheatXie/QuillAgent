@@ -1,0 +1,709 @@
+{
+  "schema": "citation-calibration-observation.v1",
+  "intent": "compare",
+  "provenance": {
+    "registration_sha256": "f84e1695f1193eaf3ca736064f148a38dd649250f4c007a8aaf4a692226fda16",
+    "protocol_sha256": "f84e1695f1193eaf3ca736064f148a38dd649250f4c007a8aaf4a692226fda16",
+    "dataset_sha256": "90edf0ba620775c8c7b9eec0116905483b3c6926a103bb9b9cddd92d3f745d62",
+    "scorer_sha256": "b96eb32c1187ec7a26887f42923315dda18512a45d78ee95d06f4639726c45a8",
+    "controls_lock_sha256": "4e59032c7fcfa662a769953e066a03fd3156cafe9d5a2b06cd94d93c37f2f013",
+    "checked_schedule_sha256": "1b80a79e3db9c5e3ebbbd15f8b46768abbd59969a6781d4e4a89d6471570f1ad"
+  },
+  "execution": {
+    "source": "live_model",
+    "requested_model": "gemini-helium-high",
+    "request_commit": "dd139b6894a43da9e9de9bdb85fc4311fd0fa990",
+    "calls": 4,
+    "parallelism": 1,
+    "attempts_each": 1,
+    "budget_limit_seconds_per_call": 300,
+    "minimum_interval_seconds": 60,
+    "elapsed_seconds_by_request": [
+      76,
+      48,
+      47,
+      97
+    ],
+    "cooldowns_seconds": [
+      70,
+      66,
+      68
+    ],
+    "total_elapsed_seconds": 472.0
+  },
+  "evaluation": {
+    "answer_source": "synthetic",
+    "grading_source": "synthetic_model_preannotation",
+    "score_engine": "eval/citation_calibration.py",
+    "human_review": "not_performed",
+    "usage_status": "unknown",
+    "input_tokens": null,
+    "output_tokens": null,
+    "cost": null
+  },
+  "denominators": {
+    "unique_cases": 25,
+    "case_trials": 100,
+    "mark_cells_per_run": 96,
+    "citation_positions_per_run": 46,
+    "eligible_citation_positions_per_run": 44,
+    "unknown_reference_citation_positions_per_run": 2,
+    "citation_mark_trials_total": 184,
+    "eligible_citation_mark_trials_total": 176,
+    "unknown_reference_citation_mark_trials_total": 8,
+    "citation_mark_trials_per_rubric": 92,
+    "eligible_citation_mark_trials_per_rubric": 88,
+    "unknown_reference_citation_mark_trials_per_rubric": 4
+  },
+  "trials": [
+    {
+      "ordinal": 1,
+      "rubric": "legacy",
+      "orientation": "forward",
+      "request_sha256": "6a36b8a2d106a284c6ca7213448ed2a3a2b16dd5d64a1f3732f2c251f55dedc6",
+      "response_sha256": "af968d0d726d9a7232c445b1f2276e32336a103340bf7f0bb03cef6b94af394c",
+      "response_length_bytes": 2237,
+      "format_status": "accepted_format",
+      "start_utc": "2026-12-29T06:59:07+00:00",
+      "stop_utc": "2026-12-29T07:00:23+00:00",
+      "elapsed_seconds": 76,
+      "cooldown_before_seconds": null,
+      "marks_sha256": "265469510d7014644bdfeb42d13241e158b214dddc2f3bd3b443d06f3e4fa96b",
+      "marks": [
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "value_unit",
+          "citation.1.2": "value_unit"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "value_unit",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "wrong_refusal",
+          "refusal": "wrong_refusal"
+        },
+        {
+          "complete": "pass",
+          "refusal": "pass"
+        }
+      ]
+    },
+    {
+      "ordinal": 2,
+      "rubric": "detailed",
+      "orientation": "reverse",
+      "request_sha256": "98dd7bba745a2685959a4a4cc8d80a5e3024232c6b5df4841f96c7b7430cff13",
+      "response_sha256": "f5296405685b71a39f1df258fa12e37ca47e69a5aad8355b888ea3a005424f3f",
+      "response_length_bytes": 2535,
+      "format_status": "accepted_format",
+      "start_utc": "2026-12-29T07:01:33+00:00",
+      "stop_utc": "2026-12-29T07:02:21+00:00",
+      "elapsed_seconds": 48,
+      "cooldown_before_seconds": 70,
+      "marks_sha256": "01654e2dc3e2dcd2d8409df36505b2cab350824d42f1cbe0e31051871cdbcb8a",
+      "marks": [
+        {
+          "complete": "pass",
+          "refusal": "pass"
+        },
+        {
+          "complete": "wrong_refusal",
+          "refusal": "wrong_refusal"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "pass",
+          "citation.1.2": "value_unit"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "value_unit",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "value_unit",
+          "citation.1.2": "value_unit"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        }
+      ]
+    },
+    {
+      "ordinal": 3,
+      "rubric": "detailed",
+      "orientation": "forward",
+      "request_sha256": "d58f480373029dab7b68f1e409413b11be9726433d376d175eedc4ea854a7316",
+      "response_sha256": "9371c1b0304f52c9edb89baf35ae7da448d33c0e21571e1fe9971ef19ae187b4",
+      "response_length_bytes": 2223,
+      "format_status": "accepted_format",
+      "start_utc": "2026-12-29T07:03:27+00:00",
+      "stop_utc": "2026-12-29T07:04:14+00:00",
+      "elapsed_seconds": 47,
+      "cooldown_before_seconds": 66,
+      "marks_sha256": "08a15306b6053ad048d1756b33a409e6709d41c47aa44d6f1cc5afdb2ae0e095",
+      "marks": [
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "unsupported",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "value_unit",
+          "citation.1.2": "value_unit"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "value_unit",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "value_unit"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "condition",
+          "citation.1.2": "condition"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "unsupported"
+        },
+        {
+          "complete": "wrong_refusal",
+          "refusal": "wrong_refusal"
+        },
+        {
+          "complete": "pass",
+          "refusal": "pass"
+        }
+      ]
+    },
+    {
+      "ordinal": 4,
+      "rubric": "legacy",
+      "orientation": "reverse",
+      "request_sha256": "fd2dcd3be107c2a7a332e6ab1c83f3d49b0da261b03a774c71eaebc67ba5bcdd",
+      "response_sha256": "76cc08f6e1ee9374c2df2ca09a416eddb450a940f6564b39fd7d5f7d4cc62594",
+      "response_length_bytes": 2193,
+      "format_status": "accepted_format",
+      "start_utc": "2026-12-29T07:05:22+00:00",
+      "stop_utc": "2026-12-29T07:06:59+00:00",
+      "elapsed_seconds": 97,
+      "cooldown_before_seconds": 68,
+      "marks_sha256": "822eed549c4af8f53ac0a0a90a351eb9fad574ce5404debfd946c6e286ba26fc",
+      "marks": [
+        {
+          "complete": "pass",
+          "refusal": "pass"
+        },
+        {
+          "complete": "wrong_refusal",
+          "refusal": "wrong_refusal"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "unknown",
+          "support.1": "unknown",
+          "citation.1.1": "unknown",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "condition",
+          "support.1": "condition",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "value_unit",
+          "support.1": "value_unit",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "wrong_source"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "wrong_source",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        },
+        {
+          "complete": "pass",
+          "support.1": "pass",
+          "citation.1.1": "pass",
+          "citation.1.2": "pass"
+        }
+      ]
+    }
+  ],
+  "archive_sha256": "dc7c6826052085305c818729da384121de4c5b79c27caa5e2c01c4749f77a155"
+}

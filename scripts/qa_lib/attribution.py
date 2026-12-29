@@ -15,6 +15,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from eval.case_ledger import SUCCESS, build_ledger, validate_ledger
+from eval.goal_links import VERSION, validate_links
 
 type Row = dict[str, Any]
 RUN = {
@@ -29,6 +30,7 @@ RUN = {
     "variant": "scripted.v1",
 }
 HEADER = {
+    "native_trace_version": VERSION,
     "schema_version": "research-goal.v1",
     "execution_source": "synthetic",
     "grading_source": "local_execution",
@@ -83,13 +85,17 @@ def validate_trials(ledger: Row) -> None:
     require(ledger["run"] == RUN | {"run_id": run_id})
     rows = ledger["rows"]
     require(len(rows) == len(CHECKS) and {r["task_id"] for r in rows} == CHECKS.keys())
-    require(len({r["trace_id"] for r in rows}) == len(rows))
+    ids = [r["trace_id"] for r in rows if r["trace_id"] is not None]
+    require(len(set(ids)) == len(ids))
     for row in rows:
         require(
             row["attempt"] == 1 and row["ticket"] is None and row["paper_group_id"] == "alpha-beta"
         )
         require(row["negative_control"] is (row["task_id"] in CONTROLS))
-        require(bool(re.fullmatch("[0-9a-f]{32}", row["trace_id"])))
+        if row["trace_id"] is None:
+            require(row["status"] == "missing_unknown")
+        else:
+            require(bool(re.fullmatch("[0-9a-f]{12}", row["trace_id"])))
         require(row["tokens"] is None and row["cost_usd"] is None)
 
 
@@ -102,6 +108,9 @@ def _case(case: Row, row: Row) -> Row:
         "id",
         "trial_id",
         "trace_id",
+        "native_runs",
+        "native_sha256",
+        "native_status",
         "negative_control",
         "defect_type",
         "passed",
@@ -143,6 +152,7 @@ def project_goal(raw: bytes) -> Row:
     ledger = data["ledger"]
     validate_trials(ledger)
     cases = [_case(c, r) for c, r in zip(data["cases"], ledger["rows"], strict=True)]
+    validate_links(cases)
     summary = summarize(ledger["rows"])
     require(digest(summary) == digest(data["summary"]))
     return HEADER | {"ledger": ledger, "cases": cases, "summary": summary}
