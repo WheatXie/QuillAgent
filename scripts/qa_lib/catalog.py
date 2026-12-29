@@ -259,6 +259,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_historical_cases.py",
             "backend/tests/test_blind_review.py",
             "backend/tests/test_review_order.py",
+            "backend/tests/test_citation_calibration.py",
             "backend/tests/test_qa_harness.py",
             "backend/tests/test_qa_privacy.py",
             "backend/tests/test_qa_pipe.py",
