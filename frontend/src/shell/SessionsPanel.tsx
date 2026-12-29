@@ -156,13 +156,6 @@ function seedOf(rows: Message[], files: FileNode[]): AiChatMessage[] {
   });
 }
 
-/** 空态就三条和读论文有关的问题，别拿组件自带的数据库示例 */
-const SUGGESTIONS = [
-  { label: "核心贡献", prompt: "这篇论文的核心贡献是什么？" },
-  { label: "方法拆解", prompt: "把它的方法拆成几步讲清楚。" },
-  { label: "局限", prompt: "它有哪些局限和失败模式？" },
-];
-
 const IDLE_ACTIVITY: AiChatActivity = {
   busy: false,
   waitingApproval: false,
@@ -490,7 +483,9 @@ export function SessionsPanel({
           break;
         case "insert-skill":
         case "prefill": {
-          if (chatMode === "rag") onChatModeChange("agent");
+          if (chatMode === "rag" && !(action.kind === "prefill" && action.keepMode)) {
+            onChatModeChange("agent");
+          }
           const draft =
             action.kind === "insert-skill"
               ? insertSkillMention(stripped.text, action.name)
@@ -787,7 +782,6 @@ export function SessionsPanel({
                     ? "问论文，/ 命令与技能"
                     : "输入问题，/ 命令与技能"
               }
-              suggestions={SUGGESTIONS}
               sourceImport={{
                 accept: SOURCE_ACCEPT,
                 disabled: !projectId || importBusy,

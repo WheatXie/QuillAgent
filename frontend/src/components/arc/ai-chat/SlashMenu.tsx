@@ -15,7 +15,11 @@ import {
   UsersRound,
   Zap,
 } from "lucide-react";
-import type { SlashCommandItem, SlashItemIcon } from "@/shell/chatHubLogic";
+import {
+  isSlashItemDisabled,
+  type SlashCommandItem,
+  type SlashItemIcon,
+} from "@/shell/chatHubLogic";
 import styles from "./SlashMenu.module.css";
 
 const ICONS: Record<SlashItemIcon, typeof FileText> = {
@@ -125,6 +129,7 @@ export function SlashMenu({
                 title={item.description}
                 aria-selected={isSelected}
                 data-index={index}
+                aria-disabled={isSlashItemDisabled(item) || undefined}
                 data-group={item.group}
                 data-highlighted={isSelected || undefined}
                 data-active={item.active || undefined}
