@@ -26,12 +26,20 @@ from langgraph.runtime import get_runtime
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
-from quill_agent.agent import context_window, numeric_evidence, retrieval, team, tracing
+from quill_agent.agent import (
+    context_window,
+    numeric_evidence,
+    retrieval,
+    studio_tools,
+    team,
+    tracing,
+)
 from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import TOOL_CONTEXT_COMPRESS_CHARS
 from quill_agent.agent.context_view import TOOL_VIEW_CHARS, compact_duplicates, read_signature
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
+from quill_agent.agent.reading import asks_about_marks
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
     NOTE_WRITE_FAILURES,
@@ -42,6 +50,7 @@ from quill_agent.agent.tools import (
     execute_tool,
     review_note,
 )
+from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
     TokenUsage,
     ToolCallPayload,
@@ -102,6 +111,7 @@ class CheckpointHooks:
 
     save_step: Callable[[Mapping[str, Any]], Awaitable[None]]
     before_action: Callable[[], Awaitable[None]]
+    studio: studio_tools.Session | None = None
 
 
 class ModelCaller(Protocol):
@@ -131,7 +141,7 @@ class AgentState(TypedDict, total=False):
     brief: str
     answer_instruction: str
     reading_payload: str
-    explain_marks: bool
+    explain_marks: bool | Literal["crop"]
     expanded_context: bool
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
@@ -524,7 +534,7 @@ def _resolve_answer(
     registry: EvidenceRegistry,
     tool_trace: Sequence[Mapping[str, Any]],
     *,
-    explain_marks: bool = False,
+    explain_marks: bool | Literal["crop"] = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """确定性 Citation Verifier：防伪核验、拒绝无依据回答并展开行级 SourceLocator。"""
     if parsed.insufficient:
@@ -541,11 +551,16 @@ def _resolve_answer(
         return UNVERIFIED_REPLY, missing_refs, missing_ids
     reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
     # 先拒绝未登记引用，再允许对标记本身作无引文解读。正文中裸编号同样不可冒充证据。
-    if explain_marks and not tool_trace and not parsed.citations:
+    if (
+        explain_marks
+        and not parsed.citations
+        and all(item.get("name") == "read_annotations" and item.get("ok") for item in tool_trace)
+    ):
+        source = "授权的局部图像" if explain_marks == "crop" else "阅读标记"
         reply = (
             UNVERIFIED_REPLY
             if re.search(r"(?i)(?<![a-z])e\s*[0-9]+", parsed.answer)
-            else "仅据阅读标记解读，未核验论文原文。\n\n" + parsed.answer
+            else f"仅据{source}解读，未核验论文原文。\n\n" + parsed.answer
         )
     # 纯笔记任务以最近一次保存结果为准，防止模型把先前的成功套在本次冲突上。
     if tool_trace and all(item.get("name") == "write_note" for item in tool_trace):
@@ -616,7 +631,7 @@ def _verify_final_answer(  # noqa: PLR0913  核验输入、可选协作记录、
     *,
     notes: str | None = None,
     step: tracing.Step | None = None,
-    explain_marks: bool = False,
+    explain_marks: bool | Literal["crop"] = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """拒答和防伪先于统计。只解释实际引用，不按候选补造引用。"""
     parsed = _parse_final_payload(raw_answer)
@@ -734,10 +749,15 @@ def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> context_
 
 
 async def _decide(
-    state: AgentState, settings: ModelSettings, caller: ModelCaller
+    state: AgentState,
+    settings: ModelSettings,
+    caller: ModelCaller,
+    definitions: Sequence[ToolDefinition],
 ) -> tuple[ToolCompletion, AgentState]:
     """未公开的候选终答可让位一次。只累计实际请求，不额外增加工具步数。"""
-    tools = None if state.get("force_final") else TOOL_DEFINITIONS
+    tools = (
+        None if state.get("force_final") or state.get("explain_marks") == "crop" else definitions
+    )
     inbox = tracing.current_inbox()
     steps = state.get("step_count", 0)
     can_continue = tools is not None and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
@@ -768,13 +788,14 @@ async def _think_node(
     *,
     settings: ModelSettings,
     caller: ModelCaller,
+    tools: Sequence[ToolDefinition] = TOOL_DEFINITIONS,
 ) -> AgentState:
     """节点 2：调用模型思考下一步工具调用或直接收尾回答，并推送思考流与累计用量。"""
     messages = list(state.get("messages", []))
-    force_final = bool(state.get("force_final", False))
+    force_final = bool(state.get("force_final", False)) or state.get("explain_marks") == "crop"
     step_count = int(state.get("step_count", 0))
 
-    completion, updates = await _decide(state, settings, caller)
+    completion, updates = await _decide(state, settings, caller, tools)
 
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
@@ -791,7 +812,7 @@ async def _think_node(
                     call_id += "_"
             used_ids.add(call_id)
             request = {"id": call_id, "name": call.name, "arguments": call.arguments}
-            if call.name in APPROVAL_REQUIRED_TOOLS:
+            if call.name in APPROVAL_REQUIRED_TOOLS or call.name == studio_tools.NAME:
                 # 放在 interrupt 之前的独立节点。当前审批重入时不变，跨连接重提则换号。
                 request["approval_id"] = f"apr_{uuid4().hex}"
             pending.append(request)
@@ -822,10 +843,23 @@ async def _think_node(
     }
 
 
+def _studio_gate(call: dict[str, str]) -> dict[str, Any]:
+    if not call.get("preview"):
+        return {**call, "approved": False}
+    payload = {"approval_id": call["approval_id"], "call_id": call["id"], "tool": studio_tools.NAME}
+    approved = _parse_approved_decision(
+        interrupt({**payload, "preview": json.loads(call["preview"])})
+    )
+    _emit_custom({"type": "approval_resolved", **payload, "approved": approved})
+    return {**call, "approved": approved}
+
+
 def _policy_gate_node(state: AgentState) -> AgentState:
     """节点 3：对需审批工具通过 LangGraph interrupt 暂停等待人工确认，只读工具直接放行。"""
     decisions: list[dict[str, Any]] = []
     pending = state.get("pending_tool_calls", [])
+    if len(pending) == 1 and pending[0]["name"] == studio_tools.NAME:
+        return {"approved_decisions": [_studio_gate(pending[0])]}
     if len(pending) > MAX_BATCH:
         return {"approved_decisions": [{**call, "over_limit": True} for call in pending]}
     for call in pending:
@@ -893,10 +927,60 @@ def _policy_gate_node(state: AgentState) -> AgentState:
     return {"approved_decisions": decisions}
 
 
+async def _apply_studio(
+    decision: Mapping[str, Any], step: int, ctx: ToolContext
+) -> tuple[dict[str, Any], ToolChatMessage]:
+    hooks = get_runtime(CheckpointHooks).context
+    started = time.perf_counter()
+    error = decision.get("failure")
+    if not error and not await _allow_decision(decision):
+        error = (
+            "studio_conflict"
+            if hooks and hooks.studio and hooks.studio.expired
+            else "user_rejected"
+        )
+    if inbox := tracing.current_inbox():
+        # 预演为本轮最后一步。在派发前收口，已收到的纠偏保留为未采用。
+        await inbox.settle()
+        if inbox.pending or inbox.stopping:
+            error = "studio_revoked"
+    if not error and hooks and hooks.studio:
+        error = await hooks.studio.accept(decision["approval_id"], ctx.project_id)
+    elif not error:
+        error = "studio_conflict"
+    if hooks and hooks.studio:
+        await hooks.studio.close()
+    summary = studio_tools.ERRORS[error] if error else "已采纳本次预演，原 PDF 保持不变。"
+    event = {
+        "name": studio_tools.NAME,
+        "call_id": decision["id"],
+        "ok": not error,
+        "error": error,
+        "summary": summary,
+        "duration_ms": round((time.perf_counter() - started) * 1000),
+        "evidence_ids": [],
+    }
+    _emit_custom({"type": "tool_result", **event})
+    return (
+        {
+            **event,
+            "step": step,
+            "arguments": {},
+            "approved": decision.get("approved") if not decision.get("failure") else None,
+        },
+        {
+            "role": "tool",
+            "tool_call_id": decision["id"],
+            "name": studio_tools.NAME,
+            "content": summary,
+        },
+    )
+
+
 async def _allow_decision(decision: Mapping[str, Any]) -> bool:
     if not decision.get("approved"):
         return False
-    if decision["name"] not in APPROVAL_REQUIRED_TOOLS:
+    if decision["name"] not in APPROVAL_REQUIRED_TOOLS and decision["name"] != studio_tools.NAME:
         return True
     inbox = tracing.current_inbox()
     if inbox and not await inbox.allow_action():
@@ -1062,16 +1146,24 @@ async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentS
 
     for decision in state.get("approved_decisions", []):
         async with tracing.span("tool", str(decision["name"])) as step:
-            trace, tool_msg = await _execute_single_decision(
-                decision,
-                step_num=step_num,
-                tool_ctx=tool_ctx,
-                registry=registry,
+            trace, tool_msg = (
+                await _apply_studio(decision, step_num, tool_ctx)
+                if decision["name"] == studio_tools.NAME
+                else await _execute_single_decision(
+                    decision,
+                    step_num=step_num,
+                    tool_ctx=tool_ctx,
+                    registry=registry,
+                )
             )
             if decision.get("over_limit"):
                 step.status, step.reason = "skipped", "over_limit"
             elif decision.get("blocked") or trace.get("error") == "citation_conflict":
                 step.status, step.reason = "skipped", "invalid_input"
+            elif trace.get("error") == "studio_revoked":
+                step.status, step.reason = "interrupted", "cancelled"
+            elif trace.get("error") == "studio_conflict":
+                step.status, step.reason = "failed", "invalid_input"
             elif trace.get("approved") is False:
                 step.status, step.reason = "rejected", "user_rejected"
             elif not trace["ok"]:
@@ -1107,6 +1199,9 @@ def _search_queries(messages: Sequence[ToolChatMessage]) -> dict[str, str]:
 
 def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     """节点 5：按阈值压缩早期超长工具输出并检查 max_steps 护栏，严禁改动 evidence_registry。"""
+    if _after_observation(state) == "finalize":
+        # Studio 已有明确结果，不再请求模型，避免事后因输入预算丢失审批回执。
+        return {"compressed_count": state.get("compressed_count", 0)}
     window = _project(state, state.get("messages", []), compress_chars)
     compressed_count = int(state.get("compressed_count", 0)) + int(window.changed)
     step_count = int(state.get("step_count", 0))
@@ -1134,13 +1229,17 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
 
 def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> AgentState:
     """节点 6：确定性 Citation Verifier，校验防伪引用并展开精确行级 MessageRef。"""
+    trace = state.get("tool_trace", [])
+    if trace and trace[-1].get("name") == studio_tools.NAME and trace[-1].get("summary"):
+        return {"final_answer": trace[-1]["summary"], "final_refs": [], "forged_citations": []}
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     final_answer, final_refs, forged = _verify_final_answer(
         state.get("raw_answer", ""),
         registry,
         state.get("tool_trace", []),
         notes=state.get("team_notes", "[]") if state.get("team_report") else None,
-        explain_marks=state.get("explain_marks", False),
+        explain_marks=state.get("explain_marks", False)
+        or bool(state.get("tool_trace") and asks_about_marks(state.get("question", ""))),
         step=step,
     )
     return {
@@ -1183,6 +1282,51 @@ async def _traced_finalize(state: AgentState) -> AgentState:
         return await asyncio.to_thread(_finalize_node, state, step)
 
 
+def _after_observation(state: AgentState) -> Literal["think", "finalize"]:
+    trace = state.get("tool_trace", [])
+    return "finalize" if trace and trace[-1].get("name") == studio_tools.NAME else "think"
+
+
+async def _stage_studio(response: AgentState, tool_ctx: ToolContext, question: str) -> None:
+    """预演只能在 interrupt 前的独立节点执行，恢复审批时绝不重新生成。"""
+    pending = response.get("pending_tool_calls", [])
+    if change := next((item for item in pending if item["name"] == studio_tools.NAME), None):
+        _emit_custom(
+            {
+                "type": "tool_call",
+                "name": studio_tools.NAME,
+                "call_id": change["id"],
+                "arguments": {},
+            }
+        )
+        hooks = get_runtime(CheckpointHooks).context
+        if len(pending) != 1 or not hooks or not hooks.studio:
+            change["failure"] = "studio_invalid"
+            response["pending_tool_calls"] = [change]
+            # 仅此提议会返回拒绝结果。其余混发请求未执行，不进入可恢复的配对记录。
+            if not (messages := response.get("messages")):
+                raise ApiError(ErrorCode.CONTEXT_LOST)
+            assistant = messages[-1]
+            assistant["tool_calls"] = [
+                call for call in assistant.get("tool_calls", []) if call["id"] == change["id"]
+            ]
+        else:
+            async with tracing.span("prepare", "studio_preview") as step:
+                await hooks.studio.prepare(tool_ctx.project_id, tool_ctx.reading, question, change)
+                if change.get("failure"):
+                    step.status, step.reason = "failed", "invalid_input"
+
+
+async def _research_step(
+    state: AgentState, tool_ctx: ToolContext, settings: ModelSettings, caller: ModelCaller
+) -> AgentState:
+    question = state.get("question", "")
+    tools = TOOL_DEFINITIONS + studio_tools.definitions(tool_ctx.reading, question)
+    response = await _think_node(state, settings=settings, caller=caller, tools=tools)
+    await _stage_studio(response, tool_ctx, question)
+    return response
+
+
 def build_research_graph(
     *,
     tool_ctx: ToolContext,
@@ -1204,7 +1348,7 @@ def build_research_graph(
             registry := EvidenceRegistry.from_dict(state.get("evidence_registry"))
         ):
             await context_window.check_sources(tool_ctx, registry)
-        return await _think_node(state, settings=settings, caller=caller)
+        return await _research_step(state, tool_ctx, settings, caller)
 
     async def run_tools(state: AgentState) -> AgentState:
         return await _run_tools_node(state, tool_ctx=tool_ctx)
@@ -1240,7 +1384,9 @@ def build_research_graph(
     )
     builder.add_edge("policy_gate", "run_tools")
     builder.add_edge("run_tools", "observe")
-    builder.add_edge("observe", "think")
+    builder.add_conditional_edges(
+        "observe", _after_observation, {"think": "think", "finalize": "finalize"}
+    )
     builder.add_edge("finalize", END)
 
     return builder.compile(checkpointer=effective_checkpointer)

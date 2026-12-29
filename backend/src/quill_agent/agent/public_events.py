@@ -4,9 +4,10 @@ import re
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from quill_agent import schemas
+from quill_agent.agent import studio_preview, studio_tools
 from quill_agent.agent.tools import NOTE_WRITE_FAILURES
 from quill_agent.errors import MESSAGES
 
@@ -14,6 +15,8 @@ type Event = dict[str, object]
 
 _TURN = TypeAdapter(schemas.TurnOut)
 _ACTIONS = {
+    studio_tools.NAME: "预演活动 PDF 的改动",
+    "read_annotations": "读取活动文件的标记",
     "list_files": "列出项目文献，确认可用来源",
     "search_project": "检索文献，定位候选证据",
     "read_file": "阅读文献片段，核对原文",
@@ -21,6 +24,9 @@ _ACTIONS = {
     "write_note": "在项目 notes 目录新建笔记，保存研究结果",
 }
 _FAILURES = {
+    **studio_tools.ERRORS,
+    "no_annotations": "暂无标记，请先圈选需要讨论的位置",
+    "studio_conflict": "原件或标记已变化，请重新载入",
     **NOTE_WRITE_FAILURES,
     "invalid_path": "请使用不含路径的笔记文件名",
     "user_rejected": "用户已拒绝，未执行",
@@ -46,7 +52,7 @@ def _approval(event: Event, call_id: str) -> Event:
     tool, approval = event.get("tool"), event.get("approval_id")
     if (
         not isinstance(tool, str)
-        or tool not in _PREVIEWS
+        or (tool not in _PREVIEWS and tool != studio_tools.NAME)
         or not isinstance(approval, str)
         or not re.fullmatch(r"apr_[a-f0-9]{32}", approval)
     ):
@@ -54,6 +60,21 @@ def _approval(event: Event, call_id: str) -> Event:
     base = {"type": event["type"], "tool": tool, "approval_id": approval, "call_id": call_id}
     if event["type"] == "approval_resolved":
         return {**base, "approved": event.get("approved") is True}
+    if tool == studio_tools.NAME:
+        try:
+            preview = studio_preview.Preview.model_validate(event.get("preview"))
+        except ValidationError:
+            return {"type": "error", "message": _UNSAFE}
+        return {
+            **base,
+            "arguments": {},
+            "reason": f"请核对 {len(preview.steps)} 项改动，采纳后保存到工作副本",
+            "preview": preview.model_dump(mode="json"),
+        }
+    return _legacy_preview(event, base, tool)
+
+
+def _legacy_preview(event: Event, base: Event, tool: str) -> Event:
     arguments = event.get("arguments")
     raw = arguments if isinstance(arguments, dict) else {}
     preview = {key: raw[key] for key in _PREVIEWS[tool] if key in raw and raw[key] is not None}
@@ -124,6 +145,8 @@ def _tool(event: Event, call_id: str) -> Event:
         code = str(event.get("error"))
         error = code if code in _FAILURES else "tool_error"
         summary = f"{action}。{_FAILURES[error]}"
+    elif name == studio_tools.NAME:
+        summary = "已采纳预演，原 PDF 保持不变"
     elif name in {"search_project", "read_file"}:
         summary += f"，共 {len(ids)} 条" + ("（" + "、".join(ids[:4]) + "）" if ids else "")
     elif name == "list_files" and type(count := event.get("file_count")) is int and count >= 0:

@@ -69,7 +69,13 @@ def _resumable(task: ResearchPause, stamp: str) -> bool:
     )
 
 
-async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_digest: str) -> str:
+async def _stamp(
+    db: AsyncSession,
+    session: Session,
+    file_id: str | None,
+    skill_digest: str,
+    snapshot: Snapshot | None = None,
+) -> str:
     """单篇只核对这篇。全项目对全部活跃来源取版本指纹，换文献后要求重查。"""
     query = (
         select(File.id, File.name, File.content_hash, File.parse_revision, File.status)
@@ -79,6 +85,11 @@ async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_
     if file_id:
         query = query.where(File.id == file_id)
     sources = [list(row) for row in await db.execute(query)]
+    # 首次打开 Studio 会给旧文件补登记原件哈希。仅以本轮已从磁盘核实的值补空位。
+    if snapshot and snapshot.payload:
+        for row in sources:
+            if row[0] == snapshot.file_id and not row[2]:
+                row[2] = snapshot.source_hash
     last_id = await db.scalar(
         select(Message.id)
         .where(Message.session_id == session.id)
@@ -99,7 +110,7 @@ async def begin(
     choice: Continuation,
 ) -> RunScope:
     """新回合先放入问题。继续时轮换 id，过期的第二次点击没有机会提交答案。"""
-    stamp = await _stamp(db, session, file_id, choice.skill_digest)
+    stamp = await _stamp(db, session, file_id, choice.skill_digest, choice.snapshot)
     scope = RunScope(session.id, file_id, question, stamp, snapshot=choice.snapshot)
     if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
         return scope
@@ -162,7 +173,7 @@ async def check_action(db: AsyncSession, scope: RunScope) -> None:
         raise ApiError(ErrorCode.RESUME_EXPIRED)
     library = await skills.library_for(db, session.project_id)
     digest = skills.choose(library, "research", scope.question).digest
-    if scope.stamp != await _stamp(db, session, scope.file_id, digest):
+    if scope.stamp != await _stamp(db, session, scope.file_id, digest, scope.snapshot):
         raise ApiError(ErrorCode.RESUME_EXPIRED)
     if scope.snapshot:
         await recheck(db, session.project_id, scope.snapshot, scope.file_id)
@@ -197,6 +208,9 @@ async def save(
     messages = step.get("messages", [])
     cut = max((i + 1 for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
     step["messages"] = _MESSAGES.validate_python(messages[cut:], strict=True)
+    for msg in step["messages"]:
+        if msg.get("role") == "tool" and msg.get("name") == "read_annotations":
+            msg["content"] = "标记资料仅本轮可用，请按需重新读取。"
     if "tool_trace" in step:
         step["tool_trace"] = [
             {
