@@ -6,6 +6,7 @@
 加 --json 将含原始分母、各题排名与失败原因的完整报告写到标准输出。
 """
 
+import argparse
 import asyncio
 import json
 import os
@@ -263,6 +264,9 @@ def _score(case: Row, packet: Packet, labels: dict[Position, str], anchors: dict
             stages[label] = "aligned"
     refusal = answer == graph.NO_EVIDENCE_REPLY and not refs
     return {
+        "refused": refusal,
+        "delivered": sorted(delivered),
+        "picked": [sent.get(eid or "") for eid in picks],
         "ranks": ranks,
         "sent": sent,
         "excerpt_chars": sum(map(len, packet.excerpts.values())),
@@ -352,10 +356,20 @@ async def _run(root: Path) -> Row:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", action="store_true", help="只输出逐题核验与原指标所需的机器报告")
+    parser.add_argument("--json", action="store_true", help="输出完整对照结果")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="quill-contrast-") as home:
         report = asyncio.run(_run(Path(home)))
-    print(
-        json.dumps(
-            report if "--json" in sys.argv else report["summary"], ensure_ascii=False, indent=2
-        )
-    )
+    if args.cases:
+        # 管道只传旧指标所需分母与逐题位置证据，不携带摘录或任意状态文本。
+        fields = ("refused", "delivered", "picked", "ranks", "sent", "used", "hits", "stages", "ok")
+        for arms in report["questions"].values():
+            for name, row in arms.items():
+                arms[name] = {key: row[key] for key in fields}
+        for arm, metrics in report["summary"].items():
+            report["summary"][arm] = {k: metrics[k] for k in ("complete", "refusal", "aligned")}
+    elif not args.json:
+        report = report["summary"]
+    print(json.dumps(report, ensure_ascii=False, indent=2))
