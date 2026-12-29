@@ -20,6 +20,7 @@ import { TimelineContext } from "./TimelineContext";
 import {
   buildTimelineSteps,
   deriveInlineSummary,
+  shortDuration,
   isSameTimelineTarget,
   matchArchivedRun,
   timelineTargetKey,
@@ -47,13 +48,6 @@ interface Props {
   resumed?: boolean;
   refCount?: number;
 }
-
-const shortTime = (ms: number) =>
-  ms < 1000
-    ? `${Math.round(ms)}ms`
-    : ms < 60_000
-      ? `${(ms / 1000).toFixed(1)}s`
-      : `${Math.floor(ms / 60_000)}m ${Math.floor((ms / 1000) % 60)}s`;
 
 function ToneIcon({ tone, reduced }: { tone: InlineTone; reduced: boolean }) {
   if (tone === "running") {
@@ -208,7 +202,7 @@ export function ResearchTimeline({
         ) : null}
 
         {summary.durationMs !== null ? (
-          <span className={s.duration}>{shortTime(summary.durationMs)}</span>
+          <span className={s.duration}>{shortDuration(summary.durationMs)}</span>
         ) : null}
 
         <button
@@ -220,7 +214,7 @@ export function ResearchTimeline({
           title={
             summary.durationMs === null
               ? "任务时间线"
-              : `任务时间线 · ${shortTime(summary.durationMs)}`
+              : `任务时间线 · ${shortDuration(summary.durationMs)}`
           }
           aria-label={`打开任务时间线（${summary.statusLabel}）`}
           onClick={openFloat}
@@ -286,7 +280,7 @@ function UnansweredEntry({
             {label}
           </span>
         </span>
-        <span className={s.duration}>{shortTime(run.duration_ms)}</span>
+        <span className={s.duration}>{shortDuration(run.duration_ms)}</span>
         <button
           ref={buttonRef}
           type="button"

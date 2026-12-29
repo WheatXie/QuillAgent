@@ -29,6 +29,7 @@ import {
   sanitizeLocations,
   sanitizePublicText,
   settlePublicToolCalls,
+  shortDuration,
   summarizeInlineToolTrail,
   timelineTargetKey,
 } from "../src/shell/timelineModel.ts";
@@ -62,6 +63,19 @@ function node(id, kind, start, duration, parent = run.run_id, more = {}) {
     ...more,
   };
 }
+
+test("行内命令、时间线与脱敏复制共用毫秒、秒和分秒格式", () => {
+  assert.deepEqual([0, 12.6, 999, 1000, 1250, 59_999, 60_000, 125_999].map(shortDuration), [
+    "0ms",
+    "13ms",
+    "999ms",
+    "1.0s",
+    "1.3s",
+    "60.0s",
+    "1m 0s",
+    "2m 5s",
+  ]);
+});
 
 test("增量按节点覆盖，终态不重复计时，下一轮不串节点", () => {
   const root = node(run.run_id, "run", 0, null, null);
@@ -336,7 +350,7 @@ test("旧 SSE、新增 trace 和工具事件混合分片可读，只有显式协
   });
   assert.equal("team" in requests[2].body, false);
   assert.equal("team" in requests[3].body, false);
-  for (const {body} of requests.slice(2)) assert.equal("team_policy" in body, false);
+  for (const { body } of requests.slice(2)) assert.equal("team_policy" in body, false);
 });
 
 test("两支助手四次加主流程一次，父节点、回执和重复事件不重复计费", () => {

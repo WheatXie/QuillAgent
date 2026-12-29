@@ -50,6 +50,7 @@ import {
   buildTimelineSteps,
   canDeleteTimelineRun,
   deriveInlineSummary,
+  shortDuration,
   formatSanitizedCopySummary,
   isHistoricalReadOnly,
   modeTitle,
@@ -86,13 +87,6 @@ export interface TimelineFloatProps {
   onClose: () => void;
   onReturnFocus: () => void;
 }
-
-const shortTime = (ms: number) =>
-  ms < 1000
-    ? `${Math.round(ms)}ms`
-    : ms < 60_000
-      ? `${(ms / 1000).toFixed(1)}s`
-      : `${Math.floor(ms / 60_000)}m ${Math.floor((ms / 1000) % 60)}s`;
 
 async function copyPlainText(text: string): Promise<boolean> {
   try {
@@ -652,7 +646,9 @@ export function TimelineFloat({
                                   </span>
                                   <span className={s.stepStatus}>{step.statusLabel}</span>
                                   {step.duration !== null ? (
-                                    <span className={s.stepTime}>{shortTime(step.duration)}</span>
+                                    <span className={s.stepTime}>
+                                      {shortDuration(step.duration)}
+                                    </span>
                                   ) : null}
                                 </span>
 
