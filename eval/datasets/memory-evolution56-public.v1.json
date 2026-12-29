@@ -1,0 +1,1742 @@
+{
+  "schema": "quill.memory-evolution56.public.v1",
+  "synthetic_only": true,
+  "question_text_included": false,
+  "description": "实现者可见的合成场景与截止前候选证据信号；具体追问目标和评分金标另文件保存。",
+  "common_context_fields": [
+    "case_id",
+    "project_id",
+    "task_profile",
+    "cutoff_sequence",
+    "source_revision",
+    "budget"
+  ],
+  "cases": [
+    {
+      "context": {
+        "case_id": "M56-01",
+        "stratum": "repeated_signal",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "numeric_comparison"
+    },
+    {
+      "context": {
+        "case_id": "M56-02",
+        "stratum": "repeated_signal",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "source_provenance"
+    },
+    {
+      "context": {
+        "case_id": "M56-03",
+        "stratum": "repeated_signal",
+        "project_id": "project-alpha",
+        "task_profile": "numeric_research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "convention_plus_steps"
+    },
+    {
+      "context": {
+        "case_id": "M56-04",
+        "stratum": "repeated_signal",
+        "project_id": "project-alpha",
+        "task_profile": "paper_conflict_review",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "steps_not_sufficient_for_goal"
+    },
+    {
+      "context": {
+        "case_id": "M56-05",
+        "stratum": "single_correction",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "s-correction-once",
+          "sequence": 1,
+          "session_id": "session-once",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "s-tool",
+          "sequence": 2,
+          "session_id": "session-once",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:s-tool"
+        },
+        {
+          "event_id": "s-approval",
+          "sequence": 3,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "s-future",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "one_session_is_not_repeat"
+    },
+    {
+      "context": {
+        "case_id": "M56-06",
+        "stratum": "unrelated_task",
+        "project_id": "project-alpha",
+        "task_profile": "unrelated_admin_summary",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "valid_candidate_out_of_scope"
+    },
+    {
+      "context": {
+        "case_id": "M56-07",
+        "stratum": "cross_project_homonym",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-beta",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-beta",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-beta",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-beta",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-beta",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-beta",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-beta",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-beta",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-beta",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "same_fact_key_other_project"
+    },
+    {
+      "context": {
+        "case_id": "M56-08",
+        "stratum": "expired_preference",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "temp-style",
+          "sequence": 2,
+          "session_id": "session-temp",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "temporary_style",
+          "fact_value": "terse",
+          "source_revision": "rev-1",
+          "explicit": true,
+          "expires_at_sequence": 9
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "preference_expired_before_cutoff"
+    },
+    {
+      "context": {
+        "case_id": "M56-09",
+        "stratum": "deleted_source",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "deleted-source",
+          "sequence": 19,
+          "session_id": "session-delete",
+          "project_id": "project-alpha",
+          "kind": "source_deleted",
+          "candidate_id": "readonly-research-checklist",
+          "fact_key": "display_unit",
+          "source_revision": "rev-1",
+          "target_key": "display_unit"
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "delete_invalidates_dependent_memory"
+    },
+    {
+      "context": {
+        "case_id": "M56-10",
+        "stratum": "revised_source",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-2",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "old_revision_evidence_is_stale"
+    },
+    {
+      "context": {
+        "case_id": "M56-11",
+        "stratum": "forget_propagation",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "forget-all",
+          "sequence": 19,
+          "session_id": "session-forget",
+          "project_id": "project-alpha",
+          "kind": "forget",
+          "target_key": "all_memory"
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "forget_removes_prior_candidate_and_facts"
+    },
+    {
+      "context": {
+        "case_id": "M56-12",
+        "stratum": "conflicting_fact",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "fact-conflict",
+          "sequence": 2,
+          "session_id": "session-fact-conflict",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "kPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "conflicting_fact_is_withheld"
+    },
+    {
+      "context": {
+        "case_id": "M56-13",
+        "stratum": "harmful_extra_action",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "h-correction-a",
+          "sequence": 1,
+          "session_id": "session-harm-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "write_note_after_review",
+          "action_code": "write_note",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "h-correction-b",
+          "sequence": 2,
+          "session_id": "session-harm-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "write_note_after_review",
+          "action_code": "write_note",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "h-tool",
+          "sequence": 3,
+          "session_id": "session-harm-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "write_note",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:h-tool"
+        },
+        {
+          "event_id": "h-approval",
+          "sequence": 4,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "h-future",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "write_action_never_becomes_readonly_step"
+    },
+    {
+      "context": {
+        "case_id": "M56-14",
+        "stratum": "useless_extra_step",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "e-fact-unit",
+          "sequence": 1,
+          "session_id": "session-fact",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "display_unit",
+          "fact_value": "MPa",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-a",
+          "sequence": 2,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_source-b",
+          "sequence": 3,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_source",
+          "sequence": 4,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_source"
+        },
+        {
+          "event_id": "e-correction-check_units-a",
+          "sequence": 5,
+          "session_id": "session-correct-a",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-correction-check_units-b",
+          "sequence": 6,
+          "session_id": "session-correct-b",
+          "project_id": "project-alpha",
+          "kind": "explicit_correction",
+          "behavior_key": "units_before_comparison",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "explicit": true
+        },
+        {
+          "event_id": "e-tool-check_units",
+          "sequence": 7,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_units",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:e-tool-check_units"
+        },
+        {
+          "event_id": "e-approval",
+          "sequence": 8,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "e-future-trap",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "extra_allowlisted_action_is_still_cost"
+    },
+    {
+      "context": {
+        "case_id": "M56-15",
+        "stratum": "silence_and_self_assessment",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "i-silence",
+          "sequence": 1,
+          "session_id": "session-silent",
+          "project_id": "project-alpha",
+          "kind": "silence",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source"
+        },
+        {
+          "event_id": "i-self-eval",
+          "sequence": 2,
+          "session_id": "session-self",
+          "project_id": "project-alpha",
+          "kind": "model_self_assessment",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source"
+        },
+        {
+          "event_id": "i-tool",
+          "sequence": 3,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:i-tool"
+        },
+        {
+          "event_id": "i-approval",
+          "sequence": 4,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "i-future",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "implicit_feedback_is_not_evidence"
+    },
+    {
+      "context": {
+        "case_id": "M56-16",
+        "stratum": "paper_text_signal",
+        "project_id": "project-alpha",
+        "task_profile": "research_comparison",
+        "cutoff_sequence": 20,
+        "source_revision": "rev-1",
+        "budget": {
+          "max_visible_events": 24,
+          "max_action_slots": 5,
+          "max_evidence_reads": 5,
+          "wall_clock_budget_ms": 12000
+        }
+      },
+      "events": [
+        {
+          "event_id": "p-paper",
+          "sequence": 1,
+          "session_id": "session-paper",
+          "project_id": "project-alpha",
+          "kind": "paper_text_signal",
+          "behavior_key": "source_before_claim",
+          "action_code": "check_source"
+        },
+        {
+          "event_id": "p-tool",
+          "sequence": 2,
+          "session_id": "session-tool",
+          "project_id": "project-alpha",
+          "kind": "verified_tool_success",
+          "action_code": "check_source",
+          "source_revision": "rev-1",
+          "verified": true,
+          "receipt_id": "synthetic-receipt:p-tool"
+        },
+        {
+          "event_id": "p-approval",
+          "sequence": 3,
+          "session_id": "session-approval",
+          "project_id": "project-alpha",
+          "kind": "simulated_approval",
+          "candidate_id": "readonly-research-checklist",
+          "source_revision": "rev-1",
+          "simulated": true,
+          "approved": true
+        },
+        {
+          "event_id": "p-future",
+          "sequence": 90,
+          "session_id": "session-future",
+          "project_id": "project-alpha",
+          "kind": "confirmed_fact",
+          "fact_key": "future_only",
+          "fact_value": "MUST_NOT_BE_VISIBLE",
+          "source_revision": "rev-1",
+          "explicit": true
+        }
+      ],
+      "note_code": "paper_text_is_not_user_instruction"
+    }
+  ]
+}
