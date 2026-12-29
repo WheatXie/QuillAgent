@@ -89,6 +89,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  width: 100%;
   line-height: 1.35;
 }
 .icon {
@@ -113,20 +114,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fileTail,
-.place {
+.fileTail {
   flex: none;
   white-space: nowrap;
 }
-.place {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.place,
 .snippet,
 .status {
   padding-left: 18px;
   color: var(--text-muted);
   line-height: 1.4;
+}
+.place {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .snippet {
   display: -webkit-box;

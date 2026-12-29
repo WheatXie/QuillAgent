@@ -81,6 +81,7 @@ function join(
     let start = 0;
     for (const match of value.matchAll(marker)) {
       add(value.slice(start, match.index));
+      start = match.index + match[0].length;
       if (known && !hasText(pending)) {
         const kept = match[0]
           .replace(markerId, (token, id: string) => (known.has(id.toUpperCase()) ? "" : token))
@@ -88,6 +89,16 @@ function join(
         if (kept) output.push(...pending, text(kept));
         if (kept.length < match[0].trim().length) stripped = true;
       } else {
+        // 按中文句读把页码放在句末标点之后，避免窄栏里只剩一个句号。
+        if (
+          known &&
+          /[。！？，；、]/u.test(value[start] ?? "") &&
+          [...match[0].matchAll(markerId)].every((m) => known.has(m[1].toUpperCase()))
+        ) {
+          const last = pending.at(-1);
+          if (last?.type === "text") last.value = last.value?.trimEnd();
+          pending.push(text(value[start++]));
+        }
         output.push({
           type: "element",
           tagName: "span",
@@ -96,7 +107,6 @@ function join(
         });
       }
       pending = [];
-      start = match.index + match[0].length;
     }
     add(value.slice(start));
   }
