@@ -32,6 +32,7 @@ from quill_agent.agent.passages import (
     equation_passage,
     read_window,
 )
+from quill_agent.agent.reading import Snapshot
 from quill_agent.agent.sandbox import SandboxMode, run_python_sandbox
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR, PROJECTS_DIR
@@ -90,6 +91,7 @@ class ToolContext:
     retriever_factory: Callable[[], Retriever] | None = None
     sandbox_mode: SandboxMode = "docker"
     only_file_id: str | None = None
+    reading: Snapshot | None = None
 
     def resolve_derived_dir(self) -> Path:
         """返回解析产物目录，未注入时回退全局 DERIVED_DIR。"""

@@ -11,6 +11,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
+from quill_agent.agent.reading import Snapshot
 from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import ToolChatMessage
@@ -44,6 +45,7 @@ class Continuation:
     resume_id: str | None = None
     skill_digest: str = ""
     team: bool = False
+    snapshot: Snapshot | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +109,8 @@ async def begin(
             or row.question != question
             or row.file_id != file_id
             or row.effort != choice.effort
+            or row.payload.get("reading_stamp")
+            != (choice.snapshot.stamp if choice.snapshot else None)
             or not _resumable(row, stamp)
         ):
             raise ApiError(ErrorCode.RESUME_EXPIRED)
@@ -138,7 +142,11 @@ async def begin(
         file_id=file_id,
         stamp=stamp,
         effort=choice.effort,
-        payload={"format": VERSION, **({"team": True} if choice.team else {})},
+        payload={
+            "format": VERSION,
+            **({"team": True} if choice.team else {}),
+            **({"reading_stamp": choice.snapshot.stamp} if choice.snapshot else {}),
+        },
     )
     db.add(row)
     await db.commit()
@@ -192,6 +200,11 @@ async def save(
     payload: dict[str, Any] = {
         "format": VERSION,
         **({"team": True} if task.payload.get("team") else {}),
+        **(
+            {"reading_stamp": task.payload["reading_stamp"]}
+            if task.payload.get("reading_stamp")
+            else {}
+        ),
         "receipt": schemas.research_receipt.validate_python(receipt, strict=True),
         "step": step,
     }

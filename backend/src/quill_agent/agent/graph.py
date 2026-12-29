@@ -36,6 +36,7 @@ from quill_agent.agent.compression import (
 )
 from quill_agent.agent.context_view import compact_duplicates, limit_tools, read_signature
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
+from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
     NOTE_WRITE_FAILURES,
@@ -134,6 +135,8 @@ class AgentState(TypedDict, total=False):
     history: list[dict[str, str]]
     brief: str
     answer_instruction: str
+    reading_payload: str
+    explain_marks: bool
     expanded_context: bool
     recalled_questions: list[str]
     messages: list[ToolChatMessage]
@@ -524,6 +527,8 @@ def _resolve_answer(
     parsed: _ParsedFinal,
     registry: EvidenceRegistry,
     tool_trace: Sequence[Mapping[str, Any]],
+    *,
+    explain_marks: bool = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """确定性 Citation Verifier：防伪核验、拒绝无依据回答并展开行级 SourceLocator。"""
     if parsed.insufficient:
@@ -539,6 +544,13 @@ def _resolve_answer(
     if missing_ids or len(registry) > 0:
         return UNVERIFIED_REPLY, missing_refs, missing_ids
     reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
+    # 先拒绝未登记引用，再允许对标记本身作无引文解读。正文中裸编号同样不可冒充证据。
+    if explain_marks and not tool_trace and not parsed.citations:
+        reply = (
+            UNVERIFIED_REPLY
+            if re.search(r"(?i)(?<![a-z])e\s*[0-9]+", parsed.answer)
+            else "仅据阅读标记解读，未核验论文原文。\n\n" + parsed.answer
+        )
     # 纯笔记任务以最近一次保存结果为准，防止模型把先前的成功套在本次冲突上。
     if tool_trace and all(item.get("name") == "write_note" for item in tool_trace):
         reply = NOTE_WRITE_FAILURES.get(str(tool_trace[-1].get("error")), reply)
@@ -601,17 +613,20 @@ def _audit_answer(
         _audit_quantities(step, parsed.answer, registry, inline)
 
 
-def _verify_final_answer(
+def _verify_final_answer(  # noqa: PLR0913  核验输入、可选协作记录、审计及标记解读权限分开传递
     raw_answer: str,
     registry: EvidenceRegistry,
     tool_trace: Sequence[Mapping[str, Any]],
     *,
     notes: str | None = None,
     step: tracing.Step | None = None,
+    explain_marks: bool = False,
 ) -> tuple[str, list[schemas.MessageRef], list[str]]:
     """拒答和防伪先于统计。只解释实际引用，不按候选补造引用。"""
     parsed = _parse_final_payload(raw_answer)
-    answer, refs, forged = _resolve_answer(parsed, registry, tool_trace)
+    answer, refs, forged = _resolve_answer(
+        parsed, registry, tool_trace, explain_marks=explain_marks
+    )
     if notes is not None and forged:
         # 协作核对时不可将伪造编号和真实证据混排成一条已核对的结论。
         answer, refs = UNVERIFIED_REPLY, []
@@ -642,6 +657,9 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     if brief or earlier:
         background = json.dumps({"研究约定": brief, "较早的提问": earlier}, ensure_ascii=False)
         question = f"会话背景（只供参考）\n{background}\n\n当前提问\n{question}"
+    if payload := state.get("reading_payload"):
+        system_prompt += READING_INSTRUCTION
+        history_messages.append({"role": "user", "content": payload})
     messages: list[ToolChatMessage] = [
         {"role": "system", "content": system_prompt},
         *history_messages,
@@ -1075,6 +1093,7 @@ def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> Agent
         registry,
         state.get("tool_trace", []),
         notes=state.get("team_notes", "[]") if state.get("team_report") else None,
+        explain_marks=state.get("explain_marks", False),
         step=step,
     )
     return {

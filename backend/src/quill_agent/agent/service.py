@@ -18,10 +18,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses, tracing
+from quill_agent.agent import pauses, reading, tracing
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
     AgentRunConfig,
+    AgentState,
     CheckpointHooks,
     ResearchGraph,
     build_research_graph,
@@ -207,6 +208,15 @@ def _history_of(rows: Sequence[Message]) -> list[ChatMessage]:
         history.pop()
     messages: list[ChatMessage] = []
     for row in history:
+        if (
+            row.role == "assistant"
+            and row.research_context
+            and row.research_context.get("reading_stamp")
+        ):
+            # 普通聊天没有活动文件绑定，排除整对批注问答。
+            if messages and messages[-1]["role"] == "user":
+                messages.pop()
+            continue
         if row.role == "assistant":
             messages.append({"role": "assistant", "content": row.content})
         elif row.role == "system":
@@ -1119,7 +1129,8 @@ async def prepare_stream(
     *,
     scope: schemas.ChatScope | None = None,
     mode: schemas.ChatMode | None = None,
-) -> None:
+    reader: schemas.StreamTurn | None = None,
+) -> reading.Snapshot | None:
     """流式开跑前的检查：会话还在、没人占用、模型已配置，单篇模式再查文件与产物或索引。
 
     检查放在返回 SSE 之前做，这样 404 / 409 / 412 走正常状态码，不会变成半截流。
@@ -1139,6 +1150,12 @@ async def prepare_stream(
         qa_scope or "plain",
         mode or "rag",
     )
+    snapshot = None
+    if reader:
+        async with SessionFactory() as db:
+            snapshot = await reading.capture(db, project_id, reader)
+        if snapshot and not qa_scope:
+            raise ApiError(ErrorCode.LAYER_INVALID, "请指定单篇或全项目研究范围")
     if qa_scope == "file" and file_id:
         name, revision = await _ensure_paper(session_id, file_id)
         async with SessionFactory() as db:
@@ -1147,6 +1164,7 @@ async def prepare_stream(
         if not has_chunks:
             await _read_current_blocks(file_id, name, revision)
     _load_settings()
+    return snapshot
 
 
 def _turn_settings(model: str | None, effort: schemas.AnswerEffort) -> ModelSettings:
@@ -1349,7 +1367,16 @@ async def _resolve_agent_scope(
                 or file_row.project_id != project_id
             ):
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
-        memory, first_turn = await read_memory(db, session_row, file_id, question)
+        if choice.snapshot:
+            label = "reading_context" if choice.snapshot.payload else "active_file"
+            async with tracing.span("prepare", label) as step:
+                await reading.recheck(db, project_id, choice.snapshot, file_id)
+                if choice.snapshot.truncated:
+                    step.reason = "over_limit"
+        stamp = choice.snapshot.stamp if choice.snapshot else None
+        memory, first_turn = await read_memory(
+            db, session_row, file_id, question, reading_stamp=stamp
+        )
         selected = skills.choose(await skills.library_for(db, project_id), "research", question)
         scope = await pauses.begin(
             db, session_row, question, file_id, replace(choice, skill_digest=selected.digest)
@@ -1374,6 +1401,24 @@ def _restore_questions(memory: MemoryPlan, ids: list[str]) -> list[str]:
     # 旧断点也只按已选 ID 取本轮范围内的历史，保持选择顺序，不重跑模型。
     candidates = {t.message_id: t.question for t in (*memory.recalled, *memory.candidates)}
     return [candidates[k] for k in ids if k in candidates]
+
+
+def _attach_sources(
+    initial: AgentState,
+    receipt: schemas.ResearchContext,
+    paper: FileRow | None,
+    snapshot: reading.Snapshot | None,
+) -> None:
+    """模型只拿有界片段，持久回执只拿绑定摘要与计数。"""
+    if paper:
+        receipt["file_revision"] = paper.parse_revision
+    if snapshot and snapshot.payload:
+        initial["reading_payload"] = snapshot.payload
+        initial["explain_marks"] = snapshot.explain
+        receipt["reading_marks"] = snapshot.marks
+        receipt["reading_stamp"] = snapshot.stamp
+        receipt["reading_chars"] = len(snapshot.payload)
+        receipt["reading_truncated"] = snapshot.truncated
 
 
 @tracing.span("prepare")
@@ -1404,6 +1449,7 @@ async def _prepare_agent_run(
         session_factory=SessionFactory,
         derived_dir=DERIVED_DIR,
         retriever_factory=_build_retriever,
+        reading=choice.snapshot,
     )
     cfg = AgentRunConfig(
         project_id=project_id,
@@ -1424,8 +1470,7 @@ async def _prepare_agent_run(
         receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
         initial["completed_step"] = restored["step"]
         initial["recalled_questions"] = _restore_questions(memory, receipt["recalled_ids"])
-    if paper:
-        receipt["file_revision"] = paper.parse_revision
+    _attach_sources(initial, receipt, paper, choice.snapshot)
     if selected.names:
         receipt["skills"] = list(selected.names)
     if selected.skipped:
@@ -1637,6 +1682,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     mode: schemas.ChatMode | None = None,
     resume_id: str | None = None,
     team: bool = False,
+    snapshot: reading.Snapshot | None = None,
 ) -> AsyncGenerator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
 
@@ -1661,7 +1707,7 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                     content,
                     settings=settings,
                     scoped_file_id=file_id if qa_scope == "file" else None,
-                    choice=pauses.Continuation(effort, resume_id, team=team),
+                    choice=pauses.Continuation(effort, resume_id, team=team, snapshot=snapshot),
                 )
                 if mode == "agent"
                 else _stream_qa_events(
