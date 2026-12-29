@@ -26,8 +26,9 @@ from quill_agent.main import app
 
 
 @pytest.mark.parametrize("resumable", [False, True])
+@pytest.mark.parametrize("activity", [False, True])
 def test_failed_commit_never_publishes_final(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resumable: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resumable: bool, activity: bool
 ) -> None:
     """终态写入失败时不先下发最终正文，也不返回成功。"""
     env = _setup_env(tmp_path, monkeypatch)
@@ -44,7 +45,9 @@ def test_failed_commit_never_publishes_final(
             )
         async with _client() as client:
             response = await client.post(
-                session + "/turns/stream", params={"resumable": resumable}, json=FORM
+                session + "/turns/stream",
+                params={"resumable": resumable, "activity": activity},
+                json=FORM,
             )
             events = _parse_sse_text(response.text)
             assert [e["type"] for e in events if e["type"] != "trace"] == ["error"]
@@ -167,8 +170,9 @@ def test_disconnect_keeps_steering_and_heartbeat_live(
 
 
 @pytest.mark.parametrize("expired", [True, False])
+@pytest.mark.parametrize("activity", [False, True])
 def test_cancel_or_replace_while_awaiting_approval(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expired: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expired: bool, activity: bool
 ) -> None:
     """换版的审批卡和取消后的授权不能通过重连继续执行。"""
     env = _setup_env(tmp_path, monkeypatch)
@@ -178,7 +182,11 @@ def test_cancel_or_replace_while_awaiting_approval(
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
             task = asyncio.create_task(
-                client.post(session + "/turns/stream?resumable=true", json=NOTE_FORM)
+                client.post(
+                    session + "/turns/stream",
+                    params={"activity": activity, "resumable": True},
+                    json=NOTE_FORM,
+                )
             )
             approval = await _wait_for_pending_approval(env.session_id)
             run = (await client.get(session + "/runs")).json()[0]["run_id"]
@@ -197,6 +205,7 @@ def test_cancel_or_replace_while_awaiting_approval(
             assert (await client.post(path + "/cancel")).is_success
             response = await client.get(path + "/events")
             assert "approval_required" not in response.text
+            assert not any(e["type"] in {"done", "text"} for e in _parse_sse_text(response.text))
             assert _parse_sse_text(response.text)[-1]["run"]["reason"] == "cancelled"
             assert not (await client.post(decide, json={"approved": True})).is_success
             assert not list(env.projects_dir.rglob("*.md"))
@@ -348,7 +357,7 @@ def test_deadline_is_not_a_browser_disconnect(
     asyncio.run(scenario())
 
 
-async def _cut_at(path: str, kind: str) -> str:
+async def _cut_at(path: str, kind: str, *, activity: bool = False) -> str:
     """截获并完整消费指定 SSE 帧，连接随后断开。"""
     arrived = asyncio.Event()
     cursor = ""
@@ -368,14 +377,19 @@ async def _cut_at(path: str, kind: str) -> str:
     transport = httpx.ASGITransport(app=intercept)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         form = NOTE_FORM if kind == "approval_required" else FORM
-        task = asyncio.create_task(client.post(path + "/turns/stream?resumable=true", json=form))
+        task = asyncio.create_task(
+            client.post(
+                path + "/turns/stream", params={"activity": activity, "resumable": True}, json=form
+            )
+        )
         await arrived.wait()
         await _disconnect(task)
     return cursor
 
 
+@pytest.mark.parametrize("activity", [False, True])
 def test_disconnect_after_text_reads_committed_turn_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, activity: bool
 ) -> None:
     """真实响应读到 text 时消息已提交，重连只补其后步骤和唯一完成回执。"""
     env = _setup_env(tmp_path, monkeypatch)
@@ -385,7 +399,7 @@ def test_disconnect_after_text_reads_committed_turn_once(
 
     async def scenario() -> None:
         async with _client() as client, asyncio.timeout(5):
-            cursor = await _cut_at(session, "text")
+            cursor = await _cut_at(session, "text", activity=activity)
             async with env.session_factory() as db:
                 messages = await service.list_messages(db, env.session_id)
                 assert len(messages) == 2

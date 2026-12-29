@@ -98,7 +98,7 @@ _PENDING_APPROVALS: dict[tuple[str, str], asyncio.Future[bool]] = {}
 
 # 研究 Agent 需直接透传到 SSE 的运行期事件类型
 _PASSTHROUGH_AGENT_EVENTS: frozenset[str] = frozenset(
-    {"reasoning", "tool_call", "tool_result", "approval_resolved"}
+    {"reasoning", "tool_call", "tool_result", "approval_resolved", "vision_reply"}
 )
 
 logger = logging.getLogger(__name__)

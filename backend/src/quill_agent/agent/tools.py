@@ -117,6 +117,7 @@ class ToolOutput:
     content: str
     evidence_ids: tuple[str, ...] = ()
     error: str | None = None
+    file_count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -597,7 +598,7 @@ async def _tool_list_files(ctx: ToolContext) -> ToolOutput:
     """列出当前项目活跃文献及解析出的总页数与章节大纲。"""
     files = await _load_active_files(ctx)
     if not files:
-        return ToolOutput(ok=True, content="当前项目暂无文献文件。")
+        return ToolOutput(ok=True, content="当前项目暂无文献文件。", file_count=0)
 
     derived_dir = ctx.resolve_derived_dir()
     lines: list[str] = []
@@ -627,7 +628,7 @@ async def _tool_list_files(ctx: ToolContext) -> ToolOutput:
             f"- file_id={meta.file_id} | 文件名={meta.name} | "
             f"解析={meta.status} | 索引={meta.index_status} | {unit}={page_info}{outline_line}"
         )
-    return ToolOutput(ok=True, content="\n".join(lines))
+    return ToolOutput(ok=True, content="\n".join(lines), file_count=len(files))
 
 
 def _block_locator(block: Block, *, doc: BlocksDoc, file_hash: str) -> SourceLocator:

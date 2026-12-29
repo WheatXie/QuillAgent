@@ -35,6 +35,7 @@ from quill_agent.agent import (
     team,
     team_budget,
     tracing,
+    vision,
 )
 from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import TOOL_CONTEXT_COMPRESS_CHARS
@@ -218,6 +219,10 @@ class _ParsedFinal:
     insufficient: bool
 
 
+# 仅在本进程内传给公开投影，JSON 字段无法伪造这个对象。
+VISION_REPLY = object()
+
+
 def _emit_custom(event: dict[str, Any]) -> None:
     """通过 LangGraph stream writer 推送自定义运行期事件。"""
     writer = get_stream_writer()
@@ -320,10 +325,6 @@ _COMPUTE_FAILURES = {
 }
 
 
-def _file_count(out: ToolOutput) -> int:
-    return sum(1 for line in out.content.splitlines() if line.startswith("- file_id="))
-
-
 def _summarize_tool_result(name: str, out: ToolOutput) -> str:
     """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
     if not out.ok:
@@ -341,7 +342,7 @@ def _summarize_tool_result(name: str, out: ToolOutput) -> str:
         "write_note": "已写入笔记",
     }
     if name == "list_files":
-        return f"共 {_file_count(out)} 篇文献"
+        return f"共 {out.file_count} 篇文献" if out.file_count is not None else "已列出文献"
     return summary_map.get(name, "执行完成")
 
 
@@ -834,6 +835,9 @@ async def _think_node(
 
     completion, updates = await _decide(state, settings, caller, context)
 
+    if isinstance(caller, vision.Once):
+        # 单次裁剪已实际随请求发出，且服务商的回复通过了纯文字检查。
+        _emit_custom({"type": "vision_reply", "proof": VISION_REPLY})
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
 
@@ -1152,7 +1156,7 @@ async def _execute_single_decision(
                 for eid in evidence_ids
                 if (entry := registry.get(eid)) and entry.source_locators
             ],
-            **({"file_count": _file_count(out)} if name == "list_files" and out.ok else {}),
+            **({"file_count": out.file_count} if name == "list_files" and out.ok else {}),
             "evidence_ids": evidence_ids,
             "duration_ms": duration_ms,
             "error": out.error,
