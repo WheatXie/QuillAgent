@@ -385,6 +385,7 @@
 }
 .editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: min(100%, 34rem);
   gap: 8px;
   padding: 9px;
@@ -394,6 +395,9 @@
 }
 .editorInput {
   display: block;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 100%;
   resize: none;
   padding: 2px 6px;
@@ -408,7 +412,6 @@
 }
 .editorBar {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
@@ -1104,6 +1107,9 @@
   }
 }
 @container (max-width: 360px) {
+  .editorBar button {
+    padding-inline: 8px;
+  }
   .modelChip {
     padding-inline: 6px 5px;
   }
