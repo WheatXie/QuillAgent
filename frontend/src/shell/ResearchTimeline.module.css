@@ -13,7 +13,7 @@
 
 /* 极轻的行内时间线入口：无大边框与灰卡，仅留细图标、状态/耗时与幽灵按钮 */
 .lightEntry {
-  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
 }
@@ -60,8 +60,7 @@
   color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
 }
 
-.iconCell[data-tone="success"],
-.statusWord[data-tone="success"] {
+.iconCell[data-tone="success"] {
   color: color-mix(in oklab, var(--success) 80%, var(--foreground));
 }
 
@@ -105,7 +104,7 @@
 
 .openBtn {
   display: inline-flex;
-  height: 22px;
+  height: 26px;
   flex: none;
   margin-left: auto;
   align-items: center;

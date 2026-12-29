@@ -782,10 +782,10 @@ export function SessionsPanel({
               greeting=""
               placeholder={
                 chatScope === "project"
-                  ? "问全项目，输入 / 调命令"
+                  ? "问全项目，/ 命令与技能"
                   : paper
-                    ? "问当前论文，输入 / 调命令"
-                    : "输入问题，或 / 调命令"
+                    ? "问论文，/ 命令与技能"
+                    : "输入问题，/ 命令与技能"
               }
               suggestions={SUGGESTIONS}
               composerScope={composerScope}
