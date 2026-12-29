@@ -56,6 +56,7 @@ FIXTURES = (
         "raise ValueError('fixture calculation error')",
         None,
         "execution_error",
+        output_limit_bytes=1024,
         expected_stdout="ValueError: fixture calculation error",
     ),
     Fixture(
