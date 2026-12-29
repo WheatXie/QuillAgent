@@ -47,6 +47,7 @@ def _format_catalog_text() -> str:
         "  ./scripts/qa run --full                        全量逻辑回归（自动覆盖新增测试文件）",
         "  ./scripts/qa run --eval memory-check           运行白名单离线质量评测（0 新增模型 token）",
         "  ./scripts/qa run --eval research-goal --strict  脚本演练与候选门禁",
+        "  ./scripts/qa attachments <summary.json>         只读核验所选子集的附件一致性",
         "  ./scripts/qa gate <summary.json>                复核候选报告",
         "  ./scripts/qa run --check --build               单独运行静态门禁与前端 build",
         "  ./scripts/qa history [id]                      查看归档历史基线、前后数值与退步",
@@ -336,6 +337,8 @@ def _handle_attachments(args: argparse.Namespace) -> int:
         _print_json(result)
     else:
         print("所选子集附件一致性", *result["issues"] or ["consistent"])
+        for name, status in result["suites"].items():
+            print(name, status)
     return int(not result["consistent"])
 
 

@@ -4,12 +4,19 @@ import json
 import math
 import re
 from datetime import datetime
+from pathlib import Path
 
 from qa_lib.archive_gate import _ABSOLUTE
 from qa_lib.attribution import Row, digest, require, unique_fields
 from qa_lib.budget import evaluate_budget
 from qa_lib.candidate_gate import candidate_gate
-from qa_lib.catalog import BASELINE_PATH, EVAL_BY_ID, MODULE_BY_NAME, OfflineEvalSpec
+from qa_lib.catalog import (
+    BASELINE_PATH,
+    EVAL_BY_ID,
+    MODULE_BY_NAME,
+    OfflineEvalSpec,
+    registered_test_files,
+)
 from qa_lib.coverage import inventory
 from qa_lib.env_guard import PgCheckResult
 from qa_lib.runner import _overall_status, _pg_reason
@@ -92,12 +99,51 @@ def _check_metrics(metrics: list[Row], spec: OfflineEvalSpec) -> None:
     require(not expected)
 
 
-def _diagnostics(step: Row) -> None:
+def _pytest_index(index: Row, run_id: str) -> None:
+    # 只核对批号、位置和登记字段。迁移后测试文件可能已变，不从当前文件读取旧行号。
+    counts = {"collected", "missing", "collect_skipped", "teardown_skipped"}
+    require(index.keys() == counts | {"run_id", "issue", "locations", "interrupted"})
+    require(type(index["issue"]) is int and index["issue"] == 66 and index["run_id"] == run_id)
+    require(type(index["interrupted"]) is bool and isinstance(index["locations"], list))
+    require(all(index[k] is None or _uint(index[k]) for k in counts))
+    stems = {Path(s).stem for s in registered_test_files()[0]}
+    for row in index["locations"]:
+        require(row.keys() == {"file", "line", "phase", "count"} and row["file"] in stems)
+        require(row["phase"] in {"call", "setup", "teardown", "collect"})
+        require(row["line"] is None or (_uint(row["line"]) and row["line"] > 0))
+        require(_uint(row["count"]) and row["count"] > 0)
+
+
+def _diagnostic_state(step: Row, run_id: str) -> tuple[str, str, str | None]:
     diag = step["diagnostics"]
-    require(diag.keys() == {"stage", "category", "purpose", "stdout", "stderr", "machine_report"})
+    fields = {"stage", "category", "purpose", "stdout", "stderr", "machine_report"}
+    category = diag["category"]
+    if step["name"] == "backend:pytest" and "pytest" in diag:
+        fields.add("pytest")
+        _pytest_index(diag["pytest"], run_id)
+        require(diag.keys() == fields)
+        if (
+            category in ("invalid_pytest_index", "pytest_interrupted")
+            and diag["stage"] == "collect"
+        ):
+            return "failed", "collect", "未取得可信的 pytest 索引，框架测试结果缺测"
+        if diag["stage"] == "execute":
+            errors = {
+                "pytest_failed": "框架回归有失败或错误，请核对失败索引",
+                "pytest_interrupted": "pytest 中断，未完成项不计入失败",
+                "pytest_no_tests": "未采集到可执行测试",
+                "pytest_error": "pytest 运行异常，请核对退出码",
+            }
+            return "failed", "execute", errors[category]
+    require(diag.keys() == fields)
+    return _STATES[category]
+
+
+def _diagnostics(step: Row, run_id: str) -> None:
+    diag = step["diagnostics"]
     require(diag["purpose"] == _PURPOSE)
     category = diag["category"]
-    status, stage, error = _STATES[category]
+    status, stage, error = _diagnostic_state(step, run_id)
     require(step["status"] == status and diag["stage"] == stage)
     if category == "invalid_metrics":
         require(step["error"] in (error, _STATES["report_missing"][2]))
@@ -123,7 +169,7 @@ def _diagnostics(step: Row) -> None:
 
 def check_step(step: Row, run_id: str, index: int) -> None:
     """步骤必须对应登记的执行类型、状态、标题、前提和相对日志位置。"""
-    _diagnostics(step)
+    _diagnostics(step, run_id)
     require(step["log_path"] == f"{run_id}/logs/{index}.log")
     counts = step["counts"]
     require(counts.keys() == _COUNTS and all(_uint(n) for n in counts.values()))
@@ -154,6 +200,8 @@ def check_step(step: Row, run_id: str, index: int) -> None:
     outcome = "errors" if step["diagnostics"]["category"] == "launch_error" else step["status"]
     require(counts == dict.fromkeys(_COUNTS, 0) | {outcome: 1})
     require(bool(step["metrics"]) == (not goal and step["status"] == "passed"))
+    if step["status"] == "passed":
+        require(step["diagnostics"]["machine_report"]["bytes"] > 0)
     if step["metrics"]:
         _check_metrics(step["metrics"], spec)
 

@@ -13,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from qa_lib.attachments import read_attachments, verify_attachments  # noqa: E402
+from qa_lib.case_projection import Group, project_group  # noqa: E402
+from qa_lib.case_registry import case_index  # noqa: E402
 from qa_lib.cli import main  # noqa: E402
+from qa_lib.coverage import inventory  # noqa: E402
 from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 
@@ -323,4 +326,114 @@ def test_metric_domain(tmp_path: Path, suite: str, raw: dict, field: str, value:
     (moved.parent / "artifacts/1/metrics.json").write_text(
         json.dumps({"name": f"eval:{suite}", "metrics": metrics})
     )
+    assert verify_attachments(moved)["issues"] == ["invalid_evidence"]
+
+
+def test_mixed_regression_and_offline(tmp_path: Path) -> None:
+    """索引关联回归批次，逻辑测试不占产品逐题分母。"""
+    plan = build_plan(SelectionRequest(modules=("eval-tests",), evals=("agent-state",)))
+    command = (sys.executable, "-B", "-c", "print('[1,0,0,0,0,0,[[0,1,\"call\",1]]]');quit(1)")
+    steps = (
+        replace(plan.steps[0], command=command),
+        replace(plan.steps[-1], missing_prerequisites=("missing",)),
+    )
+    _, report = execute_plan(replace(plan, steps=steps), out_root=tmp_path)
+    path = Path(report["summary_json"])
+    summary = json.loads(path.read_bytes())
+    index = summary["steps"][0]["diagnostics"]["pytest"]
+    assert len(index["locations"]) == 1
+    assert verify_attachments(path)["suites"] == {"agent-state": "skipped"}
+    index["locations"][0]["file"] = "private-text"
+    path.write_text(json.dumps(summary))
+    assert verify_attachments(path)["issues"] == ["invalid_evidence"]
+
+
+@pytest.mark.parametrize(
+    "name", ["artifacts/1/metrics.json", "artifacts/1/cases.json", "artifacts/2/attribution.json"]
+)
+def test_each_attachment(moved: Path, name: str) -> None:
+    """逐一删除附件，保留摘要也必须报缺件。"""
+    (moved.parent / name).unlink()
+    assert verify_attachments(moved)["issues"] == ["missing_attachment"]
+
+
+def test_other_run_same_name(tmp_path: Path) -> None:
+    """相同计划和结论的两次执行仍有不同运行号与题次，不能移花接木。"""
+    raw = {
+        "schema_version": "state-trials.v1",
+        "execution_mode": "offline_scripted_model",
+        "dataset": "eval/datasets/state-trials.v1.json",
+        "cases": [
+            {
+                "id": "write_note_approved",
+                "kind": "trial",
+                "negative_control": False,
+                "grade_passed": False,
+                "passed": False,
+                "expected_grade_pass": True,
+                "trajectory": {"passed": True, "violations": []},
+                "outcome": {"passed": False, "violations": ["unknown"]},
+            }
+        ],
+    }
+    plan = build_plan(SelectionRequest(evals=("agent-state",)))
+    command = (sys.executable, "-B", "-c", f"print({json.dumps(raw)!r});quit(1)")
+    step = replace(plan.steps[0], command=command)
+    paths = [
+        Path(execute_plan(replace(plan, steps=(step,)), out_root=tmp_path)[1]["summary_json"])
+        for _ in range(2)
+    ]
+    for path in paths:
+        assert verify_attachments(path)["suites"] == {"agent-state": "incomplete_trials"}
+    target = paths[1].parent / "artifacts/1/cases.json"
+    shutil.copyfile(paths[0].parent / "artifacts/1/cases.json", target)
+    summary = json.loads(paths[1].read_bytes())
+    summary["steps"][0]["case_summary"]["sha256"] = sha256(target.read_bytes()).hexdigest()
+    paths[1].write_text(json.dumps(summary))
+    assert verify_attachments(paths[1])["issues"] == ["invalid_evidence"]
+
+
+def test_measurement_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """已测量而未判分的组必须区分于成功和证据缺失。"""
+    plan = build_plan(SelectionRequest(evals=("search-bench",)))
+    command = (sys.executable, "-B", "-c", 'print(\'{"cold_ms":2,"p50_ms":1,"p95_ms":1}\')')
+    step = replace(plan.steps[0], command=command, missing_prerequisites=())
+    _, report = execute_plan(replace(plan, steps=(step,)), out_root=tmp_path)
+    path = Path(report["summary_json"])
+    summary = json.loads(path.read_bytes())
+    group = project_group(
+        Group(
+            "search.v1",
+            "0" * 64,
+            "workspace",
+            "bm25",
+            "local_execution",
+            {"Q1": 1},
+            [
+                {
+                    "task_id": "Q1",
+                    "status": "skipped",
+                    "reason": "measurement_only",
+                    "measurements": {"latency_ms": 2},
+                }
+            ],
+        )
+    )
+    detail = {"suite": "search-bench", "schema_version": 1, "reason": None, "groups": [group]}
+    raw = json.dumps(detail).encode()
+    (path.parent / "artifacts/1/cases.json").write_bytes(raw)
+    summary["steps"][0]["case_summary"] = case_index(detail, raw, 1)
+    summary["coverage"] = inventory(summary["steps"])
+    path.write_text(json.dumps(summary))
+    assert group["summary"]["eligible"] == 0
+    assert verify_attachments(path)["suites"] == {"search-bench": "measurement_only"}
+    assert main(["attachments", str(path)]) == 0
+    assert "measurement_only" in capsys.readouterr().out
+
+
+def test_missing_machine_fingerprint(moved: Path) -> None:
+    """成功的离线步骤不能抹掉与管道报告的联系。"""
+    summary = json.loads(moved.read_bytes())
+    summary["steps"][0]["diagnostics"]["machine_report"] = None
+    moved.write_text(json.dumps(summary))
     assert verify_attachments(moved)["issues"] == ["invalid_evidence"]
