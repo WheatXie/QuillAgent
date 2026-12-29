@@ -1,94 +1,98 @@
-/**
- * 仅在当前回合明确获得局部读图授权时，从浏览器已渲染的当页 PDF 局部元素截取最小选区缩略图 Blob：
- * - 不发任何网络请求、不截全屏、不建整页副本、不落盘、不写历史
- * - 仅返回短驻内存的 object URL，调用方必须在未收到 crop_response / 切轮 / 卸载时立即 revoke
- * - 页面不可见、画布不可读或无 DOM 环境时静默返回 null，界面只显示真实文字状态
- */
-import type { AttachedSelection } from "./readingContext";
+import type { NormalizedBox } from "@/api";
+import { buildReadingContextPayload, type ReaderBinding } from "./readingContext.ts";
 
-const MAX_THUMB_WIDTH = 220;
-const MAX_THUMB_HEIGHT = 148;
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
+export interface CropPreview {
+  page: number;
+  image: ImageData;
 }
 
-export async function captureLocalSelectionCrop(
-  selection: AttachedSelection | null | undefined,
-): Promise<string | null> {
-  if (typeof document === "undefined" || !selection?.box) return null;
-  const [x0, y0, x1, y1] = selection.box;
-  if (x1 <= x0 || y1 <= y0) return null;
-
+// 只在收到 crop_response 时同步读取现有 PDF 底图。坐标来自本轮授权快照，
+// 页面标记只作核对，不能扩大范围。旋转或缺少底图时保留纯文字回执。
+export function captureLocalSelectionCrop(
+  meta: unknown,
+  hasVisualConsent: boolean,
+): CropPreview | undefined {
+  if (!hasVisualConsent || !meta || typeof meta !== "object" || typeof document === "undefined") {
+    return;
+  }
+  const {
+    activeFileId,
+    mode,
+    readingBinding: binding,
+  } = meta as { activeFileId?: string; mode?: string; readingBinding?: ReaderBinding };
+  if (
+    mode !== "agent" ||
+    binding?.visualAllowOnce !== true ||
+    binding.selection?.nativeRotation !== 0 ||
+    binding.fileId !== activeFileId
+  ) {
+    return;
+  }
   try {
-    const pageEl = document.querySelector<HTMLElement>(
-      `[data-pdf-viewer-page="${selection.page}"]`,
-    );
-    if (!pageEl) return null;
-
-    // 优先取当前页已渲染的底图 img 或 canvas（不重新渲染、不拷贝整页）
-    const source =
-      pageEl.querySelector<HTMLImageElement>("img") ??
-      pageEl.querySelector<HTMLCanvasElement>("canvas");
-    if (!source) return null;
-
-    const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
-    const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
-    if (srcW < 4 || srcH < 4) return null;
-
-    const srcRect = source.getBoundingClientRect();
-    const selEl = pageEl.querySelector<HTMLElement>('[data-chat-selection="true"]');
-    let rx0 = clamp01(x0);
-    let ry0 = clamp01(y0);
-    let rx1 = clamp01(x1);
-    let ry1 = clamp01(y1);
-
-    if (selEl && srcRect.width > 4 && srcRect.height > 4) {
-      const selRect = selEl.getBoundingClientRect();
-      if (selRect.width > 2 && selRect.height > 2) {
-        rx0 = clamp01((selRect.left - srcRect.left) / srcRect.width);
-        ry0 = clamp01((selRect.top - srcRect.top) / srcRect.height);
-        rx1 = clamp01((selRect.right - srcRect.left) / srcRect.width);
-        ry1 = clamp01((selRect.bottom - srcRect.top) / srcRect.height);
-      }
-    }
-
-    const sx = Math.floor(rx0 * srcW);
-    const sy = Math.floor(ry0 * srcH);
-    const sw = Math.max(1, Math.ceil((rx1 - rx0) * srcW));
-    const sh = Math.max(1, Math.ceil((ry1 - ry0) * srcH));
-    if (sw < 2 || sh < 2) return null;
-
-    const scale = Math.min(1, MAX_THUMB_WIDTH / sw, MAX_THUMB_HEIGHT / sh);
-    const outW = Math.max(1, Math.round(sw * scale));
-    const outH = Math.max(1, Math.round(sh * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, outW, outH);
-
-    const blob = await new Promise<Blob | null>((resolve) => {
-      try {
-        canvas.toBlob((result) => resolve(result), "image/png");
-      } catch {
-        resolve(null);
-      }
+    const { reading_context: context } = buildReadingContextPayload({
+      binding,
+      mode,
+      modelSupportsVision: hasVisualConsent,
     });
-    if (!blob) return null;
-    return URL.createObjectURL(blob);
+    const selection = context?.selection;
+    if (
+      !context?.visual?.allow_once ||
+      context.visual.rotation !== 0 ||
+      !selection?.box ||
+      selection.page !== binding.page
+    ) {
+      return;
+    }
+    const { page, box } = selection;
+    const source = matchedPageImage(binding.fileId, page, box);
+    if (!source) return;
+    const [x0, y0, x1, y1] = box;
+    // 两端都向选区内取整，避免读到边框外的相邻像素。
+    const sx = Math.ceil(x0 * source.naturalWidth);
+    const sy = Math.ceil(y0 * source.naturalHeight);
+    const sw = Math.floor(x1 * source.naturalWidth) - sx;
+    const sh = Math.floor(y1 * source.naturalHeight) - sy;
+    if (sw < 2 || sh < 2) return;
+    const scale = Math.min(1, 220 / sw, 148 / sh);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    return { page, image: ctx.getImageData(0, 0, canvas.width, canvas.height) };
   } catch {
-    return null;
+    return;
   }
 }
 
-export function revokeCropPreview(url: string | null | undefined): void {
-  if (!url) return;
-  try {
-    URL.revokeObjectURL(url);
-  } catch {
-    // 忽略重复释放
+function matchedPageImage(activeFileId: string, page: number, box: NormalizedBox) {
+  const markers = document.querySelectorAll<HTMLElement>('[data-chat-selection="true"]');
+  const marker = markers[0];
+  if (markers.length !== 1 || marker.dataset.chatFileId !== activeFileId) return;
+  const frame = marker.closest<HTMLElement>("[data-pdf-viewer-page]");
+  if (
+    frame?.dataset.pdfViewerPage !== String(page) ||
+    frame.dataset.pdfViewerRotation !== "0" ||
+    frame.closest("[data-mode][data-page]")?.getAttribute("data-page") !== String(page)
+  ) {
+    return;
   }
+  const source = frame.querySelector<HTMLImageElement>(":scope > img.object-fill");
+  if (!source?.complete || !source.naturalWidth || !source.naturalHeight) return;
+  const [x0, y0, x1, y1] = box;
+  const { width, height, left, top } = source.getBoundingClientRect();
+  const rect = marker.getBoundingClientRect();
+  const matches = (actual: number, expected: number) => Math.abs(actual - expected) <= 0.5;
+  if (
+    !(width > 0 && height > 0) ||
+    !matches(rect.left - left, x0 * width) ||
+    !matches(rect.top - top, y0 * height) ||
+    !matches(rect.right - left, x1 * width) ||
+    !matches(rect.bottom - top, y1 * height)
+  ) {
+    return;
+  }
+
+  return source;
 }

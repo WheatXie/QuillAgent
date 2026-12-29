@@ -563,6 +563,7 @@ export function Workbench({
                     aria-hidden="true"
                     className={s.attachedSelection}
                     data-chat-selection="true"
+                    data-chat-file-id={file.id}
                     style={{
                       left: `${attachedSelection.box[0] * 100}%`,
                       top: `${attachedSelection.box[1] * 100}%`,

@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { captureLocalSelectionCrop } from "../src/shell/localCropPreview.ts";
 import { api } from "../src/api.ts";
 import {
   appendActivityEvent,
   buildHistoricalToolRecords,
   deriveStopMessage,
   formatCommandDisplay,
-  formatReadPageCompact,
-  formatReadPageRange,
   groupActivitySegments,
-  normalizeCommandName,
-  sanitizePageRange,
   sanitizeProgressMessage,
   selectSteeringPrefetchRuns,
-  summarizeHistoricalTools,
   summarizeToolGroup,
   toReadOnlySteeringEntries,
 } from "../src/shell/activityStream.ts";
@@ -69,7 +65,7 @@ function sseResponse(chunks, { runId = RUN_A, status = 200, errorAfter = false }
   return new Response(stream, { status, headers });
 }
 
-test("#102 命令分组与硬边界拆分：不跨 progress/图像/审批/追加/失败提示/最终回答合组，同 call_id 原位更新", () => {
+test("#102 命令分组与硬边界拆分：不跨 progress/图像/审批/追加/最终回答合组，同 call_id 原位更新", () => {
   let calls = [];
   let entries = [];
 
@@ -124,8 +120,8 @@ test("#102 命令分组与硬边界拆分：不跨 progress/图像/审批/追加
   entries = appendActivityEvent(entries, { type: "tool_result", call_id: "call_4" });
 
   // 4) crop_response 硬边界（至多一次）
-  entries = appendActivityEvent(entries, { type: "crop_response", page: 2 });
-  entries = appendActivityEvent(entries, { type: "crop_response", page: 2 });
+  entries = appendActivityEvent(entries, { type: "crop_response" });
+  entries = appendActivityEvent(entries, { type: "crop_response" });
 
   // 5) 用户追加硬边界
   entries = appendActivityEvent(entries, { type: "steering_entry", entryKey: "cid:st_1" });
@@ -174,29 +170,28 @@ test("#102 命令分组与硬边界拆分：不跨 progress/图像/审批/追加
   const segments = groupActivitySegments({
     entries,
     calls,
-    approvalCallIds: new Set(["call_5"]),
     hasAnswerText: true,
   });
 
   assert.deepEqual(
     segments.map((seg) => seg.kind),
     [
-      "tool_group", // call_1, call_2, call_3
+      "tools", // call_1, call_2, call_3
       "progress", // call_4 transition
-      "tool_single", // call_4 read_file p.2-4
+      "tools", // call_4 read_file p.2-4
       "crop", // crop_response once
       "steering", // cid:st_1
-      "tool_single", // call_5 write_note (approval boundary)
+      "tools", // call_5 write_note (approval boundary)
       "approval", // APR_ID
-      "tool_single", // call_6 search_project
+      "tools", // call_6 search_project
       "answer", // final text
     ],
   );
   assert.equal(segments[0].key, "group:call_1");
-  assert.equal(segments[0].summary.fullText, "已查看目录、已检索 2 次");
+  assert.equal(summarizeToolGroup(segments[0].calls).successText, "已查看目录、已检索 2 次");
   assert.equal(segments[1].message, "这次检索返回 2 条候选，接下来核对原文。");
-  assert.equal(segments[2].call.pageStart, 2);
-  assert.equal(segments[2].call.pageEnd, 4);
+  assert.equal(segments[2].calls[0].pageStart, 2);
+  assert.equal(segments[2].calls[0].pageEnd, 4);
   assert.equal(segments.filter((s) => s.kind === "crop").length, 1);
   assert.equal(segments.filter((s) => s.kind === "progress").length, 1);
 });
@@ -220,21 +215,18 @@ test("#102 失败计数永远可见，未证实动作（预演/拒绝/失效/断
   ];
 
   const summary = summarizeToolGroup(mixed);
-  assert.equal(summary.confirmedCount, 2);
-  assert.equal(summary.failedCount, 2);
-  assert.equal(summary.deniedCount, 1);
-  assert.equal(summary.stoppedCount, 1);
-  assert.equal(summary.pendingCount, 1);
-  assert.match(summary.fullText, /已检索 2 次/);
-  assert.match(summary.fullText, /2 个失败/);
-  assert.doesNotMatch(summary.fullText, /已写入|已应用/);
+  assert.deepEqual(summary, {
+    successText: "已检索 2 次",
+    failureText: "2 个失败",
+    otherText: "1 个未执行 · 1 个已停止 · 1 条待完成",
+  });
 
   // 只有在 tool_result.ok === true 时才计入写入/应用
   const confirmedWrites = summarizeToolGroup([
     makeCall({ id: "w1", name: "write_note", status: "success", resultOk: true }),
     makeCall({ id: "w2", name: "propose_studio", status: "success", resultOk: true }),
   ]);
-  assert.equal(confirmedWrites.fullText, "已写入 1 篇笔记、已应用 1 组改动");
+  assert.equal(confirmedWrites.successText, "已写入 1 篇笔记、已应用 1 组改动");
 
   // 已批准但在回执前停止 -> 绝不算写入
   let approvalCalls = applyPublicToolEvent([], {
@@ -245,7 +237,7 @@ test("#102 失败计数永远可见，未证实动作（预演/拒绝/失效/断
     approved: true,
   });
   approvalCalls = settlePublicToolCalls(approvalCalls, "stopped");
-  assert.doesNotMatch(summarizeToolGroup(approvalCalls).fullText, /已写入/);
+  assert.doesNotMatch(summarizeToolGroup(approvalCalls).successText, /已写入/);
 });
 
 test("#102 进行中命令实时显示、多条并发、展开 key 稳定性与 read_file 页码校验", () => {
@@ -287,12 +279,16 @@ test("#102 进行中命令实时显示、多条并发、展开 key 稳定性与 
   const whileRunning = groupActivitySegments({ entries, calls, hasAnswerText: false });
   assert.deepEqual(
     whileRunning.map((s) => s.kind),
-    ["tool_single", "tool_running"],
+    ["tools", "tool_running"],
   );
   assert.equal(whileRunning[0].key, "group:c1");
-  assert.match(whileRunning[1].headline, /正在运行 2 条命令/);
-  assert.match(whileRunning[1].headline, /search_project/);
-  assert.match(whileRunning[1].headline, /read_file p\.3-5/);
+  assert.equal(whileRunning[1].calls.length, 2);
+  const running = whileRunning[1].calls.map(formatCommandDisplay);
+  assert.deepEqual(
+    running.map((c) => c.command),
+    ["search_project", "read_file"],
+  );
+  assert.equal(running[1].pageCompact, "p.3-5");
 
   // 完成后，c1..c3 合并为一组，但稳定 key 仍为 group:c1（用户已展开不会被自动合上）
   calls = applyPublicToolEvent(calls, {
@@ -311,14 +307,25 @@ test("#102 进行中命令实时显示、多条并发、展开 key 稳定性与 
   });
   const afterDone = groupActivitySegments({ entries, calls, hasAnswerText: false });
   assert.equal(afterDone.length, 1);
-  assert.equal(afterDone[0].kind, "tool_group");
+  assert.equal(afterDone[0].kind, "tools");
+  assert.equal(afterDone[0].calls.length, 3);
   assert.equal(afterDone[0].key, "group:c1");
 
   // 页码白名单严格校验
-  assert.deepEqual(sanitizePageRange({ page_start: 2, page_end: 4 }), { pageStart: 2, pageEnd: 4 });
-  assert.equal(formatReadPageRange(2, 4), "第 2–4 页");
-  assert.equal(formatReadPageRange(3, 3), "第 3 页");
-  assert.equal(formatReadPageCompact(2, 4), "p.2-4");
+  const display = (range) =>
+    formatCommandDisplay(
+      applyPublicToolEvent([], {
+        type: "tool_call",
+        call_id: "read",
+        name: "read_file",
+        arguments: {},
+        ...range,
+      })[0],
+    );
+  const pages = display({ page_start: 2, page_end: 4 });
+  assert.equal(pages.pageLabel, "第 2–4 页");
+  assert.equal(display({ page_start: 3, page_end: 3 }).pageLabel, "第 3 页");
+  assert.equal(pages.pageCompact, "p.2-4");
   for (const bad of [
     { page_start: 0, page_end: 2 },
     { page_start: -1, page_end: 2 },
@@ -328,16 +335,17 @@ test("#102 进行中命令实时显示、多条并发、展开 key 稳定性与 
     { page_start: 1.5, page_end: 4 },
     { page_start: 1, page_end: 999_999 },
   ]) {
-    assert.deepEqual(sanitizePageRange(bad), {});
+    assert.equal(display(bad).pageLabel, null);
+    assert.equal(display(bad).pageCompact, null);
   }
 });
 
 test("#102 隐私边界：阻断未知命令、凭据、本地路径、JSON、私有推理与图像载荷", () => {
-  assert.equal(normalizeCommandName("bash_exec"), "unknown");
-  assert.equal(normalizeCommandName("list_files"), "list_files");
+  assert.equal(formatCommandDisplay({ name: "bash_exec" }).command, "未知工具");
+  assert.equal(formatCommandDisplay({ name: "list_files" }).command, "list_files");
   assert.equal(
     formatCommandDisplay({ name: "secret_internal_tool", pageStart: 1, pageEnd: 2 }).command,
-    "verify_step",
+    "未知工具",
   );
   assert.equal(
     formatCommandDisplay({ name: "search_project", pageStart: 1, pageEnd: 2 }).pageCompact,
@@ -534,12 +542,19 @@ test("#102/#23 持久历史只读边界、历史纠偏有界取回、会话隔�
   const histRecords = buildHistoricalToolRecords(detail);
   assert.equal(histRecords.length, 2);
   assert.deepEqual(
-    histRecords.map((r) => r.command),
+    histRecords.map((r) => formatCommandDisplay(r).command),
     ["search_project", "read_file"],
   );
-  const histSummary = summarizeHistoricalTools(histRecords);
-  assert.equal(histSummary.failedCount, 1);
-  assert.match(histSummary.text, /已检索 1 次 · 1 个失败/);
+  assert.deepEqual(summarizeToolGroup(histRecords), {
+    successText: "已检索 1 次",
+    failureText: "1 个失败",
+    otherText: "",
+  });
+  const unknown = buildHistoricalToolRecords({
+    nodes: [{ ...detail.nodes[1], name: "hidden_command" }],
+  });
+  assert.equal(formatCommandDisplay(unknown[0]).command, "未知工具");
+  assert.equal(summarizeToolGroup(unknown).successText, "未知工具 1 次");
 
   // 2) 历史纠偏预取限流防 N+1，严格按 session_id 与 mode="agent" 隔离
   const runs = Array.from({ length: 10 }, (_, idx) => ({
@@ -702,4 +717,111 @@ test("#102 同一选区二次读图授权复位提示：非阻塞提示授权入
   assert.ok(noVisionPrompt);
   assert.equal(noVisionPrompt.canAuthorize, false);
   assert.equal(noVisionPrompt.openSettings, true);
+});
+
+test("#102 并发逆序完成保持调用顺序，重放帧复用原锚点", () => {
+  const calls = ["running", "error", "running", "success"].map((status, i) =>
+    makeCall({ id: String(i), status, resultOk: status === "success" }),
+  );
+  const entries = calls.reduce(
+    (prev, call) => appendActivityEvent(prev, { type: "tool_call", call_id: call.id }),
+    [],
+  );
+  assert.equal(appendActivityEvent(entries, { type: "tool_result", call_id: "1" }), entries);
+  assert.equal(appendActivityEvent(entries, { type: "trace", call_id: "1" }), entries);
+  assert.equal(appendActivityEvent(entries, { type: "reasoning", delta: "private" }), entries);
+  const groups = groupActivitySegments({ calls, entries, hasAnswerText: true });
+  assert.deepEqual(
+    groups.map((group) => group.kind),
+    ["tool_running", "tools", "tool_running", "tools", "answer"],
+  );
+  assert.deepEqual(
+    groups.flatMap((group) => group.calls ?? []),
+    calls,
+  );
+});
+
+test("#102 仅在授权、当前文件、当前页、选区和底图一致时读取裁片，向内取整", () => {
+  const binding = {
+    fileId: "f1",
+    isPdf: true,
+    page: 2,
+    sourceHash: "a".repeat(64),
+    visualAllowOnce: true,
+    selectedMarks: [],
+    selection: {
+      page: 2,
+      box: [0.101, 0.201, 0.403, 0.459],
+      nativeRotation: 0,
+      pageWidth: 612,
+      pageHeight: 792,
+    },
+  };
+  const meta = { activeFileId: "f1", mode: "agent", readingBinding: binding };
+  const draws = [];
+  const image = {
+    complete: true,
+    naturalWidth: 501,
+    naturalHeight: 701,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 1000 }),
+  };
+  const frame = {
+    dataset: { pdfViewerPage: "2", pdfViewerRotation: "0" },
+    closest: () => ({ getAttribute: () => "2" }),
+    querySelector: () => image,
+  };
+  const rect = { left: 101, top: 201, right: 403, bottom: 459 };
+  const marker = {
+    dataset: { chatFileId: "f1" },
+    closest: () => frame,
+    getBoundingClientRect: () => rect,
+  };
+  const markers = [marker];
+  const prev = globalThis.document;
+  globalThis.document = {
+    querySelectorAll: () => markers,
+    createElement: () => ({
+      getContext: () => ({ drawImage: (...args) => draws.push(args), getImageData: () => ({}) }),
+    }),
+  };
+  try {
+    assert.equal(captureLocalSelectionCrop(meta, false), undefined);
+    assert.equal(captureLocalSelectionCrop(meta, true)?.page, 2);
+    assert.deepEqual(draws[0].slice(0, 5), [image, 51, 141, 150, 180]);
+    assert.ok(draws[0][7] <= 220 && draws[0][8] <= 148);
+    for (const patch of [
+      { visualAllowOnce: false },
+      { fileId: "f2" },
+      { page: 1 },
+      { sourceHash: null },
+      { selection: { ...binding.selection, box: [0, 0, 1, 1] } },
+      { selection: { ...binding.selection, box: [NaN, 0, 0.1, 0.2] } },
+    ]) {
+      assert.equal(
+        captureLocalSelectionCrop({ ...meta, readingBinding: { ...binding, ...patch } }, true),
+        undefined,
+      );
+    }
+    for (const change of [
+      { target: marker.dataset, key: "chatFileId", value: "f2" },
+      { target: frame.dataset, key: "pdfViewerPage", value: "1" },
+      { target: frame.dataset, key: "pdfViewerRotation", value: "90" },
+      { target: rect, key: "right", value: 415 },
+      { target: image, key: "complete", value: false },
+    ]) {
+      const { target, key, value } = change;
+      const before = target[key];
+      target[key] = value;
+      assert.equal(captureLocalSelectionCrop(meta, true), undefined);
+      target[key] = before;
+    }
+    markers.push(marker);
+    assert.equal(captureLocalSelectionCrop(meta, true), undefined);
+    markers.length = 0;
+    assert.equal(captureLocalSelectionCrop(meta, true), undefined);
+    assert.equal(draws.length, 1);
+  } finally {
+    if (prev === undefined) delete globalThis.document;
+    else globalThis.document = prev;
+  }
 });
