@@ -1691,25 +1691,44 @@
     if (!evidenceKey) return container;
     var ev = payload.evidence[evidenceKey];
     var disp = payload.display[evidenceKey];
+    var hasSpecialPlate = false;
 
     if (isPlainObject(ev) && isPlainObject(ev.result)) {
       var res = ev.result;
       if (Array.isArray(res.target) && isPlainObject(res.windows)) {
         var intervalPlate = renderIntervalPlate(res, interactive);
-        if (intervalPlate) container.appendChild(intervalPlate);
+        if (intervalPlate) {
+          container.appendChild(intervalPlate);
+          hasSpecialPlate = true;
+        }
       }
       if (isPlainObject(res.by_finding)) {
         var auditPlate = renderAuditPlate(res, interactive);
-        if (auditPlate) container.appendChild(auditPlate);
+        if (auditPlate) {
+          container.appendChild(auditPlate);
+          hasSpecialPlate = true;
+        }
       }
       if (isPlainObject(res.full_corpus)) {
         var holdoutPlate = renderHoldoutPlate(res);
-        if (holdoutPlate) container.appendChild(holdoutPlate);
+        if (holdoutPlate) {
+          container.appendChild(holdoutPlate);
+          hasSpecialPlate = true;
+        }
       }
     }
     if (isPlainObject(disp)) {
       var dispPlate = renderDisplayPlate(disp);
-      if (dispPlate) container.appendChild(dispPlate);
+      if (dispPlate) {
+        if (interactive && hasSpecialPlate) {
+          container.appendChild(el("details", { className: "reading-details" }, [
+            el("summary", { text: "详细读数" }),
+            dispPlate
+          ]));
+        } else {
+          container.appendChild(dispPlate);
+        }
+      }
     }
     return container;
   }
@@ -1955,12 +1974,6 @@
     view.appendChild(chapterHeader(node.id, resolveNodeTitle(node), topicLabel(node.topic), status, node.date));
     if (node.problem) view.appendChild(el("p", { className: "chapter-lead", text: node.problem }));
 
-    var measured = status !== "not_run" && node.evidence;
-    if (measured) {
-      view.appendChild(renderEvidencePlates(node.evidence, true));
-      renderEvidenceRailForNode(node);
-    }
-
     if (Array.isArray(node.options) && node.options.length) {
       var list = el("ol", { className: "options-list" });
       if (node.options.some(hasLeadingNumber)) list.classList.add("options-plain");
@@ -1985,9 +1998,13 @@
     }
 
     addSection("方案与理由", [node.decision, node.reason]);
+    var measured = status !== "not_run" && node.evidence;
     if (!measured) {
       addSection("尚未实测", ["尚未执行实测，暂不记录结果与结论。"], "untested-notice");
     } else {
+      addSection("验证方式", [node.verification]);
+      view.appendChild(renderEvidencePlates(node.evidence, true));
+      renderEvidenceRailForNode(node);
       addSection("失败现象", [node.failure]);
       addSection("复测情况", [node.retest]);
       addSection("结论与边界", [node.conclusion], "conclusion-callout");
@@ -2009,16 +2026,12 @@
 
   function renderEvidenceRailForNode(node) {
     var ev = payload.evidence[node.evidence];
-    if (!ev && !node.verification) return;
-    if (ev) {
-      els.nodeView.appendChild(el("p", {
-        className: "boundary-note",
-        text: INTENT_LABELS[ev.intent] || INTENT_LABELS.history_only
-      }));
-    }
-    var details = attachDetails(els.nodeView, "验证方式与来源");
-    if (node.verification) details.appendChild(el("p", { text: node.verification }));
     if (!ev) return;
+    els.nodeView.appendChild(el("p", {
+      className: "boundary-note",
+      text: INTENT_LABELS[ev.intent] || INTENT_LABELS.history_only
+    }));
+    var details = attachDetails(els.nodeView, "来源记录");
     if (ev.result === null && !isPlainObject(payload.display[node.evidence])) {
       details.appendChild(el("p", { text: "本条为归档复盘，不含结构化读数。" }));
     }
