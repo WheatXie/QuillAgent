@@ -285,6 +285,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_qa_frozen.py",
             "backend/tests/test_qa_metrics_history.py",
             "backend/tests/test_qa_memory.py",
+            "backend/tests/test_qa_memory_controls.py",
             "backend/tests/test_qa_performance.py",
             "backend/tests/test_qa_metrics_operations.py",
             "backend/tests/test_qa_state_signals.py",
