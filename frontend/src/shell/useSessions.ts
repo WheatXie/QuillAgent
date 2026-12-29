@@ -198,10 +198,13 @@ export function useSessions(
     const sid = sessionId;
     if (!sid) return;
     try {
-      const rows = await api.listMessages(sid);
+      const rows = (await api.listMessages(sid, AbortSignal.timeout(6000))).filter(
+        (row) => row.session_id === sid,
+      );
       if (selectedRef.current === sid) {
         setLoaded({ sessionId: sid, rows });
       }
+      return rows;
     } catch (error) {
       if (selectedRef.current === sid) errorRef.current(error, "核对会话消息失败");
     }

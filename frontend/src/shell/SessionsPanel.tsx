@@ -130,7 +130,7 @@ export interface SessionsPanelProps {
   onReloadStudioLayer?: (fileId: string, kind: "notes" | "draft") => void;
   draftRequest?: { seq: number; text: string } | null;
   onTurnDispatched?: () => void;
-  onVerifySession?: (sessionId: string) => Promise<void>;
+  onVerifySession?: (sessionId: string) => Promise<Message[] | undefined>;
 }
 
 /**
@@ -806,7 +806,7 @@ export function SessionsPanel({
                 setVisualResetForSelection(null);
                 onVisualConsentChange?.(true);
               }}
-              onVerifySession={onVerifySession}
+              onVerifySession={async (sid) => seedOf((await onVerifySession?.(sid)) ?? [], files)}
               captureMeta={() => {
                 const snap = snapshotRef.current;
                 if (snap.team) setTeamFor(null);

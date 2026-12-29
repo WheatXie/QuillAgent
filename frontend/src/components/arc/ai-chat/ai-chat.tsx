@@ -68,7 +68,6 @@ import { DiagramCanvas } from "../diagram-canvas/diagram-canvas";
 import { Button } from "../button/button";
 import {
   api,
-  type Message,
   type NormalizedBox,
   type ResearchContext,
   type RunDetail,
@@ -399,7 +398,7 @@ export interface AiChatProps {
   /** 点击授权提示条中的“允许本次读图”时触发单轮读图授权 */
   onAuthorizeVisualOnce?: () => void;
   /** 续接失效或停止未确认时，只读核对并刷新服务端真实持久历史（绝不重发提问） */
-  onVerifySession?: (sessionId: string) => Promise<void> | void;
+  onVerifySession?: (sessionId: string) => Promise<AiChatMessage[]>;
   /** Class on the root. Set `--chat-height` to fit a smaller area and `--chat-column` for the width of the conversation column. */
   className?: string;
 }
@@ -2042,7 +2041,7 @@ function ReplyView({
             aria-hidden="true"
           />
           <div className={styles.verifyBody}>
-            <p className={styles.verifyTitle}>连接边界已失效 · 待核对</p>
+            <p className={styles.verifyTitle}>本轮状态待核对</p>
             <p className={styles.verifyText}>{reply.verifyNotice.message}</p>
           </div>
           <Button
@@ -2070,6 +2069,7 @@ function ReplyView({
           <Button
             variant="secondary"
             size="sm"
+            disabled={busy}
             onClick={() => actions.retryInPlace(turn.id, version.id)}
           >
             重试
@@ -2439,6 +2439,44 @@ function withSteeringHistory(reply: ThreadReply, items: SteeringHistoryItem[], r
     reply.activity,
   );
   return { ...reply, steering, activity };
+}
+
+/** 失去读流时冻结审批，不能把断开当成服务端已停止。 */
+function pendingVerification(
+  current: ThreadReply,
+  notice: NonNullable<ThreadReply["verifyNotice"]>,
+): ThreadReply {
+  return {
+    ...current,
+    status: "stopped",
+    shown: current.text.length,
+    streamDone: true,
+    stopping: false,
+    connectionState: "invalid",
+    reconnectAttempt: undefined,
+    verifyNotice: notice,
+    cancelState: "idle",
+    cancelMessage: undefined,
+    marks: undefined,
+    publicTools:
+      notice.reason === "detached"
+        ? current.publicTools.filter(
+            (call) => call.status !== "running" && call.status !== "approved_pending",
+          )
+        : settlePublicToolCalls(current.publicTools, "stopped"),
+    approvals: current.approvals.map((item) =>
+      item.status === "pending"
+        ? {
+            ...item,
+            frozen: true,
+            frozenMessage:
+              notice.reason === "approval_expired"
+                ? "审批已失效或原件已变化，未自动执行，请核对最新状态。"
+                : "连接已断开，操作已冻结，请核对最新状态。",
+          }
+        : item,
+    ),
+  };
 }
 
 function newReply(id: string, model: string): ThreadReply {
@@ -3347,33 +3385,13 @@ export function AiChat({
           });
         } else if (event.type === "stream_invalid") {
           const latest = findReply(active);
-          patch((current) => ({
-            ...current,
-            status: "stopped",
-            shown: current.text.length,
-            streamDone: true,
-            stopping: false,
-            connectionState: "invalid",
-            reconnectAttempt: undefined,
-            verifyNotice: {
+          patch((current) =>
+            pendingVerification(current, {
               reason: event.reason,
               status: event.status,
               message: event.message,
-            },
-            publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
-            approvals: current.approvals.map((item) =>
-              item.status === "pending"
-                ? {
-                    ...item,
-                    frozen: true,
-                    frozenMessage:
-                      event.reason === "approval_expired"
-                        ? "审批已失效或原件已变化，未自动执行，请核对最新状态。"
-                        : "连接边界已失效，操作已冻结，请核对最新状态。",
-                  }
-                : item,
-            ),
-          }));
+            }),
+          );
           if (latest?.runSessionId && latest.runId && latest.steering.entries.length > 0) {
             syncSteering(latest.runSessionId, latest.runId);
           }
@@ -3580,17 +3598,45 @@ export function AiChat({
     }
   }
 
-  function detachStream() {
+  /** 只有明确点击停止才取消运行。跨会话发问只释放旧读流。 */
+  function prepareTurn(silent = false, prompt?: string) {
     const active = streamRef.current;
-    if (!active) return;
+    if (active?.chatId === activeRef.current) return false;
+    if (!hasSendableModel) {
+      if (!silent) {
+        if (!input.trim() && prompt) setInput(prompt);
+        setMissingModelRequested(true);
+        announce("尚未配置可用模型，请先前往模型设置完成配置。");
+      }
+      return false;
+    }
+    if (!silent) preview?.stop();
+    if (!active) return true;
     streamRef.current = null;
-    setStream(null);
     active.controller.abort();
+    updateThread(active.chatId, (thread) =>
+      withReply(thread, active.turnId, active.versionId, (reply) =>
+        reply.assistantId
+          ? {
+              ...reply,
+              status: "done",
+              streamDone: true,
+              shown: reply.text.length,
+              marks: undefined,
+            }
+          : pendingVerification(reply, {
+              reason: "detached",
+              status: "unknown",
+              message: "已切换会话并断开接收。请核对这轮是否完成。",
+            }),
+      ),
+    );
+    return true;
   }
 
   function stopReply() {
     const active = streamRef.current;
-    if (!active) return;
+    if (!active || active.chatId !== activeRef.current) return;
     const reply = findReply(active);
     const sid = reply?.runSessionId ?? reply?.trace?.session_id;
     const rid = reply?.runId ?? reply?.trace?.run_id;
@@ -3905,7 +3951,7 @@ export function AiChat({
       ?.thread.turns[turnId]?.versions.find((item) => item.id === versionId)?.reply;
     const sid = reply?.runSessionId ?? reply?.trace?.session_id ?? chatId;
     const rid = reply?.runId ?? reply?.trace?.run_id;
-    if (!sid) return;
+    if (!sid || !reply || reply.verifyNotice?.checking || sid !== chatId) return;
 
     updateThread(targetChatId, (thread) =>
       withReply(thread, turnId, versionId, (current) => ({
@@ -3917,107 +3963,108 @@ export function AiChat({
     );
 
     try {
-      await onVerifySession?.(sid);
       archive?.retry();
-      if (rid) {
-        const [detailRes, steerRes] = await Promise.allSettled([
-          api.runDetail(sid, rid, AbortSignal.timeout(6000)),
-          api.listSteering(sid, rid, AbortSignal.timeout(6000)),
-        ]);
-        const detail = detailRes.status === "fulfilled" ? detailRes.value : null;
-        const steerItems = steerRes.status === "fulfilled" ? steerRes.value : null;
-
-        let persistedAssistant: Message | undefined;
-        if (detail?.assistant_id) {
-          try {
-            const rows = await api.listMessages(sid, AbortSignal.timeout(6000));
-            persistedAssistant = rows.find(
-              (row) => row.role === "assistant" && row.id === detail.assistant_id,
-            );
-          } catch {
-            // 忽略读取失败，保留已有核对信息
+      const [detailRes, steerRes] = await Promise.allSettled([
+        rid && api.runDetail(sid, rid, AbortSignal.timeout(6000)),
+        rid && api.listSteering(sid, rid, AbortSignal.timeout(6000)),
+      ]);
+      const run = detailRes.status === "fulfilled" && detailRes.value;
+      const detail = run && run.session_id === sid && run.run_id === rid ? run : null;
+      const steerItems = steerRes.status === "fulfilled" && steerRes.value;
+      const rows = await onVerifySession?.(sid);
+      const persistedAssistant =
+        detail?.assistant_id &&
+        rows?.find((row) => row.role === "assistant" && row.id === detail.assistant_id);
+      updateThread(targetChatId, (thread) =>
+        withReply(thread, turnId, versionId, (previous) => {
+          if (previous.id !== reply.id) return previous;
+          const current =
+            rid && steerItems ? withSteeringHistory(previous, steerItems, rid) : previous;
+          const nextSteering = current.steering;
+          if (!detail) {
+            return {
+              ...current,
+              steering: nextSteering,
+              verifyNotice: current.verifyNotice
+                ? {
+                    ...current.verifyNotice,
+                    checking: false,
+                    message: rid
+                      ? "暂未查到该轮记录，请确认会话历史。"
+                      : "未取得运行编号，无法确认这轮结果。请刷新后核对会话历史。",
+                  }
+                : undefined,
+            };
           }
-        }
-
-        updateThread(targetChatId, (thread) =>
-          withReply(thread, turnId, versionId, (previous) => {
-            const current = steerItems ? withSteeringHistory(previous, steerItems, rid) : previous;
-            const nextSteering = current.steering;
-            if (!detail) {
-              return {
-                ...current,
-                steering: nextSteering,
-                verifyNotice: current.verifyNotice
-                  ? {
-                      ...current.verifyNotice,
-                      checking: false,
-                      message: "暂未查到该轮记录，请确认会话历史。",
-                    }
-                  : undefined,
-              };
-            }
-            if (detail.status === "completed" && persistedAssistant) {
-              return {
-                ...current,
-                trace: detail,
-                assistantId: persistedAssistant.id,
-                model: persistedAssistant.model_id ?? "",
-                text: persistedAssistant.content,
-                shown: persistedAssistant.content.length,
-                status: "done",
-                streamDone: true,
-                stopping: false,
-                connectionState: "live",
-                verifyNotice: undefined,
-                cancelState: "idle",
-                cancelMessage: undefined,
-                steering: settleSteeringOnRunEnd(nextSteering),
-              };
-            }
-            if (isConfirmedStopStatus(detail.status, detail.reason)) {
-              return {
-                ...current,
-                trace: detail,
-                status: "stopped",
-                streamDone: true,
-                stopping: false,
-                connectionState: "live",
-                verifyNotice: undefined,
-                cancelState: "confirmed",
-                cancelMessage: undefined,
-                stopSavedCheckpoint: detail.status === "paused" && detail.reason === "cancelled",
-                steering: settleSteeringOnRunEnd(nextSteering),
-                publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
-                approvals: current.approvals.map((item) =>
-                  item.status === "pending"
-                    ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
-                    : item,
-                ),
-              };
-            }
-            const statusText =
-              detail.status === "running"
+          if (detail.status === "completed" && persistedAssistant) {
+            return {
+              ...current,
+              trace: detail,
+              assistantId: persistedAssistant.id,
+              model: persistedAssistant.model ?? "",
+              refs: persistedAssistant.refs ?? [],
+              team: persistedAssistant.team,
+              resumed: persistedAssistant.resumed,
+              activity: [],
+              approvals: [],
+              publicTools: [],
+              text: persistedAssistant.content,
+              shown: persistedAssistant.content.length,
+              status: "done",
+              streamDone: true,
+              stopping: false,
+              connectionState: "live",
+              verifyNotice: undefined,
+              cancelState: "idle",
+              cancelMessage: undefined,
+              steering: settleSteeringOnRunEnd(nextSteering),
+            };
+          }
+          if (isConfirmedStopStatus(detail.status, detail.reason)) {
+            return {
+              ...current,
+              trace: detail,
+              status: "stopped",
+              streamDone: true,
+              stopping: false,
+              connectionState: "live",
+              verifyNotice: undefined,
+              cancelState: "confirmed",
+              cancelMessage: undefined,
+              stopSavedCheckpoint: detail.status === "paused" && detail.reason === "cancelled",
+              steering: settleSteeringOnRunEnd(nextSteering),
+              publicTools: settlePublicToolCalls(current.publicTools, "stopped"),
+              approvals: current.approvals.map((item) =>
+                item.status === "pending"
+                  ? { ...item, status: "cancelled", frozen: false, frozenMessage: undefined }
+                  : item,
+              ),
+            };
+          }
+          const statusText =
+            detail.status === "completed"
+              ? "服务端已完成，暂未读取到回答，请稍后再次核对。"
+              : detail.status === "running"
                 ? "服务端该轮仍在运行，尚未落库；请稍后再次核对或刷新。"
                 : detail.reason === "restart"
                   ? "服务端已重启，该轮未继续；已完成步骤与断点已保留。"
                   : `服务端记录状态：${detail.status}，已同步最新快照。`;
-            return {
-              ...current,
-              trace: detail,
-              steering:
-                detail.status === "running" ? nextSteering : settleSteeringOnRunEnd(nextSteering),
-              cancelState: current.cancelState === "unconfirmed" ? "idle" : current.cancelState,
-              cancelMessage: undefined,
-              verifyNotice: {
-                reason: current.verifyNotice?.reason ?? detail.reason ?? "verified",
-                status: detail.status,
-                message: statusText,
-                checking: false,
-              },
-            };
-          }),
-        );
-      }
+          return {
+            ...current,
+            trace: detail,
+            steering:
+              detail.status === "running" ? nextSteering : settleSteeringOnRunEnd(nextSteering),
+            cancelState: current.cancelState === "unconfirmed" ? "idle" : current.cancelState,
+            cancelMessage: undefined,
+            verifyNotice: {
+              reason: current.verifyNotice?.reason ?? detail.reason ?? "verified",
+              status: detail.status,
+              message: statusText,
+              checking: false,
+            },
+          };
+        }),
+      );
       announce("已向服务端核对当前轮状态");
     } catch {
       updateThread(targetChatId, (thread) =>
@@ -4036,6 +4083,25 @@ export function AiChat({
     }
   }
 
+  // 会话摘要会随后台运行更新。只在对应运行落库后自动核对一次，不重发问题。
+  const completed = turns.find(
+    ({ version: { reply } }) =>
+      reply.verifyNotice?.reason === "detached" &&
+      reply.runId &&
+      sessionArchiveRows.some(
+        (run) => run.run_id === reply.runId && run.status === "completed" && run.assistant_id,
+      ),
+  );
+  const verifyCompleted = useEffectEvent(() => {
+    if (completed) void verifyTurnState(completed.turn.id, completed.version.id);
+  });
+  useEffect(() => {
+    if (chat.id !== chatId || !completed?.version.id) return;
+    // 让切换会话的视图先提交，快速切走时不再发起本次读取。
+    const timer = window.setTimeout(verifyCompleted, 0);
+    return () => window.clearTimeout(timer);
+  }, [chat.id, chatId, completed?.version.id]);
+
   function scrollToBottom() {
     pinned.current = true;
     setStuck(false);
@@ -4050,22 +4116,9 @@ export function AiChat({
   ) {
     const prompt = text.trim();
     if (!prompt && !files.length) return;
-    if (!hasSendableModel) {
-      if (!silent) {
-        if (!input.trim() && prompt) setInput(prompt);
-        setMissingModelRequested(true);
-        announce("尚未配置可用模型，草稿已保留。请先前往模型设置完成配置。");
-      }
-      return;
-    }
+    if (!prepareTurn(silent, prompt)) return;
     if (missingModelRequested) setMissingModelRequested(false);
     setSteeringNotice(null);
-    if (!silent) preview?.stop();
-    if (stream) {
-      // 切到别的会话发起新轮时仅断开旧读流释放连接，绝不误取消其他会话的后台任务
-      if (stream.chatId !== activeRef.current) detachStream();
-      else stopReply();
-    }
 
     const chatId = activeRef.current;
     const turnId = nextId("turn");
@@ -4110,19 +4163,9 @@ export function AiChat({
   }
 
   function retryVersion(turnId: string, prompt?: string, paused?: { meta: unknown; id: string }) {
-    if (!hasSendableModel) {
-      setMissingModelRequested(true);
-      announce("尚未配置可用模型，请先前往模型设置完成配置。");
-      return;
-    }
-    preview?.stop();
-    if (stream) {
-      if (stream.chatId !== activeRef.current) detachStream();
-      else stopReply();
-    }
     const chatId = activeRef.current;
     const turn = chatsRef.current.find((item) => item.id === chatId)?.thread.turns[turnId];
-    if (!turn) return;
+    if (!turn || !prepareTurn()) return;
     const current = turn.versions[turn.active];
     const versionId = nextId("version");
     const effectiveModelId = model?.id ?? modelId;
@@ -4167,14 +4210,13 @@ export function AiChat({
     retry: (turnId) => retryVersion(turnId),
     edit: (turnId, prompt) => retryVersion(turnId, prompt),
     retryInPlace: (turnId, versionId) => {
-      if (!hasSendableModel) {
-        setMissingModelRequested(true);
-        announce("尚未配置可用模型，请先前往模型设置完成配置。");
-        return;
-      }
-      preview?.stop();
-      if (stream) stopReply();
       const chatId = activeRef.current;
+      const turn = chatsRef.current.find((item) => item.id === chatId)?.thread.turns[turnId];
+      if (
+        !turn?.versions.some((v) => v.id === versionId && v.reply.status === "error") ||
+        !prepareTurn()
+      )
+        return;
       const effectiveModelId = model?.id ?? modelId;
       updateThread(chatId, (thread) =>
         withTurn(thread, turnId, (turn) => ({
