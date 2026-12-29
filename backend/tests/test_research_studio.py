@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Sequence
+from functools import partial
 from typing import Any
 
 import httpx
@@ -16,7 +17,9 @@ from test_agent_approval_stream import (
     _patch_agent_model,
     _ScriptedModel,
     _StreamEnv,
+    _write_blocks,
 )
+from test_agent_graph import _make_doc, _paper_b_blocks
 from test_paper_studio import _client as _studio_client
 from test_paper_studio import desk as paper_desk
 from test_reading_context import _save
@@ -25,7 +28,7 @@ from test_studio_assistant import _mock, _tool
 from test_visual_reading import _paper
 from test_visual_reading import requests_seen as vision_requests
 
-from quill_agent.agent import pauses, tracing
+from quill_agent.agent import graph, pauses, service, tracing
 from quill_agent.db.models import PaperLayer, utcnow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
@@ -652,6 +655,73 @@ def test_visual_turn_excludes_studio_and_steering(
             assert previous.text == result.text and len(requests_seen) == 1
             async with desk.session_factory() as db:
                 assert await db.get(PaperLayer, (desk.file_a_id, "notes")) is None
+        await desk.engine.dispose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_studio_gate_after_compaction(
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, mixed: bool
+) -> None:
+    """已折叠的研究上下文仍按原审批协议预演，混发的工具不执行。"""
+    _write_blocks(
+        desk.derived_dir,
+        desk.file_b_id,
+        _make_doc(desk.file_b_id, _paper_b_blocks(), parse_revision=3),
+    )
+    monkeypatch.setattr(
+        service, "AgentRunConfig", partial(graph.AgentRunConfig, tool_context_compress_chars=600)
+    )
+
+    def propose(
+        messages: Sequence[ToolChatMessage], tools: Sequence[ToolDefinition] | None
+    ) -> ToolCompletion:
+        assert "snapshot=E1" in str(messages)
+        assert any(tool["function"]["name"] == "propose_studio" for tool in tools or ())
+        request = _call("propose_studio", action="annotate", page=1)
+        if not mixed:
+            return request
+        return ToolCompletion(
+            "", "", (*request.tool_calls, ToolCallRequest("other", "list_files", "{}")), USAGE
+        )
+
+    model = _ScriptedModel(
+        [
+            _call("read_file", file_id=desk.file_b_id, page_start=1, page_end=1),
+            _call("list_files"),
+            propose,
+        ]
+    )
+    _patch_agent_model(monkeypatch, model)
+    sent = _mock(
+        monkeypatch, _tool({"op": "annotate", "line": 1, "quote": "Original", "text": "术语说明"})
+    )
+
+    async def run() -> None:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async with _streaming_client(desk, queue) as api:
+            body = _body(desk, "请给第1页的 Original 添加一条批注")
+            if mixed:
+                response = await asyncio.wait_for(api.post("turns/stream", json=body), 4)
+                assert not sent and "approval_required" not in response.text
+            else:
+                task, event = await _preview(api, queue, body)
+                (
+                    await api.post("approvals/" + event["approval_id"], json={"approved": False})
+                ).raise_for_status()
+                response = await asyncio.wait_for(task, 4)
+                assert len(sent) == 1 and "未采纳" in response.text
+            events = _parse_sse_text(response.text)
+            assert (
+                events[-1]["type"] == "done"
+                and events[-1]["assistant"]["research_context"]["compressed_count"] == 1
+            )
+            if mixed:
+                assert [e for e in events if e["type"] == "tool_result"][-1][
+                    "error"
+                ] == "studio_invalid"
+            assert model.call_count == 3
         await desk.engine.dispose()
 
     asyncio.run(run())

@@ -26,20 +26,17 @@ from langgraph.runtime import get_runtime
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
-from quill_agent.agent import numeric_evidence, retrieval, studio_tools, team, tracing
+from quill_agent.agent import (
+    context_window,
+    numeric_evidence,
+    retrieval,
+    studio_tools,
+    team,
+    tracing,
+)
 from quill_agent.agent.anchors import mark_anchors
-from quill_agent.agent.compression import (
-    EXPANDED_NEIGHBOR_CHARS,
-    NEIGHBOR_CHARS,
-    TOOL_CONTEXT_COMPRESS_CHARS,
-    compress_early_tool_messages,
-)
-from quill_agent.agent.context_view import (
-    TOOL_VIEW_CHARS,
-    compact_duplicates,
-    limit_tools,
-    read_signature,
-)
+from quill_agent.agent.compression import TOOL_CONTEXT_COMPRESS_CHARS
+from quill_agent.agent.context_view import TOOL_VIEW_CHARS, compact_duplicates, read_signature
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
 from quill_agent.agent.reading import asks_about_marks
@@ -53,6 +50,7 @@ from quill_agent.agent.tools import (
     execute_tool,
     review_note,
 )
+from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers.client import (
     TokenUsage,
     ToolCallPayload,
@@ -161,6 +159,7 @@ class AgentState(TypedDict, total=False):
     forged_citations: list[str]
     usage: dict[str, int]
     compressed_count: int
+    window: context_window.WindowState
     read_signature: str
     identical_batches: int
     completed_step: dict[str, Any]
@@ -703,18 +702,27 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     }
 
 
-def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[ToolChatMessage]:
-    """对模型可见副本做去重和预算裁剪，保持持久状态有完整的调用对。"""
-    messages = state.get("messages", [])
-    call_messages = list(messages)
-    if state.get("step_count"):
-        registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
-        visible = compact_duplicates(messages, registry)
-        marked = mark_anchors(visible, registry)
-        budget = TOOL_VIEW_CHARS - sum(map(len, instructions))
-        limited = limit_tools(marked, budget)
-        # 极端预算下不保留可能指向已截断段落的链接。
-        call_messages = limited if limited == marked else limit_tools(messages, budget)
+def _project(
+    state: AgentState, messages: list[ToolChatMessage], trigger: int
+) -> context_window.Window:
+    return context_window.compact_window(
+        messages,
+        EvidenceRegistry.from_dict(state.get("evidence_registry")),
+        question=state.get("question", ""),
+        bindings={
+            call["call_id"]: call.get("evidence_ids", []) for call in state.get("tool_trace", [])
+        },
+        previous=state.get("window"),
+        trigger_chars=trigger,
+        expanded=bool(state.get("expanded_context")),
+        only_file_id=state.get("file_id") if state.get("scope") == "file" else None,
+        queries=_search_queries(messages),
+    )
+
+
+def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> context_window.Window:
+    """先加入真正派发的用户指令，再核算完整输入。旧观察只从原始消息投影。"""
+    call_messages = list(state.get("messages", []))
     if report := state.get("team_report"):
         team.attach_notes(call_messages, report, state.get("team_notes", "[]"))
     if state.get("force_final"):
@@ -728,7 +736,16 @@ def _model_view(state: AgentState, instructions: Sequence[str] = ()) -> list[Too
         )
     for text in instructions:
         call_messages.append({"role": "user", "content": text})
-    return call_messages
+    window = _project(state, call_messages, TOOL_VIEW_CHARS)
+    if not state.get("step_count") or window.state["summaries"]:
+        return window
+    registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
+    marked = mark_anchors(compact_duplicates(window.messages, registry), registry)
+    return (
+        replace(window, messages=marked)
+        if context_window.message_chars(marked) <= TOOL_VIEW_CHARS
+        else window
+    )
 
 
 async def _decide(
@@ -736,7 +753,7 @@ async def _decide(
     settings: ModelSettings,
     caller: ModelCaller,
     definitions: Sequence[ToolDefinition],
-) -> tuple[ToolCompletion, dict[str, int]]:
+) -> tuple[ToolCompletion, AgentState]:
     """未公开的候选终答可让位一次。只累计实际请求，不额外增加工具步数。"""
     tools = (
         None if state.get("force_final") or state.get("explain_marks") == "crop" else definitions
@@ -744,20 +761,26 @@ async def _decide(
     inbox = tracing.current_inbox()
     steps = state.get("step_count", 0)
     can_continue = tools is not None and steps < state.get("max_steps", DEFAULT_MAX_STEPS)
-    usage = state.get("usage")
+    updates: AgentState = {}
 
     def request(instructions: Sequence[str] = ()) -> Coroutine[Any, Any, ToolCompletion]:
-        return caller(settings, _model_view(state, instructions), tools=tools)
+        window = _model_view({**state, **updates}, instructions)
+        if window.changed:
+            updates["window"] = window.state
+            updates["compressed_count"] = (
+                updates.get("compressed_count", state.get("compressed_count", 0)) + 1
+            )
+        return caller(settings, window.messages, tools=tools)
 
     while True:
         async with tracing.span("model") as call_step:
             completion = await inbox.decide(steps + 1, request) if inbox else await request()
             call_step.usage(completion.usage)
-        usage = _merge_usage(usage, completion.usage)
+        updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), completion.usage)
         if not inbox or (completion.tool_calls and tools is not None):
-            return completion, usage
+            return completion, updates
         if not await inbox.settle(allow_follow_up=can_continue):
-            return completion, usage
+            return completion, updates
 
 
 async def _think_node(
@@ -772,7 +795,7 @@ async def _think_node(
     force_final = bool(state.get("force_final", False)) or state.get("explain_marks") == "crop"
     step_count = int(state.get("step_count", 0))
 
-    completion, usage = await _decide(state, settings, caller, tools)
+    completion, updates = await _decide(state, settings, caller, tools)
 
     if completion.reasoning:
         _emit_custom({"type": "reasoning", "delta": completion.reasoning})
@@ -808,7 +831,7 @@ async def _think_node(
         return {
             "messages": [*messages, assistant_msg],
             "pending_tool_calls": pending,
-            "usage": usage,
+            **updates,
         }
 
     final_msg: ToolChatMessage = {"role": "assistant", "content": completion.text}
@@ -816,7 +839,7 @@ async def _think_node(
         "messages": [*messages, final_msg],
         "pending_tool_calls": [],
         "raw_answer": completion.text,
-        "usage": usage,
+        **updates,
     }
 
 
@@ -1176,14 +1199,11 @@ def _search_queries(messages: Sequence[ToolChatMessage]) -> dict[str, str]:
 
 def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     """节点 5：按阈值压缩早期超长工具输出并检查 max_steps 护栏，严禁改动 evidence_registry。"""
-    messages, did_compress = compress_early_tool_messages(
-        state.get("messages", []),
-        compress_chars,
-        question=state.get("question", ""),
-        neighbor_chars=EXPANDED_NEIGHBOR_CHARS if state.get("expanded_context") else NEIGHBOR_CHARS,
-        queries=_search_queries(state.get("messages", [])),
-    )
-    compressed_count = int(state.get("compressed_count", 0)) + (1 if did_compress else 0)
+    if _after_observation(state) == "finalize":
+        # Studio 已有明确结果，不再请求模型，避免事后因输入预算丢失审批回执。
+        return {"compressed_count": state.get("compressed_count", 0)}
+    window = _project(state, state.get("messages", []), compress_chars)
+    compressed_count = int(state.get("compressed_count", 0)) + int(window.changed)
     step_count = int(state.get("step_count", 0))
     max_steps = int(state.get("max_steps") or DEFAULT_MAX_STEPS)
     stamp = read_signature(state.get("messages", []))
@@ -1199,7 +1219,7 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     )
 
     return {
-        "messages": messages,
+        "window": window.state,
         "compressed_count": compressed_count,
         "force_final": force_final,
         "read_signature": stamp,
@@ -1283,6 +1303,13 @@ async def _stage_studio(response: AgentState, tool_ctx: ToolContext, question: s
         if len(pending) != 1 or not hooks or not hooks.studio:
             change["failure"] = "studio_invalid"
             response["pending_tool_calls"] = [change]
+            # 仅此提议会返回拒绝结果。其余混发请求未执行，不进入可恢复的配对记录。
+            if not (messages := response.get("messages")):
+                raise ApiError(ErrorCode.CONTEXT_LOST)
+            assistant = messages[-1]
+            assistant["tool_calls"] = [
+                call for call in assistant.get("tool_calls", []) if call["id"] == change["id"]
+            ]
         else:
             async with tracing.span("prepare", "studio_preview") as step:
                 await hooks.studio.prepare(tool_ctx.project_id, tool_ctx.reading, question, change)
@@ -1316,6 +1343,11 @@ def build_research_graph(
         return await _collaborate_node(state, tool_ctx=tool_ctx, settings=settings, caller=caller)
 
     async def think(state: AgentState) -> AgentState:
+        # 追加指令可能在实际派发时才触发硬上限，先核验所有已获取来源。
+        if state.get("step_count") and (
+            registry := EvidenceRegistry.from_dict(state.get("evidence_registry"))
+        ):
+            await context_window.check_sources(tool_ctx, registry)
         return await _research_step(state, tool_ctx, settings, caller)
 
     async def run_tools(state: AgentState) -> AgentState:

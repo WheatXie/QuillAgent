@@ -118,3 +118,8 @@ def compress_early_tool_messages(
             updated[i] = {**msg, "content": rendered}
             changed = True
     return updated, changed
+
+
+def evidence_excerpt(body: str, question: str, limit: int) -> str:
+    """依据当前问题与这次检索目标选择连续原文窗口。"""
+    return _excerpt(body, _terms(question), limit)

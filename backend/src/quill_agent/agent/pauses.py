@@ -28,6 +28,7 @@ _FIELDS = (
     "tool_trace",
     "step_count",
     "compressed_count",
+    "window",
     "read_signature",
     "identical_batches",
     "usage",

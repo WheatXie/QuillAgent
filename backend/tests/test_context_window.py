@@ -1,0 +1,422 @@
+"""合成连续研究，核查模型所见的约束、证据定位与可恢复性。"""
+
+import asyncio
+import json
+import re
+from functools import partial
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select, update
+from test_agent_approval_stream import (
+    SETTINGS,
+    _parse_sse_text,
+    _setup_env,
+    _StreamEnv,
+    _write_blocks,
+)
+from test_agent_graph import _make_doc, _paper_b_blocks
+from test_run_traces import _client
+from test_steering import DONE, FORM
+
+from quill_agent.agent import graph, service
+from quill_agent.agent.context_window import compact_window, message_chars, restore_observation
+from quill_agent.agent.tools import EvidenceRegistry
+from quill_agent.db.models import File, ResearchPause
+from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.client import ToolCallRequest, ToolChatMessage, ToolCompletion
+
+QUESTION = "比较两份报告的资源占用，保留实验条件。"
+
+
+def _add(messages: list[ToolChatMessage], registry: EvidenceRegistry, page: int) -> str:
+    key = f"c{page}"
+    body = (
+        "合成背景说明。" * 120
+        + f"压差为 {page}.27 kPa，流量受限。"
+        + "图注。" * 360
+        + f"对应 {page}.5 MPa。"
+    )
+    entry = registry.register(
+        file_id="paper",
+        file_name="样本.pdf",
+        parse_revision=3,
+        source_locators=[
+            {
+                "file_id": "paper",
+                "parse_revision": 3,
+                "page": page,
+                "file_hash": "hash-abc",
+                "block_id": f"p{page}",
+                "line_start": 1,
+                "line_end": 2,
+                "quote": body,
+            }
+        ],
+    )
+    messages.extend(
+        [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": key,
+                        "type": "function",
+                        "function": {"name": "read_file", "arguments": '{"file_id":"paper"}'},
+                    }
+                ],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": key,
+                "name": "read_file",
+                "content": f"[{entry.evidence_id}] 样本.pdf｜第 {page} 页\n{body}",
+            },
+        ]
+    )
+    return body
+
+
+def test_incremental_projection_and_readback() -> None:
+    """每次只新增一个短观察，三次后第一份原文仍能按编号回查。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "固定规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    first = _add(messages, registry, 1)
+    bindings = {"c1": ["E1"]}
+    state = None
+    vetoes = ["停止写入", "排除第三份材料", "最终只读，保留原单位"]
+    for page, veto in enumerate(vetoes, 2):
+        messages.append({"role": "user", "content": veto})
+        _add(messages, registry, page)
+        bindings[f"c{page}"] = [f"E{page}"]
+        window = compact_window(
+            messages,
+            registry,
+            question=QUESTION,
+            bindings=bindings,
+            previous=state,
+            trigger_chars=600,
+            budget=5000,
+        )
+        assert window.changed and window.state["tail_start"] == f"c{page}"
+        if state:
+            assert state["summaries"]["c1"] == window.state["summaries"]["c1"]
+        state = window.state
+        summary = state["summaries"]["c1"]
+        assert all(
+            t in summary
+            for t in [
+                "[E1]",
+                "file_id=paper",
+                "page=1",
+                "hash=hash-abc",
+                "revision=3",
+                "1.27 kPa",
+                "1.5 MPa",
+            ]
+        )
+        assert window.messages[-1] == messages[-1]
+        assert [m for m in window.messages if m["role"] != "tool"] == [
+            m for m in messages if m["role"] != "tool"
+        ]
+    assert first in restore_observation(messages, registry, bindings, "E1")
+    same = compact_window(
+        messages,
+        registry,
+        question=QUESTION,
+        bindings=bindings,
+        previous=state,
+        trigger_chars=600,
+        budget=5000,
+    )
+    assert not same.changed and same.state == state
+
+
+def _page(key: int, file_id: str, page: int) -> ToolCompletion:
+    args = {"file_id": file_id, "page_start": page, "page_end": page}
+    request = ToolCallRequest(id=f"page{key}", name="read_file", arguments=json.dumps(args))
+    return ToolCompletion(text="", reasoning="", usage=None, tool_calls=(request,))
+
+
+def _list() -> ToolCompletion:
+    request = ToolCallRequest(id="catalog", name="list_files", arguments="{}")
+    return ToolCompletion(text="", reasoning="", usage=None, tool_calls=(request,))
+
+
+def _long_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _StreamEnv:
+    env = _setup_env(tmp_path, monkeypatch)
+    doc = _make_doc(env.file_b_id, _paper_b_blocks(), parse_revision=3)
+    _write_blocks(env.derived_dir, env.file_b_id, doc)
+    monkeypatch.setattr(
+        service, "AgentRunConfig", partial(graph.AgentRunConfig, tool_context_compress_chars=600)
+    )
+    return env
+
+
+def _next_read(step: int, file_id: str, messages: list[ToolChatMessage]) -> ToolCompletion:
+    if step <= 3:
+        return _page(step, file_id, 1 if step == 1 else 2)
+    if step == 4:
+        return _list()
+    if step == 5:
+        initial = next(m for m in messages if m["role"] == "tool")
+        match = re.search(r"file_id=(\S+) page=(\d+) ", initial["content"] or "")
+        assert match
+        return _page(step, match[1], int(match[2]))
+    return DONE
+
+
+def test_steer_survives_three_folds_and_real_reread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """三次压缩后，第五批按最早快照重新取第一页，主模型收到已采用的否决。"""
+    env = _long_env(tmp_path, monkeypatch)
+    seen: list[list[ToolChatMessage]] = []
+    first, release = asyncio.Event(), asyncio.Event()
+
+    async def provider(
+        _settings: object, messages: list[ToolChatMessage], **_kw: object
+    ) -> ToolCompletion:
+        seen.append(list(messages))
+        if len(seen) == 1:
+            first.set()
+            await release.wait()
+        return _next_read(len(seen), env.file_b_id, messages)
+
+    monkeypatch.setattr(graph, "complete_with_tools", provider)
+    session = f"/api/sessions/{env.session_id}"
+    change = "只核对这一份材料，不要生成任何笔记。"
+
+    async def scenario() -> None:
+        async with _client() as client, asyncio.timeout(5):
+            task = asyncio.create_task(client.post(session + "/turns/stream?trace=true", json=FORM))
+            await first.wait()
+            run = (await client.get(session + "/runs")).json()[0]["run_id"]
+            assert (
+                await client.post(
+                    session + f"/runs/{run}/steer", json={"client_id": "once", "content": change}
+                )
+            ).is_success
+            release.set()
+            response = await task
+            assert change not in response.text
+            assert (
+                _parse_sse_text(response.text)[-1]["assistant"]["research_context"][
+                    "compressed_count"
+                ]
+                == 3
+            )
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+    assert len(seen) == 6 and all(group[-1]["content"] == change for group in seen[1:])
+    tools = [m["content"] or "" for m in seen[-1] if m["role"] == "tool"]
+    assert "snapshot=E1" in tools[0] and "page=1" in tools[0]
+    assert "2.4x" in tools[1] and "snapshot=E3" in tools[2]
+    assert "internal fragmentation" in tools[-1]
+
+
+@pytest.mark.parametrize(
+    "defect",
+    ["missing", "scope", "fingerprint", "page", "orphan", "budget", "tail", "binding", "blank"],
+)
+def test_projection_cannot_silently_lose_anchors(defect: str) -> None:
+    """旧摘要再次使用前仍须具备同一来源、范围、原始工具对与预算。"""
+    messages: list[ToolChatMessage] = []
+    registry = EvidenceRegistry()
+    for i in (1, 2):
+        _add(messages, registry, i)
+    bindings = {"c1": ["E1"], "c2": ["E2"]}
+    state = compact_window(
+        messages, registry, question=QUESTION, bindings=bindings, trigger_chars=600
+    ).state
+    if defect == "missing":
+        registry = EvidenceRegistry()
+    if defect == "fingerprint":
+        registry.entries[0].source_locators[0]["file_hash"] = "other"
+    if defect == "page":
+        registry.entries[0].source_locators[0]["page"] = 9
+    if defect == "orphan":
+        messages.pop()
+    if defect == "tail":
+        state["tail_start"] = "absent"
+    if defect == "binding":
+        del bindings["c1"]
+    with pytest.raises(ApiError) as error:
+        compact_window(
+            messages,
+            registry,
+            question="" if defect == "blank" else QUESTION,
+            bindings=bindings,
+            previous=state,
+            only_file_id="other" if defect == "scope" else None,
+            budget=1 if defect == "budget" else 5000,
+        )
+    assert error.value.code == (
+        ErrorCode.CONTEXT_FULL if defect == "budget" else ErrorCode.CONTEXT_LOST
+    )
+
+
+def test_changed_source_stops_next_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """在真实工具与下次决策之间模拟原件换版，不提交回答。"""
+    env = _long_env(tmp_path, monkeypatch)
+    requests = 0
+
+    async def provider(*_args: object, **_kw: object) -> ToolCompletion:
+        nonlocal requests
+        requests += 1
+        if requests == 1:
+            return _page(1, env.file_b_id, 1)
+        if requests == 2:
+            async with env.session_factory.begin() as db:
+                await db.execute(
+                    update(File).where(File.id == env.file_b_id).values(content_hash="new-version")
+                )
+            return _list()
+        return DONE
+
+    monkeypatch.setattr(graph, "complete_with_tools", provider)
+
+    async def scenario() -> None:
+        async with _client() as client, asyncio.timeout(5):
+            response = await client.post(
+                f"/api/sessions/{env.session_id}/turns/stream?trace=true", json=FORM
+            )
+            error = _parse_sse_text(response.text)[-1]
+            assert error["type"] == "error" and "原文定位" in error["message"]
+            assert "new-version" not in response.text
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+    assert requests == 2
+
+
+def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """从数据库恢复原始观察；复用时仅发送短观察，完成后移除断点。"""
+    env = _long_env(tmp_path, monkeypatch)
+    transcript: list[list[ToolChatMessage]] = []
+    draft = ToolCallRequest(
+        id="draft", name="write_note", arguments='{"filename":"demo.md","content":"draft"}'
+    )
+    script = [
+        _page(1, env.file_b_id, 1),
+        _list(),
+        ToolCompletion(text="", reasoning="PRIVATE", usage=None, tool_calls=(draft,)),
+        DONE,
+    ]
+
+    async def provider(
+        _settings: object, messages: list[ToolChatMessage], **_kw: object
+    ) -> ToolCompletion:
+        transcript.append(messages)
+        return script.pop(0)
+
+    monkeypatch.setattr(graph, "complete_with_tools", provider)
+
+    async def scenario() -> None:
+        stream = service.stream_turn(env.session_id, FORM["content"], scope="project", mode="agent")
+        async for event in stream:
+            if event["type"] == "approval_required":
+                break
+        await stream.aclose()
+        async with env.session_factory() as db:
+            pause = await db.scalar(select(ResearchPause))
+            assert pause and "PRIVATE" not in str(pause.payload)
+            step = pause.payload["step"]
+            raw = restore_observation(
+                step["messages"],
+                EvidenceRegistry.from_dict(step["evidence_registry"]),
+                {t["call_id"]: t["evidence_ids"] for t in step["tool_trace"]},
+                "E1",
+            )
+            assert "internal fragmentation" in raw and "snapshot=E1" not in raw
+            assert "snapshot=E1" in step["window"]["summaries"]["page1"]
+            resume_id = pause.id
+        await env.engine.dispose()
+        async with _client() as client:
+            response = await client.post(
+                f"/api/sessions/{env.session_id}/turns/stream",
+                json={**FORM, "resume_id": resume_id},
+            )
+            assert _parse_sse_text(response.text)[-1]["type"] == "done"
+        assert not await service.pending_research(env.session_id)
+        await env.engine.dispose()
+
+    asyncio.run(scenario())
+    assert "snapshot=E1" in str(transcript[-1]) and "draft" not in str(
+        [m for m in transcript[-1] if m["role"] == "tool"]
+    )
+
+
+def test_hard_limit_preserves_the_requested_units_and_entire_tail() -> None:
+    """仅在超过硬预算时允许压缩最新一批，所有新增提示纳入同一预算。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "固定规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1)
+    messages.append({"role": "user", "content": "只给出对比，禁止落盘。"})
+    window = compact_window(
+        messages, registry, question=QUESTION, bindings={"c1": ["E1"]}, budget=800
+    )
+    assert window.changed and message_chars(window.messages) <= 800
+    assert "1.27 kPa" in window.state["summaries"]["c1"]
+    assert window.messages[-1] == messages[-1]
+    with pytest.raises(ApiError) as error:
+        compact_window(
+            messages,
+            registry,
+            question=QUESTION,
+            bindings={"c1": ["E1"]},
+            previous=window.state,
+            budget=message_chars(window.messages) - 1,
+        )
+    assert error.value.code == ErrorCode.CONTEXT_FULL
+
+
+def test_visual_data_never_enters_tool_context() -> None:
+    """小裁剪由独立视觉通路处理，不能与工具消息并入同一压缩请求。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "user", "content": QUESTION, "image_png_base64": "dummy"}
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1)
+    with pytest.raises(ApiError) as error:
+        compact_window(messages, registry, question=QUESTION, bindings={"c1": ["E1"]})
+    assert error.value.code == ErrorCode.CONTEXT_LOST
+
+
+def test_dispatch_counts_last_minute_fold() -> None:
+    """观察刚好未超限，附加强制收尾提示才触发压缩，也要保留计数与短观察。"""
+    messages: list[ToolChatMessage] = [
+        {"role": "system", "content": "规则"},
+        {"role": "user", "content": QUESTION},
+    ]
+    registry = EvidenceRegistry()
+    _add(messages, registry, 1)
+    messages[0]["content"] = "规" * (graph.TOOL_VIEW_CHARS - message_chars(messages) + 2)
+    assert message_chars(messages) == graph.TOOL_VIEW_CHARS
+    state: graph.AgentState = {
+        "question": QUESTION,
+        "messages": messages,
+        "force_final": True,
+        "evidence_registry": registry.to_dict(),
+        "tool_trace": [{"call_id": "c1", "evidence_ids": ["E1"]}],
+    }
+
+    async def provider(
+        _settings: object, view: list[ToolChatMessage], **_kw: object
+    ) -> ToolCompletion:
+        assert message_chars(view) <= graph.TOOL_VIEW_CHARS
+        assert view[-1]["content"] == graph.AGENT_FORCE_FINAL_INSTRUCTION
+        return DONE
+
+    result = asyncio.run(graph._think_node(state, settings=SETTINGS, caller=provider))
+    assert result["compressed_count"] == 1 and "c1" in result["window"]["summaries"]
