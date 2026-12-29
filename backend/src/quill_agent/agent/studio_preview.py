@@ -56,6 +56,20 @@ class Change(Record):
         return value
 
 
+class Receipt(Record):
+    """只带序号和总数，可安全投影到执行回执。"""
+
+    accepted_steps: list[int] = Field(min_length=1, max_length=MAX_STEPS, strict=True)
+    total: int = Field(ge=1, le=MAX_STEPS, strict=True)
+
+    def summary(self) -> str:
+        """展示编号从一开始，审批协议从零开始。"""
+        numbers = "、".join(str(i + 1) for i in self.accepted_steps)
+        return (
+            f"已采纳第 {numbers} 项（{len(self.accepted_steps)}/{self.total}），原 PDF 保持不变。"
+        )
+
+
 class Preview(Record):
     """业务审批明细。仅受信任的服务端编号可用于提交。"""
 

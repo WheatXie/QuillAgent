@@ -887,7 +887,16 @@ def _studio_gate(call: dict[str, str]) -> dict[str, Any]:
     approved = _parse_approved_decision(
         interrupt({**payload, "preview": json.loads(call["preview"])})
     )
-    _emit_custom({"type": "approval_resolved", **payload, "approved": approved})
+    hooks = get_runtime(CheckpointHooks).context
+    receipt = hooks.studio.receipt if approved and hooks and hooks.studio else None
+    _emit_custom(
+        {
+            "type": "approval_resolved",
+            **payload,
+            "approved": approved,
+            "receipt": receipt.model_dump() if receipt else None,
+        }
+    )
     return {**call, "approved": approved}
 
 
@@ -962,7 +971,8 @@ async def _apply_studio(
         error = "studio_conflict"
     if hooks and hooks.studio:
         await hooks.studio.close()
-    summary = studio_tools.ERRORS[error] if error else "已采纳本次预演，原 PDF 保持不变。"
+    receipt = hooks.studio.receipt if not error and hooks and hooks.studio else None
+    summary = receipt.summary() if receipt else studio_tools.ERRORS[error or "studio_conflict"]
     event = {
         "name": studio_tools.NAME,
         "call_id": decision["id"],
@@ -972,7 +982,9 @@ async def _apply_studio(
         "duration_ms": round((time.perf_counter() - started) * 1000),
         "evidence_ids": [],
     }
-    _emit_custom({"type": "tool_result", **event})
+    _emit_custom(
+        {"type": "tool_result", **event, "receipt": receipt.model_dump() if receipt else None}
+    )
     return (
         {
             **event,

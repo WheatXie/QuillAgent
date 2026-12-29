@@ -521,6 +521,14 @@ def _spy_execute_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return executed
 
 
+async def _reject_studio_selection(client: httpx.AsyncClient, session: str, approval: str) -> None:
+    response = await client.post(
+        f"/api/sessions/{session}/approvals/{approval}",
+        json={"approved": True, "accepted_steps": [0]},
+    )
+    assert response.status_code == 400
+
+
 def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -545,15 +553,14 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
                     )
                 )
                 approval_id = await _wait_for_pending_approval(env.session_id)
-                assert approval_id.startswith("apr_")
-                assert executed_tools == [], "审批通过前绝不能提前执行工具"
-
+                assert approval_id.startswith("apr_") and not executed_tools
+                await _reject_studio_selection(client, env.session_id, approval_id)
+                assert not executed_tools, "审批通过前绝不能提前执行工具"
                 decide_resp = await client.post(
                     f"/api/sessions/{env.session_id}/approvals/{approval_id}",
                     json={"approved": True},
                 )
-                assert decide_resp.status_code == 200
-                assert decide_resp.json() == {
+                assert decide_resp.status_code == 200 and decide_resp.json() == {
                     "ok": True,
                     "approval_id": approval_id,
                     "approved": True,
