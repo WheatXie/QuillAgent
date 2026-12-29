@@ -124,12 +124,14 @@ import {
   appendChatTurn,
   applyDraftPrefix,
   filterAndSortSlashItems,
+  moveDraftText,
   parseSlashTrigger,
   readTurnMeta,
   reaskMeta,
   resolveChatModel,
   resolveSlashKeyAction,
   selectedChatModel,
+  updateDraftText,
   type SlashCommandItem,
   type SlashTrigger,
 } from "@/shell/chatHubLogic";
@@ -2638,15 +2640,7 @@ export function AiChat({
   }, [drafts]);
   const input = drafts[activeId] ?? "";
   const setInputFor = useCallback((targetId: string, nextText: string) => {
-    setDrafts((prev) => {
-      if ((prev[targetId] ?? "") === nextText) return prev;
-      if (!nextText) {
-        const copy = { ...prev };
-        delete copy[targetId];
-        return copy;
-      }
-      return { ...prev, [targetId]: nextText };
-    });
+    setDrafts((prev) => updateDraftText(prev, targetId, nextText));
   }, []);
   const setInput = useCallback(
     (nextText: string) => setInputFor(activeRef.current, nextText),
@@ -2735,14 +2729,7 @@ export function AiChat({
               }),
           );
           if (currentActive.id !== chatId) {
-            setDrafts((prev) => {
-              const saved = prev[currentActive.id];
-              if (!saved) return prev;
-              const copy = { ...prev };
-              delete copy[currentActive.id];
-              if (!copy[chatId]) copy[chatId] = saved;
-              return copy;
-            });
+            setDrafts((prev) => moveDraftText(prev, currentActive.id, chatId));
             setTimelineTarget((prev) =>
               prev && prev.sessionId === currentActive.id ? { ...prev, sessionId: chatId } : prev,
             );
@@ -3674,7 +3661,6 @@ export function AiChat({
       streamDone: reply.streamDone,
       inFlight: steeringInFlightRef.current,
       content: rawContent,
-      hasAttachments: false,
       hasSlashTrigger: options.retryEntry ? false : options.hasSlashTrigger,
       hasVisualConsent: options.retryEntry ? false : hasVisualConsent,
       existingCount: reply.steering.entries.filter(
@@ -3948,14 +3934,7 @@ export function AiChat({
       ),
     );
 
-    if (!silent && !source) {
-      setDrafts((prev) => {
-        if (!(chatId in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[chatId];
-        return copy;
-      });
-    }
+    if (!silent && !source) setInputFor(chatId, "");
     scrollToBottom();
     void beginStream(chatId, turnId, versionId, source?.resumeId);
     return true;

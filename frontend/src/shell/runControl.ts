@@ -880,7 +880,6 @@ export interface SteeringGuardInput {
   streamDone: boolean;
   inFlight: boolean;
   content: string;
-  hasAttachments: boolean;
   hasSlashTrigger: boolean;
   hasVisualConsent: boolean;
   existingCount: number;
@@ -893,18 +892,11 @@ export type SteeringGuardResult =
  * 投递运行中追加指令的前置守卫：
  * - 仅支持的活跃研究 Agent 轮次可投递
  * - 连接未确定、断线、停止中、已终止、边界失效时不乱投，保留文字并如实提示
- * - 绝不把附件、斜杠命令、视觉授权暗中转为纯文本追加
+ * - 绝不把斜杠命令、视觉授权暗中转为纯文本追加
  */
 export function validateSteeringSubmit(input: SteeringGuardInput): SteeringGuardResult {
   if (input.inFlight) {
     return { ok: false, reason: "in_flight", message: "上一条追加正在提交，请稍候。" };
-  }
-  if (input.hasAttachments) {
-    return {
-      ok: false,
-      reason: "attachments",
-      message: "运行中追加仅支持纯文本，已保留内容；请移除附件或等本轮结束后发送。",
-    };
   }
   if (input.hasSlashTrigger) {
     return {

@@ -330,7 +330,7 @@ test("#23 纠偏幂等、SSE/POST/GET 乱序不回退、未采用不伪造、中
   assert.equal(appendToDraftWithoutOverwrite("", "回填内容"), "回填内容");
 });
 
-test("#23 纠偏前置守卫与中文输入法/Shift+Enter：附件、斜杠、读图授权、断线、停止中均不暗中转投", () => {
+test("#23 纠偏前置守卫与中文输入法/Shift+Enter：斜杠、读图授权、断线、停止中均不暗中转投", () => {
   const baseGuard = {
     sessionId: "sess-1",
     runId: RUN_A,
@@ -341,14 +341,12 @@ test("#23 纠偏前置守卫与中文输入法/Shift+Enter：附件、斜杠、�
     streamDone: false,
     inFlight: false,
     content: "保留蓝色那个\n只改另一处",
-    hasAttachments: false,
     hasSlashTrigger: false,
     hasVisualConsent: false,
     existingCount: 0,
   };
 
   assert.equal(validateSteeringSubmit(baseGuard).ok, true);
-  assert.equal(validateSteeringSubmit({ ...baseGuard, hasAttachments: true }).ok, false);
   assert.equal(validateSteeringSubmit({ ...baseGuard, hasSlashTrigger: true }).ok, false);
   assert.equal(validateSteeringSubmit({ ...baseGuard, hasVisualConsent: true }).ok, false);
   assert.equal(validateSteeringSubmit({ ...baseGuard, connectionState: "reconnecting" }).ok, false);

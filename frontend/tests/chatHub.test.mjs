@@ -10,14 +10,14 @@ import {
   insertSkillMention,
   inspectTurnSnapshotDiff,
   parseSlashTrigger,
-  promoteSessionDraft,
+  moveDraftText,
   readTurnMeta,
   reaskMeta,
   resolveChatModel,
   resolveSlashKeyAction,
   selectedChatModel,
   stripLeadingSlashToken,
-  switchSessionDraft,
+  updateDraftText,
 } from "../src/shell/chatHubLogic.ts";
 
 test("斜杠解析仅在开头命令词触发，不劫持路径、除号、页码和选区编辑", () => {
@@ -393,28 +393,21 @@ test("#54 空模型列表兜底：不返回 undefined、不回落 demo 模型、
   assert.equal(selectedChatModel([configured, sameId], sameId.id), sameId);
 });
 
-test("会话草稿隔离：切会话不串写正文与附件，首轮转正不丢草稿", () => {
-  const store = new Map();
-  const s2 = switchSessionDraft(store, "s1", "s2", {
-    text: "会话一草稿",
-    attachments: [{ id: "a1" }],
-  });
-  assert.deepEqual(s2, { text: "", attachments: [] });
+test("会话草稿隔离，发送只清空当前会话，正文和空格原样保留", () => {
+  const first = updateDraftText({}, "a", "  追问一\n");
+  const both = updateDraftText(first, "b", "追问二");
+  assert.equal(updateDraftText(both, "b", "追问二"), both);
+  assert.deepEqual(updateDraftText(both, "b", ""), { a: "  追问一\n" });
+  assert.equal(both.b, "追问二");
+  assert.equal(updateDraftText(first, "b", ""), first);
+});
 
-  const backToS1 = switchSessionDraft(store, "s2", "s1", {
-    text: "会话二草稿",
-    attachments: [],
-  });
-  assert.deepEqual(backToS1, {
-    text: "会话一草稿",
-    attachments: [{ id: "a1" }],
-  });
-
-  // 草稿会话转正为服务端 sessionId 时保留原草稿
-  store.set("chat-new", { text: "追问草稿", attachments: [] });
-  promoteSessionDraft(store, "chat-new", "sess-real-1");
-  assert.equal(store.has("chat-new"), false);
-  assert.deepEqual(store.get("sess-real-1"), { text: "追问草稿", attachments: [] });
+test("首轮转正迁移追问，不覆盖正式会话草稿", () => {
+  const drafts = { "chat-new": "追问", other: "已有草稿" };
+  assert.deepEqual(moveDraftText(drafts, "chat-new", "real"), { real: "追问", other: "已有草稿" });
+  assert.deepEqual(moveDraftText(drafts, "chat-new", "other"), { other: "已有草稿" });
+  assert.equal(moveDraftText(drafts, "missing", "real"), drafts);
+  assert.equal(moveDraftText(drafts, "other", "other"), drafts);
 });
 
 test("斜杠 /timeline 定位任务时间线，中英文匹配、状态徽标与未发草稿无损保留", () => {
