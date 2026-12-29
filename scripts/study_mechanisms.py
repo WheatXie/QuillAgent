@@ -1,4 +1,4 @@
-"""Bounded, answer-free projections for the three dormant study observations."""
+"""Bounded, answer-free projections for registered mechanism observations."""
 
 from typing import Any
 
@@ -353,3 +353,83 @@ def _catalog159_163(  # noqa: PLR0913, PLR0915
             "candidate_count": candidates,
         },
     }
+
+
+def _numbers(row: Record, fields: str) -> Record:
+    return {key: _nonnegative(row.get(key)) for key in fields.split()}
+
+
+def _flag(value: Any) -> int:
+    _check(type(value) is bool)
+    return int(value)
+
+
+def approval14(report: Record, *, hashes: Record) -> Record:
+    """分别保留审批写入、重放和读取边界的计数。"""
+    rows = report["approval"]
+    _check(len(hashes) == 1 and len(rows) == 3)
+    _check({r["mode"] for r in rows} == {"decline", "revoke", "approve"})
+    result = {}
+    for row in rows:
+        counts = _numbers(row, "count version replayed_active replayed_done")
+        _check(counts["count"] == _flag(row["applied"]))
+        result[row["mode"]] = counts
+    for mode in ("read", "vision_without_permission", "vision"):
+        counts = _numbers(report[mode], "calls crops")
+        _check(counts["crops"] <= counts["calls"] and report[mode]["write_preview"] is False)
+        result[mode] = counts
+    return result
+
+
+def edit24(report: Record, *, hashes: Record) -> Record:
+    """只投影已记录的修改、恢复和版本校验。"""
+    _check(
+        len(hashes) == 1
+        and report["version"] == "badd502"
+        and report["scope"] == "local_real_service_synthetic_provider"
+    )
+    return {
+        **_numbers(report, "changes version_delta restored_version final_version"),
+        "second_only": _flag(report["title_and_abstract_original_question_second_only"]),
+        "revalidated": _flag(report["replayed_and_revalidated"]),
+        "retained": _flag(report["prior_snapshot_retained"]),
+        "stale_rejected": _flag(report["stale_rejected"]),
+    }
+
+
+def arxiv_receipt(report: Record, *, hashes: Record) -> Record:
+    """返回条数与许可字段分别计数，不输出查询或来源标识。"""
+    _check(
+        len(hashes) == 1 and report["commit"].startswith("3d9eba1") and report["user_data"] is False
+    )
+    counts = _numbers(
+        report,
+        "max_outbound_requests automatic_retries count provenance_count reported_license_count files_registered",
+    )
+    _check(
+        isinstance(report["fingerprints"], list) and len(report["fingerprints"]) == counts["count"]
+    )
+    _check(max(counts["reported_license_count"], counts["provenance_count"]) <= counts["count"])
+    return counts
+
+
+def sdk27(stateful: Record, stateless: Record, *, hashes: Record) -> Record:
+    """两种本机模式分别汇总，检查项与追踪记录分开计数。"""
+    _check(len(hashes) == 2 and stateful["checks"].keys() == stateless["checks"].keys())
+    result = {}
+    for mode, report in (("stateful", stateful), ("stateless", stateless)):
+        _check(
+            report["mode"] == mode
+            and report["external_network"] is False
+            and _nonnegative(report["models"]) == 0
+        )
+        checks = {k: _flag(v) for k, v in report["checks"].items()}
+        result[mode] = {
+            "passed": sum(checks.values()),
+            "total": len(checks),
+            "rejected": checks["no_execution_on_rejection"],
+            "dedup": checks["no_second_call"],
+            "redacted": checks["trace_redacted"],
+            "traces": _nonnegative(report["persisted_traces"]),
+        }
+    return result

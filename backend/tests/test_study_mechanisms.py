@@ -253,3 +253,34 @@ def test_catalog_rejects_boolean_call_count() -> None:
             {"candidates": 1},
             hashes=dict.fromkeys(range(5), "d" * 64),
         )
+
+
+def test_approval14_rejects_duplicate_modes_and_boolean_counts() -> None:
+    """拒绝拿重复审批模式补足三路，次数也不能用真假值代替。"""
+    exp = OBSERVATIONS["approval14-f43fe6c"]
+    row = {"count": 0, "applied": False, "version": 1, "replayed_active": 1, "replayed_done": 0}
+    rows = [row | {"mode": mode} for mode in ("decline", "revoke", "approve")]
+    for patch in ({"mode": "revoke"}, {"count": False}):
+        with pytest.raises(ValueError, match="binding"):
+            exp.project({"approval": [*rows[:2], rows[2] | patch]}, hashes={"report": "a" * 64})
+
+
+def test_sdk27_keeps_modes_and_per_check_failures_separate() -> None:
+    """一项失败仍计入分母，不能用相同模式充当对照。"""
+    exp = OBSERVATIONS["sdk27-c384bdc"]
+    checks = {"no_execution_on_rejection": True, "no_second_call": True, "trace_redacted": True}
+    first = {
+        "mode": "stateful",
+        "external_network": False,
+        "models": 0,
+        "checks": checks,
+        "persisted_traces": 2,
+    }
+    second = first | {"mode": "stateless", "checks": checks | {"no_second_call": False}}
+    hashes = dict.fromkeys(exp.files, "a" * 64)
+    result = exp.project(first, second, hashes=hashes)
+    assert result["stateful"]["passed"] == result["stateless"]["total"] == 3
+    assert result["stateless"]["passed"] == 2 and result["stateless"]["dedup"] == 0
+    for bad in (first, second | {"persisted_traces": -1}, second | {"external_network": True}):
+        with pytest.raises(ValueError, match="binding"):
+            exp.project(first, bad, hashes=hashes)
