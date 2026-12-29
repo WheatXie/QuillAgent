@@ -24,7 +24,7 @@ _REASONS = {
     "not_run",
     "invalid_result",
 }
-_MEASUREMENTS = {"latency_ms", "duration_ms", "throughput"}
+_MEASUREMENTS = {"latency_ms", "duration_ms", "throughput", "ndcg_at_10"}
 
 
 class GapError(ValueError):
@@ -75,6 +75,7 @@ def _trial(group: Group, item: Row) -> tuple[Row, Row]:
     require(
         all(type(n) in (int, float) and math.isfinite(n) and n >= 0 for n in measurements.values())
     )
+    require(measurements.get("ndcg_at_10", 0) <= 1)
     row: Row = {
         "task_id": task,
         "attempt": item.get("attempt", 1),
@@ -106,6 +107,8 @@ def project_group(group: Group) -> Row:
             "abstracts",
             "positive.112",
             "positive.32",
+            "selection",
+            "confirmation",
             "eight-by-three",
         }
     )

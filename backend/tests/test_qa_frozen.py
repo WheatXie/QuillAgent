@@ -153,3 +153,31 @@ def test_industry_disputes_stay_failed_and_rewrites_stay_paired() -> None:
             assert group["summary"]["eligible"] == n
             passed = {"original": 106, "paired": 32, "rewrite": 0}[label] if mode == "bm25" else n
             assert group["summary"]["counts"]["passed"] == passed
+
+
+def test_scifact_selection_and_confirmation_have_distinct_evidence() -> None:
+    """选型九权重与确认五系统分开，二元诊断不能替代主指标。"""
+    groups = _groups("rag-scifact")
+    assert len(groups) == 14
+    for i, passed in enumerate([647, 658, 669, 676, 677, 669, 655, 644, 626], 1):
+        group = groups[f"scifact.selection.bm25_0.{i}"]
+        assert group["summary"]["eligible"] == 809
+        assert group["summary"]["counts"]["passed"] == passed
+        assert group["ledger"]["run"]["scope"] == "selection"
+    for name, passed in {
+        "bm25": 227,
+        "dense": 238,
+        "equal_rrf": 243,
+        "rrf": 238,
+        "convex": 248,
+    }.items():
+        group = groups[f"scifact.{name}"]
+        assert group["summary"]["eligible"] == 300
+        assert group["summary"]["counts"]["passed"] == passed
+        assert group["ledger"]["run"]["scope"] == "confirmation"
+        assert group["ledger"]["run"]["comparability_key"] == "complete.at10"
+    for name, expected in (("scifact.selection.bm25_0.5", 0.728348), ("scifact.convex", 0.714147)):
+        obs = groups[name]["observations"]
+        assert sum(o["measurements"]["ndcg_at_10"] for o in obs) / len(obs) == pytest.approx(
+            expected, abs=0.000001
+        )

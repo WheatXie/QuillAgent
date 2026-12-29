@@ -11,6 +11,7 @@ from qa_lib.catalog import EVAL_BY_ID, REPO_ROOT
 
 # 对 stdout 经 JSON 解码再规范化，锁定全部字段与数值类型，不含计时或运行 ID。
 _REPORTS = {
+    "rag-scifact": "6d9b28e518e3ae1a70bca4f5821735223f62e2dd4b4be5c64bcdc83bdd86e7b2",
     "industry": "64f22e43dd1954c85ddbc82a8023b5b9cffce090bac08b045f155eca66bfe7b3",
     "rag-transfer": "bf6fdaabcc2a9e97b2a2f12e6dd91eabee92086134beb0a3f9daa05aa9aa37b9",
     "agent-reliability": "09bf65edf1229eaaa3015cc48c12a788d1806cb305d5553fa1856522d90257df",
@@ -19,6 +20,8 @@ _REPORTS = {
 
 # 独立锁定脚本登记的题库、协议和快照，避免只凭旧汇总还原明细。
 _LOCKS = {
+    "eval/datasets/rag-protocol.v1.json": "891490f5b56441e7e3d6b3c6fd7f4d5176c385843ef03fffbc5a28609560d3ca",
+    "eval/baselines/rag-scifact.json": "a9dca0ebd4f8e55d49b3cf32a8389acd76dfcb37251edaee30a1bfc0ce96bb65",
     "eval/datasets/industry.v1.json": "b22f8ec6391660fbe809efce48705a514981a8d21236b3335ba6a07d2d277d61",
     "eval/baselines/industry.v1.json": "c39ff2dd53c0bfd463858848b114ded8714dbab94773553c4c5e007f0055b42b",
     "eval/datasets/rag-transfer.v1.json": "a7298e5d2998026defafdd7263f9f102a2b0c549ddcad603f734c7d7542f7f3d",
@@ -49,12 +52,18 @@ def _archive(suite: str) -> Row:
         sys.path[:] = original
 
 
-def _group(name: str, ledger: Row, summary: Row) -> Group:
+def _group(name: str, archive: Row) -> Group:
+    ledger = archive["ledgers"][name]
+    summary = archive["summaries"][name]
     run = ledger["run"]
     rows = [
         {k: row[k] for k in ("task_id", "attempt", "status", "failure") if k in row}
         for row in ledger["rows"]
     ]
+    if "ndcg_by_task" in archive:
+        scores = archive["ndcg_by_task"][name]
+        for row in rows:
+            row["measurements"] = {"ndcg_at_10": scores[row["task_id"]]}
     attempts = 3 if run["dataset"] == "agent-reliability-v1" else 1
     tasks = dict.fromkeys((r["task_id"] for r in rows), attempts)
     require(len(tasks) == summary["unique_cases"])
@@ -79,13 +88,11 @@ def _project(suite: str, report: Row) -> list[Group]:
         archive = _archive(suite)
     except FileNotFoundError as exc:
         raise Gap("missing_resource") from exc
-    return [
-        _group(name, ledger, archive["summaries"][name])
-        for name, ledger in archive["ledgers"].items()
-    ]
+    return [_group(name, archive) for name in archive["ledgers"]]
 
 
 ADAPTERS = {
+    "rag-scifact": Adapter(partial(_project, "rag-scifact"), 8781, "frozen_replay"),
     "industry": Adapter(partial(_project, "industry"), 832, "frozen_replay"),
     "rag-transfer": Adapter(partial(_project, "rag-transfer"), 912, "frozen_replay"),
     "agent-reliability": Adapter(partial(_project, "agent-reliability"), 48, "frozen_replay"),
