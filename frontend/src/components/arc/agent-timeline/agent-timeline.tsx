@@ -46,7 +46,11 @@ export function AgentTimeline({ steps, duration, selectedStep, onSelect }: Agent
   const selectedId = selectedStep?.id;
 
   useEffect(() => {
-    if (selectedId) buttons.current.get(selectedId)?.scrollIntoView?.({ block: "nearest" });
+    if (!selectedId) return;
+    const align = () => buttons.current.get(selectedId)?.scrollIntoView?.({ block: "nearest" });
+    align();
+    window.addEventListener("resize", align);
+    return () => window.removeEventListener("resize", align);
   }, [selectedId]);
 
   if (steps.length === 0) return null;

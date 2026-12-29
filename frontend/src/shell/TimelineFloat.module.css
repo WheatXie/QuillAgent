@@ -16,7 +16,6 @@
   z-index: 57;
   top: 16px;
   right: 16px;
-  bottom: 16px;
   display: flex;
   width: min(520px, calc(100vw - 32px));
   max-width: calc(100vw - 24px);
@@ -46,9 +45,11 @@
   --surface-inset: oklch(42.5% 0.0042 255);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 550px) {
   .dialog {
-    inset: 12px;
+    top: 12px;
+    right: 12px;
+    left: 12px;
     width: auto;
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
@@ -108,8 +109,8 @@
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 4px 8px;
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-xs);
@@ -146,6 +147,21 @@
   flex: none;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.totalDuration:not(:first-child) {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 480px) {
+  .headline {
+    flex-basis: 0;
+  }
+
+  .headline:not(:first-child) {
+    order: 3;
+    flex: 1 0 100%;
+  }
 }
 
 .closeBtn {
@@ -237,6 +253,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px 12px;
+  scroll-padding-block-end: 36px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }

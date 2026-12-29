@@ -32,12 +32,35 @@ import {
   isHistoricalReadOnly,
   modeTitle,
   type PublicToolCall,
+  type TimelineStep,
   type TimelineTarget,
 } from "./timelineModel";
 import s from "./TimelineFloat.module.css";
 
 type Team = NonNullable<ResearchContext["team"]>;
 type Usage = NonNullable<ReturnType<typeof runUsage>>;
+
+function inspectorLines(step: TimelineStep): string[] {
+  const status = step.statusLabel?.trim();
+  const notes = Array.from(
+    new Set(
+      [step.reasonLabel, step.approvalNote, step.summary]
+        .map((line) => line?.trim() ?? "")
+        .filter((line) => line && line !== status),
+    ),
+  );
+  const badges = Array.from(
+    new Set(step.locationBadges.map((badge) => badge.trim()).filter(Boolean)),
+  ).join(" · ");
+  return Array.from(
+    new Set([
+      ...notes.filter((line) => !notes.some((other) => other !== line && other.includes(line))),
+      ...[badges, step.citationSummary, step.quantitySummary]
+        .map((line) => line?.trim() ?? "")
+        .filter(Boolean),
+    ]),
+  );
+}
 
 export interface TimelineTurnData {
   trace?: RunDetail;
@@ -233,6 +256,18 @@ export function TimelineFloat({
     reconnecting: Boolean(turnData?.reconnecting),
     needsVerify: Boolean(turnData?.needsVerify),
   });
+  const failedSteps =
+    summary.tone === "success" ? steps.filter((step) => step.status === "failed").length : 0;
+  let summaryHeadline: string | null = null;
+  if (failedSteps > 0) {
+    summaryHeadline = `其中 ${failedSteps} 步失败`;
+  } else if (summary.headline && summary.headline !== summary.statusLabel) {
+    const raw = summary.headline;
+    const prefix = [`${summary.statusLabel}，`, `${summary.statusLabel} · `].find((p) =>
+      raw.startsWith(p),
+    );
+    summaryHeadline = prefix ? raw.slice(prefix.length) : raw;
+  }
   const archivedSteeringEntries =
     targetRun && targetRun.mode === "agent"
       ? (steeringArchive?.get(targetRun.run_id).entries ?? [])
@@ -411,14 +446,8 @@ export function TimelineFloat({
                       <span className={s.statusPill} data-tone={summary.tone}>
                         {summary.statusLabel}
                       </span>
-                      {summary.headline && summary.headline !== summary.statusLabel ? (
-                        <span className={s.headline}>
-                          {summary.headline.startsWith(`${summary.statusLabel}，`)
-                            ? summary.headline.slice(summary.statusLabel.length + 1)
-                            : summary.headline.startsWith(`${summary.statusLabel} · `)
-                              ? summary.headline.slice(summary.statusLabel.length + 3)
-                              : summary.headline}
-                        </span>
+                      {summaryHeadline ? (
+                        <span className={s.headline}>{summaryHeadline}</span>
                       ) : null}
                       {duration !== null ? (
                         <span className={s.totalDuration}>{durationLabel(duration)}</span>
@@ -519,11 +548,7 @@ export function TimelineFloat({
                           .filter(Boolean)
                           .join(" › ")}
                       </strong>
-                      <span>
-                        {selectedStep.reasonLabel
-                          ? `${selectedStep.statusLabel} · ${selectedStep.reasonLabel}`
-                          : selectedStep.statusLabel}
-                      </span>
+                      <span>{selectedStep.statusLabel}</span>
                     </div>
                     <div className={s.inspectorMeta}>
                       {selectedStep.start !== null ? (
@@ -536,27 +561,11 @@ export function TimelineFloat({
                         <span>{selectedStep.tokens.toLocaleString("zh-CN")} tokens</span>
                       ) : null}
                     </div>
-                    {[
-                      selectedStep.approvalNote,
-                      selectedStep.summary,
-                      selectedStep.locationBadges.length > 0
-                        ? Array.from(new Set(selectedStep.locationBadges.filter(Boolean))).join(
-                            " · ",
-                          )
-                        : null,
-                      selectedStep.citationSummary,
-                      selectedStep.quantitySummary,
-                    ]
-                      .map((line) => line?.trim())
-                      .filter(
-                        (line, index, list): line is string =>
-                          Boolean(line) && list.indexOf(line) === index,
-                      )
-                      .map((line) => (
-                        <p key={line} className={s.inspectorLine}>
-                          {line}
-                        </p>
-                      ))}
+                    {inspectorLines(selectedStep).map((line) => (
+                      <p key={line} className={s.inspectorLine}>
+                        {line}
+                      </p>
+                    ))}
                   </div>
                 ) : null}
 
