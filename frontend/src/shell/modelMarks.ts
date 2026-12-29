@@ -20,12 +20,17 @@ interface Brand {
 const BRANDS: Brand[] = [
   { label: "DeepSeek", match: /^deepseek/i, Icon: DeepSeek },
   { label: "智谱", match: /^(glm|chatglm)/i, Icon: Zhipu },
-  { label: "腾讯混元", match: /^hy/i, Icon: Hunyuan },
+  { label: "腾讯混元", match: /^(hy|hunyuan)(?=\d|[-_.:]|$)/i, Icon: Hunyuan },
   { label: "月之暗面", match: /^kimi/i, Icon: Moonshot },
   { label: "MiniMax", match: /^minimax/i, Icon: Minimax },
   { label: "小米", match: /^mimo/i, Icon: XiaomiMiMo },
   { label: "阶跃星辰", match: /^step/i, Icon: Stepfun },
 ];
+
+// 仅展示时去掉 WorkBuddy 的命名空间，保留模型自身的版本标签。
+function markKey(id: string): string {
+  return id.replace(/^cn:/i, "");
+}
 
 function brandOf(id: string): Brand | null {
   return BRANDS.find((brand) => brand.match.test(id)) ?? null;
@@ -82,22 +87,23 @@ const marks = new Map<string, ChatMark>();
 
 /** 一个 id 的图标组件，缓存命中就复用 */
 export function markFor(id: string): ChatMark {
-  const cached = marks.get(id);
+  const key = markKey(id);
+  const cached = marks.get(key);
   if (cached) return cached;
-  const brand = brandOf(id);
-  const mark = brand ? brandMark(brand.Icon) : initialMark(id);
-  marks.set(id, mark);
+  const brand = brandOf(key);
+  const mark = brand ? brandMark(brand.Icon) : initialMark(key);
+  marks.set(key, mark);
   return mark;
 }
 
 /** 供应商名，设置里按它分组 */
 export function providerLabel(id: string): string {
-  return brandOf(id)?.label ?? "其他";
+  return brandOf(markKey(id))?.label ?? "其他";
 }
 
 /** 一个模型 id 变成 ai-chat 的 ChatModel：名字就用 id，标注写供应商 */
 export function toChatModel(id: string): ChatModel {
-  const brand = brandOf(id);
+  const brand = brandOf(markKey(id));
   return { id, name: id, note: brand?.label, mark: markFor(id) };
 }
 
