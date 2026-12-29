@@ -88,13 +88,11 @@
   line-height: 1.5;
   color: var(--text-secondary);
 }
-.catalog > button {
-  width: 100%;
-}
 .catalog span {
   font-size: 12px;
   color: var(--text-muted);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
   flex: 1 1 auto;
@@ -314,25 +312,19 @@
   color: var(--foreground);
 }
 
+/* 定位按钮只取剩余空间，长批注在内部截断，保留右侧对话操作。 */
 .catalogRow {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
 }
 
 .catalogRow > button:first-child {
-  flex: 1 1 0;
   min-width: 0;
-  width: auto;
-  overflow: hidden;
 }
 
 .catalogPick {
-  flex: 0 0 auto;
-  width: auto;
   height: 24px;
   padding: 0 7px;
   border: 1px solid var(--border-subtle);

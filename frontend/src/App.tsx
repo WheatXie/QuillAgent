@@ -98,13 +98,6 @@ function Shell() {
   const [outlineFailure, setOutlineFailure] = useState<string | null>(null);
   const [outlineAttempt, setOutlineAttempt] = useState(0);
   const [shelf, setShelf] = useState<Shelf>("files");
-  // 会话卡要给 ai-chat 腾出可读宽度；信息栏折起来时靠一个按钮叫回来
-  const [shelfRequest, setShelfRequest] = useState<{ id: string; size: number }[] | null>(null);
-  /** 切到会话时把左卡放宽到 ai-chat 能正常排版的位置，文件视图不动 */
-  const changeShelf = useCallback((next: Shelf) => {
-    setShelf(next);
-    if (next === "sessions") setShelfRequest([{ id: "shelf", size: 380 }]);
-  }, []);
   // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
@@ -729,11 +722,11 @@ function Shell() {
         setAttachedSelectionState({ fileId: activeFileId, selection: draft.selection });
       }
       setVisualConsentFor(null);
-      changeShelf("sessions");
+      setShelf("sessions");
       draftSeqRef.current += 1;
       setDraftRequest({ seq: draftSeqRef.current, text: draft.text });
     },
-    [activeFileId, changeShelf],
+    [activeFileId],
   );
 
   const handleLocateSelection = useCallback(
@@ -1294,23 +1287,21 @@ function Shell() {
       <ResizablePanels
         label="工作区"
         className="split"
-        requestSizes={shelfRequest}
         expandRequest={expandRequest}
         onCollapsedChange={(ids) => setMetaHidden(ids.includes("meta"))}
       >
         <ResizablePanel
           id="shelf"
           label="文件与会话"
-          defaultSize={22}
-          /* 会话模式里 ai-chat 要 300px 以上才排得开，文件树 208 够用 */
-          minSize={shelf === "sessions" ? 300 : 208}
+          defaultSize={27}
+          minSize={shelf === "sessions" ? 250 : 208}
           maxSize={420}
         >
           {/* 导航轨常驻保留键盘焦点。会话首次打开后持续挂载，保留流与草稿。 */}
           <aside className="card shelfCard" data-shelf={shelf} aria-label="文件与会话">
             <ShelfRail
               shelf={shelf}
-              onChange={changeShelf}
+              onChange={setShelf}
               settingsOpen={settingsOpen}
               onOpenSettings={() => setSettingsOpen(true)}
             />
@@ -1407,7 +1398,7 @@ function Shell() {
           </aside>
         </ResizablePanel>
 
-        <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
+        <ResizablePanel id="reader" label="阅读区" defaultSize={53} minSize={380}>
           <ReaderPanel
             start={
               <ReadingStart
@@ -1445,7 +1436,7 @@ function Shell() {
         <ResizablePanel
           id="meta"
           label="文献信息"
-          defaultSize={24}
+          defaultSize={20}
           minSize={228}
           maxSize={380}
           collapsible
@@ -1457,7 +1448,7 @@ function Shell() {
                 sessions={sessions.sessions}
                 onSession={(id) => {
                   sessions.select(id);
-                  changeShelf("sessions");
+                  setShelf("sessions");
                 }}
               />
             }

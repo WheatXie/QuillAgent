@@ -25,8 +25,8 @@
   padding: 0 7px;
   border: 0;
   border-radius: 8px;
-  background: var(--surface);
-  color: var(--foreground);
+  background: transparent;
+  color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
   font-weight: 500;
@@ -38,10 +38,6 @@
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
-}
-
-:global(:root[data-theme="dark"]) .scopeToggle {
-  background: var(--surface-inset);
 }
 
 .scopeToggle[data-scope="project"] {

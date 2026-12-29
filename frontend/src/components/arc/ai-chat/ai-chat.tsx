@@ -966,37 +966,6 @@ function CopyAction({
   );
 }
 
-/* ----------------------------------------------------------- reply header */
-
-function ReplyHeader({
-  model,
-  waiting,
-  reduced,
-}: {
-  model: ChatModel;
-  waiting: boolean;
-  reduced: boolean;
-}) {
-  const label = waiting ? "等待响应" : model.name;
-
-  return (
-    <div className={styles.reasoning}>
-      <div className={styles.replyHead}>
-        <Tooltip content={model.name}>
-          <span className={styles.replyMark}>
-            <ModelMark model={model} />
-          </span>
-        </Tooltip>
-        <span className={styles.thoughtLabel}>
-          <Swap swapKey={waiting ? "waiting" : label} reduced={reduced}>
-            {label}
-          </Swap>
-        </span>
-      </div>
-    </div>
-  );
-}
-
 /* --------------------------------------------------------------- versions */
 
 function Versions({
@@ -2078,7 +2047,12 @@ function ReplyView({
   return (
     <div className={styles.reply} aria-busy={live || undefined} data-pending={live || undefined}>
       <div className={styles.replyTopBar}>
-        <ReplyHeader key={reply.id} model={model} waiting={waiting} reduced={reduced} />
+        <Tooltip content={model.name}>
+          <span className={styles.replyMark} role="img" aria-label={model.name} tabIndex={0}>
+            <ModelMark model={model} />
+          </span>
+        </Tooltip>
+        {waiting ? <span role="status">等待响应</span> : null}
         <ResearchTimeline
           key={`timeline-${reply.id}`}
           sessionId={sessionId}
@@ -5270,7 +5244,7 @@ export function AiChat({
                       {greeting ? <h2 className={styles.greeting}>{greeting}</h2> : null}
                       <ul className={styles.suggestions} aria-label="快捷提问">
                         {suggestions.map((suggestion) => {
-                          const Icon = SUGGESTION_ICONS[suggestion.icon ?? "search"];
+                          const Icon = suggestion.icon && SUGGESTION_ICONS[suggestion.icon];
                           return (
                             <li key={suggestion.label}>
                               <button
@@ -5278,14 +5252,10 @@ export function AiChat({
                                 className={styles.suggestion}
                                 onClick={() => send(suggestion.prompt ?? suggestion.label, [])}
                               >
-                                <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
-                                <span className={styles.suggestionText}>{suggestion.label}</span>
-                                <ChevronRight
-                                  size={14}
-                                  strokeWidth={1.75}
-                                  className={styles.suggestionArrow}
-                                  aria-hidden="true"
-                                />
+                                {Icon ? (
+                                  <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                                ) : null}
+                                {suggestion.label}
                               </button>
                             </li>
                           );
