@@ -844,9 +844,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.verify_snapshot is not None:
         _require_file(args.verify_snapshot, "冻结数字复算记录")
-        payload = verify_snapshot(
-            json.loads(args.verify_snapshot.read_text(encoding="utf-8")), dataset_path=args.dataset
-        )
+        raw = args.verify_snapshot.read_bytes()
+        payload = verify_snapshot(json.loads(raw), dataset_path=args.dataset)
+        payload["snapshot_sha256"] = hashlib.sha256(raw).hexdigest()
     else:
         payload = run_paired_eval(
             dataset_path=args.dataset, tools_path=args.tools, old_commit=args.old_commit

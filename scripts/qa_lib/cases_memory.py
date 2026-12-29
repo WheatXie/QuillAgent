@@ -264,7 +264,150 @@ def _arena(data: Row, *, blind: bool) -> list[Group]:
     return groups
 
 
+SNAPSHOT = "14790eb009c3aa18ef053bf38d8acea72c96fed3eaf9cd7fce6c6ce21b12bda2"
+BENCHMARK = "0dfe0cab6355559f12ba4007113793b50429bb2ad57115ceeca8e771ddedc0d1"
+TOOLS = "e84c693d54b46651e7ef0ae07456458bc71aa244a270eb088a3cff90dc4c0830"
+
+
+def _visibility(qid: str, policy: str, row: Row, raw: Row) -> Row:
+    # q11–q24 的数字前缀在登记集合内唯一，长描述不进入台账。
+    task = {"task_id": qid[:3]}
+    if not row["answerable"]:
+        return task | {"status": "skipped", "reason": "measurement_only"}
+    if row["all"]:
+        return task | {"status": "passed"}
+    # 原始上下文已不完整时，不能把上游缺口归咎于压缩。
+    return task | {
+        "status": "failed",
+        "failure": {
+            "earliest_stage": "compression" if raw["all"] else "context",
+            "unknown_items": [] if raw["all"] else ["retrieval", "tool", "grading"],
+            "evidence_sha256": digest([qid, policy, row, raw]),
+        },
+    }
+
+
+def _compression_groups(strategies: Row, source: str) -> list[Group]:
+    groups = []
+    for policy, entry in strategies.items():
+        questions = entry["questions"]
+        rows = [
+            _visibility(qid, policy, r, strategies["raw"]["questions"][qid])
+            for qid, r in questions.items()
+        ]
+        groups.append(
+            Group(
+                "compression.holdout.v2",
+                BENCHMARK,
+                entry.get("commit", "workspace"),
+                policy,
+                source,
+                {f"q{i}": 1 for i in range(11, 25)},
+                rows,
+            )
+        )
+    return groups
+
+
+def _frozen_compression(data: Row) -> list[Group]:
+    if "snapshot_sha256" not in data:
+        raise Gap("aggregate_only")
+    if data["snapshot_sha256"] != SNAPSHOT:
+        raise Gap("fingerprint_mismatch")
+    record = verified(DATA / "compression-snapshot.v1.json", SNAPSHOT)
+    verified(DATA / "research-benchmark.v2.json", BENCHMARK)
+    strategies = record["strategies"]
+    require(
+        digest(data)
+        == digest(
+            {
+                "verified": True,
+                "kind": "frozen_recomputation_check",
+                "snapshot_sha256": SNAPSHOT,
+                "dataset_sha256": BENCHMARK,
+                "tools_snapshot_sha256": TOOLS,
+                "strategies": {k: v["aggregate"] for k, v in strategies.items()},
+                "paired_deltas": record["paired_deltas"],
+            }
+        )
+    )
+    return _compression_groups(strategies, FROZEN)
+
+
+COUNTERS = (
+    "aliases",
+    "tool_chars",
+    "approx_tokens",
+    "steps_compressed",
+    "catalog_ids",
+    "catalog_total",
+    "final_chars",
+)
+MODES = ("raw", "prefix", "ends", "previous", "duplicates", "current")
+
+
+def _validate_visibility(entry: Row, tasks: Row) -> None:
+    require(entry.keys() == {"questions", "aggregate"})
+    rows = entry["questions"]
+    require(rows.keys() == tasks.keys())
+    for qid, expected in tasks.items():
+        row = rows[qid]
+        require(
+            row.keys()
+            == {
+                "answerable",
+                "visible",
+                "missing",
+                "best_recall",
+                "all",
+                "peak_tool_chars",
+                *COUNTERS,
+            }
+        )
+        require(all(type(row[k]) is int and row[k] >= 0 for k in (*COUNTERS, "peak_tool_chars")))
+        require(row["catalog_ids"] <= row["catalog_total"])
+        require(row["answerable"] is (expected["outcome"] == "answer"))
+        # 此版所有可答题恰好有一组必需证据。替代证据集需要新协议。
+        sets = expected.get("evidence_sets", [])
+        require(len(sets) == int(row["answerable"]))
+        required = set(sets[0]) if sets else set()
+        visible = set(row["visible"])
+        require(visible <= required and row["visible"] == sorted(visible))
+        require(row["missing"] == sorted(required - visible))
+        require(row["all"] is (bool(required) and required == visible))
+        require(row["best_recall"] == (len(visible) / len(required) if required else 0.0))
+    target = [r for r in rows.values() if r["answerable"]]
+    require(
+        digest(entry["aggregate"])
+        == digest(
+            {
+                "questions": len(rows),
+                "answerable": len(target),
+                "complete": sum(r["all"] for r in target),
+                "visible": sum(len(r["visible"]) for r in target),
+                "required": 30,
+                "peak_tool_chars": max(r["peak_tool_chars"] for r in rows.values()),
+                **{k: sum(r[k] for r in rows.values()) for k in COUNTERS},
+            }
+        )
+    )
+
+
+def _local_compression(data: Row) -> list[Group]:
+    if data.get("inputs") != {"dataset_sha256": BENCHMARK, "tools_sha256": TOOLS}:
+        raise Gap("fingerprint_mismatch")
+    require(data.keys() == {"inputs", *MODES})
+    benchmark = verified(DATA / "research-benchmark.v2.json", BENCHMARK)
+    ids = {f"q{i}" for i in range(11, 25)}
+    tasks = {q["id"]: q["expected"] for q in benchmark["questions"] if q["id"][:3] in ids}
+    for policy in MODES:
+        _validate_visibility(data[policy], tasks)
+    return _compression_groups({p: data[p] for p in MODES}, LOCAL)
+
+
 ADAPTERS: dict[str, Adapter] = {
+    "compression": Adapter(_local_compression, 84, LOCAL),
+    "compression-paired": Adapter(_frozen_compression, 84, FROZEN),
     "memory-check": Adapter(_check, 60, LOCAL),
     "memory-paired": Adapter(_paired, 432, LOCAL),
     "memory-arena": Adapter(lambda d: _arena(d, blind=False), 832, LOCAL),

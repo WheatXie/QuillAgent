@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from scripts.qa_lib.case_registry import project_cases  # noqa: E402
 from scripts.qa_lib.catalog import EVAL_BY_ID  # noqa: E402
+from scripts.qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 
 def _report(suite: str) -> dict[str, Any]:
@@ -115,3 +117,81 @@ def test_unknown_and_missing_are_not_wrong() -> None:
     del report["details"]
     assert _project(suite, report)["reason"] == "aggregate_only"
     assert project_cases(suite, None)["reason"] == "report_missing"
+
+
+def test_frozen_compression() -> None:
+    """冻结数字只能归因已证实的证据丢失。"""
+    suite = "compression-paired"
+    report = _report(suite)
+    groups = _project(suite, report)["groups"]
+    assert len(groups) == 6
+    for group in groups:
+        run = group["ledger"]["run"]
+        assert run["source"] == "frozen_replay"
+        stats = group["summary"]
+        assert stats["eligible"] == 11 and stats["total_trials"] == 14
+        assert stats["counts"]["passed"] == report["strategies"][run["variant"]]["complete"]
+        assert [o["reason"] for o in group["observations"] if o["reason"]] == [
+            "measurement_only"
+        ] * 3
+        if run["variant"] == "c4ae3db":
+            assert stats["categories"] == {"UNKNOWN_PENDING": 2, "COMPRESSION": 3}
+    report["strategies"]["raw"]["complete"] += 1
+    assert _project(suite, report)["reason"] == "invalid_report"
+
+
+@pytest.mark.skipif(
+    not (ROOT / "eval/report/context/tools.json").is_file(), reason="缺本地工具快照"
+)
+def test_local_compression() -> None:
+    """本地重播核验证据集合、判分和分母，不能以冻结数字代替。"""
+    suite = "compression"
+    report = _report(suite)
+    groups = _project(suite, report)["groups"]
+    assert len(groups) == 6
+    for group in groups:
+        run = group["ledger"]["run"]
+        assert run["source"] == "local_execution"
+        stats = group["summary"]
+        assert stats["eligible"] == 11 and stats["counts"]["skipped"] == 3
+        assert stats["counts"]["passed"] == report[run["variant"]]["aggregate"]["complete"]
+    report["current"]["aggregate"]["visible"] -= 1
+    assert _project(suite, report)["reason"] == "invalid_report"
+    report["current"]["aggregate"]["visible"] += 1
+    first = next(iter(report["current"]["questions"].values()))
+    first["all"] = not first["all"]
+    assert _project(suite, report)["reason"] == "invalid_report"
+
+
+def test_question_text_never_persisted(tmp_path: Path) -> None:
+    """真实选择器在禁写环境执行。恶意塞回问题与密钥后，三种产物都只许留摘要。"""
+    plan = build_plan(SelectionRequest(evals=("memory-check",)))
+    script = """
+import json,os,sys
+from pathlib import Path
+from memory_eval import measure
+def audit(event,args):
+    if event=="open" and args[2] & (os.O_WRONLY|os.O_RDWR|os.O_CREAT):
+        raise RuntimeError("file write")
+sys.addaudithook(audit)
+cases=json.loads(Path("eval/datasets/memory-check.v1.json").read_bytes())
+report=measure(cases)
+report["details"][0]["query"]=cases[0]["query"]
+print("sk-injected-sentinel",file=sys.stderr)
+print(json.dumps(report))
+"""
+    step = replace(
+        plan.steps[0],
+        command=(sys.executable, "-B", "-c", "import sys;sys.path.insert(0,'eval')\n" + script),
+    )
+    _, result = execute_plan(replace(plan, steps=(step,)), out_root=tmp_path)
+    summary = result["steps"][0]["case_summary"]
+    assert summary["reason"] == "invalid_report" and not summary["groups"]
+    text = json.loads((ROOT / "eval/datasets/memory-check.v1.json").read_bytes())[0]["query"]
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            content = path.read_text()
+            assert not any(
+                k in content
+                for k in (text, json.dumps(text), "sk-injected-sentinel", '"stress_chars"')
+            )
