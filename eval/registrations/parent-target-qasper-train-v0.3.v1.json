@@ -1,0 +1,108 @@
+{
+  "protocol_id": "parent-target-qasper-train-v0.3.v1",
+  "status": "preregistered",
+  "registered_at_utc": "2026-12-29T07:01:00Z",
+  "purpose": "单变量离线诊断：比较策略 D 的父块目标 1000 与 1800 个 Unicode 字符对完整证据段落进入 1500 estimated-token 上下文的影响。只诊断检索与上下文保留，不评价答案、引用质量或产品准入。",
+  "source": {
+    "name": "QASPER",
+    "owner": "allenai",
+    "dataset_version": "0.3.0",
+    "split": "official train",
+    "cache_locator": "user-local-cache/folio/evals/qasper/qasper-train-dev-v0.3.tgz",
+    "selected_member": "qasper-train-v0.3.json",
+    "selected_member_bytes": 31969387,
+    "selected_member_sha256": "9458bfe76074a8fa8d1685af02bcc73537aa6d338ad20591dfaff1946bc88bf4",
+    "expected_papers": 888,
+    "expected_questions": 2593,
+    "expected_dev_paper_id_intersection": 0,
+    "read_policy": "Open only the named tar member; do not extract to disk, read the dev member, or persist parsed source records. Verify member size and SHA-256 before JSON parsing. No raw text or local absolute path may be registered or emitted.",
+    "dataset_license": "CC BY 4.0 (dataset card and loader)",
+    "original_paper_rights": "Dataset license does not establish individual source-paper/PDF redistribution rights. No PDFs are downloaded; source text remains in memory and is never written to repository or reports."
+  },
+  "selection": {
+    "selection_rule": "Use every paper and every question in the pinned train member. No question filtering, metric-guided selection, or replacement.",
+    "grouping_unit": "paper",
+    "group_count": 111,
+    "papers_per_group": 8,
+    "grouping_prefix": "folio-63-qasper-train-v0.3-paper-groups-20261229",
+    "group_key": "SHA256(UTF8(grouping_prefix) || NUL || UTF8(paper_id)); sort by lowercase hex digest ascending, then take consecutive groups of eight.",
+    "opaque_group_id": "first 16 lowercase hex characters of SHA256(concatenated sorted paper-key digests); do not emit paper IDs or paper titles.",
+    "group_seed_is_not_random": true,
+    "group_integrity": "Every paper appears exactly once; every question stays in its paper's fixed group; the 888 papers form exactly 111 groups of eight. No group membership is changed after this registration."
+  },
+  "task": {
+    "unit": "one official train question, paired across two D parent-target settings",
+    "query": "question string only; do not append paper ID, title, answer, evidence text, annotation metadata, or group ID",
+    "search_scope": "all D child chunks from the question paper's fixed group of eight papers",
+    "production_pipeline": "Use the production quill_agent.chunking.chunk_reading_doc(strategy='D') implementation with the registered parent_target_chars override. Adapt its chunks/parents to eval.chunking_eval records, then use eval.chunking_eval.BM25Index.search and eval.chunking_eval.truncate_to_budget. This is an offline stage-one evaluation implementation, not the online retriever or context truncator.",
+    "candidate_and_window": "Retrieve top 50 first, then apply the same 1500 estimated-token truncation independently to each arm. Preserve stable BM25 tie breaking and do not remove a candidate because it is not evidence-bearing.",
+    "budget_vector": {
+      "papers_per_query": 8,
+      "questions_per_arm": 2593,
+      "retrieval_calls_per_arm": 2593,
+      "retrieval_calls_total": 5186,
+      "top_n_per_call": 50,
+      "context_token_budget": 1500,
+      "token_estimator": "eval.chunking_eval.estimate_tokens",
+      "external_model_calls": 0,
+      "network_calls": 0,
+      "pdf_or_figure_extraction": 0
+    },
+    "arms": [
+      {"id": "parent_1000", "strategy": "D", "parent_target_chars": 1000},
+      {"id": "parent_1800", "strategy": "D", "parent_target_chars": 1800}
+    ],
+    "single_factor": "Only parent_target_chars changes. Input paragraphs, section/title handling, query, paper group, D chunker, child target, BM25 parameters, top 50, token estimator, and context budget stay fixed."
+  },
+  "text_and_alignment": {
+    "reading_document": "Build a deterministic in-memory BlocksDoc/ReadingDoc from each paper's full_text in source section and paragraph order. Use section names as heading blocks and each non-empty body paragraph as one markdown-source text block. Exclude title/abstract-only fields and never fetch PDFs. Assign stable ordinal-derived internal block IDs; they are not an output field.",
+    "offset_unit": "Python Unicode code points, half-open [start,end) ranges in the exact ReadingDoc.markdown sent through D chunking.",
+    "paragraph_range_rule": "A paragraph is locatable only when the complete paragraph body is represented by a contiguous exact slice of ReadingDoc.markdown. Its mapped range includes every character of that body, including its internal line breaks, and excludes the section heading and inter-block separator. Verify markdown[start:end] equals the original paragraph body byte-for-byte after UTF-8 encoding; never map a substring as a complete paragraph.",
+    "evidence_normalization": "Unicode NFKC then collapse whitespace runs to one ASCII space, preserving case and punctuation; use only to align an annotation evidence string to a full_text paragraph, never to define the scored character interval.",
+    "unique_mapping_rule": "Each non-empty textual annotation evidence item must normalize to exactly one paragraph in the same paper. Zero matches are unmapped; multiple matches are ambiguous. Deduplicate repeated references to the same paragraph within one annotation. A reference set is usable only if every distinct evidence item maps uniquely and every mapped paragraph has a verified complete character range.",
+    "reference_sets": "Keep each answer annotation as a separate AND-set; across annotations use OR. Do not merge incomplete annotations into a synthetic set. A question is eligible before either arm only if at least one complete usable reference set exists.",
+    "mapping_exclusions": ["no_answer_or_empty_evidence", "float_only", "unmapped_only", "ambiguous_only", "mixed_without_usable_set"],
+    "mixed_annotation_policy": "A question with one or more complete usable sets remains eligible even if other annotations are unmapped, ambiguous, float-only, empty, or unanswerable; report those annotation issues separately. Exclusion is decided once before retrieval and applies to both arms.",
+    "no_answer_or_empty_policy": "Do not label unanswerable or empty-evidence questions as retrieval successes, failures, or correct refusals. Keep them in all-question coverage counts only.",
+    "float_policy": "Evidence strings beginning with FLOAT SELECTED are non-paragraph evidence; report counts and exclude those items from paragraph reference sets."
+  },
+  "denominators_and_metrics": {
+    "coverage_denominators": ["all 2593 official questions", "questions with any textual evidence", "questions with at least one complete uniquely mapped reference set (eligible strict denominator)"],
+    "primary_metric": "Strict complete-reference rate: eligible questions for which at least one usable reference set has every full paragraph character range contained in the union of selected D parent-context ranges, divided by the same precomputed eligible question denominator in both arms.",
+    "strict_overflow_rule": "If truncate_to_budget reports overflow_first, the strict selected-range union for that question is empty, including when the native truncator retained the over-budget first item. Keep the question in the denominator and count it as not achieved.",
+    "native_fallback_metric": "Also compute complete-reference rate on the native truncator's actual returned items, including overflow_first, and report overflow_first count and total extra estimated tokens (sum of max(0, used_tokens - 1500)). Do not use this metric as the primary result.",
+    "secondary_counts": ["partial selected evidence: at least one mapped evidence paragraph range is fully present but no complete reference set is present", "top50 complete-reference reachability", "top50 partial evidence", "strict-window complete-reference success", "retrieved but strict-window unreachable", "no complete reference set in top50", "mapping exclusion counts by registered reason", "overflow_first and extra estimated tokens"],
+    "reachability_rule": "top50 reachability is computed over the union of D parent ranges represented by top-50 child hits before truncation. A complete reference set is top50-reachable only if all its paragraph ranges are fully contained. Report partial evidence separately. Never classify an arm-specific top50/window miss as a mapping exclusion.",
+    "primary_pairing": "Pair arms by the same question; compute the aggregate treatment-minus-control difference in strict complete-reference rate.",
+    "uncertainty": "10,000 paired paper-group cluster bootstrap resamples with replacement, seed 630063, percentile 95% interval. Resample the fixed 111 opaque paper groups as units; preserve all questions and both arms within each sampled group. A replicate with zero eligible questions is invalid and skipped; report valid replicate count."
+  },
+  "decision_and_cost": {
+    "minimum_useful_change": 0.02,
+    "decision_rule": "Call parent_1800 supported for this proxy task only when strict complete-reference rate improves by at least 0.02, the paired group-bootstrap 95% lower bound is greater than zero, and every cost cap is met. Call parent_1000 favored only when the change is at most -0.02 and the 95% upper bound is below zero. All other outcomes are inconclusive; crossing zero, being within the practical threshold, or crossing it without a one-sided interval is not a negative finding.",
+    "cost_caps": {
+      "total_wall_clock_seconds": 300,
+      "parent_1800_search_text_utf8_bytes_growth_vs_1000_max": 0.25,
+      "parent_1800_chunk_count_growth_vs_1000_max": 0.25,
+      "parent_1800_total_bm25_query_cpu_ms_ratio_vs_1000_max": 2.0,
+      "fixed_candidate_cap": 50,
+      "fixed_context_budget_tokens": 1500
+    },
+    "cost_measurements": "Report each arm's chunk count, parent count, aggregate child-content Unicode characters, aggregate search_text UTF-8 bytes, index build milliseconds, aggregate BM25 query milliseconds, and end-to-end elapsed seconds. Growth is max(0,(1800_value-1000_value)/max(1000_value,1)); a missing or invalid measurement is a protocol failure, not a pass.",
+    "stopping": "Stop before any retrieval if member hash/size, paper/question counts, ID uniqueness, group partition, or synthetic mapping negative controls fail. During the sole run, stop at the 300-second monotonic deadline or on any invariant/privacy failure. Retain only already completed aggregate-safe rows and mark remaining fixed questions missing; do not retry, switch data, or restart the timed run."
+  },
+  "privacy_and_output": {
+    "source_processing": "Selected JSON member, parsed objects, ReadingDocs, chunks, query strings, references, rankings, and contexts stay in memory. Never write source-derived text or intermediate artifacts to disk, stdout, stderr, logs, exceptions, or reports.",
+    "allowed_projection_fields": ["protocol_id", "source member SHA-256 and byte count", "execution source hashes", "opaque paper-group ID", "within-group question ordinal", "coverage/reason codes", "counts", "rank numbers", "booleans", "token counts", "timings", "aggregate metrics", "cluster interval"],
+    "forbidden_projection_fields": ["paper ID", "paper title", "question ID", "question text", "answer", "evidence text", "paragraph text", "raw local path", "environment variables", "raw traceback", "per-hit source text"],
+    "artifact_policy": "The registration JSON contains no sample rows. Source records and all content-bearing objects are never persisted. Any run artifact is outside the repository and contains only allowed projection fields."
+  },
+  "reusable_projection_api": {
+    "module": "eval.parent_target_protocol",
+    "paper_mapping": "build_paper_reading_map(paper_id, paper) -> PaperReadingMap with ReadingDoc plus ordinal-to-verified-[start,end) paragraph ranges; raw IDs/text are internal only.",
+    "reference_mapping": "map_reference_sets(paper_map, annotations) -> ReferenceMapping with separate usable reference interval sets, mapping reason counts, and no source strings.",
+    "coverage": "ranges_fully_covered(required_ranges, selected_ranges) and classify_context_coverage(reference_sets, selected_ranges) -> stable booleans/count labels; accepts retrieved parent ranges and strict selected parent ranges.",
+    "sample_validation": "validate_registered_sample(papers) -> aggregate counts/status only; it must not build BM25 rankings, run either arm, or expose content."
+  },
+  "stop_conditions": ["member hash or byte count mismatch", "unexpected paper/question count or duplicate IDs", "grouping not exactly 111 x 8", "inconsistent or non-contiguous paragraph mapping", "synthetic boundary/coverage/privacy control failure", "raw text detected at an output boundary", "300-second end-to-end deadline exceeded"],
+  "interpretation_limit": "This is one local proxy retrieval/context-retention diagnostic on QASPER train. It is not blind, does not test model answers, citation behavior, PDF parsing, Chinese material, or production defaults. No online default change is authorized by this protocol."
+}
