@@ -1,6 +1,7 @@
 """逐题能力清单。登记来源描述该命令运行的对象，未跑不代表已获得任何证据。"""
 
 from qa_lib.attribution import CHECKS, Row
+from qa_lib.case_registry import ADAPTERS
 from qa_lib.catalog import EVAL_BY_ID, PAID_BY_ID, RESEARCH_GOAL
 
 _FROZEN = {
@@ -23,6 +24,19 @@ def _source(name: str) -> str:
 
 
 def _entry(name: str, step: Row) -> Row:
+    if name in ADAPTERS:
+        adapter = ADAPTERS[name]
+        index = step.get("case_summary", {})
+        groups = index.get("groups", [])
+        graders = {g["grading_source"] for g in groups}
+        return {
+            "status": step.get("status", "not_run"),
+            "execution_source": adapter.source,
+            "grading_source": next(iter(graders)) if len(graders) == 1 else None,
+            "per_case_capable": adapter.capable,
+            "per_case_available": bool(groups),
+            "reason": index.get("reason", "not_run"),
+        }
     source = _source(name)
     capable = name == RESEARCH_GOAL.id
     status = step.get("status", "not_run")
@@ -71,6 +85,16 @@ def evidence_lines(summary: Row) -> list[str]:
     absent = [name for name, item in summary["coverage"].items() if item["status"] == "not_run"]
     lines.append("未运行（含仅预算预览）：" + "、".join(absent))
     for step in summary["steps"]:
+        if "case_summary" in step:
+            index = step["case_summary"]
+            lines.append(f"- {index['suite']} 本次逐题账 `{index['path']}`")
+            if "history" in index:
+                lines.append(f"  - 历史 {index['history']['baseline_id']} 仅有汇总，无逐题明细。")
+            for group in index["groups"]:
+                s = group["summary"]
+                lines.append(
+                    f"  - {group['run']['variant']} 独立题 {s['unique_cases']}，题次 {s['total_trials']}，有效 {s['eligible']}。常规通过 {s['regular']['passed']}/{s['regular']['eligible']}，负控拦截 {s['negative_controls']['passed']}/{s['negative_controls']['eligible']}。"
+                )
         if "attribution" in step:
             goal = step["attribution"]
             s = goal["summary"]

@@ -17,6 +17,7 @@ from typing import Any
 from qa_lib.attribution import digest, missing_goal, project_goal
 from qa_lib.budget import BudgetGateResult, evaluate_budget, preview_paid_item
 from qa_lib.candidate_gate import PROTOCOL, candidate_gate, format_gate
+from qa_lib.case_registry import ADAPTERS, project_cases, write_cases
 from qa_lib.catalog import (
     DEFAULT_QA_OUT_ROOT,
     EVAL_BY_ID,
@@ -371,6 +372,30 @@ def _git_metadata(repo_root: Path) -> dict[str, Any]:
     return {"commit": commit, "branch": None, "dirty": bool(status) if status is not None else None}
 
 
+def _collect_offline(
+    spec: OfflineEvalSpec | None,
+    proc: subprocess.CompletedProcess[bytes],
+    scratch: Path,
+    result: dict[str, Any],
+) -> None:
+    if not spec:
+        raise ValueError("未登记评测")
+    if proc.returncode and spec.id not in ADAPTERS:
+        return
+    diagnostics = result["diagnostics"]
+    report = read_machine_report(spec, proc.stdout, scratch)
+    diagnostics["machine_report"] = fingerprint(report)
+    if spec.id in ADAPTERS:
+        result["case_detail"] = project_cases(spec.id, report)
+    if proc.returncode:
+        return
+    result["metrics"] = project_metrics(spec, report)
+    if not result["metrics"]:
+        diagnostics["category"] = "report_missing" if report is None else "invalid_metrics"
+        result["error"] = "未采集到有效质量指标，请检查登记的报告来源和指标类型"
+        result["counts"]["failed"] = 1
+
+
 def _collect_result(
     step: PlannedStep,
     result: dict[str, Any],
@@ -389,16 +414,9 @@ def _collect_result(
     elif step.eval_spec == RESEARCH_GOAL:
         diagnostics["machine_report"] = diagnostics["stdout"]
         result["attribution"] = project_goal(proc.stdout)
-    elif passed and step.kind == "offline_eval":
-        if not step.eval_spec:
-            raise ValueError("未登记评测")
-        report = read_machine_report(step.eval_spec, proc.stdout, scratch)
-        diagnostics["machine_report"] = fingerprint(report)
-        result["metrics"] = project_metrics(step.eval_spec, report)
-        if not result["metrics"]:
-            diagnostics["category"] = "report_missing" if report is None else "invalid_metrics"
-            result["error"] = "未采集到有效质量指标，请检查登记的报告来源和指标类型"
-            result["counts"]["failed"] = 1
+    elif step.kind == "offline_eval":
+        _collect_offline(step.eval_spec, proc, scratch, result)
+        if passed and not result["metrics"]:
             return
     if step.kind not in {"logic_backend", "logic_frontend"}:
         result["counts"]["passed" if passed else "failed"] = 1
@@ -511,15 +529,22 @@ def _run_step(
     (run_dir.parent / result["log_path"]).write_text(
         json.dumps(log, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    target = run_dir / "artifacts" / str(index)
+    if spec and spec.id in ADAPTERS:
+        detail = result.pop("case_detail", None)
+        if detail is None:
+            detail = project_cases(spec.id, None)
+            detail["reason"] = "missing_resource" if missing else "launch_error"
+        if spec.id == "agent-state":
+            detail["history"] = {"baseline_id": spec.baseline_id, "reason": "aggregate_only"}
+        result["case_summary"] = write_cases(detail, run_dir, index)
     if "attribution" in result:
-        target = run_dir / "artifacts" / str(index)
         target.mkdir()
         (target / "attribution.json").write_text(
             json.dumps(result["attribution"], ensure_ascii=False) + "\n", encoding="utf-8"
         )
     if result["metrics"]:
-        target = run_dir / "artifacts" / str(index)
-        target.mkdir()
+        target.mkdir(exist_ok=True)
         (target / "metrics.json").write_text(
             json.dumps({"name": name, "metrics": result["metrics"]}, ensure_ascii=False) + "\n",
             encoding="utf-8",
