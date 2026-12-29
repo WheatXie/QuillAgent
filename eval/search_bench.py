@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from agent_eval import DEFAULT_RUNS_DIR, EvalDatabaseContext, _load_corpus_blocks, parse_dataset
+from chunking_eval import input_fingerprints
 from quill_agent.db.models import ChunkRow, File, Project
 from quill_agent.model_providers.settings import (
     EmbeddingSettings,
@@ -109,6 +110,7 @@ async def benchmark(rounds: int, pairs: int = 0) -> dict[str, Any]:
                 select(func.count()).select_from(ChunkRow).where(ChunkRow.is_parent.is_(False))
             )
         series = []
+        trials = []
         fingerprints: dict[str, str] = {}
         for _ in range(rounds):
             for question in questions:
@@ -121,6 +123,7 @@ async def benchmark(rounds: int, pairs: int = 0) -> dict[str, Any]:
                 if fingerprints.setdefault(question.id, fingerprint) != fingerprint:
                     raise ValueError(f"重复查询发生排序或定位漂移 {question.id}")
                 series.append(elapsed)
+                trials.append([question.id, fingerprint])
         extra: dict[str, Any] = {}
         if pairs:
             cold, repeat = [], []
@@ -151,6 +154,7 @@ async def benchmark(rounds: int, pairs: int = 0) -> dict[str, Any]:
         warm = series[1:]
         return {
             **extra,
+            "trials": trials,
             "docs": len(project.document_ids),
             "children": count,
             "questions": len(questions),
@@ -179,6 +183,7 @@ if __name__ == "__main__":
         parser.error("轮次需为正数，配对次数不能为负")
     report = asyncio.run(benchmark(args.rounds, args.pairs))
     if args.qa_stdout:
+        report.update(input_fingerprints(DATASET, DEFAULT_RUNS_DIR))
         print(json.dumps(report))
         raise SystemExit(0)
     OUTPUT.mkdir(exist_ok=True, parents=True)

@@ -8,10 +8,11 @@ from qa_lib.attribution import require, unique_fields
 from qa_lib.case_projection import Adapter, Gap, Row, project_group
 from qa_lib.cases_evidence import ADAPTERS as EVIDENCE
 from qa_lib.cases_memory import ADAPTERS as MEMORY
+from qa_lib.cases_performance import ADAPTERS as PERFORMANCE
 from qa_lib.cases_qasper import ADAPTERS as QASPER
 from qa_lib.cases_state import ADAPTERS as STATE
 
-ADAPTERS: dict[str, Adapter] = {**STATE, **QASPER, **EVIDENCE, **MEMORY}
+ADAPTERS: dict[str, Adapter] = {**STATE, **QASPER, **EVIDENCE, **MEMORY, **PERFORMANCE}
 _GAPS = {
     "aggregate_only",
     "fingerprint_mismatch",

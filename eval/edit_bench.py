@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_eval import DEFAULT_RUNS_DIR, _load_corpus_blocks, parse_dataset
+from chunking_eval import input_fingerprints
 from quill_agent.model_providers.embeddings import embed_texts
 from quill_agent.model_providers.settings import load_retrieval_settings
 from quill_agent.reading_doc import build_reading_doc
@@ -101,6 +102,7 @@ def _mutation(size: int, offset: int, step: int) -> tuple[int, str, str]:
 
 def _edit_file(rows: Rows, offset: int) -> dict[str, Any]:
     timings: dict[str, list[float]] = defaultdict(list)
+    observations: dict[str, list[bool]] = defaultdict(list)
     reverse = _measure(timings["init"], lambda: Trigrams(rows))
     base = list(rows)
     found: dict[str, int] = defaultdict(int)
@@ -125,9 +127,11 @@ def _edit_file(rows: Rows, offset: int) -> dict[str, Any]:
                 return [h["block_id"] for h in literal_search(rows, q, limit=5)]
 
             fresh = _measure(timings[mode], lambda tag=tag, find=find: find(tag))
+            observations[mode].append(fresh[:1] == [key])
             found[mode] += int(fresh[:1] == [key])
             if i >= 8:
                 gone = _measure(timings[mode + "_miss"], lambda last=last, find=find: find(last))
+                observations[mode + "_miss"].append(bool(gone))
                 stale[mode] += int(bool(gone))
     # 原稿中每隔若干段取真实的连续 36 个字符做对照。替换标记不能代表所有输入。
     natural = 0
@@ -139,7 +143,10 @@ def _edit_file(rows: Rows, offset: int) -> dict[str, Any]:
             timings["natural"], lambda q=phrase: literal_search(rows, q, limit=len(rows))
         )
         lookup = _measure(timings["natural_index"], lambda q=phrase: reverse.find(q))
-        if key not in lookup or sorted(h["block_id"] for h in exact) != lookup:
+        observations["natural"].append(
+            key in lookup and sorted(h["block_id"] for h in exact) == lookup
+        )
+        if not observations["natural"][-1]:
             raise AssertionError("原句查找不一致")
         natural += 1
     return {
@@ -149,10 +156,11 @@ def _edit_file(rows: Rows, offset: int) -> dict[str, Any]:
         "any_hit_on_removed": dict(stale),
         "natural": natural,
         "timings": timings,
+        "observations": observations,
     }
 
 
-def edits() -> dict[str, Any]:
+def edits(*, qa_stdout: bool = False) -> dict[str, Any]:
     """统计实际查找、写入索引、重建的耗时。内存单独测，避免分配追踪影响计时。"""
     docs = _papers()
     totals: dict[str, list[float]] = defaultdict(list)
@@ -167,6 +175,10 @@ def edits() -> dict[str, Any]:
     for i, (key, rows) in enumerate(docs.items()):
         detail = _edit_file(list(rows), i * 11)
         timing = detail.pop("timings")
+        if qa_stdout:
+            detail["samples"] = timing
+        else:
+            detail.pop("observations")
         for k, values in timing.items():
             totals[k].extend(values)
         details[key] = {**detail, "timing": {k: _times(val) for k, val in timing.items()}}
@@ -275,9 +287,11 @@ if __name__ == "__main__":
     semantic = concepts(live=args.live)
     if not args.qa_stdout:
         print({k: v for k, v in semantic.items() if k != "cases"}, flush=True)
-    editing = edits()
-    report = {"changes": editing, "meaning": semantic}
+    editing = edits(qa_stdout=args.qa_stdout)
+    report: dict[str, Any] = {"changes": editing, "meaning": semantic}
     if args.qa_stdout:
+        report.update(input_fingerprints(DATASET, DEFAULT_RUNS_DIR))
+        report["scores_sha256"] = hashlib.sha256(FROZEN.read_bytes()).hexdigest()
         print(json.dumps(report))
         raise SystemExit(0)
     print({k: v for k, v in editing.items() if k != "details"})

@@ -272,6 +272,7 @@ LOGIC_MODULES: tuple[ModuleSpec, ...] = (
             "backend/tests/test_qa_cases.py",
             "backend/tests/test_qa_evidence.py",
             "backend/tests/test_qa_memory.py",
+            "backend/tests/test_qa_performance.py",
             "eval/test_agent_reliability.py",
             "eval/test_compression_paired.py",
             "eval/test_industry_score.py",
@@ -633,7 +634,7 @@ OFFLINE_EVALS: tuple[OfflineEvalSpec, ...] = (
         args=("--qa-stdout", "--rounds", "3", "--pairs", "0", "--label", "after"),
         required_files=(
             "eval/datasets/research-benchmark.v2.json",
-            *HYBRID_RUN_FILES_8,
+            *HYBRID_RUN_FILES_9,
         ),
         output_kind="stdout_json",
         parser_key="search_bench",

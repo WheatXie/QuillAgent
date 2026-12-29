@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -40,6 +41,7 @@ for _path in (EVAL_DIR, _BACKEND_SRC):
 from papers import PAPERS  # noqa: E402 引导 eval 目录路径后导入
 from quill_agent.blocks import BlocksDoc, upgrade_doc  # noqa: E402 引导仓库源码路径后导入
 from quill_agent.chunking import (  # noqa: E402 引导仓库源码路径后导入
+    PARENT_TARGET_CHARS,
     VALID_STRATEGIES,
     Chunk,
     ParentChunk,
@@ -1306,6 +1308,20 @@ def resolve_snapshot_path(corpus_doc: CorpusDoc, runs_dir: Path) -> Path:
     )
 
 
+def input_fingerprints(dataset_path: Path, runs_dir: Path) -> dict[str, str]:
+    """绑定实际输入的题集和有序快照文件，摘要不含文件名与文献内容。"""
+    raw = dataset_path.read_bytes()
+    documents = parse_dataset(json.loads(raw)).corpus
+    hashes = [
+        hashlib.sha256(resolve_snapshot_path(doc, runs_dir).read_bytes()).hexdigest()
+        for doc in documents
+    ]
+    return {
+        "dataset_sha256": hashlib.sha256(raw).hexdigest(),
+        "snapshots_sha256": hashlib.sha256(json.dumps(hashes).encode()).hexdigest(),
+    }
+
+
 def _extract_doc_title(blocks_doc: BlocksDoc, corpus_doc: CorpusDoc) -> str:
     """优先取 corpus 标题，否则提取首页首个标题块文本，最后退回 alias/id。"""
     if corpus_doc.title.strip():
@@ -2040,7 +2056,20 @@ def run_pipeline(
         },
     }
     if qa_stdout:
-        print(json.dumps(summary_payload))
+        # QA 不传磁盘路径。新增评分依据只在管道中使用，不改变历史文件格式。
+        print(
+            json.dumps(
+                {
+                    **summary_payload,
+                    "dataset": dataset_path.name,
+                    **input_fingerprints(dataset_path, runs_dir),
+                    "parent_target_chars": PARENT_TARGET_CHARS,
+                    "strategies": {
+                        key: scored_artifact_to_dict(value) for key, value in results.items()
+                    },
+                }
+            )
+        )
         return results
     _write_json(out_dir / "summary.json", summary_payload)
     md = render_summary_markdown(
