@@ -1,6 +1,11 @@
 """跨篇研究笔记的写入边界与客观验收。"""
 
 import asyncio
+import json
+import os
+import subprocess
+import sys
+from hashlib import sha256
 from pathlib import Path
 
 from quill_agent.agent.tools import EvidenceRegistry, ToolContext, execute_tool
@@ -22,3 +27,29 @@ def test_unregistered_citation_blocks_publication_but_plain_note_is_allowed(tmp_
         assert path.read_text() == args["content"]
 
     asyncio.run(scenario())
+
+
+def test_approved_comparison_is_bound_to_both_original_passages(tmp_path: Path) -> None:
+    """独立答案核对真实落盘摘要，外部数据库和项目目录不得触碰。"""
+    cli = Path(__file__).resolve().parents[2] / "eval" / "research_goal.py"
+    result = subprocess.run(
+        [sys.executable, str(cli), "--case", "approve"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "QUILL_PROJECTS_DIR": str(tmp_path),
+            "QUILL_DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path / 'canary.db'}",
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert not list(tmp_path.iterdir())
+    report = json.loads(result.stdout)
+    (case,) = report["cases"]
+    (trial,) = report["ledger"]["rows"]
+    assert case["trial_id"] == trial["trial_id"] and case["trace_id"] == trial["trace_id"]
+    assert case["terminal_confirmed"] and case["checks"]["locators"]
+    expected = "甲组：样本量 72 人，训练 24 轮，使用 L2 正则化。[E1]\n乙组：样本量 24 人，训练 72 轮，未使用正则化。[E2]"
+    assert case["note_sha256"] == sha256(expected.encode()).hexdigest()
+    assert "样本量" not in json.dumps(report, ensure_ascii=False)
