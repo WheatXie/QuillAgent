@@ -321,3 +321,62 @@ def test_acceptance_not_run() -> None:
     rows = history.display(key, record)["readings"]
     assert [r["label"] for r in rows] == ["1573cec", "6f23efb", "e2a12d3", "43b64e1"]
     assert rows[0]["value"] == "未测 / 通过 / 阻断 / 阻断"
+
+
+def test_parent_projection_cross_checks() -> None:
+    """仅用已发布聚合造反例，保持题量不变也不能换分类、迁移边缘或区间。"""
+    key = "parent64-1c8b21e"
+    proof = history.snapshot()[key]
+    r = proof["result"]
+    lo, hi = r["recomputed_ci95"]
+    audit = r | {
+        "schema": "folio.review.parent.v1",
+        "registered_decision": {"cost_caps_pass": r["cost_caps_pass"]},
+        "metrics": {"paired": r["paired"], "cluster_bootstrap": {"lower_95": lo, "upper_95": hi}},
+    }
+    replay = {
+        "status": "completed",
+        "completed_pairs": r["trials_paired"],
+        "completed_eligible_rows": r["eligible"],
+        "eligible_denominator": r["eligible"],
+        "protocol_sha256": r["protocol_sha256"],
+        "arms": {
+            k: {"successes": v["strict_complete"], "denominator": v["strict_denominator"]}
+            for k, v in r["arms"].items()
+        },
+    }
+    project = history.EXPERIMENTS[key].project
+    assert project(audit, replay, hashes=proof["refs"]) == r
+    with pytest.raises(ValueError, match="binding"):
+        project(audit, replay | {"recomputed_ci95": [hi, lo]}, hashes=proof["refs"])
+    for path, patch in (
+        (
+            "by_pair_eligible_only",
+            {"win": r["by_pair_eligible_only"]["loss"], "loss": r["by_pair_eligible_only"]["win"]},
+        ),
+        ("by_pair_eligible_only.win", {"rank_improved_1800": 53.0}),
+        (
+            "by_pair_eligible_only.win",
+            {"rank_improved_1800": True, "top50_reachability_delta": 215},
+        ),
+        ("by_pair_eligible_only.win", {"rank_improved_1800": -1, "top50_reachability_delta": 217}),
+        ("eligible_transitions", {"strict->strict": 499, "outside->outside": 590}),
+        (
+            "eligible_transitions",
+            {
+                "strict->strict": 499,
+                "outside->outside": 588,
+                "strict->outside": 6,
+                "outside->strict": 164,
+            },
+        ),
+        ("eligible_transitions", {"window->outside": 12, "window->window": 338}),
+        ("metrics.cluster_bootstrap", {"lower_95": hi}),
+    ):
+        changed = json.loads(json.dumps(audit))
+        row = changed
+        for field in path.split("."):
+            row = row[field]
+        row.update(patch)
+        with pytest.raises(ValueError, match="binding"):
+            project(changed, replay, hashes=proof["refs"])

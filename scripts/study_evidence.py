@@ -4,6 +4,7 @@ study_history.py --append 重算新登记并输出完整快照。核对后替换
 study_history.json 并在此更新 DIGEST，旧条目不从本地重写。
 """
 
+from collections import Counter
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -20,28 +21,86 @@ def _pick(data: Record, fields: str) -> Record:
     return {key: data[key] for key in fields.split()}
 
 
+def _total(counts: Record) -> int:
+    _check(all(type(n) is int and n >= 0 for n in counts.values()))
+    return sum(counts.values())
+
+
+def _check_pairs(audit: Record) -> None:
+    metrics = audit["metrics"]
+    pairs = metrics["paired"]
+    causes = audit["by_pair_eligible_only"]
+    cells = audit["eligible_transitions"]
+    states = ("outside", "window", "strict")
+    _check(cells.keys() == {f"{a}->{b}" for a in states for b in states})
+    wins = cells["outside->strict"] + cells["window->strict"]
+    losses = cells["strict->outside"] + cells["strict->window"]
+    ties = audit["eligible"] - wins - losses
+    _check(
+        causes.keys() == {"win", "tie", "loss"}
+        and pairs.keys() == {"wins_1800", "ties", "losses_1800"}
+    )
+    _check(wins == pairs["wins_1800"] == _total(causes["win"]))
+    _check(losses == pairs["losses_1800"] == _total(causes["loss"]))
+    _check(ties == pairs["ties"] == _total(causes["tie"]))
+    if "paired_cause_counts" in metrics:
+        totals: Counter[str] = Counter()
+        for group in causes.values():
+            totals.update(group)
+        _check(
+            _total(metrics["paired_cause_counts"]) == audit["eligible"]
+            and dict(totals) == metrics["paired_cause_counts"]
+        )
+
+
+def _check_margins(audit: Record, name: str, row: Record) -> None:
+    cells = audit["eligible_transitions"]
+    parts = audit["by_arm_eligible_only"][name]
+    _check(_total(parts) == audit["eligible"])
+    _total(row)
+    for state, field in (
+        ("strict", "retained_in_strict_window"),
+        ("window", "stopped_before_complete_set"),
+    ):
+        margin = sum(
+            cells[f"{state}->{other}" if name == "parent_1000" else f"{other}->{state}"]
+            for other in ("outside", "window", "strict")
+        )
+        _check(margin == parts[field])
+    _check(row["strict_complete"] == parts["retained_in_strict_window"])
+    _check(row["top50_complete"] == row["strict_complete"] + parts["stopped_before_complete_set"])
+
+
 def _parent(audit: Record, replay: Record, *, hashes: Record) -> Record:
     _check(audit["schema"] == "folio.review.parent.v1" and replay["status"] == "completed")
+    _total(_pick(audit, "eligible excluded trials_paired groups"))
     count = audit["eligible"]
     pairs = audit["metrics"]["paired"]
     _check(
         len(hashes) == 2
         and audit["trials_paired"] == replay["completed_pairs"] == count + audit["excluded"]
         and count == replay["completed_eligible_rows"] == replay["eligible_denominator"]
-        and count == sum(pairs.values()) == sum(audit["eligible_transitions"].values())
-        and audit["groups"] == sum(audit["diagnostic_group_delta"].values())
+        and count == _total(pairs) == _total(audit["eligible_transitions"])
+        and audit["groups"] == _total(audit["diagnostic_group_delta"])
     )
+    _check_pairs(audit)
+    # 比对归档区间，不从聚合数模拟论文组抽样。
+    interval = audit["recomputed_ci95"]
+    if "cluster_bootstrap" in audit["metrics"]:
+        bounds = audit["metrics"]["cluster_bootstrap"]
+        _check(interval == [bounds["lower_95"], bounds["upper_95"]])
+    _check(replay.get("recomputed_ci95", interval) == interval)
     arms = {}
     for name in ("parent_1000", "parent_1800"):
         row = audit["arms"][name]
         _check(
             row["strict_denominator"] == count == replay["arms"][name]["denominator"]
             and row["strict_complete"] == replay["arms"][name]["successes"]
-            and count == sum(audit["by_arm_eligible_only"][name].values())
         )
         arms[name] = _pick(
             row, "strict_complete strict_partial strict_denominator top50_complete overflow_first"
         )
+        _check_margins(audit, name, arms[name])
     _check(
         arms["parent_1800"]["strict_complete"] - arms["parent_1000"]["strict_complete"]
         == pairs["wins_1800"] - pairs["losses_1800"]
