@@ -101,6 +101,7 @@
   },
   "reusable_projection_api": {
     "module": "eval.parent_target_protocol",
+    "registration_validation": "validate_protocol_registration(registration=None) -> no content; fails closed on source, group, arm, denominator, token budget, cost cap, or local-path drift.",
     "paper_mapping": "build_paper_reading_map(paper_id, paper) -> PaperReadingMap with ReadingDoc plus ordinal-to-verified-[start,end) paragraph ranges; raw IDs/text are internal only.",
     "reference_mapping": "map_reference_sets(paper_map, annotations) -> ReferenceMapping with separate usable reference interval sets, mapping reason counts, and no source strings.",
     "coverage": "ranges_fully_covered(required_ranges, selected_ranges) and classify_context_coverage(reference_sets, selected_ranges) -> stable booleans/count labels; accepts retrieved parent ranges and strict selected parent ranges.",
