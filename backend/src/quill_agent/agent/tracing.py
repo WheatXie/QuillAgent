@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import aclosing, asynccontextmanager
 from contextvars import ContextVar
@@ -25,6 +26,8 @@ from quill_agent.model_providers.client import (
 
 type Event = dict[str, object]
 
+_SCHEMA = "trace.v2"
+_POLICY = "research.v1"
 _SAVE_WINDOW = 0.04
 _SAVE_TIMEOUT = 0.30
 _HEARTBEAT_SECONDS = 5.0
@@ -134,6 +137,31 @@ def _start() -> Timing:
     }
 
 
+def _count(value: object) -> int | None:
+    return value if type(value) is int and 0 <= value <= 10**10 else None
+
+
+def _citation_count(refs: object) -> int | None:
+    """只数回执中可定位的证据。跨行去重编号，旧式无编号引用按关联条目计。"""
+    if not isinstance(refs, list):
+        return None
+    ids: set[str] = set()
+    unnumbered = 0
+    for ref in refs:
+        if (
+            not isinstance(ref, dict)
+            or ref.get("kind") != "evidence"
+            or ref.get("locatable") is not True
+        ):
+            continue
+        numbers = ref.get("evidence_ids")
+        if isinstance(numbers, list) and numbers:
+            ids.update(n for n in numbers if isinstance(n, str))
+        else:
+            unnumbered += 1
+    return len(ids) + unnumbered
+
+
 @dataclass(slots=True)
 class Step:
     """工具、模型和子助手能写的输出只有分类、短码和数值。"""
@@ -141,11 +169,16 @@ class Step:
     status: Status = "completed"
     reason: str | None = None
     tokens: int | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
     citations: trace_store.Citations | None = None
 
     def usage(self, usage: TokenUsage | None) -> None:
-        """只取用量中的总数，不记录上游的其他字段。"""
-        self.tokens = usage.get("total_tokens") if usage else None
+        """只取数值，缺失的分项和合计均不补算。"""
+        if isinstance(usage, dict):
+            self.tokens = _count(usage.get("total_tokens"))
+            self.prompt_tokens = _count(usage.get("prompt_tokens"))
+            self.completion_tokens = _count(usage.get("completion_tokens"))
 
 
 class _Trace:
@@ -157,6 +190,10 @@ class _Trace:
         self.mode: Mode = mode
         self.emit = emit
         self.truncated = False
+        self.dropped_count = 0
+        self.write_failures = 0
+        self.citation_count: int | None = None
+        self.attempts: Counter[tuple[str | None, Kind, str]] = Counter()
         self.paused = False
         self.cancel_requested = False
         self.detached = False
@@ -181,10 +218,15 @@ class _Trace:
         root = self.nodes[self.id]
         return {
             "run_id": self.id,
+            "schema_version": _SCHEMA,
+            "policy_version": _POLICY,
+            "citation_count": self.citation_count,
             "session_id": self.session_id,
             "mode": self.mode,
             "assistant_id": self.assistant_id,
             "truncated": self.truncated,
+            "dropped_count": self.dropped_count,
+            "write_failures": self.write_failures,
             "started_at": root["started_at"],
             "ended_at": root["ended_at"],
             "duration_ms": root["duration_ms"] if root["ended_at"] else self._duration(self.id),
@@ -207,13 +249,17 @@ class _Trace:
     def begin(self, kind: Kind, name: str, parent: str | None) -> str | None:
         if self.ended.is_set() or len(self.nodes) >= trace_store.NODE_LIMIT:
             self.truncated = True
+            self.dropped_count += 1
             return None
         node_id = self.id if kind == "run" else new_id()
         if kind == "model" and parent is None:
             self.model_id = node_id
+        label = name if name in _NAMES.get(kind, ()) else "unknown" if name else kind
+        # 按所在分支、类型与安全名称累计调用，跨主模型轮次递增，助手各自计数。
+        key = (parent, kind, label)
+        self.attempts[key] += 1
         if kind in {"approval", "tool", "compression", "verification"} and not parent:
             parent = self.model_id
-        label = name if name in _NAMES.get(kind, ()) else "unknown" if name else kind
         self.starts[node_id] = time.monotonic()
         self._publish(
             {
@@ -222,6 +268,9 @@ class _Trace:
                 "parent_id": None if kind == "run" else parent or self.id,
                 "kind": kind,
                 "name": label,
+                "attempt": self.attempts[key],
+                "prompt_tokens": None,
+                "completion_tokens": None,
                 "tokens": None,
             }
         )
@@ -231,12 +280,13 @@ class _Trace:
         node = self.nodes[node_id]
         if node["ended_at"]:
             return
-        tokens = step.tokens
         updated: Node = {
             **node,
             "status": step.status,
             "reason": step.reason if step.reason in _REASONS else None,
-            "tokens": tokens if type(tokens) is int and 0 <= tokens <= 10**10 else None,
+            "tokens": _count(step.tokens),
+            "prompt_tokens": _count(step.prompt_tokens),
+            "completion_tokens": _count(step.completion_tokens),
             "duration_ms": self._duration(node_id),
             "ended_at": _now(),
         }
@@ -289,6 +339,7 @@ class _Trace:
         if event["type"] == "done":
             assistant = cast(Mapping[str, object], event["assistant"])
             self.assistant_id = cast(str, assistant["id"])
+            self.citation_count = _citation_count(assistant.get("refs"))
             self.finish(Step())
         else:
             self.finish(Step("failed", self.failure or "stream_error"))
@@ -312,6 +363,11 @@ class _Trace:
         finally:
             _context.reset(token)
 
+    def _write_failed(self) -> None:
+        self.write_failures += 1
+        if self.write_failures == 1:
+            logger.warning("运行记录暂时无法保存 run_id=%s", self.id)
+
     async def _write(self, factory: Factory, *, prune: bool, idle: bool) -> None:
         """终态碰上瞬时写失败时重试一次，仍受同一轮超时限制。"""
         if idle:
@@ -322,6 +378,7 @@ class _Trace:
         except Exception:
             if not self.ended.is_set():
                 raise
+            self._write_failed()
             await asyncio.sleep(_SAVE_WINDOW)
             await self._save_snapshot(factory, prune)
 
@@ -333,7 +390,6 @@ class _Trace:
     async def persist(self, factory: Factory) -> None:
         # 令牌不触发写入；短时密集节点合并到同一快照，终态立即唤醒。
         prune = True
-        warned = False
         try:
             while True:
                 try:
@@ -349,10 +405,8 @@ class _Trace:
                         await self._write(factory, prune=prune, idle=idle)
                     prune = False
                 except Exception:  # noqa: BLE001  诊断故障隔离，异常可能带参数或本机路径
+                    self._write_failed()
                     prune = True  # 下次必须补全快照，不能只更新存活时间。
-                    if not warned:
-                        logger.warning("运行记录暂时无法保存 run_id=%s", self.id)
-                        warned = True
                 if last:
                     return
                 try:

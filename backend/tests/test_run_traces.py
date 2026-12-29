@@ -126,7 +126,13 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
     assert check["retained"] == check["inline"] == 1
     assert not check["unknown"] and not check["team_retained"]
     assert nodes[0]["node_id"] == detail["run_id"] and nodes[0]["parent_id"] is None
-    assert len([node for node in nodes if node["kind"] == "model"]) == 3
+    assert detail["schema_version"] == "trace.v2"
+    assert detail["policy_version"] == "research.v1"
+    assert detail["citation_count"] == 1
+    models = [node for node in nodes if node["kind"] == "model"]
+    assert [node["attempt"] for node in models] == [1, 2, 3]
+    assert (models[0]["prompt_tokens"], models[0]["completion_tokens"]) == (20, 10)
+    assert [node["attempt"] for node in nodes if node["kind"] == "tool"] == [1, 1]
     assert all(node["ended_at"] and node["duration_ms"] >= 0 for node in nodes)
     for item in nodes:
         if item["kind"] == "tool":
@@ -357,6 +363,9 @@ def test_bounds_recovery_and_concurrent_children(
             detail = await tracing.get_run(factory, sid, run["run_id"])
             nodes = detail["nodes"]
             assert detail["truncated"] and len(nodes) == 7
+            assert detail["dropped_count"] == events[-2]["run"]["dropped_count"] == 11
+            assert detail["citation_count"] is None
+            assert [n["attempt"] for n in nodes if n["kind"] == "model"] == [1, 1]
             assert SECRET not in json.dumps(detail, ensure_ascii=False)
             agents = {n["node_id"] for n in nodes if n["kind"] == "agent"}
             assert {n["parent_id"] for n in nodes if n["kind"] == "model"} == agents
@@ -461,6 +470,7 @@ def test_stalled_model_liveness_and_final_retry(
                         await _assert_heartbeat(factory, sid)
             (run,) = await tracing.list_runs(factory, sid)
             assert run["status"] == "completed" and writes.count("completed") == 2
+            assert run["write_failures"] == 1 and run["dropped_count"] == 0
         finally:
             await env.engine.dispose()
 

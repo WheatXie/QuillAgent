@@ -74,6 +74,9 @@ class Node(Timing):
     kind: Kind
     name: str
     tokens: int | None
+    attempt: NotRequired[int]
+    prompt_tokens: NotRequired[int | None]
+    completion_tokens: NotRequired[int | None]
     citations: NotRequired[Citations]
 
 
@@ -85,6 +88,11 @@ class Run(Timing):
     assistant_id: str | None
     mode: Mode
     truncated: bool
+    dropped_count: NotRequired[int]
+    write_failures: NotRequired[int]
+    schema_version: NotRequired[str]
+    policy_version: NotRequired[str]
+    citation_count: NotRequired[int | None]
 
 
 class Detail(Run):
