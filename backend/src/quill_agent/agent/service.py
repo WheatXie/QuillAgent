@@ -1327,6 +1327,7 @@ class _AgentRunContext:
     user_refs: list[schemas.MessageRef]
     receipt: schemas.ResearchContext
     scope: pauses.RunScope
+    snapshot: reading.Snapshot | None = None
 
     def checkpoints(self) -> CheckpointHooks:
         """断点随会话记忆开关启用。执行审批操作前始终核对来源。"""
@@ -1479,6 +1480,7 @@ async def _prepare_agent_run(
         receipt["resumed_steps"] = int(restored.get("step", {}).get("step_count", 0))
     return _AgentRunContext(
         graph=_build_agent_graph(tool_ctx, settings),
+        snapshot=choice.snapshot,
         thread_id=f"{session_id}:{new_id()}",
         initial_input=dict(initial),
         first_turn=first_turn,
@@ -1528,6 +1530,8 @@ async def _emit_agent_final(
     receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
     receipt["steps"] = int(final_event.get("steps", 0))
     trace = cast(list[dict[str, Any]], final_event.get("tool_trace") or [])
+    if ctx.snapshot and any(t.get("name") == "read_annotations" for t in trace):
+        receipt["reading_stamp"] = ctx.snapshot.stamp
     receipt["searches"] = sum(t.get("name") == "search_project" for t in trace)
     receipt["reads"] = sum(t.get("name") == "read_file" for t in trace)
     receipt["registered"] = len({eid for t in trace for eid in t.get("evidence_ids", [])})

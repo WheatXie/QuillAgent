@@ -14,6 +14,7 @@ type Event = dict[str, object]
 
 _TURN = TypeAdapter(schemas.TurnOut)
 _ACTIONS = {
+    "read_annotations": "读取活动文件的标记",
     "list_files": "列出项目文献，确认可用来源",
     "search_project": "检索文献，定位候选证据",
     "read_file": "阅读文献片段，核对原文",
@@ -21,6 +22,8 @@ _ACTIONS = {
     "write_note": "在项目 notes 目录新建笔记，保存研究结果",
 }
 _FAILURES = {
+    "no_annotations": "暂无标记，请先圈选需要讨论的位置",
+    "studio_conflict": "原件或标记已变化，请重新载入",
     **NOTE_WRITE_FAILURES,
     "invalid_path": "请使用不含路径的笔记文件名",
     "user_rejected": "用户已拒绝，未执行",

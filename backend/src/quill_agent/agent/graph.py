@@ -26,7 +26,7 @@ from langgraph.runtime import get_runtime
 from langgraph.types import Checkpointer, Command, interrupt
 
 from quill_agent import schemas
-from quill_agent.agent import numeric_evidence, retrieval, team, tracing
+from quill_agent.agent import numeric_evidence, retrieval, studio_tools, team, tracing
 from quill_agent.agent.anchors import mark_anchors
 from quill_agent.agent.compression import (
     EXPANDED_NEIGHBOR_CHARS,
@@ -37,6 +37,7 @@ from quill_agent.agent.compression import (
 from quill_agent.agent.context_view import compact_duplicates, limit_tools, read_signature
 from quill_agent.agent.prompts import AGENT_FORCE_FINAL_INSTRUCTION, AGENT_SYSTEM
 from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
+from quill_agent.agent.reading import asks_about_marks
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
     NOTE_WRITE_FAILURES,
@@ -545,7 +546,11 @@ def _resolve_answer(
         return UNVERIFIED_REPLY, missing_refs, missing_ids
     reply = parsed.answer if _only_non_evidence_tools(tool_trace) else NO_EVIDENCE_REPLY
     # 先拒绝未登记引用，再允许对标记本身作无引文解读。正文中裸编号同样不可冒充证据。
-    if explain_marks and not tool_trace and not parsed.citations:
+    if (
+        explain_marks
+        and not parsed.citations
+        and all(item.get("name") == "read_annotations" and item.get("ok") for item in tool_trace)
+    ):
         reply = (
             UNVERIFIED_REPLY
             if re.search(r"(?i)(?<![a-z])e\s*[0-9]+", parsed.answer)
@@ -721,6 +726,7 @@ async def _think_node(
     *,
     settings: ModelSettings,
     caller: ModelCaller,
+    tools: Sequence[ToolDefinition] = TOOL_DEFINITIONS,
 ) -> AgentState:
     """节点 2：调用模型思考下一步工具调用或直接收尾回答，并推送思考流与累计用量。"""
     messages = list(state.get("messages", []))
@@ -729,9 +735,7 @@ async def _think_node(
 
     call_messages = _model_view(state)
     async with tracing.span("model") as call_step:
-        completion = await caller(
-            settings, call_messages, tools=None if force_final else TOOL_DEFINITIONS
-        )
+        completion = await caller(settings, call_messages, tools=None if force_final else tools)
         call_step.usage(completion.usage)
     usage = _merge_usage(state.get("usage"), completion.usage)
 
@@ -1093,7 +1097,8 @@ def _finalize_node(state: AgentState, step: tracing.Step | None = None) -> Agent
         registry,
         state.get("tool_trace", []),
         notes=state.get("team_notes", "[]") if state.get("team_report") else None,
-        explain_marks=state.get("explain_marks", False),
+        explain_marks=state.get("explain_marks", False)
+        or bool(state.get("tool_trace") and asks_about_marks(state.get("question", ""))),
         step=step,
     )
     return {
@@ -1152,7 +1157,8 @@ def build_research_graph(
         return await _collaborate_node(state, tool_ctx=tool_ctx, settings=settings, caller=caller)
 
     async def think(state: AgentState) -> AgentState:
-        return await _think_node(state, settings=settings, caller=caller)
+        tools = TOOL_DEFINITIONS + studio_tools.definitions(tool_ctx.reading)
+        return await _think_node(state, settings=settings, caller=caller, tools=tools)
 
     async def run_tools(state: AgentState) -> AgentState:
         return await _run_tools_node(state, tool_ctx=tool_ctx)

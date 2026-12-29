@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from quill_agent import schemas
 from quill_agent.db.models import File, PaperLayer
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.markdown_source import is_markdown
 from quill_agent.pdf_io import verified_hash
 from quill_agent.studio import source, store
 from quill_agent.studio.types import Annotation, Notes
@@ -58,6 +59,18 @@ _CREATE = re.compile(
 )
 
 
+def asks_about_marks(question: str) -> bool:
+    """模型自行取回标记后，仍仅允许对标记本身作无论文引文的解读。"""
+    return bool(
+        _EXPLAIN.fullmatch(question.strip())
+        or re.fullmatch(
+            r"(?:请|帮我)?(?:看看|解释|对比|比较|解读)(?:一下)?(?:[左右上下][边侧方])?"
+            r"(?:[这那])?(?:[一二两三几0-9]+)?(?:笔|处圈画|个圈|个框|条线)[。？?]*",
+            question.strip(),
+        )
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     """只在本轮内存中保留模型所需的投影。"""
@@ -71,6 +84,7 @@ class Snapshot:
     notes_version: int | None
     truncated: bool
     page: int | None = None
+    pdf: bool = True
 
     @property
     def stamp(self) -> str:
@@ -205,6 +219,7 @@ async def capture(db: AsyncSession, project_id: str, form: schemas.StreamTurn) -
             notes_version=view.notes_version,
             truncated=False,
             page=view.page,
+            pdf=not is_markdown(file.name),
         )
     notes, digest, version = await _read_notes(db, file, view)
     payload, count, clipped = _project(file.id, notes, view)

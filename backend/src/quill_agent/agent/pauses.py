@@ -188,6 +188,9 @@ async def save(
     messages = step.get("messages", [])
     cut = max((i + 1 for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
     step["messages"] = _MESSAGES.validate_python(messages[cut:], strict=True)
+    for msg in step["messages"]:
+        if msg.get("role") == "tool" and msg.get("name") == "read_annotations":
+            msg["content"] = "标记资料仅本轮可用，请按需重新读取。"
     if "tool_trace" in step:
         step["tool_trace"] = [
             {
