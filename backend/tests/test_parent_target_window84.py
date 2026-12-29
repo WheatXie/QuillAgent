@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
+from collections.abc import Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import eval.parent_target_window84_run as window84
+import eval.parent_target_window84_snapshot as snapshot84
 import pytest
 from eval.parent_target_window84_snapshot import _validate_group, recompute_snapshot
 
@@ -61,6 +64,113 @@ def _eligible_group_snapshot(tmp_path: Path) -> dict[str, Any]:
         expected_eligible_questions=1,
         expected_groups=52,
     )
+
+
+def _registration_groups(
+    paper_ids: tuple[str, ...], *, prefix: str, size: int
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Calculate the registered SHA256 partition without the production helper."""
+    keyed = sorted(
+        (
+            hashlib.sha256(prefix.encode("utf-8") + b"\0" + paper_id.encode("utf-8")).hexdigest(),
+            paper_id,
+        )
+        for paper_id in paper_ids
+    )
+    groups = []
+    for start in range(0, len(keyed), size):
+        rows = keyed[start : start + size]
+        group_id = hashlib.sha256("".join(key for key, _ in rows).encode("ascii")).hexdigest()[:16]
+        groups.append((group_id, tuple(paper_id for _, paper_id in rows)))
+    return tuple(groups)
+
+
+def test_fixed_groups_match_window83_registration_and_bootstrap_order(  # noqa: PLR0915
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Window 84 uses the frozen test prefix and preserves its exact group order."""
+    papers = _synthetic_papers()
+    base = window84.load_window83_registration()
+    selection = base["selection"]
+    task = base["task"]
+    budget = task["budget_vector"]
+    expected_prefix = "folio-83-qasper-test-v0.3-paper-groups-20261229"
+    assert selection["grouping_prefix"] == expected_prefix
+    assert selection["group_count"] == 52
+    assert selection["papers_per_group"] == 8
+    assert selection["group_key"] == (
+        "SHA256(UTF8(grouping_prefix) || NUL || UTF8(paper_id)); "
+        "sort by lowercase hex digest ascending, then take consecutive groups of eight."
+    )
+    assert selection["opaque_group_id"] == (
+        "first 16 lowercase hex characters of SHA256(concatenated sorted paper-key digests); "
+        "do not emit paper IDs or paper titles."
+    )
+    assert expected_prefix == window84.window83.GROUPING_PREFIX
+    assert window84.GROUP_SIZE == 8 == selection["papers_per_group"]
+    assert window84.EXPECTED_GROUPS == 52 == selection["group_count"]
+    assert window84.CONTEXT_TOKEN_BUDGET == 1500 == budget["context_token_budget"]
+    assert window84.TOP_N == 50 == budget["top_n_per_call"]
+    assert window84.parent_run.TOKEN_BUDGET == window84.CONTEXT_TOKEN_BUDGET
+    assert window84.parent_run.TOP_N == window84.TOP_N
+    assert window84.ARM_TARGETS == (("A", 1000), ("B", 1800))
+    assert task["arms"][0]["parent_target_chars"] == window84.ARM_TARGETS[0][1]
+    assert task["arms"][1]["parent_target_chars"] == window84.ARM_TARGETS[1][1]
+    assert task["arms"][2]["parent_target_chars"] == window84.ARM_TARGETS[1][1]
+    assert window84.MAX_WALL_SECONDS == 300
+    assert base["decision_and_cost"]["a_vs_b_cost_caps"]["total_wall_clock_seconds"] == (
+        window84.MAX_WALL_SECONDS
+    )
+    assert window84.window83.BOOTSTRAP_ITERATIONS == 10_000
+    assert window84.window83.BOOTSTRAP_SEED == 830_084
+
+    expected = _registration_groups(tuple(papers), prefix=expected_prefix, size=8)
+    first_group_maps = [
+        window84.build_paper_reading_map(paper_id, papers[paper_id]) for paper_id in expected[0][1]
+    ]
+    bm25 = window84.parent_run._make_arm_index(first_group_maps, 1000).index
+    assert (bm25.k1, bm25.b) == (1.5, 0.75)
+    deadline = time.monotonic() + 300
+    fixed_groups, _cases, _rows, _prepared = window84._prepare_cases(
+        papers,
+        expected_questions=2,
+        expected_papers=416,
+        expected_eligible_questions=1,
+        expected_groups=52,
+        expected_exclusions=None,
+        deadline_mono=deadline,
+    )
+    assert tuple((group.group_id, group.paper_ids) for group in fixed_groups) == expected
+
+    bootstrap_order: list[tuple[int, ...]] = []
+    original_bootstrap = snapshot84.paired_group_bootstrap
+
+    def capture_bootstrap(
+        groups: Sequence[window84.window83.PairedGroupCounts],
+    ) -> window84.window83.BootstrapSummary:
+        bootstrap_order.append(tuple(group.eligible for group in groups))
+        return original_bootstrap(groups)
+
+    monkeypatch.setattr(snapshot84, "paired_group_bootstrap", capture_bootstrap)
+    snapshot = window84.execute_dataset(
+        papers,
+        archive_path=tmp_path / "fixed-group-order.json",
+        run_mode="synthetic_fixture",
+        started_mono=deadline - 300,
+        deadline_mono=deadline,
+        expected_papers=416,
+        expected_questions=2,
+        expected_eligible_questions=1,
+        expected_groups=52,
+    )
+    assert tuple(group["group_id"] for group in snapshot["groups"]) == tuple(
+        group_id for group_id, _paper_ids in expected
+    )
+    expected_bootstrap_order = tuple(
+        int("synthetic-paper-000" in paper_ids) for _group_id, paper_ids in expected
+    )
+    assert bootstrap_order
+    assert all(order == expected_bootstrap_order for order in bootstrap_order)
 
 
 def test_runner_keeps_only_group_aggregates_and_retrieves_shared_b_candidates_once(  # noqa: PLR0915

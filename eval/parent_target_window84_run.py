@@ -401,7 +401,9 @@ def _prepare_cases(
 ]:
     if expected_papers is not None and len(papers) != expected_papers:
         raise Run84Error("paper_count_mismatch")
-    groups = assign_fixed_groups(tuple(papers), group_size=GROUP_SIZE)
+    groups = assign_fixed_groups(
+        tuple(papers), prefix=window83.GROUPING_PREFIX, group_size=GROUP_SIZE
+    )
     if (expected_groups is not None and len(groups) != expected_groups) or any(
         len(group.paper_ids) != GROUP_SIZE for group in groups
     ):
