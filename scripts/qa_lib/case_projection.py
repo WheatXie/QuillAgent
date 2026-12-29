@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
 
+from qa_lib import metrics_history, metrics_operations, metrics_performance
 from qa_lib.attribution import Row, require
 
 # attribution 为只含 scripts/ 的启动环境定位仓库根目录。
@@ -61,6 +62,27 @@ class Adapter:
     capable: bool = True
 
 
+_SCALARS = {
+    **metrics_history.SCALARS,
+    **metrics_operations.SCALARS,
+    **metrics_performance.SCALARS,
+}
+
+
+def v1_measurements(dataset: str, measurements: Row) -> list[str]:
+    """先校验全部读数，只将已登记的新增键排除在旧题次指纹之外。"""
+    for key, n in measurements.items():
+        require(type(n) in (int, float) and math.isfinite(n))
+        if key in _MEASUREMENTS:
+            require(n >= 0 and (key != "ndcg_at_10" or n <= 1))
+        else:
+            require((dataset, key) in _SCALARS)
+            bounds = _SCALARS[dataset, key]
+            require(not bounds.integer or type(n) is int)
+            require(bounds.lower <= n <= bounds.upper)
+    return sorted(measurements.keys() & _MEASUREMENTS)
+
+
 def _trial(group: Group, item: Row) -> tuple[Row, Row]:
     require(item.keys() <= {"task_id", "attempt", "status", "failure", "measurements", "reason"})
     task = item["task_id"]
@@ -71,11 +93,7 @@ def _trial(group: Group, item: Row) -> tuple[Row, Row]:
         status, reason = "skipped", "unknown_judgment"
     require(reason is None or (status in UNSCORED and reason in _REASONS))
     measurements = item.get("measurements", {})
-    require(measurements.keys() <= _MEASUREMENTS)
-    require(
-        all(type(n) in (int, float) and math.isfinite(n) and n >= 0 for n in measurements.values())
-    )
-    require(measurements.get("ndcg_at_10", 0) <= 1)
+    v1_measurements(group.dataset, measurements)
     row: Row = {
         "task_id": task,
         "attempt": item.get("attempt", 1),

@@ -354,6 +354,8 @@ class AnswerQuestionScore:
     locator_page_total: int
     locator_line_hits: int
     locator_line_total: int
+    hit_ranks: tuple[int, ...]
+    ideal_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -1064,6 +1066,8 @@ def _score_answer_question(
         locator_page_total=page_total,
         locator_line_hits=line_hits,
         locator_line_total=line_total,
+        hit_ranks=tuple(rank for rank, rel in ranked_relevance if rel),
+        ideal_count=ideal_k,
     )
 
 
@@ -1794,7 +1798,19 @@ def load_truncated_artifact(path: Path) -> TruncatedArtifact:
     )
 
 
-def scored_artifact_to_dict(artifact: ScoredArtifact) -> dict[str, object]:
+def _hit_mask(ranks: tuple[int, ...]) -> int:
+    """QA 仅保留固定原榜各位是否命中，重复块不能重复计分。"""
+    mask = 0
+    for rank in ranks:
+        if not 1 <= rank <= DEFAULT_TOP_N or mask.bit_length() >= rank:
+            raise ValueError("invalid_rank")
+        mask |= 1 << (rank - 1)
+    return mask
+
+
+def scored_artifact_to_dict(
+    artifact: ScoredArtifact, *, include_ranks: bool = False
+) -> dict[str, object]:
     """将阶段 4 打分结果转为可序列化字典。"""
     return {
         "schema_version": 1,
@@ -1814,6 +1830,11 @@ def scored_artifact_to_dict(artifact: ScoredArtifact) -> dict[str, object]:
                 "ndcg": q.ndcg,
                 "evidence_density": q.evidence_density,
                 "first_hit_rank": q.first_hit_rank,
+                **(
+                    {"hit_mask": _hit_mask(q.hit_ranks), "ideal_count": q.ideal_count}
+                    if include_ranks
+                    else {}
+                ),
                 "hit_evidence_ids": list(q.hit_evidence_ids),
                 "matched_set_index": q.matched_set_index,
                 "badcase_bucket": q.badcase_bucket,
@@ -2065,7 +2086,10 @@ def run_pipeline(
                     **input_fingerprints(dataset_path, runs_dir),
                     "parent_target_chars": PARENT_TARGET_CHARS,
                     "strategies": {
-                        key: scored_artifact_to_dict(value) for key, value in results.items()
+                        key: scored_artifact_to_dict(
+                            value, include_ranks=key == "D" and value.top_n == DEFAULT_TOP_N
+                        )
+                        for key, value in results.items()
                     },
                 }
             )
