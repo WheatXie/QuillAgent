@@ -1429,10 +1429,28 @@
 }
 
 .verifyBox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 6px 8px;
   padding: 6px 10px;
   border-radius: 10px;
   font-size: var(--text-xs);
+}
+
+.verifyBox > .verifyIcon {
+  margin-top: 1px;
+}
+
+.verifyBox > .verifyBody {
+  padding-block: 0;
+}
+
+.verifyBox > button {
+  grid-column: 2;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .missingModelText,

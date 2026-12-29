@@ -2339,12 +2339,9 @@ function pendingVerification(
     cancelState: "idle",
     cancelMessage: undefined,
     marks: undefined,
-    publicTools:
-      notice.reason === "detached"
-        ? current.publicTools.filter(
-            (call) => call.status !== "running" && call.status !== "approved_pending",
-          )
-        : settlePublicToolCalls(current.publicTools, "stopped"),
+    publicTools: current.publicTools.filter(
+      (call) => call.status !== "running" && call.status !== "approved_pending",
+    ),
     approvals: current.approvals.map((item) =>
       item.status === "pending"
         ? {
@@ -2992,13 +2989,17 @@ export function AiChat({
   );
   const suffix = preview ? "（演示）" : "";
 
-  function finish(active: ActiveStream, status: "done" | "error" | "stopped", message?: string) {
+  function finish(
+    active: ActiveStream,
+    status: "done" | "error" | "stopped" | "pending_verify",
+    message?: string,
+  ) {
     if (streamRef.current !== active) return;
     streamRef.current = null;
     setStream(null);
     if (status === "done") announce(`回答已完成${suffix}`);
     else if (status === "error") announce(message ? `回答失败，${message}` : "回答失败");
-    else announce("回答已停止");
+    else if (status === "stopped") announce("回答已停止");
 
     window.setTimeout(() => {
       const targetId =
@@ -3201,7 +3202,7 @@ export function AiChat({
           if (latest?.runSessionId && latest.runId && latest.steering.entries.length > 0) {
             syncSteering(latest.runSessionId, latest.runId);
           }
-          finish(active, "stopped");
+          finish(active, "pending_verify");
           return;
         } else if (event.type === "run_stopped") {
           const latest = findReply(active);
