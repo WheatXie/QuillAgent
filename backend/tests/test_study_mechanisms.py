@@ -1,6 +1,7 @@
 """Answer-free counter projections for three dormant mechanism observations."""
 
 from scripts.study_evidence import EXPERIMENTS, OBSERVATIONS
+from scripts.study_mechanisms import _redirect_stage
 
 
 def _mark_report(*, displayed: int, false_offers: int) -> dict:
@@ -151,7 +152,51 @@ def test_dormant_study_mechanisms_are_numeric_and_never_claim_approval() -> None
         "comparison": {"same_input": 1, "same_outputs": 1},
     }
 
-    keys = ("marks144-94ec071", "shapes149-3e009d1", "harness147-d246c9b")
+    keys = (
+        "marks144-94ec071",
+        "shapes149-3e009d1",
+        "harness147-d246c9b",
+        "redirect152-fedf2e8",
+        "catalog159-c0214e2",
+    )
     assert all(key in OBSERVATIONS and key not in EXPERIMENTS for key in keys)
     assert all(_numeric_tree(result) for result in (reading, shaped, harness_result))
     assert "0/4 → 4/4" in shapes.view(shaped)["readings"][0]["value"]
+
+
+def test_redirect_stage_counts_target_satisfaction_and_unchanged_layer() -> None:
+    """Count the target and control paths without exposing any input content."""
+    result = _redirect_stage(
+        [
+            {
+                "expect_offer": True,
+                "offers": 1,
+                "offered_after": [True],
+                "finding": "targeted_preview_declined",
+                "layer_unchanged": True,
+                "steering": ["entry-a", "entry-b"],
+                "recorded_calls_only": True,
+            },
+            {
+                "expect_offer": False,
+                "offers": 0,
+                "offered_after": [False],
+                "finding": "no_proposal",
+                "layer_unchanged": True,
+                "steering": ["entry-a", "entry-b"],
+                "recorded_calls_only": True,
+            },
+        ],
+        expected_targets=1,
+    )
+    assert result == {
+        "rows": 2,
+        "targets": 1,
+        "satisfied": 1,
+        "controls": 1,
+        "false_offers": 0,
+        "declined": 1,
+        "declined_unchanged": 1,
+        "appended_rows": 2,
+    }
+    assert _numeric_tree(result)

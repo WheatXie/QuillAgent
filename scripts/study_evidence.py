@@ -11,10 +11,22 @@ from typing import Any, NamedTuple
 Record = dict[str, Any]
 DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
 if __package__:
-    from scripts.study_mechanisms import _harness147, _marks144, _shapes149
+    from scripts.study_mechanisms import (
+        _catalog159_163,
+        _harness147,
+        _marks144,
+        _redirect152,
+        _shapes149,
+    )
     from scripts.study_runtime import project as _runtime_counts
 else:
-    from study_mechanisms import _harness147, _marks144, _shapes149
+    from study_mechanisms import (
+        _catalog159_163,
+        _harness147,
+        _marks144,
+        _redirect152,
+        _shapes149,
+    )
     from study_runtime import project as _runtime_counts
 
 
@@ -1477,6 +1489,104 @@ OBSERVATIONS = {
                 {"": "两次运行输入 / 输出一致"},
                 "{comparison[same_input]} / {comparison[same_outputs]}",
                 "同一合成输入",
+            ),
+        ),
+    ),
+    "redirect152-fedf2e8": Experiment(
+        "steering-redirect-observation",
+        "backend",
+        "#152",
+        "mechanism_observation",
+        "local_execution",
+        "append_scope_and_preview_counts",
+        (
+            "redirect152-fedf2e8/narrow.json",
+            "redirect152-fedf2e8/after.json",
+            "redirect152-fedf2e8/extra.json",
+        ),
+        _redirect152,
+        _table(
+            "追加指令范围与预演",
+            "收到追加指令后核对预演是否按要求只预览另一处，补充记录单列。",
+            (
+                {"": "收到追加指令进入追踪"},
+                "{paired[appended_rows]}/{paired[rows]}",
+                "后续记录逐行核对",
+            ),
+            (
+                {"": "按要求只预览另一处"},
+                "{paired[satisfied_before]}/{paired[targets]} → {paired[satisfied_after]}/{paired[targets]}",
+                "同一组六项目标",
+            ),
+            (
+                {"": "不应改图却出现预览"},
+                "{paired[false_offers_before]}/{paired[controls]} → {paired[false_offers_after]}/{paired[controls]}",
+                "前后对照",
+            ),
+            (
+                {"": "拒绝后保持原层"},
+                "{paired[declined_layer_unchanged]}/{paired[declined_after]}",
+                "后续六项目标",
+            ),
+            (
+                {"": "补充目标按要求预演"},
+                "{extra[satisfied]}/{extra[targets]}",
+                "单列读数",
+            ),
+            (
+                {"": "补充组不应改图却出现预览"},
+                "{extra[false_offers]}/{extra[controls]}",
+                "单列读数",
+            ),
+        ),
+    ),
+    "catalog159-c0214e2": Experiment(
+        "tool-catalog-receipts-and-readonly-selection",
+        "backend",
+        "#159 / #163",
+        "mechanism_observation",
+        "local_execution",
+        "catalog_receipts_and_readonly_selection",
+        (
+            "catalog159-c0214e2/summary.json",
+            "catalog159-c0214e2/routes.json",
+            "catalog163-aac9184/observation.json",
+            "catalog163-aac9184/result.json",
+            "catalog163-aac9184/start.json",
+        ),
+        _catalog159_163,
+        _table(
+            "工具目录回执与只读选择",
+            "目录核对与独立只读选择分开列示。合成选择不代表答复质量。",
+            (
+                {"": "主请求次数"},
+                "{catalog[primary_calls_before]} → {catalog[primary_calls_after]}",
+                "四轮记录",
+            ),
+            (
+                {"": "目录回执次数"},
+                "{catalog[receipts_before]} → {catalog[receipts_after]}",
+                "与主请求数分列",
+            ),
+            (
+                {"": "主模型列表与历史导出一致"},
+                "{catalog[wire_history_export_matches]}",
+                "逐条一致的请求",
+            ),
+            (
+                {"": "另有内部规划请求"},
+                "{catalog[internal_planning_requests]}",
+                "不并入主请求数",
+            ),
+            (
+                {"": "只读追加后的工具项"},
+                "{catalog[readonly_tools_before]} → {catalog[readonly_tools_after]}",
+                "只读路由",
+            ),
+            (
+                {"": "独立真实模型只读选择"},
+                "{separate_readonly_selection[matched]}/{separate_readonly_selection[calls]}",
+                "执行 {separate_readonly_selection[executed]}，候选 {separate_readonly_selection[candidate_count]}，不评价答复质量",
             ),
         ),
     ),
