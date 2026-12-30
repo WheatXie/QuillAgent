@@ -48,7 +48,7 @@ PRIVATE = re.compile(
     r"(?:用户原文|原始回答|批注原文|逐题回答|原始日志|原文|题目|回答|answer|question|prompt)\s*:)"
 )
 FRONTEND = re.compile(
-    r"前端实现|前端组件|界面布局|页面布局|视觉设计|界面设计|点击按钮|点击右上|"
+    r"前端实现|前端组件|前端\s*\d+\s*项|界面布局|页面布局|视觉设计|界面设计|点击按钮|点击右上|"
     r"\b(?:frontend|css|jsx|tsx|react|vue|tailwind|dom|webkit|canvas|openui)\b",
     re.I,
 )
