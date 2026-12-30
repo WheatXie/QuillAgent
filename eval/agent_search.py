@@ -5,7 +5,8 @@ import hashlib
 import json
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from eval.long_evidence09 import (
 )
 from eval.long_evidence09_protocol import EvidenceSpan, RetrievalWindow, make_windows
 from eval.rag_encode import Encoder
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quill_agent.agent.tools import EvidenceRegistry, ToolContext, execute_tool
 from quill_agent.db.base import Base
@@ -233,23 +234,14 @@ async def _search_one(
     return out.search_route, list(wids)
 
 
-async def run_experiment(library: Path, model_dir: Path) -> dict[str, Any]:
-    """固定题目与候选预算，同一条查询仅执行一次。"""
-    spec, reg, cases = _load_and_verify()
-    metadata, _ = _load_manifest(DATA_DIR)
-    paper_ids = sorted({p for item in cases for p in item["paper_group_ids"]})
-    pages, hashes, _ = _extract_pages(paper_ids, metadata, library)
-    if len(paper_ids) != 12 or not all(
-        metadata[k]["source_pdf"]["normalized_text_sha256"] == v for k, v in hashes.items()
-    ):
-        raise ValueError("corpus")
-    page_texts = {(p.paper_id, p.page): p.text for p in pages}
-    windows = list(make_windows(pages))
-    targets = _targets(cases, page_texts, reg)
+@asynccontextmanager
+async def _offline_index(
+    paper_ids: Sequence[str],
+    windows: Sequence[RetrievalWindow],
+    model_dir: Path,
+) -> AsyncIterator[tuple[async_sessionmaker[AsyncSession], PgHybridRetriever]]:
     encoder = Encoder(model_dir)
     vectors: Any = _encode_without_progress(encoder, [w.text for w in windows], "passage: ")
-    win_map = {w.window_id: w for w in windows}
-    tok_map = {w.window_id: estimate_tokens(w.text) for w in windows}
     engine = build_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as conn:
@@ -267,6 +259,27 @@ async def run_experiment(library: Path, model_dir: Path) -> dict[str, Any]:
         retriever = PgHybridRetriever(
             embed_fn=_embed, embedding_model_id=MODEL_ID, rerank_fn=_no_rerank
         )
+        yield session_factory, retriever
+    finally:
+        await engine.dispose()
+
+
+async def run_experiment(library: Path, model_dir: Path) -> dict[str, Any]:
+    """固定题目与候选预算，同一条查询仅执行一次。"""
+    spec, reg, cases = _load_and_verify()
+    metadata, _ = _load_manifest(DATA_DIR)
+    paper_ids = sorted({p for item in cases for p in item["paper_group_ids"]})
+    pages, hashes, _ = _extract_pages(paper_ids, metadata, library)
+    if len(paper_ids) != 12 or not all(
+        metadata[k]["source_pdf"]["normalized_text_sha256"] == v for k, v in hashes.items()
+    ):
+        raise ValueError("corpus")
+    page_texts = {(p.paper_id, p.page): p.text for p in pages}
+    windows = list(make_windows(pages))
+    targets = _targets(cases, page_texts, reg)
+    win_map = {w.window_id: w for w in windows}
+    tok_map = {w.window_id: estimate_tokens(w.text) for w in windows}
+    async with _offline_index(paper_ids, windows, model_dir) as (session_factory, retriever):
         cache: dict[tuple[str, str, int], tuple[str, list[str]]] = {}
         rows: list[dict[str, Any]] = []
         with tempfile.TemporaryDirectory() as tmp:
@@ -324,8 +337,6 @@ async def run_experiment(library: Path, model_dir: Path) -> dict[str, Any]:
             "papers": len(paper_ids),
             "rows": rows,
         }
-    finally:
-        await engine.dispose()
 
 
 def main(argv: Sequence[str] | None = None) -> None:

@@ -9,14 +9,10 @@ from pathlib import Path
 from typing import Any
 
 import eval.agent_search as e
-from eval.long_evidence09 import _encode_without_progress, _hard_time_limits
+from eval.long_evidence09 import _hard_time_limits
 from eval.long_evidence09_protocol import RetrievalWindow
-from eval.rag_encode import Encoder
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from quill_agent.db.base import Base
-from quill_agent.db.engine import build_engine
-from quill_agent.retrieval.hybrid import PgHybridRetriever, SearchRequest, _truncate_to_budget
+from quill_agent.retrieval.hybrid import SearchRequest, _truncate_to_budget
 
 DATASET_PATH = e.EVAL_DIR / "datasets" / "agent-search-long.v1.json"
 GOLD_PATH = e.EVAL_DIR / "registrations" / "agent-search-long.v1.json"
@@ -121,43 +117,25 @@ async def run_experiment(library: Path, model_dir: Path) -> dict[str, Any]:
     """在内存库中执行全部子查询，检索完成后按十三档预算与条数统计命中。"""
     sources, questions, gold = _load_and_verify()
     paper_ids, total_pages, windows = _build_windows(sources, library, gold)
-    encoder = Encoder(model_dir)
-    vectors: Any = _encode_without_progress(encoder, [w.text for w in windows], "passage: ")
     win_map = {w.window_id: w for w in windows}
-    engine = build_engine("sqlite+aiosqlite:///:memory:")
     candidates_by_q: dict[str, list[list[Any]]] = {}
     calls = 0
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        session_factory = async_sessionmaker(engine, expire_on_commit=False)
-        await e._populate_db(session_factory, paper_ids, windows, vectors.tolist())
-
-        async def _embed(texts: Sequence[str]) -> list[list[float]]:
-            batch: Any = _encode_without_progress(encoder, list(texts), "query: ")
-            return batch.tolist()
-
-        async def _no_rerank(_query: str, _docs: Sequence[str], _top_n: int) -> list[Any]:
-            return []
-
-        retriever = PgHybridRetriever(
-            embed_fn=_embed, embedding_model_id=e.MODEL_ID, rerank_fn=_no_rerank
-        )
-        async with session_factory() as session:
-            for q in questions:
-                part_candidates: list[list[Any]] = []
-                for part in q["parts"]:
-                    req = SearchRequest(
-                        project_id=e.PROJECT_ID, query=part["query"], file_ids=(part["paper"],)
-                    )
-                    res = await retriever.search(session, req)
-                    if not res.candidates:
-                        raise ValueError(f"no candidates for {q['id']} ({part['paper']})")
-                    part_candidates.append(list(res.candidates))
-                    calls += 1
-                candidates_by_q[q["id"]] = part_candidates
-    finally:
-        await engine.dispose()
+    async with (
+        e._offline_index(paper_ids, windows, model_dir) as (session_factory, retriever),
+        session_factory() as session,
+    ):
+        for q in questions:
+            part_candidates: list[list[Any]] = []
+            for part in q["parts"]:
+                req = SearchRequest(
+                    project_id=e.PROJECT_ID, query=part["query"], file_ids=(part["paper"],)
+                )
+                res = await retriever.search(session, req)
+                if not res.candidates:
+                    raise ValueError(f"no candidates for {q['id']} ({part['paper']})")
+                part_candidates.append(list(res.candidates))
+                calls += 1
+            candidates_by_q[q["id"]] = part_candidates
 
     rows: list[dict[str, Any]] = []
     for q, g in zip(questions, gold, strict=True):
