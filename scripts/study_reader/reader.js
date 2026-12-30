@@ -2598,13 +2598,14 @@
       if (!art || !art.el) continue;
       if (art.el.querySelector(":scope > .print-article-header")) continue;
 
-      var existingH1 = art.el.querySelector("h1");
-      var sameTitleH1 = existingH1 && normalizeText(existingH1.textContent) === normalizeText(art.title);
+      var firstHeading = art.el.querySelector("h1, h2");
+      var sameTitleHeading = firstHeading && normalizeText(firstHeading.textContent) === normalizeText(art.title);
+      if (sameTitleHeading) firstHeading.classList.add("legacy-dup-title");
 
       var headerChildren = [
         el("p", { className: "print-article-meta", text: "归档专题 · " + art.group })
       ];
-      if (!sameTitleH1) {
+      if (!sameTitleHeading) {
         headerChildren.push(el("h2", { className: "print-article-title", text: art.title }));
       }
       var headerBox = el("div", { className: "print-article-header", "aria-hidden": "true" }, headerChildren);
