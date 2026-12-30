@@ -330,13 +330,10 @@ _COMPUTE_FAILURES = {
 def _summarize_tool_result(name: str, out: ToolOutput) -> str:
     """为工具执行结果生成前端与轨迹展示用的简短中文摘要。"""
     if not out.ok:
-        detail = ""
         if out.error == "semantic_unavailable":
-            detail = "语义检索不可用，可改用 keyword 检索"
-        elif name == "write_note" and out.error and out.error in NOTE_WRITE_FAILURES:
-            detail = NOTE_WRITE_FAILURES[out.error].partition("。")[0]
-        if detail:
-            return detail
+            return "语义检索不可用，可改用 keyword 检索"
+        if name == "write_note" and out.error and out.error in NOTE_WRITE_FAILURES:
+            return NOTE_WRITE_FAILURES[out.error].partition("。")[0]
         return (
             _COMPUTE_FAILURES.get(out.error or "", "执行失败")
             if name == "run_python"
@@ -1231,6 +1228,11 @@ async def _execute_single_decision(
             "ok": out.ok,
             "summary": summary,
             "output": out.content[:TOOL_OUTPUT_PREVIEW_LIMIT],
+            **(
+                {"search_route": out.search_route}
+                if name == "search_project" and out.ok and out.search_route
+                else {}
+            ),
             "locations": [
                 {
                     "evidence_id": eid,

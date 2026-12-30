@@ -527,26 +527,13 @@ async def _seed_indexed_mine(env: _ToolEnv, f_mine: str, f_other: str) -> None:
 
 
 @pytest.mark.parametrize("bad_mode", ["bogus", None, ["hybrid"]])
-def test_search_project_rejects_invalid_mode(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    bad_mode: object,
-) -> None:
-    """非法 mode（含 None 与列表）应返回 invalid_arguments 且不登记证据。"""
-    env = _setup_tool_env(tmp_path, monkeypatch)
-
-    async def scenario() -> None:
-        try:
-            reg = EvidenceRegistry()
-            out = await execute_tool(
-                "search_project", {"query": "A100", "mode": bad_mode}, _build_ctx(env), reg
-            )
-            assert out.ok is False and out.error == "invalid_arguments"
-            assert out.evidence_ids == () and reg.resolve_citations(["E1"]) == ([], ["E1"])
-        finally:
-            await env.engine.dispose()
-
-    asyncio.run(scenario())
+def test_search_project_rejects_invalid_mode(bad_mode: object) -> None:
+    """非法 mode（含 None 与列表）应在访问数据库前返回 invalid_arguments 且不登记证据。"""
+    ctx = ToolContext(project_id="p-offline", session_factory=async_sessionmaker())
+    reg = EvidenceRegistry()
+    out = asyncio.run(execute_tool("search_project", {"query": "A100", "mode": bad_mode}, ctx, reg))
+    assert out.ok is False and out.error == "invalid_arguments"
+    assert out.evidence_ids == () and reg.resolve_citations(["E1"]) == ([], ["E1"])
 
 
 def test_search_project_unindexed_modes_and_scope_guards(

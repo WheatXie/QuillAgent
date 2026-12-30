@@ -471,68 +471,38 @@ def test_multihop_cross_paper_retrieval(
 
 
 def _semantic_fallback_replay_model() -> _ScriptedModel:
-    """机制回放脚本：读取工具回执确认 semantic 无证据后改用 keyword，再引用唯一 E1。"""
+    """机制回放脚本：semantic 无证据后改用 keyword，并在第二次工具回执后引用 E1。"""
 
-    def retry_with_keyword(
-        messages: Sequence[ToolChatMessage],
-        _tools: Sequence[ToolDefinition] | None,
-    ) -> ToolCompletion:
-        tool_msg = next((m.get("content") or "") for m in reversed(messages) if m["role"] == "tool")
-        assert "[E1]" not in tool_msg and "keyword" in tool_msg and "语义不可用" in tool_msg
+    def search_step(call_id: str, mode: str) -> ToolCompletion:
+        args = json.dumps({"query": "FlashAttention SRAM speedup", "mode": mode, "top_k": 1})
         return ToolCompletion(
             text="",
-            reasoning="语义路无可用候选，按回执改用 keyword 检索原文",
-            tool_calls=(
-                ToolCallRequest(
-                    id="c2",
-                    name="search_project",
-                    arguments=json.dumps(
-                        {"query": "FlashAttention SRAM speedup", "mode": "keyword", "top_k": 1}
-                    ),
-                ),
-            ),
-            usage=_usage(140, 25),
+            reasoning=f"以 {mode} 模式检索",
+            tool_calls=(ToolCallRequest(id=call_id, name="search_project", arguments=args),),
+            usage=_usage(100, 20),
         )
 
     def finish_with_e1(
         messages: Sequence[ToolChatMessage],
         _tools: Sequence[ToolDefinition] | None,
     ) -> ToolCompletion:
-        tool_msg = next((m.get("content") or "") for m in reversed(messages) if m["role"] == "tool")
-        assert tool_msg.startswith("[E1]")
+        first, second = [m.get("content") or "" for m in messages if m["role"] == "tool"]
+        assert "[E1]" not in first and "keyword" in first and "语义不可用" in first
+        assert second.startswith("[E1]")
+        payload = {
+            "answer": "FlashAttention 在 SRAM 中分块实现 3.2x 加速 [E1]。",
+            "citations": ["E1"],
+            "evidence_insufficient": False,
+        }
         return ToolCompletion(
-            text=json.dumps(
-                {
-                    "answer": "FlashAttention 在 SRAM 中分块实现 3.2x 加速 [E1]。",
-                    "citations": ["E1"],
-                    "evidence_insufficient": False,
-                },
-                ensure_ascii=False,
-            ),
+            text=json.dumps(payload, ensure_ascii=False),
             reasoning="已命中唯一证据 E1，结束回答",
             tool_calls=(),
             usage=_usage(180, 35),
         )
 
     return _ScriptedModel(
-        [
-            ToolCompletion(
-                text="",
-                reasoning="先以 semantic 模式检索 FlashAttention SRAM 加速",
-                tool_calls=(
-                    ToolCallRequest(
-                        id="c1",
-                        name="search_project",
-                        arguments=json.dumps(
-                            {"query": "FlashAttention SRAM speedup", "mode": "semantic", "top_k": 1}
-                        ),
-                    ),
-                ),
-                usage=_usage(100, 20),
-            ),
-            retry_with_keyword,
-            finish_with_e1,
-        ]
+        [search_step("c1", "semantic"), search_step("c2", "keyword"), finish_with_e1]
     )
 
 
