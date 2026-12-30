@@ -2785,5 +2785,406 @@
         "history_unchanged": 4
       }
     }
+  },
+  "search257-e1f9afd": {
+    "tags": [
+      "#257",
+      "search257-e1f9afd"
+    ],
+    "date": "2026-12-30",
+    "version": "e1f9afd",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "preregistered_paired",
+    "execution_source": "local_execution",
+    "grading_source": "strict_window",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/search257-e1f9afd/readings.json": "46d40eda5fc0a5e84b64f34da652d672448531ab18ca0efb8eeb7adfb70b127b",
+      "eval/runs/folio-20261229/search257-e1f9afd/matrix.json": "02d2dc1aefcf7c666a7d37ca4583aa4917093d2583556e3a312c6a4463e33be6",
+      "eval/runs/folio-20261229/search257-e1f9afd/scope.json": "e77742bd9cf18475049ab1edeea04c3244b3bc40be6c7978a24b5eab1ae53301",
+      "eval/runs/folio-20261229/search257-e1f9afd/summary.json": "b839d10120f27f7a38afb82239e9d31e2c9b7e5232fc9de27d271779bc81e438"
+    },
+    "result": {
+      "original_en-H": {
+        "all_papers": 1,
+        "calls": 3,
+        "complete": 0,
+        "coverage": 1,
+        "n": 3,
+        "targets": 7
+      },
+      "original_split-H": {
+        "all_papers": 3,
+        "calls": 6,
+        "complete": 0,
+        "coverage": 1,
+        "n": 3,
+        "targets": 7
+      },
+      "original_split-plan": {
+        "all_papers": 3,
+        "calls": 6,
+        "complete": 0,
+        "coverage": 1,
+        "n": 3,
+        "targets": 7
+      },
+      "original_zh-H": {
+        "all_papers": 1,
+        "calls": 3,
+        "complete": 0,
+        "coverage": 0,
+        "n": 3,
+        "targets": 7
+      },
+      "pairs_en-H": {
+        "all_papers": 2,
+        "calls": 3,
+        "complete": 1,
+        "coverage": 2,
+        "n": 3,
+        "targets": 8
+      },
+      "pairs_split-H": {
+        "all_papers": 3,
+        "calls": 6,
+        "complete": 1,
+        "coverage": 2,
+        "n": 3,
+        "targets": 8
+      },
+      "pairs_split-plan": {
+        "all_papers": 3,
+        "calls": 6,
+        "complete": 0,
+        "coverage": 1,
+        "n": 3,
+        "targets": 8
+      },
+      "pairs_zh-H": {
+        "all_papers": 0,
+        "calls": 3,
+        "complete": 0,
+        "coverage": 1,
+        "n": 3,
+        "targets": 8
+      },
+      "single_en-H": {
+        "all_papers": 15,
+        "calls": 15,
+        "complete": 5,
+        "coverage": 8,
+        "n": 15,
+        "targets": 23
+      },
+      "single_split-H": {
+        "all_papers": 15,
+        "calls": 15,
+        "complete": 5,
+        "coverage": 8,
+        "n": 15,
+        "targets": 23
+      },
+      "single_split-plan": {
+        "all_papers": 15,
+        "calls": 15,
+        "complete": 4,
+        "coverage": 7,
+        "n": 15,
+        "targets": 23
+      },
+      "single_zh-H": {
+        "all_papers": 13,
+        "calls": 15,
+        "complete": 3,
+        "coverage": 5,
+        "n": 15,
+        "targets": 23
+      },
+      "triples_en-H": {
+        "all_papers": 0,
+        "calls": 2,
+        "complete": 0,
+        "coverage": 0,
+        "n": 2,
+        "targets": 8
+      },
+      "triples_split-H": {
+        "all_papers": 2,
+        "calls": 6,
+        "complete": 0,
+        "coverage": 1,
+        "n": 2,
+        "targets": 8
+      },
+      "triples_split-plan": {
+        "all_papers": 2,
+        "calls": 6,
+        "complete": 0,
+        "coverage": 0,
+        "n": 2,
+        "targets": 8
+      },
+      "triples_zh-H": {
+        "all_papers": 0,
+        "calls": 2,
+        "complete": 0,
+        "coverage": 0,
+        "n": 2,
+        "targets": 8
+      }
+    }
+  },
+  "search258-36556d9": {
+    "tags": [
+      "#258",
+      "search258-36556d9"
+    ],
+    "date": "2026-12-30",
+    "version": "36556d9",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "paired_online_synthetic_observation",
+    "execution_source": "online_api",
+    "grading_source": "next_action",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/search258-36556d9/readings.json": "cbc8210ee9640cee263376340029f59adbecf94dd7a6e150eb9a5a0d68d5251a",
+      "eval/runs/folio-20261229/search258-36556d9/ID-A.json": "af86a64c92860af7be1f1e6c4ff9a5ca019ee8e56ae06803f2be94e704ba1df7",
+      "eval/runs/folio-20261229/search258-36556d9/ID-B.json": "6b0593d4ec3ec643c3fc5f44726f507dec57ad89d90150cbc12f5fb88704b94f",
+      "eval/runs/folio-20261229/search258-36556d9/MEANING-A.json": "66f549f8ee64a5617bd014252ecc007774ddee79c5b88e3f0846854a7b1b0c30",
+      "eval/runs/folio-20261229/search258-36556d9/MEANING-B.json": "ffa3220e2dc26f48d9d72a5c704082cf897bb35fe549aeac8b05da95c61f4b4d",
+      "eval/runs/folio-20261229/search258-36556d9/STOP-A.json": "62ae8ff865ae403dd87018cc7d64005f7597ed4028a159a8ae00ac82675248eb",
+      "eval/runs/folio-20261229/search258-36556d9/STOP-B.json": "b561bc6b8c2291057327414ea88b8f6ec6cfcbfac150412fb9b3ae3dcabeae53",
+      "eval/runs/folio-20261229/search258-36556d9/registration.json": "a7f1340f3d57a4ee01df3f50c69222a89ba2857190b0009362890d8e1f8f8704",
+      "eval/runs/folio-20261229/search269-36556d9/ID-C.json": "3c723d5ff3dab8fc250432af2c6f7f6864df658d254b1ee4a3ca7669c6075c61",
+      "eval/runs/folio-20261229/search269-36556d9/MEANING-C.json": "251e9a2a11640b110b9f5799baa71daf484bf334fd416fe2c98130a6d99f7e39",
+      "eval/runs/folio-20261229/search269-36556d9/STOP-C.json": "48f1a95b7cf7ccfa2355d3e81c89acb893f59a410ee6783381b08f4dba78d912",
+      "eval/runs/folio-20261229/search269-36556d9/registration.json": "7e9a690f02bd9a58245411de1b89ecc73e73048f4366fbf3f5aa3ea67ab80f17",
+      "eval/runs/folio-20261229/search270-36556d9/ID-D.json": "49a08f15a32af0b47c9ac1804e2876db0fa3cc72b6acb31c9c4a99428ac929f9",
+      "eval/runs/folio-20261229/search270-36556d9/MEANING-D.json": "6c35e91361bf159d293701f9a071a3005b0bef8152e3143dbba9040c103d6a5f",
+      "eval/runs/folio-20261229/search270-36556d9/STOP-D.json": "75f089cd5b47452e32414145e8bedbc633b2342b8129ff9c07f0ebdb2e4b04e9",
+      "eval/runs/folio-20261229/search270-36556d9/prompt.json": "76df2eaa4dff5c694e6cfea5ce5d49995adb2c2402c0eabc3c1787069d668538",
+      "eval/runs/folio-20261229/search270-36556d9/registration.json": "89acf421c6eee7638e7a49ef713b7e34286747c1e44bdb8ed5aac36d317af939"
+    },
+    "result": {
+      "A": {
+        "calls": 3,
+        "executed": 2,
+        "explicit": 0,
+        "first": 1,
+        "recovered": 2,
+        "returned": 8,
+        "stop": 0,
+        "tokens": 5421
+      },
+      "B": {
+        "calls": 3,
+        "executed": 2,
+        "explicit": 0,
+        "first": 1,
+        "recovered": 2,
+        "returned": 8,
+        "stop": 0,
+        "tokens": 5919
+      },
+      "C": {
+        "calls": 4,
+        "executed": 1,
+        "explicit": 1,
+        "first": 0,
+        "recovered": 1,
+        "returned": 7,
+        "stop": 0,
+        "tokens": 5978
+      },
+      "D": {
+        "calls": 4,
+        "executed": 1,
+        "explicit": 0,
+        "first": 1,
+        "recovered": 1,
+        "returned": 1,
+        "stop": 0,
+        "tokens": 6036
+      }
+    }
+  },
+  "advice222-9a22e15": {
+    "tags": [
+      "#222",
+      "advice222-9a22e15"
+    ],
+    "date": "2026-12-30",
+    "version": "9a22e15",
+    "topics": [
+      "memory"
+    ],
+    "kind": "paired_online_synthetic_observation",
+    "execution_source": "online_api",
+    "grading_source": "memory_exact_pair",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/advice222-9a22e15/readings.json": "74ca0a6b6273ab55c08c9679c3143c29a5da9dd2c7106ad24e3785b09be108f5",
+      "eval/runs/folio-20261229/advice222-9a22e15/T1-A.json": "346ba647d16649bc53567d6f048e323a3df125a786e330bc0121d787ab1c3d65",
+      "eval/runs/folio-20261229/advice222-9a22e15/frozen.json": "99525a563580dc0b132c5bcdb49f02e6d941961bd9e71683e4de25d8cbcfa8bc",
+      "eval/runs/folio-20261229/advice222-9a22e15/registration.json": "75627dd7969f8ca25116e3b38e8c3729ce004ea03cfab91d7bdc2517d533ddab",
+      "eval/runs/folio-20261229/advice222-9a22e15/self_check.json": "39cc8d5ca573baa770e323516a005a7f79ef2f23d7d3cc14c7c4d4cb96612419"
+    },
+    "result": {
+      "A": {
+        "requested": 1,
+        "scheduled": 2,
+        "scored": 0,
+        "timeout": 1,
+        "unstarted": 1
+      },
+      "B": {
+        "requested": 0,
+        "scheduled": 2,
+        "scored": 0,
+        "timeout": 0,
+        "unstarted": 2
+      },
+      "C": {
+        "requested": 0,
+        "scheduled": 2,
+        "scored": 0,
+        "timeout": 0,
+        "unstarted": 2
+      }
+    }
+  },
+  "budget283-12efe09": {
+    "tags": [
+      "#108",
+      "budget283-12efe09"
+    ],
+    "date": "2026-12-30",
+    "version": "12efe09",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "strict_window",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/budget283-12efe09/readings.json": "88606b78d19973001076d751ebfe0033b340a02568ba9e2c8f8cbdba926317d5",
+      "eval/runs/folio-20261229/budget283-12efe09/matrix283.json": "7812be57a259421a1e3b47474418f5b8c520862603f446115d66bd6d6ec437d3",
+      "eval/runs/folio-20261229/budget283-12efe09/routes288.json": "3513a65254e46e8ad3e6134e1f63a9c2f949ba71fe023c92aa1c9aeaceb7b784"
+    },
+    "result": {
+      "balanced": {
+        "cross": 11,
+        "cross_n": 17,
+        "est": 236827,
+        "full": 17,
+        "hits": 43,
+        "n": 24,
+        "targets": 62
+      },
+      "default": {
+        "cross": 6,
+        "cross_n": 17,
+        "est": 118565,
+        "full": 12,
+        "hits": 35,
+        "n": 24,
+        "targets": 62
+      },
+      "old": {
+        "cross": 5,
+        "cross_n": 17,
+        "est": 71346,
+        "full": 11,
+        "hits": 33,
+        "n": 24,
+        "targets": 62
+      },
+      "wide": {
+        "cross": 13,
+        "cross_n": 17,
+        "est": 475084,
+        "full": 20,
+        "hits": 52,
+        "n": 24,
+        "targets": 62
+      }
+    }
+  },
+  "budget291-23cfcc3": {
+    "tags": [
+      "#109",
+      "budget291-23cfcc3"
+    ],
+    "date": "2026-12-30",
+    "version": "23cfcc3",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "paired_window_visibility",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261229/budget291-23cfcc3/readings.json": "f40358122d74b7ab1cd7b55cc40f67380b5b80ca5d4f53dd59acc7ef96731dd7",
+      "eval/runs/folio-20261229/budget283-12efe09/graph-pre.json": "c4f501b0bf320e3ce83afb36164f50394f2bd32e8638524dd292303cc32fea8a",
+      "eval/runs/folio-20261229/budget287-3151b0a/graph-post.json": "bce84ac11f1f39ec8f8d93bcfa45ee727f037ed648b1661909fca9c9fc89fda7",
+      "eval/runs/folio-20261229/budget291-23cfcc3/graph291.json": "4e377898eb252cfe5398a9a352f114ffa20f6213924dc40d5ad956592c80cadd"
+    },
+    "result": {
+      "core_after": {
+        "executed": 29,
+        "last": 12,
+        "peak": 164075,
+        "planned": 29,
+        "targets": 33,
+        "visible": 12
+      },
+      "core_before": {
+        "executed": 29,
+        "last": 0,
+        "peak": 146880,
+        "planned": 29,
+        "targets": 33,
+        "visible": 14
+      },
+      "detail_after": {
+        "executed": 24,
+        "last": 18,
+        "peak": 150858,
+        "planned": 24,
+        "targets": 29,
+        "visible": 18
+      },
+      "detail_before": {
+        "executed": 24,
+        "last": 10,
+        "peak": 146197,
+        "planned": 24,
+        "targets": 29,
+        "visible": 18
+      },
+      "short_after": {
+        "executed": 2,
+        "last": 3,
+        "peak": 22490,
+        "planned": 2,
+        "targets": 3,
+        "visible": 3
+      },
+      "short_before": {
+        "executed": 2,
+        "last": 1,
+        "peak": 19642,
+        "planned": 2,
+        "targets": 3,
+        "visible": 3
+      }
+    }
   }
 }
