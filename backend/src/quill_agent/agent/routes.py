@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,8 @@ from quill_agent.db.engine import get_session
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.model_providers import client, embeddings, reranker, settings
 
-from . import service, trace_store, tracing
+from . import agreements, procedure_review, replay, service, steering, trace_store, tracing
+from .public_events import public_events
 
 router = APIRouter(prefix="/api")
 
@@ -99,35 +100,51 @@ async def create_stream_turn(
     session_id: str,
     form: schemas.StreamTurn,
     trace: bool = False,
+    resumable: bool = False,
+    activity: bool = False,
 ) -> StreamingResponse:
-    """跑一轮流式对话，按 SSE 推 reasoning / text / done / error。
+    """跑一轮流式对话，按 SSE 推公开进展、正文和终态。
 
     form.scope == "project" 时跨当前项目全部活跃文献检索；form.file_id 有值且非全项目
-    模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；断开时关掉上游流。
+    模式时锁单篇；两者均为空走普通聊天。检查和落库都在 service 里；默认断开时关掉上游流。显式续接模式保留生产者并启用运行诊断。
     """
-    await service.prepare_stream(session_id, form.file_id, scope=form.scope, mode=form.mode)
+    snapshot = await service.prepare_stream(
+        session_id,
+        form.file_id,
+        scope=form.scope,
+        mode=form.mode,
+        reader=form if form.active_file_id else None,
+    )
+    turn_mode: schemas.ChatMode | None = "agent" if snapshot else form.mode
+
+    mode: trace_store.Mode = (
+        turn_mode or "rag" if form.scope == "project" or form.file_id else "chat"
+    )
+    source = service.stream_turn(
+        session_id,
+        form.content,
+        model=form.model,
+        effort=form.effort,
+        resume_id=form.resume_id,
+        team=form.team,
+        team_policy=form.team_policy,
+        file_id=form.file_id,
+        scope=form.scope,
+        mode=turn_mode,
+        snapshot=snapshot,
+    )
+    projected = public_events(source, activity=activity and mode == "agent")
+    if resumable:
+        run_id, stream = tracing.tracked_stream(
+            service.SessionFactory, session_id, mode, projected, replay.RUN_TIMEOUT
+        )
+        return replay.start(session_id, run_id, stream)
 
     async def events() -> AsyncIterator[bytes]:
-        mode: trace_store.Mode = (
-            form.mode or "rag" if form.scope == "project" or form.file_id else "chat"
-        )
-        source = service.stream_turn(
-            session_id,
-            form.content,
-            model=form.model,
-            effort=form.effort,
-            resume_id=form.resume_id,
-            team=form.team,
-            file_id=form.file_id,
-            scope=form.scope,
-            mode=form.mode,
-        )
         async with aclosing(
-            tracing.observe(service.SessionFactory, session_id, mode, source, trace)
+            tracing.observe(service.SessionFactory, session_id, mode, projected, trace)
         ) as stream:
             async for event in stream:
-                if event["type"] == "reasoning" and not form.show_reasoning:
-                    continue
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
 
     return StreamingResponse(
@@ -135,6 +152,17 @@ async def create_stream_turn(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/events")
+async def resume_events(
+    session_id: str,
+    run_id: str,
+    cursor: str | None = None,
+    last_event_id: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    """重订阅公开事件。没有启动、审批或执行工具的权限。"""
+    return await replay.subscribe(session_id, run_id, cursor, last_event_id)
 
 
 @router.get("/sessions/{session_id}/runs")
@@ -145,8 +173,15 @@ async def list_runs(session_id: str) -> list[trace_store.Run]:
 
 @router.get("/sessions/{session_id}/runs/{run_id}")
 async def get_run(session_id: str, run_id: str) -> trace_store.Detail:
-    """返回可直接导出的脱敏运行记录。"""
+    """返回与会话和消息关联的本机运行详情。"""
     return await tracing.get_run(service.SessionFactory, session_id, run_id)
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/export")
+async def export_run(session_id: str, run_id: str) -> dict[str, object]:
+    """按会话取当前诊断快照，不含消息和断点，不用于事件重放。"""
+    detail = await tracing.get_run(service.SessionFactory, session_id, run_id)
+    return tracing.diagnostic(detail)
 
 
 @router.delete("/sessions/{session_id}/runs/{run_id}")
@@ -154,6 +189,25 @@ async def delete_run(session_id: str, run_id: str) -> dict[str, bool]:
     """保留问答与断点，仅删除本次运行记录。"""
     await tracing.delete_run(service.SessionFactory, session_id, run_id)
     return {"ok": True}
+
+
+@router.post("/sessions/{session_id}/runs/{run_id}/steer")
+async def steer(session_id: str, run_id: str, form: steering.Instruction) -> steering.Event:
+    """仅向指定的活跃研究轮投递。"""
+    if not (inbox := tracing.find_inbox(session_id, run_id)):
+        raise ApiError(ErrorCode.STEERING_CLOSED)
+    return await inbox.receive(form)
+
+
+@router.get("/sessions/{session_id}/runs/{run_id}/steer")
+async def list_instructions(
+    session_id: str, run_id: str, response: Response
+) -> list[steering.Event]:
+    """本机会话私有内容，独立于诊断导出。"""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await steering.history(
+        service.SessionFactory, session_id, run_id, tracing.find_inbox(session_id, run_id)
+    )
 
 
 @router.post("/sessions/{session_id}/runs/{run_id}/cancel")
@@ -170,21 +224,29 @@ async def decide_approval(
     form: schemas.ApprovalDecision,
 ) -> schemas.ApprovalDecisionOut:
     """提交人工审批裁决，恢复对应流式研究 Agent 的挂起执行。"""
+    if form.approved and not await service.approval_available(session_id, approval_id):
+        raise ApiError(ErrorCode.APPROVAL_RESOLVED)
     return service.submit_approval_decision(
         session_id,
         approval_id,
         approved=form.approved,
+        accepted_steps=form.accepted_steps,
     )
 
 
 @router.get("/model-settings/models")
-async def list_models(
-    base_url: str | None = None,
-    api_key: str | None = None,
-) -> list[str]:
-    """拉上游的模型列表。给了地址与 Key 就用表单里的，否则用已保存的。"""
+async def list_saved_models(request: Request) -> list[str]:
+    """兼容旧客户端的无参数请求，只用已保存的配置。"""
+    return await list_models(request, schemas.TestModelSettings())
+
+
+@router.post("/model-settings/models")
+async def list_models(request: Request, form: schemas.TestModelSettings) -> list[str]:
+    """临时地址与 Key 只从请求体接收，缺省时按同源规则沿用已保存的配置。"""
+    if request.scope.get("query_string"):
+        raise ApiError(ErrorCode.SETTINGS_INVALID, "请通过 POST 请求体提交模型配置")
     try:
-        current = settings.resolve_list_settings(base_url=base_url, api_key=api_key)
+        current = settings.resolve_list_settings(base_url=form.base_url, api_key=form.api_key)
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc
     try:
@@ -211,6 +273,7 @@ async def save_model_settings(form: schemas.SaveModelSettings) -> schemas.ModelS
             base_url=form.base_url,
             model=form.model,
             api_key=form.api_key,
+            supports_vision=form.supports_vision,
         )
     except settings.SettingsError as exc:
         raise _settings_error(exc) from exc
@@ -332,3 +395,88 @@ async def test_retrieval_settings(
             else None
         ),
     }
+
+
+@router.get("/memory")
+async def memory_gate(db: SessionDep) -> agreements.Gate:
+    """读取本机全局记忆开关。"""
+    return await agreements.gate(db)
+
+
+@router.put("/memory")
+async def set_memory_gate(form: agreements.Gate, db: SessionDep) -> agreements.Gate:
+    """设置本机全局记忆开关。"""
+    return await agreements.switch_global(db, form)
+
+
+@router.get("/projects/{project_id}/memory")
+async def project_memory(project_id: str, db: SessionDep) -> agreements.View:
+    """查看项目约定与待审变更。"""
+    return await agreements.view(db, project_id)
+
+
+@router.put("/projects/{project_id}/memory")
+async def switch_project_memory(
+    project_id: str, form: agreements.Switch, db: SessionDep
+) -> agreements.View:
+    """开关项目记忆，保留已有约定。"""
+    return await agreements.change(db, project_id, form)
+
+
+@router.post("/projects/{project_id}/memory/items")
+async def add_agreement(project_id: str, form: agreements.Add, db: SessionDep) -> agreements.View:
+    """提出待审约定。"""
+    return await agreements.change(db, project_id, form)
+
+
+@router.post("/projects/{project_id}/memory/items/{item_id}/confirm")
+async def confirm_agreement(
+    project_id: str, item_id: str, form: agreements.Revision, db: SessionDep
+) -> agreements.View:
+    """保留此项并遗忘同键其他候选和旧值。"""
+    return await agreements.change(
+        db, project_id, agreements.Review(version=form.version, item_id=item_id, action="confirm")
+    )
+
+
+@router.delete("/projects/{project_id}/memory/items/{item_id}")
+async def forget_agreement(
+    project_id: str,
+    item_id: str,
+    version: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")],
+    db: SessionDep,
+) -> agreements.View:
+    """遗忘指定条目，原始会话由用户独立管理。"""
+    return await agreements.change(
+        db, project_id, agreements.Review(version=version, item_id=item_id, action="forget")
+    )
+
+
+@router.get("/sessions/{session_id}/procedures")
+async def procedures(session_id: str, db: SessionDep) -> procedure_review.View:
+    """在对话中审阅当前项目的实验步骤。"""
+    return await procedure_review.review(db, session_id)
+
+
+@router.put("/sessions/{session_id}/procedures")
+async def toggle_procedures(
+    session_id: str, form: agreements.Switch, db: SessionDep
+) -> procedure_review.View:
+    """显式启用实验，关闭时清除项目步骤。"""
+    return await procedure_review.review(db, session_id, form)
+
+
+@router.post("/sessions/{session_id}/procedures/feedback")
+async def procedure_feedback(
+    session_id: str, form: procedure_review.Feedback, db: SessionDep
+) -> procedure_review.View:
+    """用户对已提交的回答明确确认或纠正。"""
+    return await procedure_review.review(db, session_id, form)
+
+
+@router.post("/sessions/{session_id}/procedures/review")
+async def decide_procedure(
+    session_id: str, form: procedure_review.Decision, db: SessionDep
+) -> procedure_review.View:
+    """另行审阅具体版本的步骤。"""
+    return await procedure_review.review(db, session_id, form)

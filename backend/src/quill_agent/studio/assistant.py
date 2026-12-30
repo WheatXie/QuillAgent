@@ -14,10 +14,12 @@ from quill_agent import schemas, skills
 from quill_agent.db.engine import get_session
 from quill_agent.db.models import PaperLayer, utcnow
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.settings import ModelSettings
 from quill_agent.pdf_io import verified_hash
 
-from . import paper, passages, planner, store
+from . import paper, passages, planner, revisions, store
 from .operations import Confirm, Job, Request, Review
+from .research_focus import Focus
 from .store import Target
 from .types import Kind, Notes, Snapshot, Version
 from .workspace import Workspace
@@ -29,6 +31,13 @@ _PLAN_SECONDS = 85
 _ART_SECONDS = 150
 _LEASE = timedelta(seconds=120)
 _REVIEW = timedelta(minutes=10)
+
+
+class ResearchRequest(Request):
+    """仅供宿主在内存传递。公开路由仍只接受 Request，不能客户端开启或覆盖。"""
+
+    focus: Focus
+    model: ModelSettings
 
 
 @dataclass(slots=True)
@@ -92,6 +101,8 @@ async def _read(db: AsyncSession, row: PaperLayer, target: Target, body: Request
         await paper.original(db, target.file_id),
         skills.choose(library, target.kind, body.instruction),
     )
+    if isinstance(body, ResearchRequest):
+        context.space.focus = body.focus
     if body.illustration:
         context.space.illustration = True
         # 从进入构图开始计时。强制关闭后即使客户端没能通知服务端，也不会长期锁页。
@@ -109,6 +120,8 @@ async def _prepare(source: _Source, body: Request) -> Review:
         )
     else:
         await asyncio.to_thread(verified_hash, source.original.path, source.original.fingerprint)
+    if isinstance(body, ResearchRequest):
+        return await planner.generate(space, body.instruction, source.selection, model=body.model)
     return await planner.generate(space, body.instruction, source.selection)
 
 
@@ -143,8 +156,9 @@ async def plan(file_id: str, kind: Kind, body: Request, db: SessionDep) -> Revie
         if not review.content:
             await _release(db, target, body)
             return review
-        review.proposal_id = uuid4().hex
-        row.proposal = {"id": review.proposal_id, "content": review.content.model_dump(mode="json")}
+        row.proposal = await asyncio.to_thread(
+            revisions.freeze, source.space.base, review, body.lease
+        )
         expires = utcnow() + _REVIEW
         row.lease_until = expires
         review.expires_at = schemas.iso(expires)
@@ -158,14 +172,26 @@ async def plan(file_id: str, kind: Kind, body: Request, db: SessionDep) -> Revie
 @router.post("/accept")
 async def accept(file_id: str, kind: Kind, body: Confirm, db: SessionDep) -> Snapshot:
     """只接受当前提议编号。客户端即便改写预览数据也不能借此提交。"""
-    row = await _owned(db, Target(file_id, kind), body)
+    target = Target(file_id, kind)
+    try:
+        row = await _owned(db, target, body)
+    except ApiError:
+        await _release(db, target, body)
+        raise
+    # 不匹配的客户端编号不能撤销当前提议。拆组选错仍可在同一预演上重选。
     if not row.proposal or row.proposal.get("id") != body.proposal_id:
         raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
-    pdf = await paper.original(db, file_id)
-    await asyncio.to_thread(verified_hash, pdf.path, pdf.fingerprint)
-    if not store.is_busy(row):
-        raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
-    return await store.commit(db, row, store.checked(row.proposal["content"]), "agent")
+    try:
+        content = await asyncio.to_thread(revisions.select, row.payload, row.proposal, body)
+        pdf = await paper.original(db, file_id)
+        await asyncio.to_thread(verified_hash, pdf.path, pdf.fingerprint)
+        if not store.is_busy(row):
+            raise ApiError(ErrorCode.PROPOSAL_EXPIRED)
+    except ApiError as exc:
+        if exc.code != ErrorCode.REVIEW_SELECTION:
+            await _release(db, target, body)
+        raise
+    return await store.commit(db, row, content, "agent")
 
 
 @router.post("/cancel", status_code=204)

@@ -687,3 +687,14 @@ def test_bm25_indexes_search_text_prefixes_and_breaks_ties_deterministically() -
 
     hits_tie, _ = index.search("identical tie text", allowed_document_ids={"doc1"})
     assert [hit.chunk_id for hit in hits_tie] == ["doc1:C:c0002", "doc1:C:c0003"]
+
+
+def test_staged_json_keeps_legacy_bytes(tmp_path: Path) -> None:
+    """普通阶段重放的 JSON 编码保留非 ASCII、两空格缩进和唯一末尾换行。"""
+    mod = _load_eval_module()
+    runs, dataset = _build_mini_snapshot_and_dataset(tmp_path)
+    out = tmp_path / "report"
+    mod.run_pipeline(mod.load_dataset(dataset), runs_dir=runs, out_dir=out, strategies=["D"])
+    for name in ("chunks", "retrieved", "truncated_context", "scored"):
+        raw = (out / "D" / f"{name}.json").read_bytes()
+        assert raw == (json.dumps(json.loads(raw), ensure_ascii=False, indent=2) + "\n").encode()

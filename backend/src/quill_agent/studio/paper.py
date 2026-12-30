@@ -99,6 +99,11 @@ def raster(data: Original, area: Crop) -> bytes:
         return crop_pdf(pdf, area)
 
 
+def rotated_box(page: pymupdf.Page, box: Box) -> pymupdf.Rect:
+    """把 Studio 的未旋转原页框转到渲染坐标。"""
+    return _rect(page, box) * page.rotation_matrix
+
+
 def crop_pdf(pdf: pymupdf.Document, area: Crop) -> bytes:
     """在已打开的文档中取图，整稿导出只需读取一次源文件。"""
     if area.x >= area.r or area.y >= area.b:
@@ -106,7 +111,7 @@ def crop_pdf(pdf: pymupdf.Document, area: Crop) -> bytes:
     if area.page > pdf.page_count:
         raise ApiError(ErrorCode.LAYER_INVALID)
     page = pdf[area.page - 1]
-    clip = _rect(page, (area.x, area.y, area.r, area.b)) * page.rotation_matrix
+    clip = rotated_box(page, (area.x, area.y, area.r, area.b))
     if clip.is_empty:
         raise ApiError(ErrorCode.LAYER_INVALID)
     scale = min(6.0, area.width / clip.width, _OUTPUT_LIMIT / clip.height)

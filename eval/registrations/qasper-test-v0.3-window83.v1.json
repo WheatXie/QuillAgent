@@ -1,0 +1,118 @@
+{
+  "protocol_id": "qasper-test-v0.3-window83.v1",
+  "protocol_revision": 1,
+  "status": "preregistered",
+  "registered_at_utc": "2026-12-29T09:24:00Z",
+  "purpose": "独立 QASPER v0.3 test 分区上评估 D 父块目标与非首父块超剩余预算时跳过续扫对严格完整留窗率的代理任务影响。仅锁定资格分母与测量规则；本票不执行检索或判分。",
+  "source": {
+    "name": "QASPER",
+    "owner": "allenai",
+    "dataset_version": "0.3.0",
+    "split": "official test",
+    "archive_cache_locator": "user-local-cache/folio/evals/qasper-test-v03-83/qasper-test-and-evaluator-v0.3.tgz",
+    "archive_bytes": 3865061,
+    "archive_sha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+    "selected_member": "qasper-test-v0.3.json",
+    "selected_member_bytes": 18078957,
+    "selected_member_sha256": "6e29ad410e6e39aa1936017fb965b30a20eb2e7751997f55b97c9d281aa884e5",
+    "expected_papers": 416,
+    "expected_questions": 1451,
+    "overlap_archive_cache_locator": "user-local-cache/folio/evals/qasper/qasper-train-dev-v0.3.tgz",
+    "overlap_members": ["qasper-train-v0.3.json", "qasper-dev-v0.3.json"],
+    "overlap_fields": ["paper_id", "normalized_title"],
+    "title_normalization": "Unicode NFKC, collapse whitespace to one ASCII space, strip, then casefold; comparison only; never emit titles.",
+    "overlap_reference_projection": "For each named member, sort (paper_id, normalized_title) pairs; hash canonical UTF-8 JSON with sorted object keys, compact separators, ensure_ascii=false, and allow_nan=false. Only these two structural fields define the reference input.",
+    "overlap_reference_projection_sha256": "997fa6993d3291f40623ff1d34c9be8b1ec009fe12b9a6247677b60ed5ab9e27",
+    "dataset_license": "CC BY 4.0 (dataset card and loader)",
+    "original_paper_rights": "Dataset license does not establish individual source-paper/PDF redistribution rights. No PDFs are downloaded; source text remains in memory and is never written to repository or reports.",
+    "read_policy": "Read only the named test member from the test archive and only the named train/dev members for paper ID and normalized-title overlap. Verify the test archive and selected test member size/SHA-256 before parsing. The test member may be processed in memory only for structural counts and body/evidence qualification mapping. Do not access test question text, question IDs, answers beyond evidence mapping, rankings, scores, or per-question fields for display; do not read train/dev content beyond paper IDs and normalized titles. No raw or parsed source material may be persisted or emitted."
+  },
+  "selection": {
+    "selection_rule": "Use every one of the 416 test papers and 1451 questions in the pinned member; apply the qualification mapping rule once before any retrieval. No replacement or metric-guided selection.",
+    "grouping_unit": "paper",
+    "group_count": 52,
+    "papers_per_group": 8,
+    "grouping_prefix": "folio-83-qasper-test-v0.3-paper-groups-20261229",
+    "group_key": "SHA256(UTF8(grouping_prefix) || NUL || UTF8(paper_id)); sort by lowercase hex digest ascending, then take consecutive groups of eight.",
+    "opaque_group_id": "first 16 lowercase hex characters of SHA256(concatenated sorted paper-key digests); do not emit paper IDs or paper titles.",
+    "group_integrity": "Every test paper appears exactly once; every question stays in its paper's fixed group; 416 papers form exactly 52 groups of eight. Group membership is fixed before retrieval."
+  },
+  "qualification_mapping": {
+    "mapping_implementation": "Reuse eval.parent_target_protocol.build_paper_reading_map, answer_annotations, and map_reference_sets. Build only the in-memory reading document and complete paragraph ranges needed for evidence qualification. For each question inspect answer evidence only; do not access question text, question ID, or answer text.",
+    "offset_unit": "Python Unicode code points, half-open [start,end) ranges in exact in-memory ReadingDoc.markdown.",
+    "evidence_normalization": "Unicode NFKC then collapse whitespace runs to one ASCII space, preserving case and punctuation; alignment only, never the scored range.",
+    "mapping_rule": "Each annotation must have a boolean unanswerable field and evidence list of strings. Each non-empty textual evidence item must normalize to exactly one complete paragraph in the same paper. Zero matches are unmapped; multiple matches are ambiguous. Deduplicate repeated references to one paragraph inside an annotation. A usable reference set requires every distinct text item to map uniquely to a verified complete character range. Each answerable annotation remains a separate AND-set; annotations are OR alternatives.",
+    "unanswerable_rule": "An unanswerable annotation never creates a reference set. A question is eligible only if at least one answerable annotation has one complete usable paragraph reference set.",
+    "float_policy": "Evidence strings beginning with FLOAT SELECTED are non-paragraph evidence. Count them; if an annotation mixes FLOAT SELECTED with text, qualify only uniquely mapped paragraph evidence and count the mixed annotation. This does not claim complete figure/table evidence.",
+    "exclusion_reasons": ["no_answer_or_empty_evidence", "unanswerable_only", "float_only", "unmapped_only", "ambiguous_only", "mixed_without_usable_set"]
+  },
+  "task": {
+    "unit": "one prequalified test question, paired across A/B/C arms",
+    "query": "question string only; do not append paper ID, title, answer, evidence, annotation metadata, or group ID",
+    "search_scope": "all D child chunks from the question paper's fixed group of eight papers",
+    "pipeline": "Reuse production quill_agent.chunking.chunk_reading_doc(strategy='D') and eval.chunking_eval.BM25Index, estimate_tokens, and truncate_to_budget for the registered original-stop behavior. C reuses the exact B retrieval result/order and changes only non-first overflow handling.",
+    "budget_vector": {
+      "eligible_questions_per_arm": "locked by structural mapping before any retrieval",
+      "retrieval_calls_per_question": 1,
+      "retrieval_calls_total": "3 * eligible_questions",
+      "top_n_per_call": 50,
+      "context_token_budget": 1500,
+      "token_estimator": "eval.chunking_eval.estimate_tokens",
+      "external_model_calls": 0,
+      "network_calls": 0,
+      "pdf_or_figure_extraction": 0
+    },
+    "arms": [
+      {"id": "A_parent_1000_original_stop", "strategy": "D", "parent_target_chars": 1000, "window_rule": "existing stop-on-first-nonfirst-overflow behavior"},
+      {"id": "B_parent_1800_original_stop", "strategy": "D", "parent_target_chars": 1800, "window_rule": "existing stop-on-first-nonfirst-overflow behavior"},
+      {"id": "C_parent_1800_skip_nonfirst_overflow", "strategy": "D", "parent_target_chars": 1800, "window_rule": "reuse B's exact top-50 ordered hit list; when a unique non-first parent exceeds remaining budget, skip it and continue scanning later items in original order"}
+    ],
+    "single_factor_comparisons": [
+      {"id": "A_vs_B", "question": "Does the 1000-to-1800 parent target change strict complete-reference rate?", "minimum_useful_change": 0.02},
+      {"id": "B_vs_C", "question": "Does skip-and-continue change strict complete-reference rate at fixed 1800 parent target and identical top-50 order?", "minimum_useful_change": 0.01}
+    ],
+    "disallowed_comparison": "A_vs_C may be described only as a combined contrast and cannot support either single-factor hypothesis."
+  },
+  "window_invariants": {
+    "deduplicate_parent": "Count each (document_id,parent_id) at most once per question and arm.",
+    "first_parent_overflow": "If the first ordered unique parent for a specific arm alone exceeds 1500 estimated tokens, strict context is empty for that arm only. Keep the question in the fixed denominator for every arm. Record each arm's native fallback and overflow_first separately, including extra estimated tokens.",
+    "shared_order": "B and C must consume the same captured top-50 ordered hit list; record an order equality proof from IDs/internal opaque keys, not a copied snapshot claim. Never inspect evidence labels to select or reorder hits.",
+    "monotonic_retention": "Every parent selected by B must be selected by C; C selected parents must remain in their B-list relative order and estimated-token sum must be at most 1500. Any violation rejects B_vs_C.",
+    "candidate_cap": 50,
+    "scan_cap": 50,
+    "strict_empty_first_overflow": true
+  },
+  "denominators_and_metrics": {
+    "qualification_denominator": "All questions with at least one complete, uniquely mapped answerable reference set, fixed before any retrieval; all arms use the same denominator.",
+    "primary_metric": "Strict complete-reference rate: an eligible question succeeds if at least one usable annotation reference set has every full paragraph character range covered by the union of strict selected parent ranges.",
+    "overflow_rule": "When overflow_first is true, strict selected ranges are empty even if the native truncator returned the oversized first parent.",
+    "secondary_counts": ["native fallback complete-reference rate", "overflow_first and extra estimated tokens", "per-arm strict complete/partial/outside aggregate counts", "eligible-only paired win/tie/loss", "eligible-only 3x3 state transitions", "coverage rates and group distribution"],
+    "paired_difference": "Treatment-minus-control difference in strict complete-reference rate over the same prelocked eligible denominator.",
+    "uncertainty": "For each of exactly two comparisons, use the same 52 fixed paper groups and 10000 paired bootstrap resamples with replacement, seed 830084. Resample group units and preserve all eligible questions and arms within each sampled group. Use a two-sided 97.5% percentile interval (1.25% and 98.75% quantiles) for each comparison; apply Bonferroni control for a 5% family-wise error rate. These intervals use a finite-sample paired bootstrap and must not be described as an exact probability coverage guarantee.",
+    "coverage_threshold_note": "Any predeclared coverage threshold may be reported as an additional risk signal only; it cannot change the registered decision rule."
+  },
+  "decision_and_cost": {
+    "decision_rule": "A comparison is effective for this proxy task only when its point difference reaches its registered minimum useful change, the two-sided 97.5% interval lower bound is greater than zero, and every related cost and safety gate passes. Otherwise report evidence insufficient, clear reversal, or cost/safety rejection as applicable. An optional coverage threshold cannot override this rule.",
+    "a_vs_b_cost_caps": {
+      "total_wall_clock_seconds": 300,
+      "search_text_utf8_bytes_growth_max": 0.25,
+      "chunk_count_growth_max": 0.25,
+      "bm25_query_cpu_ratio_max": 2.0
+    },
+    "c_vs_b_cost_caps": {
+      "additional_retrieval_calls": 0,
+      "candidates_scanned_per_question_max": 50,
+      "window_cpu_ratio_max": 3.0
+    },
+    "window_cpu_measurement": "For B and C use the same scope and implementation boundary: charge unique-parent lookup/deduplication, per-parent token estimation, ordered selection, and strict-window construction to both arms; exclude the one shared BM25 retrieval from both. Compare total elapsed CPU for this complete window operation, not a C-only loop against B's broader timing.",
+    "stopping": "Before retrieval stop on archive/member hash or byte mismatch, paper/question count mismatch, nonunique paper IDs, overlap, group partition failure, malformed mapping, or synthetic negative-control failure. During any later authorized run stop on deadline or invariant/privacy failure; no retry, alternate source, or changed denominator."
+  },
+  "privacy_and_output": {
+    "source_processing": "Test source bytes, paper bodies, question annotations/evidence, ReadingDocs, chunks, queries, hits and contexts remain in memory. Never write raw or parsed source data or intermediate artifacts to disk, stdout, stderr, logs, exceptions, or reports.",
+    "allowed_projection_fields": ["protocol_id", "source member digest and byte count", "opaque group ID", "group-level eligible denominator and per-arm success counts", "group-level 3x3 transition counts", "reason codes", "arm/state codes", "group-aggregate timings and resource observations", "cost aggregates", "aggregate paired statistics", "aggregate order/retention proof counts"],
+    "forbidden_projection_fields": ["paper ID", "paper title", "question ID", "question text", "answer text", "evidence text", "paragraph text", "raw local path", "environment variables", "raw traceback", "per-hit source text", "per-question result"],
+    "artifact_policy": "Registration contains no sample rows. A later authorized run may store one row per opaque paper group with only group-level denominator/success counts, 3x3 transitions, aggregated raw resource observations, and order/retention proof counts. No question-level rows, IDs, texts, paths, or per-question results may be stored or emitted."
+  },
+  "stop_conditions": ["test archive or selected member hash/byte mismatch", "unexpected 416 paper or 1451 question count", "test/train/dev ID or normalized-title overlap", "duplicate test paper ID", "group partition not exactly 52 x 8", "malformed evidence schema or unverified paragraph mapping", "synthetic B/C order, monotonicity, budget, privacy, or bootstrap control failure", "raw text detected at output boundary", "later authorized run exceeds 300-second deadline"],
+  "interpretation_limit": "One local offline proxy diagnostic on the English QASPER v0.3 test extraction using fixed eight-paper BM25 groups, production D chunking, and a 1500 estimated-token budget. It does not test answers, citations, PDF parsing, Chinese data, online retrieval, or product defaults. This registration does not authorize the formal A/B/C retrieval run."
+}

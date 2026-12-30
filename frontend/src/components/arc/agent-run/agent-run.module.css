@@ -1,0 +1,83 @@
+.root,
+.listWrap,
+.list {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.root {
+  display: flex;
+  flex-direction: column;
+}
+
+.fold {
+  --focus-outline-offset: -2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fold:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
+}
+
+.icon,
+.chevron {
+  flex-shrink: 0;
+}
+
+.summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.chevron {
+  transition: transform var(--duration-standard) var(--ease-standard);
+}
+
+.fold[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+.listWrap[data-collapsed="true"] {
+  overflow: hidden;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.list[data-active="true"] {
+  padding-top: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold,
+  .chevron {
+    transition: none;
+  }
+}

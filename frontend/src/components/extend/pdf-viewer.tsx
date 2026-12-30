@@ -90,6 +90,8 @@ export type PDFViewerPageOverlayProps = {
   pageHeight: number;
   scale: number;
   rotation: number;
+  /** PDF 原文件页内原生旋转角（0/90/180/270），不随阅读器临时旋转按钮变化 */
+  nativeRotation?: number;
 };
 export type PDFViewerHandle = {
   scrollToPage: (pageNumber: number, options?: ScrollIntoViewOptions) => void;
@@ -150,8 +152,8 @@ const PAGE_BASE_RENDER_MAX_SCALE = 1;
 const PAGE_BASE_RENDER_DPR = 1;
 const PDF_SEARCH_DEBOUNCE_MS = 300;
 const TEXT_SELECTION_BACKGROUND = "rgba(59, 130, 246, 0.16)";
-const COMPACT_ROTATE_BREAKPOINT = 580;
-const COMPACT_ZOOM_BREAKPOINT = 370;
+const COMPACT_ROTATE_BREAKPOINT = 680;
+const COMPACT_ZOOM_BREAKPOINT = 490;
 const DEFAULT_SCROLL_AREA_VIEWPORT_SELECTOR = '[data-slot="scroll-area-viewport"]';
 const ZOOM_MODE_LABELS: Record<ZoomMode, string> = {
   [ZoomMode.FitWidth]: "适合页宽",
@@ -486,8 +488,8 @@ function PDFViewerFallbackShell({
       {showToolbar ? (
         <PDFViewerToolbar
           activePage={1}
-          compactRotate={false}
-          compactZoom={false}
+          compactRotate
+          compactZoom
           controlsDisabled
           currentZoomLevel={typeof defaultZoom === "number" ? defaultZoom : DEFAULT_ZOOM}
           fileName={fileName}
@@ -718,7 +720,7 @@ function PDFViewerPageNumberControl({
 /**
  * 缩放连排控件（Connected Zoom Cluster）：
  * 常规宽度展示 `− | 100% ▾ | +` 外圆内紧连排组；
- * 极窄阅读区（< 370px）自动将 `−` / `+` 折入比例弹出菜单顶部，保留比例入口与完整缩放能力。
+ * 极窄阅读区自动将 `−` / `+` 折入比例弹出菜单顶部，保留比例入口与完整缩放能力。
  */
 function PDFViewerZoomControl({
   compact = false,
@@ -1919,9 +1921,10 @@ function PDFViewerSelectionReleaseGuard({ documentId }: { documentId: string }) 
   const { plugin: selectionPlugin } = useSelectionPlugin();
   const { provides: selection } = useSelectionCapability();
   const lastSelectionModeIdRef = React.useRef<string | null>(null);
-  const { annotating } = React.useContext(PDFToolbarSlots);
+  const { annotating, selectingRegion } = React.useContext(PDFToolbarSlots);
+  const disableNativeSelection = Boolean(annotating || selectingRegion);
   React.useEffect(() => {
-    if (!selection || !annotating) return;
+    if (!selection || !disableNativeSelection) return;
     selection.clear(documentId);
     selection.enableForMode(
       "pointerMode",
@@ -1934,7 +1937,7 @@ function PDFViewerSelectionReleaseGuard({ documentId }: { documentId: string }) 
         { enableSelection: true, enableMarquee: false, showSelectionRects: true },
         documentId,
       );
-  }, [selection, documentId, annotating]);
+  }, [selection, documentId, disableNativeSelection]);
   React.useEffect(() => {
     if (!selection) return;
     return selection.forDocument(documentId).onBeginSelection(({ modeId }) => {
@@ -2338,8 +2341,8 @@ function PDFViewerInner({
   );
   const [viewerShellRef, viewerShellWidth] = useElementWidth<HTMLElement>();
   const sidebarInline = useInlineThumbnailSidebar(viewerShellWidth);
-  const compactRotate = viewerShellWidth > 0 && viewerShellWidth < COMPACT_ROTATE_BREAKPOINT;
-  const compactZoom = viewerShellWidth > 0 && viewerShellWidth < COMPACT_ZOOM_BREAKPOINT;
+  const compactRotate = viewerShellWidth < COMPACT_ROTATE_BREAKPOINT;
+  const compactZoom = viewerShellWidth < COMPACT_ZOOM_BREAKPOINT;
   const viewportElementRef = React.useRef<HTMLDivElement | null>(null);
   const pageRotationDeltasRef = React.useRef(pageRotationDeltas);
   const selectedPageIndexesRef = React.useRef(selectedPageIndexes);
@@ -2651,6 +2654,7 @@ function PDFViewerInner({
                 pdfDocument?.pages[page.pageIndex]?.size.height ?? page.height / currentZoomLevel,
               scale: currentZoomLevel,
               rotation: rotationToDegrees(pageRotation),
+              nativeRotation: rotationToDegrees(basePageRotation),
             })}
           </PagePointerProvider>
         </Rotate>

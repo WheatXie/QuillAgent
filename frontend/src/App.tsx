@@ -4,13 +4,16 @@ import {
   ApiFailure,
   api,
   hasPayload,
+  teamReceipt,
   type BBox,
   type BlocksPayload,
   type ChatMode,
   type ChatScope,
   type DirNode,
   type FileNode,
+  type NormalizedBox,
   type Project,
+  type StudioPreview,
   type Tree,
 } from "@/api";
 import {
@@ -24,20 +27,32 @@ import {
 } from "@/components/arc/toast-stack/toast-stack";
 import type { PDFViewerHandle } from "@/components/extend/pdf-viewer";
 import type { ChatEffort, ChatRespond } from "@/components/arc/ai-chat/ai-chat";
+import type { StudioController } from "@/studio/Workbench";
 import { MetaPanel } from "@/shell/MetaPanel";
 import { ShelfRail } from "@/shell/ActivityRail";
 import { SessionsPanel, SettingsDialog } from "@/shell/DeferredPanels";
 import { PromptDialog, type PromptRequest } from "@/shell/PromptDialog";
 import { ReadingStart, ProjectOverview } from "@/shell/ReadingStart";
 import { ReaderPanel } from "@/shell/ReaderPanel";
-import { revealMarkdownBlock } from "@/shell/markdownSource";
+import { isMarkdown, revealMarkdownBlock } from "@/shell/markdownSource";
+import {
+  buildReadingContextPayload,
+  toggleAttachedMark,
+  validateReadingContextBinding,
+  type AttachedMark,
+  type AttachedSelection,
+  type ReaderBinding,
+  type StudioPreviewTarget,
+} from "@/shell/readingContext";
 import { refChips, locateRef, type RefHighlight, type RefTarget } from "@/shell/refs";
+import { LibraryDialog, type LibraryRequest } from "@/shell/LibraryDialog";
 import { SidePanel } from "@/shell/SidePanel";
 import { anchorTopPercent, clipBox, frameOf, rotationOf, type FrameSize } from "@/shell/geometry";
 import { buildTree, type Shelf } from "@/shell/model";
 import { buildOutline, outlineBox, outlineRows, type OutlineEntry } from "@/shell/outline";
 import { useOutlineSpy } from "@/shell/useOutlineSpy";
 import { noticeOf } from "@/shell/failureNotice";
+import { runResumableTurn } from "@/shell/runControl";
 import { useSessions } from "@/shell/useSessions";
 import { position, rememberPosition } from "@/shell/workspacePosition";
 
@@ -83,22 +98,18 @@ function Shell() {
   const [loaded, setLoaded] = useState<{ id: string; payload: BlocksPayload } | null>(null);
   const [outlineFailure, setOutlineFailure] = useState<string | null>(null);
   const [outlineAttempt, setOutlineAttempt] = useState(0);
-  const [shelf, setShelf] = useState<Shelf>("files");
-  /** 切到会话时把左卡放宽到 ai-chat 能正常排版的位置，文件视图不动 */
-  const changeShelf = (next: Shelf) => {
-    setShelf(next);
-    if (next === "sessions") setShelfRequest([{ id: "shelf", size: 380 }]);
-  };
+  const [shelf, setShelf] = useState<Shelf | null>("files");
   // 设置是独立弹窗，不再占中间卡
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // 会话卡要给 ai-chat 腾出可读宽度；信息栏折起来时靠一个按钮叫回来
-  const [shelfRequest, setShelfRequest] = useState<{ id: string; size: number }[] | null>(null);
-  const [metaHidden, setMetaHidden] = useState(false);
-  const [expandRequest, setExpandRequest] = useState<{ id: string } | null>(null);
+  const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
   const [modelIds, setModelIds] = useState<string[]>([]);
   const [modelId, setModelId] = useState("");
+  const [savedModelSpec, setSavedModelSpec] = useState<{
+    baseUrl: string;
+    model: string;
+    supportsVision: boolean;
+  } | null>(null);
   const [effort, setEffort] = useState<ChatEffort>("balanced");
-  const [thinking, setThinking] = useState(true);
   // 问答检索范围：默认锁在当前文献，切到 project 时跨全项目检索且不锁死单篇
   const [chatScope, setChatScope] = useState<ChatScope>("file");
   const chatScopeRef = useRef<ChatScope>(chatScope);
@@ -113,9 +124,42 @@ function Shell() {
   }, [chatMode]);
   // 审批 ID 到所属会话 ID 的映射，保证首轮新建会话期间也能准确提交审批裁决
   const approvalSessionsRef = useRef<Map<string, string>>(new Map());
+  // 阅读区与统一对话共享的 PDF 页码、图层版本、临时选区、多选标注与单轮视觉授权
+  const [readerPageState, setReaderPageState] = useState<{ fileId: string; page: number } | null>(
+    null,
+  );
+  const [notesMeta, setNotesMeta] = useState<{
+    fileId: string;
+    sourceHash: string;
+    version: number;
+  } | null>(null);
+  const [attachedSelectionState, setAttachedSelectionState] = useState<{
+    fileId: string;
+    selection: AttachedSelection;
+  } | null>(null);
+  const [attachedMarksState, setAttachedMarksState] = useState<{
+    fileId: string;
+    marks: AttachedMark[];
+  }>({ fileId: "", marks: [] });
+  const [visualConsentFor, setVisualConsentFor] = useState<string | null>(null);
+  const [draftRequest, setDraftRequest] = useState<{ seq: number; text: string } | null>(null);
+  const draftSeqRef = useRef(0);
+  const studioRef = useRef<StudioController | null>(null);
+  const pendingStudioAction = useRef<
+    | {
+        kind: "reload";
+        fileId: string;
+        layerKind: "notes" | "draft";
+        page?: number | null;
+        box?: NormalizedBox | null;
+      }
+    | { kind: "locate"; target: StudioPreviewTarget }
+    | null
+  >(null);
   // 阅读器的滚动容器，目录跟随滚动要量页在屏幕上的位置
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [library, setLibrary] = useState<LibraryRequest | null>(null);
   const [uploadDir, setUploadDir] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
   const seq = useRef(0);
@@ -152,41 +196,139 @@ function Shell() {
   // 会话列表跟着项目加载：切到文件页再回来不会重拉，也不会改动在跑的那一轮
   const sessions = useSessions(project?.id ?? null, project !== null, fail);
 
+  const settingsOpenRef = useRef(settingsOpen);
+  useEffect(() => {
+    settingsOpenRef.current = settingsOpen;
+  }, [settingsOpen]);
+  const providerSigRef = useRef<{ sig: string; listed: boolean } | null>(null);
+  const modelSyncRef = useRef<{ seq: number; controller: AbortController | null }>({
+    seq: 0,
+    controller: null,
+  });
+  const mountedRef = useRef(true);
+
+  const syncModelCatalog = useCallback(
+    async (options: { forceList: boolean; onError?: (error: unknown) => void }) => {
+      if (!mountedRef.current) return;
+      const syncState = modelSyncRef.current;
+      syncState.controller?.abort();
+      const controller = new AbortController();
+      const seq = syncState.seq + 1;
+      syncState.seq = seq;
+      syncState.controller = controller;
+      try {
+        const config = await api.getModelSettings(controller.signal);
+        if (!mountedRef.current || controller.signal.aborted || syncState.seq !== seq) {
+          return;
+        }
+        const hasConfiguredProvider = Boolean(
+          config.base_url.trim() || config.model.trim() || config.has_api_key,
+        );
+        if (!hasConfiguredProvider) {
+          providerSigRef.current = null;
+          setSavedModelSpec(null);
+          setModelId("");
+          setModelIds([]);
+          return;
+        }
+        setSavedModelSpec({
+          baseUrl: config.base_url.trim(),
+          model: config.model.trim(),
+          supportsVision: Boolean(config.supports_vision),
+        });
+
+        const nextProviderSig = JSON.stringify([config.base_url.trim(), config.has_api_key]);
+        const prevProvider = providerSigRef.current;
+        const providerChanged = prevProvider?.sig !== nextProviderSig;
+        const providerSwitched = prevProvider !== null && providerChanged;
+        if (providerChanged) {
+          providerSigRef.current = { sig: nextProviderSig, listed: false };
+        }
+
+        setModelId((current) => (providerSwitched ? config.model : current || config.model));
+        if (providerSwitched) {
+          setModelIds([]);
+        }
+
+        // 仅在首次加载、服务连接配置变更或上次清单未拉完时再向 provider 拉取模型列表
+        if (!options.forceList && !providerChanged && prevProvider?.listed) {
+          return;
+        }
+        const ids = await api.listModels({}).catch(() => [] as string[]);
+        if (!mountedRef.current || controller.signal.aborted || syncState.seq !== seq) {
+          return;
+        }
+        providerSigRef.current = { sig: nextProviderSig, listed: true };
+        setModelIds(ids);
+      } catch (error) {
+        if (!mountedRef.current || controller.signal.aborted || syncState.seq !== seq) {
+          return;
+        }
+        options.onError?.(error);
+      } finally {
+        if (syncState.controller === controller) {
+          syncState.controller = null;
+        }
+      }
+    },
+    [],
+  );
+
+  function handleSettingsOpenChange(next: boolean) {
+    const wasOpen = settingsOpenRef.current;
+    settingsOpenRef.current = next;
+    setSettingsOpen(next);
+    if (wasOpen && !next) {
+      setSkillsRefreshKey((count) => count + 1);
+      void syncModelCatalog({ forceList: false });
+    }
+  }
+
   // 模型清单与默认模型：进来拉一次，设置里改完再拉
   useEffect(() => {
     let live = true;
-    void (async () => {
-      try {
-        const [config, ids] = await Promise.all([
-          api.getModelSettings(),
-          api.listModels({}).catch(() => [] as string[]),
-        ]);
-        if (!live) return;
-        setModelId((current) => current || config.model);
-        setModelIds(ids);
-      } catch (error) {
-        if (live) fail(error, "设置读取失败");
-      }
-    })();
+    mountedRef.current = true;
+    const syncState = modelSyncRef.current;
+    void Promise.resolve().then(() => {
+      if (!live || !mountedRef.current) return;
+      void syncModelCatalog({
+        forceList: true,
+        onError: (error) => fail(error, "设置读取失败"),
+      });
+    });
     return () => {
       live = false;
+      mountedRef.current = false;
+      syncState.seq += 1;
+      syncState.controller?.abort();
+      syncState.controller = null;
     };
-  }, [fail]);
+  }, [syncModelCatalog, fail]);
 
   // 偏好放 ref：改它不该让已经在跑的对话换掉 respond 的身份
-  const prefs = useRef({ effort, thinking });
+  const prefs = useRef({ effort });
   useEffect(() => {
-    prefs.current = { effort, thinking };
-  }, [effort, thinking]);
+    prefs.current = { effort };
+  }, [effort]);
   const sessionsRef = useRef(sessions);
   useEffect(() => {
     sessionsRef.current = sessions;
   }, [sessions]);
 
+  // 视觉能力严格按已保存模型与地址判定：未声明或临时换模型默认禁图（对齐 service.py _turn_settings）
+  const modelSupportsVision = Boolean(
+    savedModelSpec?.supportsVision &&
+    savedModelSpec.baseUrl &&
+    modelId &&
+    modelId === savedModelSpec.model,
+  );
+  const activeProjectId = project?.id ?? null;
+  const readerPageRef = useRef(1);
+
   /** 一轮对话：没有会话就先建，然后按 SSE 把推理与正文流给 ai-chat */
   const respond = useCallback<ChatRespond>(
     async function* (messages, options) {
-      const projectId = project?.id ?? null;
+      const projectId = activeProjectId;
       if (!projectId) {
         yield { type: "error", message: "未选择项目" };
         return;
@@ -198,10 +340,12 @@ function Shell() {
       const meta = last?.meta as
         | {
             fileId?: string | null;
+            activeFileId?: string | null;
             scope?: ChatScope;
             mode?: ChatMode;
             savedEffort?: typeof effort;
             team?: boolean;
+            readingBinding?: ReaderBinding | null;
           }
         | undefined;
       const snapshotScope = meta?.scope ?? chatScopeRef.current;
@@ -229,43 +373,128 @@ function Shell() {
       const preference = prefs.current;
       let sessionId = scope.selected?.id ?? null;
       try {
+        // 构造活动 PDF 最小阅读上下文（仅在非 rag 且为 PDF 时附带；Markdown / rag 老路径不受影响）
+        let activeBinding: ReaderBinding | null = meta?.readingBinding ?? null;
+        if (activeBinding && turnScope === "file" && paperId && activeBinding.fileId !== paperId) {
+          activeBinding = null;
+        }
+        // 重问时显式的 null 表示原问题没有阅读绑定，不能补入此刻打开的 PDF。
+        if (meta?.readingBinding === undefined && snapshotMode !== "rag" && readingRef.current) {
+          const opened = readingRef.current;
+          if (!isMarkdown(opened.name) && (!paperId || opened.id === paperId)) {
+            activeBinding = {
+              fileId: opened.id,
+              fileName: opened.name,
+              isPdf: true,
+              page: readerPageRef.current,
+              sourceHash: null,
+              notesVersion: null,
+              selection: null,
+              selectedMarks: [],
+              visualAllowOnce: false,
+            };
+          }
+        }
+        if (
+          activeBinding?.isPdf &&
+          snapshotMode !== "rag" &&
+          (activeBinding.selection || activeBinding.selectedMarks.length > 0)
+        ) {
+          if (activeBinding.fileId === readingRef.current?.id && studioRef.current) {
+            const flushed = await studioRef.current.flushNotes();
+            if (options.signal.aborted || activeProject.current !== projectId) return;
+            if (flushed) {
+              activeBinding = {
+                ...activeBinding,
+                sourceHash: flushed.sourceHash,
+                notesVersion: flushed.version,
+              };
+            } else {
+              activeBinding = {
+                ...activeBinding,
+                sourceHash: null,
+                notesVersion: null,
+              };
+            }
+          }
+          const bindingCheck = validateReadingContextBinding({
+            binding: activeBinding,
+            mode: snapshotMode,
+          });
+          if (!bindingCheck.ok) {
+            yield { type: "error", message: bindingCheck.message };
+            return;
+          }
+        }
+
         if (!sessionId) {
           const created = await api.createSession(projectId);
           sessionId = created.id;
           if (options.signal.aborted || activeProject.current !== projectId) return;
           scope.adopt(created);
         }
-        const stream = api.streamTurn(
-          sessionId,
-          {
-            content: text,
-            effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
-            resume_id: options.resumeId,
-            show_reasoning: preference.thinking,
-            model: options.model.id,
-            ...(paperId ? { file_id: paperId } : {}),
-            ...(turnScope ? { scope: turnScope } : {}),
-            mode: snapshotMode,
-            team: meta?.team,
-            trace: true,
-          },
-          options.signal,
+
+        const effectiveModelId = options.model?.id || undefined;
+        const turnSupportsVision = Boolean(
+          savedModelSpec?.supportsVision &&
+          savedModelSpec.baseUrl &&
+          savedModelSpec.model &&
+          (!effectiveModelId || effectiveModelId === savedModelSpec.model),
         );
+        const readerWire = buildReadingContextPayload({
+          binding: activeBinding,
+          mode: snapshotMode,
+          resumeId: options.resumeId,
+          modelSupportsVision: turnSupportsVision,
+        });
+
+        const useResumableAgent = snapshotMode === "agent" && Boolean(turnScope);
+        const turnInput = {
+          content: text,
+          effort: options.resumeId ? (meta?.savedEffort ?? preference.effort) : preference.effort,
+          resume_id: options.resumeId,
+          ...(effectiveModelId ? { model: effectiveModelId } : {}),
+          ...(paperId ? { file_id: paperId } : {}),
+          ...(turnScope ? { scope: turnScope } : {}),
+          mode: snapshotMode,
+          team: meta?.team,
+          trace: true,
+          ...(useResumableAgent ? { resumable: true, activity: true } : {}),
+          ...(readerWire.active_file_id ? { active_file_id: readerWire.active_file_id } : {}),
+          ...(readerWire.reading_context ? { reading_context: readerWire.reading_context } : {}),
+        };
+
+        const stream = useResumableAgent
+          ? runResumableTurn(sessionId, turnInput, { signal: options.signal })
+          : api.streamTurn(sessionId, turnInput, options.signal);
+
         for await (const event of stream) {
           if (event.type === "approval_resolved")
             approvalSessionsRef.current.delete(event.approval_id);
           if (
+            event.type === "run_started" ||
             event.type === "trace" ||
-            event.type === "reasoning" ||
+            event.type === "steering" ||
+            event.type === "progress" ||
+            event.type === "crop_response" ||
+            event.type === "stream_disconnected" ||
+            event.type === "stream_reconnected" ||
             event.type === "text" ||
             event.type === "tool_call" ||
             event.type === "tool_result" ||
             event.type === "approval_resolved"
           ) {
             yield event;
-          } else if (event.type === "approval_required") {
+          } else if (event.type === "approval_required" || event.type === "approval_reverified") {
             approvalSessionsRef.current.set(event.approval_id, sessionId);
             yield event;
+          } else if (
+            event.type === "stream_invalid" ||
+            event.type === "run_stopped" ||
+            event.type === "run_ended"
+          ) {
+            yield event;
+            return;
           } else if (event.type === "error") {
             yield { type: "error", message: event.message };
             return;
@@ -277,7 +506,9 @@ function Shell() {
             yield {
               type: "saved",
               assistantId: event.assistant.id,
-              team: event.assistant.research_context?.team,
+              model: event.assistant.model_id ?? null,
+              responseOrigin: event.assistant.research_context?.response_origin,
+              team: teamReceipt(event.assistant),
               resumed: event.assistant.research_context?.resumed_steps !== undefined,
             };
             return;
@@ -296,20 +527,28 @@ function Shell() {
         }
       }
     },
-    [project?.id],
+    [activeProjectId, savedModelSpec],
   );
 
-  const handleApprovalDecision = useCallback(async (approvalId: string, approved: boolean) => {
-    const sessionId =
-      approvalSessionsRef.current.get(approvalId) ?? sessionsRef.current.selected?.id ?? null;
-    if (!sessionId) {
-      throw new Error("未找到对应会话，无法提交审批结果");
-    }
-    const result = await api.decideApproval(sessionId, approvalId, approved);
-    if (!result.ok) {
-      throw new Error("审批提交未生效，请重试");
-    }
-  }, []);
+  const handleApprovalDecision = useCallback(
+    async (approvalId: string, approved: boolean, acceptedSteps?: number[]) => {
+      const sessionId =
+        approvalSessionsRef.current.get(approvalId) ?? sessionsRef.current.selected?.id ?? null;
+      if (!sessionId) {
+        throw new Error("未找到对应会话，无法提交审批结果");
+      }
+      const result = await api.decideApproval(
+        sessionId,
+        approvalId,
+        approved,
+        approved ? acceptedSteps : undefined,
+      );
+      if (!result.ok) {
+        throw new Error("审批提交未生效，请重试");
+      }
+    },
+    [],
+  );
 
   // 输入类操作统一走一个对话框，不再弹 window.prompt
   function ask(request: Omit<PromptRequest, "id">) {
@@ -321,6 +560,7 @@ function Shell() {
     activeProject.current = next.id;
     rememberPosition(next.id);
     treeRequest.current += 1;
+    setLibrary(null);
     setProject(next);
     setTree({ dirs: [], files: [] });
     setRepair(null);
@@ -381,6 +621,117 @@ function Shell() {
     [reading, tree],
   );
 
+  // 当前活动 PDF 的页码、选区、多选标注与单轮视觉授权（按文件/会话/模型/选区自动隔离失效）
+  const activeFileId = current?.id ?? "";
+  const readerPage = readerPageState?.fileId === activeFileId ? readerPageState.page : 1;
+  useEffect(() => {
+    readerPageRef.current = readerPage;
+  }, [readerPage]);
+  const attachedSelection =
+    attachedSelectionState?.fileId === activeFileId ? attachedSelectionState.selection : null;
+  const attachedMarks = useMemo(
+    () => (attachedMarksState.fileId === activeFileId ? attachedMarksState.marks : []),
+    [attachedMarksState, activeFileId],
+  );
+  const visualConsentKey = JSON.stringify([
+    project?.id ?? "",
+    sessions.selected?.id ?? "",
+    activeFileId,
+    modelId,
+    modelSupportsVision,
+    chatMode,
+    attachedSelection?.page ?? 0,
+    attachedSelection?.box ?? null,
+    attachedMarks.map((item) => item.id),
+  ]);
+  const visualConsent = visualConsentFor !== null && visualConsentFor === visualConsentKey;
+
+  const handleReaderPageChange = useCallback(
+    (nextPage: number) => {
+      if (!activeFileId) return;
+      setReaderPageState({ fileId: activeFileId, page: nextPage });
+    },
+    [activeFileId],
+  );
+
+  const handleSelectRegion = useCallback(
+    (selection: AttachedSelection | null) => {
+      if (!activeFileId) return;
+      setVisualConsentFor(null);
+      setAttachedSelectionState(selection ? { fileId: activeFileId, selection } : null);
+    },
+    [activeFileId],
+  );
+
+  const handleToggleAttachedMark = useCallback(
+    (mark: AttachedMark) => {
+      if (!activeFileId) return;
+      setVisualConsentFor(null);
+      setAttachedMarksState((prev) => {
+        const base = prev.fileId === activeFileId ? prev.marks : [];
+        return { fileId: activeFileId, marks: toggleAttachedMark(base, mark) };
+      });
+    },
+    [activeFileId],
+  );
+
+  const handleRemoveMark = useCallback(
+    (markId: string) => {
+      if (!activeFileId) return;
+      setVisualConsentFor(null);
+      setAttachedMarksState((prev) => {
+        if (prev.fileId !== activeFileId) return prev;
+        return { fileId: activeFileId, marks: prev.marks.filter((item) => item.id !== markId) };
+      });
+    },
+    [activeFileId],
+  );
+
+  const handlePruneAttachedMarks = useCallback(
+    (existingIds: ReadonlySet<string>) => {
+      if (!activeFileId) return;
+      setAttachedMarksState((prev) => {
+        if (prev.fileId !== activeFileId || prev.marks.length === 0) return prev;
+        const kept = prev.marks.filter((item) => existingIds.has(item.id));
+        return kept.length === prev.marks.length ? prev : { fileId: activeFileId, marks: kept };
+      });
+    },
+    [activeFileId],
+  );
+
+  const handleClearReadingContext = useCallback(() => {
+    setVisualConsentFor(null);
+    setAttachedSelectionState(null);
+    setAttachedMarksState({ fileId: activeFileId, marks: [] });
+  }, [activeFileId]);
+
+  const handleDraftInChat = useCallback(
+    (draft: { text: string; mark?: AttachedMark; selection?: AttachedSelection }) => {
+      if (activeFileId && draft.mark) {
+        setAttachedMarksState((prev) => {
+          const base = prev.fileId === activeFileId ? prev.marks : [];
+          if (base.some((item) => item.id === draft.mark!.id)) return prev;
+          return { fileId: activeFileId, marks: toggleAttachedMark(base, draft.mark!) };
+        });
+      }
+      if (activeFileId && draft.selection) {
+        setAttachedSelectionState({ fileId: activeFileId, selection: draft.selection });
+      }
+      setVisualConsentFor(null);
+      setShelf("sessions");
+      draftSeqRef.current += 1;
+      setDraftRequest({ seq: draftSeqRef.current, text: draft.text });
+    },
+    [activeFileId],
+  );
+
+  const handleLocateSelection = useCallback(
+    (target: { page: number; box?: NormalizedBox | null }) => {
+      studioRef.current?.locateBox({ page: target.page, box: target.box, kind: "notes" });
+    },
+    [],
+  );
+
   // 打开文件时拉解析产物；快通道那版落盘就得能用，不必等补结构跑完
   const outlineRequest = current
     ? JSON.stringify([current.id, current.parse_revision, current.status, outlineAttempt])
@@ -428,6 +779,7 @@ function Shell() {
 
   const activeKey = useOutlineSpy({
     viewport,
+    readerPage,
     payload: blocks,
     rows,
     enabled: rows.length > 0,
@@ -496,22 +848,95 @@ function Shell() {
    * 打开文件就换上下文。同一篇重复点进来直接返回：阅读器不重跑，
    * 收回的就绪信号没人补，入口会永久消失。空值和换文件仍照常换上下文。
    */
-  function openFile(file: FileNode | null, keepJump = false) {
-    if (file && file.id === readingRef.current?.id) return;
-    // 点开文件就把中间卡从设置页还回阅读区
-    if (file) setSettingsOpen(false);
-    // 手动换文档就作废在跑的引用请求与在等的跳转，旧位置不能画到新文档上。
-    // 引用自己开的文件保留这一轮，等阅读器挂上再落位。
-    if (!keepJump) jumpSeq.current += 1;
-    jumpAbort.current?.abort();
-    jumpAbort.current = null;
-    pendingJump.current = null;
-    clearHighlight();
-    setReading(file);
-    if (file && activeProject.current) rememberPosition(file.id, "reader." + activeProject.current);
-    // 旧阅读器马上会被替换，就绪信号先收回，等新文档真正挂上
-    setViewport(null);
-  }
+  const openFile = useCallback(
+    (file: FileNode | null, keepJump = false) => {
+      if (file && file.id === readingRef.current?.id) return;
+      // 点开文件就把中间卡从设置页还回阅读区
+      if (file) setSettingsOpen(false);
+      // 手动换文档就作废在跑的引用请求与在等的跳转，旧位置不能画到新文档上。
+      // 引用自己开的文件保留这一轮，等阅读器挂上再落位。
+      if (!keepJump) {
+        jumpSeq.current += 1;
+        pendingStudioAction.current = null;
+      }
+      jumpAbort.current?.abort();
+      jumpAbort.current = null;
+      pendingJump.current = null;
+      clearHighlight();
+      setVisualConsentFor(null);
+      setReading(file);
+      if (file && activeProject.current)
+        rememberPosition(file.id, "reader." + activeProject.current);
+      // 旧阅读器马上会被替换，就绪信号先收回，等新文档真正挂上
+      setViewport(null);
+    },
+    [clearHighlight],
+  );
+
+  const handleLocatePreview = useCallback(
+    (target: StudioPreviewTarget) => {
+      if (readingRef.current?.id === target.fileId && studioRef.current) {
+        studioRef.current.locateBox(target);
+        return;
+      }
+      const file = treeRef.current.files.find((item) => item.id === target.fileId);
+      if (!file) {
+        toast({ type: "info", title: "目标文献已删除或不在当前项目" });
+        return;
+      }
+      pendingStudioAction.current = { kind: "locate", target };
+      openFile(file, true);
+    },
+    [openFile, toast],
+  );
+
+  const handleStudioApplied = useCallback(
+    (preview: StudioPreview, acceptedSteps?: number[]) => {
+      const firstIndex = acceptedSteps?.[0] ?? 0;
+      const first = preview.steps[firstIndex] ?? preview.steps[0];
+      if (readingRef.current?.id === preview.file_id && studioRef.current) {
+        void studioRef.current.reloadLayer(preview.kind, {
+          page: first?.page ?? null,
+          box: first?.box ?? null,
+          preview,
+          acceptedSteps,
+        });
+        return;
+      }
+      if (
+        preview.kind === "notes" &&
+        readingRef.current &&
+        readingRef.current.id !== preview.file_id
+      ) {
+        return;
+      }
+      const file = treeRef.current.files.find((item) => item.id === preview.file_id);
+      if (!file) return;
+      pendingStudioAction.current = {
+        kind: "reload",
+        fileId: preview.file_id,
+        layerKind: preview.kind,
+        page: first?.page ?? null,
+        box: first?.box ?? null,
+      };
+      openFile(file, true);
+    },
+    [openFile],
+  );
+
+  const handleReloadStudioLayer = useCallback(
+    (fileId: string, kind: "notes" | "draft") => {
+      if (readingRef.current?.id === fileId && studioRef.current) {
+        void studioRef.current.reloadLayer(kind);
+        return;
+      }
+      const file = treeRef.current.files.find((item) => item.id === fileId);
+      if (!file) return;
+      pendingStudioAction.current = { kind: "reload", fileId, layerKind: kind };
+      openFile(file, true);
+    },
+    [openFile],
+  );
 
   /** 定位成功后画高亮并滚过去；缺框或退化时只跳页顶，计时到期只清高亮，不动阅读位置 */
   const applyHit = useCallback(
@@ -555,6 +980,23 @@ function Shell() {
     pendingJump.current = null;
     applyHit(pending.token, pending.hit);
   }, [current, readerReady, applyHit]);
+
+  // 跨文件预演定位或采纳后重载：等目标文献阅读器挂载完成立即落位
+  useEffect(() => {
+    const action = pendingStudioAction.current;
+    if (!action || !current || !studioRef.current) return;
+    if (current.id !== (action.kind === "locate" ? action.target.fileId : action.fileId)) return;
+    if (action.kind === "locate" && !readerReady && action.target.kind !== "draft") return;
+    pendingStudioAction.current = null;
+    if (action.kind === "reload") {
+      void studioRef.current.reloadLayer(action.layerKind, {
+        page: action.page,
+        box: action.box,
+      });
+    } else {
+      studioRef.current.locateBox(action.target);
+    }
+  }, [current, readerReady]);
 
   /** 点引用：重新拉一次产物核对文件、快照、块与页，再决定直接跳还是先打开文件 */
   async function jumpToRef(target: RefTarget) {
@@ -621,6 +1063,10 @@ function Shell() {
           activateProject(created);
           approvalSessionsRef.current.clear();
           sessions.reset();
+          setNotesMeta(null);
+          setAttachedSelectionState(null);
+          setAttachedMarksState({ fileId: "", marks: [] });
+          setVisualConsentFor(null);
           setSettingsOpen(false);
           openFile(null);
           setUploadDir(null);
@@ -637,6 +1083,10 @@ function Shell() {
     activateProject(next);
     approvalSessionsRef.current.clear();
     sessions.reset();
+    setNotesMeta(null);
+    setAttachedSelectionState(null);
+    setAttachedMarksState({ fileId: "", marks: [] });
+    setVisualConsentFor(null);
     setSettingsOpen(false);
     openFile(null);
     setExpanded([]);
@@ -667,8 +1117,21 @@ function Shell() {
     });
   }
 
-  async function upload(file: File, dirId: string | null) {
-    if (!project) return;
+  function refreshTree() {
+    if (project) void loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
+  }
+
+  function openPapers(trigger: Element | null = document.activeElement) {
+    setLibrary({ view: "papers", trigger });
+  }
+
+  async function upload(files: File[], dirId: string | null) {
+    if (!project || !files.length) return;
+    if (files.length > 1) {
+      setLibrary({ view: "queue", batch: { files, dirId }, trigger: document.activeElement });
+      return;
+    }
+    const [file] = files;
     setBusy(true);
     try {
       const row = await api.upload(project.id, dirId, file);
@@ -808,31 +1271,25 @@ function Shell() {
 
   return (
     <div className="app">
-      <ResizablePanels
-        label="工作区"
-        className="split"
-        requestSizes={shelfRequest}
-        expandRequest={expandRequest}
-        onCollapsedChange={(ids) => setMetaHidden(ids.includes("meta"))}
-      >
+      <ResizablePanels label="工作区" className="split">
         <ResizablePanel
           id="shelf"
           label="文件与会话"
-          defaultSize={22}
-          /* 会话模式里 ai-chat 要 300px 以上才排得开，文件树 208 够用 */
-          minSize={shelf === "sessions" ? 300 : 208}
+          className={shelf ? undefined : "railOnly"}
+          defaultSize={27}
+          minSize={shelf === "sessions" ? 250 : shelf ? 208 : 0}
           maxSize={420}
         >
           {/* 导航轨常驻保留键盘焦点。会话首次打开后持续挂载，保留流与草稿。 */}
           <aside className="card shelfCard" data-shelf={shelf} aria-label="文件与会话">
             <ShelfRail
               shelf={shelf}
-              onChange={changeShelf}
+              onChange={setShelf}
               settingsOpen={settingsOpen}
               onOpenSettings={() => setSettingsOpen(true)}
             />
             <div className="shelfPanes">
-              <div className="shelfPane" hidden={shelf === "sessions"}>
+              <div id="shelf-files" className="shelfPane" hidden={shelf !== "files"}>
                 <SidePanel
                   projects={projects}
                   project={project}
@@ -850,18 +1307,20 @@ function Shell() {
                   onCreateDir={createDir}
                   onRenameDir={renameDir}
                   onRemoveDir={removeDir}
-                  onUpload={(file, dirId) => void upload(file, dirId)}
+                  onUpload={(files, dirId) => void upload(files, dirId)}
+                  onPapers={openPapers}
+                  onQueue={(trigger) => setLibrary({ view: "queue", trigger })}
                   onMove={(file, dirId) => void move(file, dirId)}
-                  onRefresh={() => {
-                    if (project)
-                      loadTree(project.id).catch((error: unknown) => fail(error, "刷新失败"));
-                  }}
+                  onRefresh={refreshTree}
                   onRename={rename}
                   onRemove={remove}
                 />
               </div>
-              <div className="shelfPane" hidden={shelf !== "sessions"}>
+              <div id="shelf-sessions" className="shelfPane" hidden={shelf !== "sessions"}>
                 <SessionsPanel
+                  importBusy={busy}
+                  onImportSources={(files) => void upload(files, null)}
+                  onPapers={openPapers}
                   active={shelf === "sessions"}
                   hasProject={project !== null}
                   projectId={project?.id ?? null}
@@ -873,29 +1332,58 @@ function Shell() {
                   chatScope={chatScope}
                   onChatScopeChange={setChatScope}
                   chatMode={chatMode}
-                  onChatModeChange={setChatMode}
+                  onChatModeChange={(next) => {
+                    setVisualConsentFor(null);
+                    setChatMode(next);
+                  }}
                   onSaveMemory={sessions.saveMemory}
                   modelIds={modelIds}
                   modelId={modelId}
                   respond={respond}
                   onApprovalDecision={handleApprovalDecision}
-                  onSelect={sessions.select}
-                  onCreate={() => void sessions.create()}
-                  onRefSelect={(target) => void jumpToRef(target)}
-                  onModel={setModelId}
-                  preferences={{ effort, thinking }}
-                  onPrefs={(next) => {
-                    setEffort(next.effort);
-                    setThinking(next.thinking);
+                  onSelect={(id) => {
+                    setVisualConsentFor(null);
+                    sessions.select(id);
                   }}
+                  onCreate={() => {
+                    setVisualConsentFor(null);
+                    void sessions.create();
+                  }}
+                  onRefSelect={(target) => void jumpToRef(target)}
+                  onModel={(nextModel) => {
+                    setVisualConsentFor(null);
+                    setModelId(nextModel);
+                  }}
+                  preferences={{ effort }}
+                  onPrefs={(next) => setEffort(next.effort)}
                   onOpenSettings={() => setSettingsOpen(true)}
+                  skillsRefreshKey={skillsRefreshKey}
+                  readerPage={readerPage}
+                  notesMeta={notesMeta}
+                  attachedSelection={attachedSelection}
+                  attachedMarks={attachedMarks}
+                  visualConsent={visualConsent}
+                  modelSupportsVision={modelSupportsVision}
+                  onVisualConsentChange={(next) =>
+                    setVisualConsentFor(next ? visualConsentKey : null)
+                  }
+                  onRemoveSelection={() => handleSelectRegion(null)}
+                  onRemoveMark={handleRemoveMark}
+                  onClearReadingContext={handleClearReadingContext}
+                  onLocateSelection={handleLocateSelection}
+                  onLocatePreview={handleLocatePreview}
+                  onStudioApplied={handleStudioApplied}
+                  onReloadStudioLayer={handleReloadStudioLayer}
+                  draftRequest={draftRequest}
+                  onTurnDispatched={() => setVisualConsentFor(null)}
+                  onVerifySession={sessions.refreshMessages}
                 />
               </div>
             </div>
           </aside>
         </ResizablePanel>
 
-        <ResizablePanel id="reader" label="阅读区" defaultSize={54} minSize={380}>
+        <ResizablePanel id="reader" label="阅读区" defaultSize={73} minSize={380}>
           <ReaderPanel
             start={
               <ReadingStart
@@ -903,7 +1391,7 @@ function Shell() {
                 project={project}
                 files={tree.files}
                 busy={busy}
-                upload={(file) => void upload(file, null)}
+                upload={(files) => void upload(files, null)}
                 open={openFile}
                 create={createProject}
               />
@@ -916,57 +1404,67 @@ function Shell() {
             revealPdf={revealPdf}
             onViewportReady={viewportReady}
             highlight={highlight}
-            metaHidden={metaHidden}
-            onShowMeta={() => setExpandRequest({ id: "meta" })}
-          />
-        </ResizablePanel>
-
-        <ResizablePanel
-          id="meta"
-          label="文献信息"
-          defaultSize={24}
-          minSize={228}
-          maxSize={380}
-          collapsible
-        >
-          <MetaPanel
-            summary={
-              <ProjectOverview
-                files={tree.files}
-                sessions={sessions.sessions}
-                onSession={(id) => {
-                  sessions.select(id);
-                  changeShelf("sessions");
+            meta={(close) => (
+              <MetaPanel
+                onClose={close}
+                summary={
+                  <ProjectOverview
+                    files={tree.files}
+                    sessions={sessions.sessions}
+                    onSession={(id) => {
+                      close();
+                      sessions.select(id);
+                      setShelf("sessions");
+                    }}
+                  />
+                }
+                reading={current}
+                blocks={blocks}
+                outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
+                onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
+                repair={repair}
+                onRepair={(file, kind) => void repairFile(file, kind)}
+                rows={rows}
+                activeKey={activeKey}
+                onRename={rename}
+                onRemove={remove}
+                onJumpOutline={(entry) => {
+                  close();
+                  jumpOutline(entry);
                 }}
               />
-            }
-            reading={current}
-            blocks={blocks}
-            outlineFailed={outlineRequest !== null && outlineFailure === outlineRequest}
-            onReloadOutline={() => setOutlineAttempt((n) => n + 1)}
-            repair={repair}
-            onRepair={(file, kind) => void repairFile(file, kind)}
-            rows={rows}
-            activeKey={activeKey}
-            onRename={rename}
-            onRemove={remove}
-            onJumpOutline={jumpOutline}
+            )}
+            studioRef={studioRef}
+            onPageChange={handleReaderPageChange}
+            onNotesMetaChange={setNotesMeta}
+            attachedSelection={attachedSelection}
+            onSelectRegion={handleSelectRegion}
+            attachedMarks={attachedMarks}
+            onToggleAttachedMark={handleToggleAttachedMark}
+            onPruneAttachedMarks={handlePruneAttachedMarks}
+            onDraftInChat={handleDraftInChat}
           />
         </ResizablePanel>
       </ResizablePanels>
       <SettingsDialog
         project={project}
         open={settingsOpen}
-        onOpenChange={setSettingsOpen}
+        onOpenChange={handleSettingsOpenChange}
         modelId={modelId}
         onModelId={setModelId}
         effort={effort}
-        thinking={thinking}
-        onPrefs={(next) => {
-          setEffort(next.effort);
-          setThinking(next.thinking);
-        }}
+        onPrefs={(next) => setEffort(next.effort)}
       />
+      {library && project && (
+        <LibraryDialog
+          key={project.id}
+          project={project}
+          tree={tree}
+          request={library}
+          onRefresh={refreshTree}
+          onClose={() => setLibrary(null)}
+        />
+      )}
       {prompt && <PromptDialog key={prompt.id} request={prompt} onClose={() => setPrompt(null)} />}
     </div>
   );

@@ -6,16 +6,21 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 from typing import Any, cast
 
+from pydantic import TypeAdapter
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
+from quill_agent.agent import governance
+from quill_agent.agent.reading import Snapshot, recheck
 from quill_agent.db.models import File, Message, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
+from quill_agent.model_providers.client import ToolChatMessage
 
 MAX_PAUSES = 5
 MAX_BYTES = 3 * 1024 * 1024
 VERSION = 1
+_MESSAGES = TypeAdapter(list[ToolChatMessage])
 
 # 明确列出可落盘的状态。审批与 reasoning 只能存在于当前连接。
 _FIELDS = (
@@ -24,11 +29,13 @@ _FIELDS = (
     "tool_trace",
     "step_count",
     "compressed_count",
+    "window",
     "read_signature",
     "identical_batches",
     "usage",
     "force_final",
     "team_report",
+    "turn_budget",
     "team_notes",
 )
 
@@ -41,6 +48,8 @@ class Continuation:
     resume_id: str | None = None
     skill_digest: str = ""
     team: bool = False
+    dynamic: bool = False
+    snapshot: Snapshot | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +60,9 @@ class RunScope:
     file_id: str | None
     question: str
     stamp: str
+    policy: governance.Policy
     pause: ResearchPause | None = None
+    snapshot: Snapshot | None = None
 
 
 def _resumable(task: ResearchPause, stamp: str) -> bool:
@@ -62,7 +73,15 @@ def _resumable(task: ResearchPause, stamp: str) -> bool:
     )
 
 
-async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_digest: str) -> str:
+async def _stamp(  # noqa: PLR0913  文件范围、阅读选择与记忆版本分别冻结
+    db: AsyncSession,
+    session: Session,
+    file_id: str | None,
+    skill_digest: str,
+    snapshot: Snapshot | None = None,
+    *,
+    policy: governance.Policy | None = None,
+) -> str:
     """单篇只核对这篇。全项目对全部活跃来源取版本指纹，换文献后要求重查。"""
     query = (
         select(File.id, File.name, File.content_hash, File.parse_revision, File.status)
@@ -72,13 +91,23 @@ async def _stamp(db: AsyncSession, session: Session, file_id: str | None, skill_
     if file_id:
         query = query.where(File.id == file_id)
     sources = [list(row) for row in await db.execute(query)]
+    # 首次打开 Studio 会给旧文件补登记原件哈希。仅以本轮已从磁盘核实的值补空位。
+    if snapshot and snapshot.payload:
+        for row in sources:
+            if row[0] == snapshot.file_id and not row[2]:
+                row[2] = snapshot.source_hash
     last_id = await db.scalar(
         select(Message.id)
         .where(Message.session_id == session.id)
         .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(1)
     )
+    policy = policy or await governance.bind(db, session, "", None)
     scope = [session.project_id, schemas.memory_out(session), last_id, sources]
+    # 迁移前未改过任何开关、没有项目约定的会话仍沿用原断点戳。
+    baseline = sha256(f"0:{session.project_id}:0".encode()).hexdigest()
+    if policy.version != baseline or session.memory_epoch:
+        scope.extend((policy.version, session.memory_epoch))
     if skill_digest:
         scope.append(skill_digest)
     return sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
@@ -92,9 +121,14 @@ async def begin(
     choice: Continuation,
 ) -> RunScope:
     """新回合先放入问题。继续时轮换 id，过期的第二次点击没有机会提交答案。"""
-    stamp = await _stamp(db, session, file_id, choice.skill_digest)
-    scope = RunScope(session.id, file_id, question, stamp)
-    if not schemas.memory_out(session)["enabled"] and choice.resume_id is None:
+    policy = await governance.bind(
+        db, session, question, choice.snapshot.file_id if choice.snapshot else file_id
+    )
+    stamp = await _stamp(db, session, file_id, choice.skill_digest, choice.snapshot, policy=policy)
+    scope = RunScope(session.id, file_id, question, stamp, policy, snapshot=choice.snapshot)
+    if not policy.enabled:
+        if choice.resume_id:
+            raise ApiError(ErrorCode.RESUME_EXPIRED)
         return scope
     if choice.resume_id:
         row = await db.get(ResearchPause, choice.resume_id)
@@ -104,6 +138,8 @@ async def begin(
             or row.question != question
             or row.file_id != file_id
             or row.effort != choice.effort
+            or row.payload.get("reading_stamp")
+            != (choice.snapshot.stamp if choice.snapshot else None)
             or not _resumable(row, stamp)
         ):
             raise ApiError(ErrorCode.RESUME_EXPIRED)
@@ -135,22 +171,34 @@ async def begin(
         file_id=file_id,
         stamp=stamp,
         effort=choice.effort,
-        payload={"format": VERSION, **({"team": True} if choice.team else {})},
+        payload={
+            "format": VERSION,
+            **({"team": True} if choice.team else {}),
+            **({"dynamic": True} if choice.dynamic else {}),
+            **({"reading_stamp": choice.snapshot.stamp} if choice.snapshot else {}),
+        },
     )
     db.add(row)
     await db.commit()
     return replace(scope, pause=row)
 
 
-async def prepare_action(db: AsyncSession, scope: RunScope) -> None:
-    """审批可能等很久。执行前再核对来源，并阻止崩溃后退回写入前的断点。"""
+async def check_action(db: AsyncSession, scope: RunScope) -> None:
+    """仅核验冻结的来源。重连或审批预检不得写入执行标记。"""
     session = await db.get(Session, scope.session_id)
     if session is None:
         raise ApiError(ErrorCode.RESUME_EXPIRED)
     library = await skills.library_for(db, session.project_id)
     digest = skills.choose(library, "research", scope.question).digest
-    if scope.stamp != await _stamp(db, session, scope.file_id, digest):
+    if scope.stamp != await _stamp(db, session, scope.file_id, digest, scope.snapshot):
         raise ApiError(ErrorCode.RESUME_EXPIRED)
+    if scope.snapshot:
+        await recheck(db, session.project_id, scope.snapshot, scope.file_id)
+
+
+async def prepare_action(db: AsyncSession, scope: RunScope) -> None:
+    """审批可能等很久。执行前再核对来源，并阻止崩溃后退回写入前的断点。"""
+    await check_action(db, scope)
     task = scope.pause
     if not task:
         return
@@ -176,18 +224,30 @@ async def save(
     step = {k: state[k] for k in _FIELDS if k in state}
     messages = step.get("messages", [])
     cut = max((i + 1 for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
-    step["messages"] = messages[cut:]
+    step["messages"] = _MESSAGES.validate_python(messages[cut:], strict=True)
+    for msg in step["messages"]:
+        if msg.get("role") == "tool" and msg.get("name") == "read_annotations":
+            msg["content"] = "标记资料仅本轮可用，请按需重新读取。"
     if "tool_trace" in step:
         step["tool_trace"] = [
-            {key: value for key, value in call.items() if key != "approval_id"}
+            {
+                key: value
+                for key, value in call.items()
+                if key in {"call_id", "name", "ok", "error", "evidence_ids"}
+            }
             for call in step["tool_trace"]
         ]
     payload: dict[str, Any] = {
         "format": VERSION,
         **({"team": True} if task.payload.get("team") else {}),
-        "receipt": receipt,
+        **({"dynamic": True} if task.payload.get("dynamic") else {}),
+        **(
+            {"reading_stamp": task.payload["reading_stamp"]}
+            if task.payload.get("reading_stamp")
+            else {}
+        ),
+        "receipt": schemas.research_receipt.validate_python(receipt, strict=True),
         "step": step,
-        "recalled": state.get("recalled_questions", []),
     }
     # 异常大的批次不能拖垮会话持久化，保留此前的完整进度。
     if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_BYTES:
@@ -225,11 +285,12 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
     result: list[schemas.PausedResearch] = []
     stamps: dict[tuple[str | None, str], str] = {}
     library = await skills.library_for(db, session.project_id)
+    policy = await governance.bind(db, session, "", None)
     for row in rows:
         digest = skills.choose(library, "research", row.question).digest
         key = (row.file_id, digest)
         if key not in stamps:
-            stamps[key] = await _stamp(db, session, row.file_id, digest)
+            stamps[key] = await _stamp(db, session, row.file_id, digest, policy=policy)
         step = row.payload.get("step", {})
         result.append(
             {
@@ -240,7 +301,7 @@ async def pending(db: AsyncSession, session_id: str) -> list[schemas.PausedResea
                 "steps": step.get("step_count", 0),
                 "evidence": len(step.get("evidence_registry", {}).get("entries", [])),
                 "limited": bool(row.payload.get("limited")),
-                "resumable": _resumable(row, stamps[key]),
+                "resumable": policy.enabled and _resumable(row, stamps[key]),
                 "updated_at": schemas.iso(row.updated_at),
             }
         )

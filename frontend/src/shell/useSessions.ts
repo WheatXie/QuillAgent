@@ -1,19 +1,7 @@
-/** 会话数据：项目内的会话列表、当前会话的消息、发一轮与失败重试；切会话时旧请求作废 */
+/** 会话数据：项目内的会话列表、当前会话的消息与已保存的回执；切会话时旧请求作废 */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type MemorySettings, type Message, type Session, type Turn } from "@/api";
 import { position, rememberPosition } from "./workspacePosition";
-
-/** 一轮还没落库的提问，用来在失败后保留原文并给重试 */
-export interface TurnAttempt {
-  content: string;
-  status: "sending" | "failed";
-  at: string;
-  error?: string;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "请求失败";
-}
 
 /** 会话状态与动作。projectId 为空时不发请求，enabled 控制列表是否现在拉 */
 export function useSessions(
@@ -24,7 +12,6 @@ export function useSessions(
   const [sessions, setSessions] = useState<Session[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<{ sessionId: string; rows: Message[] } | null>(null);
-  const [attempts, setAttempts] = useState<Record<string, TurnAttempt>>({});
   const [creating, setCreating] = useState(false);
   // 列表拉到哪一天的项目，用来区分「还没拉」和「这个项目就是空的」
   const [listFor, setListFor] = useState<string | null>(null);
@@ -91,7 +78,6 @@ export function useSessions(
     setSessions([]);
     setSelectedId(null);
     setLoaded(null);
-    setAttempts({});
     setListFor(null);
   }, []);
 
@@ -120,42 +106,6 @@ export function useSessions(
     } finally {
       setCreating(false);
     }
-  }
-
-  /** 发一条提问。成功写回两条消息，失败把原文留下等重试，不重复落库 */
-  function send(content: string) {
-    const text = content.trim();
-    const sid = selectedId;
-    if (!sid || !text || attempts[sid]?.status === "sending") return;
-    const pid = projectId;
-    const at = new Date().toISOString();
-    setAttempts((prev) => ({ ...prev, [sid]: { content: text, status: "sending", at } }));
-    api
-      .sendTurn(sid, text)
-      .then((turn) => {
-        if (projectRef.current !== pid) return;
-        setAttempts((prev) => {
-          const next = { ...prev };
-          delete next[sid];
-          return next;
-        });
-        finishTurn(turn);
-      })
-      .catch((error: unknown) => {
-        if (projectRef.current !== pid) return;
-        setAttempts((prev) => ({
-          ...prev,
-          [sid]: { content: text, status: "failed", at, error: messageOf(error) },
-        }));
-        errorRef.current(error, "未发送");
-      });
-  }
-
-  /** 重试失败的那一轮；失败时后端没有写库，重发不会出现重复消息 */
-  function retry() {
-    const attempt = selectedId ? attempts[selectedId] : undefined;
-    if (!attempt) return;
-    send(attempt.content);
   }
 
   async function saveMemory(memory: MemorySettings) {
@@ -193,27 +143,54 @@ export function useSessions(
     });
   }, []);
 
+  /** 主动向服务端重拉本会话的真实持久消息（用于续接失效或刷新后核对） */
+  const refreshMessages = useCallback(async (sessionId: string) => {
+    if (!sessionId) return;
+    const pid = projectRef.current;
+    const signal = AbortSignal.timeout(6000);
+    const isCurrent = () => projectRef.current === pid && selectedRef.current === sessionId;
+    if (pid) {
+      const match = (row: Session) => row.id === sessionId && row.project_id === pid;
+      void api
+        .listSessions(pid, signal)
+        .then((list) => {
+          const fresh = isCurrent() ? list.find(match) : undefined;
+          if (!fresh) return;
+          const merge = (row: Session) =>
+            match(row) && fresh.updated_at >= row.updated_at
+              ? { ...row, title: fresh.title, updated_at: fresh.updated_at }
+              : row;
+          setSessions((prev) => prev.map(merge));
+        })
+        .catch(() => {});
+    }
+    try {
+      const list = await api.listMessages(sessionId, signal);
+      const rows = list.filter((row) => row.session_id === sessionId);
+      if (isCurrent()) setLoaded({ sessionId, rows });
+      return rows;
+    } catch (error) {
+      if (isCurrent()) errorRef.current(error, "核对会话消息失败");
+    }
+  }, []);
+
   const selected = sessions.find((row) => row.id === selectedId) ?? null;
-  const attempt = selectedId ? (attempts[selectedId] ?? null) : null;
   const messages = loaded && loaded.sessionId === selectedId ? loaded.rows : [];
 
   return {
     sessions,
     selected,
     messages,
-    attempt,
     creating,
     // 加载中由「有没有为这个项目 / 会话拉过」推出来，不在 effect 里另存一份状态
     listLoading: Boolean(projectId && enabled && listFor !== projectId),
     messageLoading: Boolean(selectedId && loaded?.sessionId !== selectedId),
-    sending: attempt?.status === "sending",
     select,
     adopt,
     create,
-    send,
-    retry,
     reset,
     finishTurn,
+    refreshMessages,
     saveMemory,
   };
 }

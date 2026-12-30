@@ -2,19 +2,24 @@ import { createContext, useEffect, useState } from "react";
 import { api, ApiFailure, type ResearchRun } from "@/api";
 
 interface Archive {
+  sessionId: string | undefined;
   rows: ResearchRun[];
   removed: ReadonlySet<string>;
   failed: boolean;
   retry: () => void;
-  remove: (id: string) => void;
+  remove: (id: string, sid?: string) => void;
 }
 
 export const RunArchive = createContext<Archive | null>(null);
 
+function removedKey(sessionId: string | undefined, runId: string): string {
+  return `${sessionId ?? ""}:${runId}`;
+}
+
 // 只取当前会话的运行摘要。正在接收 SSE 时由回答自己持有节点，断线后的终态以服务器为准。
 export function useRunArchive(sessionId: string | undefined, busy: boolean): Archive {
   const [list, setList] = useState<{ sessionId: string; rows: ResearchRun[]; failed: boolean }>();
-  const [removed, setRemoved] = useState(() => new Set<string>());
+  const [removedKeys, setRemovedKeys] = useState(() => new Set<string>());
   const [request, setRequest] = useState(0);
   useEffect(() => {
     if (!sessionId || busy) return;
@@ -26,8 +31,12 @@ export function useRunArchive(sessionId: string | undefined, busy: boolean): Arc
       try {
         const rows = await api.listRuns(sid, signal);
         if (signal.aborted) return;
-        setList({ sessionId: sid, rows, failed: false });
-        if (rows.some((run) => run.status === "running")) {
+        setList({
+          sessionId: sid,
+          rows: rows.filter((row) => row.session_id === sid),
+          failed: false,
+        });
+        if (rows.some((run) => run.session_id === sid && run.status === "running")) {
           timer = window.setTimeout(() => void load(), 2000);
         }
       } catch (error) {
@@ -47,11 +56,18 @@ export function useRunArchive(sessionId: string | undefined, busy: boolean): Arc
     };
   }, [sessionId, busy, request]);
   const selected = list?.sessionId === sessionId ? list : undefined;
+  const sessionRemoved = new Set<string>();
+  const prefix = `${sessionId ?? ""}:`;
+  for (const key of removedKeys) {
+    if (key.startsWith(prefix)) sessionRemoved.add(key.slice(prefix.length));
+  }
   return {
-    rows: selected?.rows.filter((run) => !removed.has(run.run_id)) ?? [],
+    sessionId,
+    rows: selected?.rows.filter((run) => !sessionRemoved.has(run.run_id)) ?? [],
     failed: selected?.failed ?? false,
     retry: () => setRequest((n) => n + 1),
-    removed,
-    remove: (id) => setRemoved((prev) => new Set(prev).add(id)),
+    removed: sessionRemoved,
+    remove: (id, sid) =>
+      setRemovedKeys((prev) => new Set(prev).add(removedKey(sid ?? sessionId, id))),
   };
 }

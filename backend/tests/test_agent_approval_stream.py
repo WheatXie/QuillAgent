@@ -77,6 +77,7 @@ class _ScriptedModel:
     ) -> None:
         self._steps = list(steps)
         self.call_count = 0
+        self.offered: list[tuple[str, ...]] = []
 
     async def __call__(
         self,
@@ -86,6 +87,7 @@ class _ScriptedModel:
         tools: Sequence[ToolDefinition] | None = None,
     ) -> ToolCompletion:
         """按调用序号返回当前步的离线模型补全。"""
+        self.offered.append(tuple(t["function"]["name"] for t in tools or ()))
         idx = self.call_count
         self.call_count += 1
         step = self._steps[idx] if idx < len(self._steps) else self._steps[-1]
@@ -472,6 +474,14 @@ def test_agent_mode_multitool_sse_and_line_locators_persisted(
                 "search_project",
             ]
             assert "3.2x" in events[-2]["delta"]
+            location = next(
+                e for e in events if e["type"] == "tool_result" and e["name"] == "search_project"
+            )["locations"][0]
+            assert (location["file_id"], location["page"], location["evidence_id"]) == (
+                env.file_a_id,
+                1,
+                "E1",
+            )
 
             ref = events[-1]["assistant"]["refs"][0]
             assert (ref["file_id"], ref["block_id"], ref["page"]) == (env.file_a_id, "fa_sram", 1)
@@ -511,6 +521,14 @@ def _spy_execute_tools(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return executed
 
 
+async def _reject_studio_selection(client: httpx.AsyncClient, session: str, approval: str) -> None:
+    response = await client.post(
+        f"/api/sessions/{session}/approvals/{approval}",
+        json={"approved": True, "accepted_steps": [0]},
+    )
+    assert response.status_code == 400
+
+
 def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -535,15 +553,14 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
                     )
                 )
                 approval_id = await _wait_for_pending_approval(env.session_id)
-                assert approval_id.startswith("apr_")
-                assert executed_tools == [], "审批通过前绝不能提前执行工具"
-
+                assert approval_id.startswith("apr_") and not executed_tools
+                await _reject_studio_selection(client, env.session_id, approval_id)
+                assert not executed_tools, "审批通过前绝不能提前执行工具"
                 decide_resp = await client.post(
                     f"/api/sessions/{env.session_id}/approvals/{approval_id}",
                     json={"approved": True},
                 )
-                assert decide_resp.status_code == 200
-                assert decide_resp.json() == {
+                assert decide_resp.status_code == 200 and decide_resp.json() == {
                     "ok": True,
                     "approval_id": approval_id,
                     "approved": True,
@@ -552,7 +569,6 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
             assert stream_resp.status_code == 200
             events = _parse_sse_text(stream_resp.text)
             assert [e["type"] for e in events] == [
-                "reasoning",
                 "approval_required",
                 "approval_resolved",
                 "tool_call",
@@ -560,10 +576,13 @@ def test_agent_mode_approval_pause_and_approve_resumes_same_stream(
                 "text",
                 "done",
             ]
-            assert events[1]["approval_id"] == events[2]["approval_id"] == approval_id
-            assert events[1]["call_id"] == "py_1" and events[2]["approved"] is True
-            assert events[3]["name"] == "run_python" and events[4]["ok"] is True
-            assert "2.8" in events[4]["output"] and "2.8" in events[-1]["assistant"]["content"]
+            assert events[0]["approval_id"] == events[1]["approval_id"] == approval_id
+            assert len({e["call_id"] for e in events[:4]}) == 1 and events[1]["approved"] is True
+            assert "print" in events[0]["arguments"]["code"] and json.loads(
+                events[0]["arguments"]["data_json"]
+            ) == {"ratios": [3.2, 2.4]}
+            assert events[2]["name"] == "run_python" and events[3]["ok"] is True
+            assert "output" not in events[3] and "2.8" in events[-1]["assistant"]["content"]
             assert executed_tools == ["run_python"]
             assert (env.session_id, approval_id) not in service._PENDING_APPROVALS
         finally:
@@ -615,7 +634,10 @@ def test_agent_mode_approval_reject_skips_note_write_and_degrades_gracefully(
 
             resolved = next(e for e in events if e["type"] == "approval_resolved")
             tool_result = next(e for e in events if e["type"] == "tool_result")
-            assert resolved["approval_id"] == approval_id and resolved["call_id"] == "note_1"
+            assert (
+                resolved["approval_id"] == approval_id
+                and resolved["call_id"] == tool_result["call_id"]
+            )
             assert resolved["approved"] is False
             assert tool_result["ok"] is False and tool_result["error"] == "user_rejected"
             assert events[-1]["type"] == "done"
@@ -753,7 +775,7 @@ def test_agent_stream_cancel_cleans_pending_approval_and_provider_error_no_half_
         try:
             gen = service.stream_turn(
                 env.session_id,
-                "测试中断清理",
+                "运行 Python 测试中断清理",
                 scope="project",
                 mode="agent",
             )
@@ -769,7 +791,7 @@ def test_agent_stream_cancel_cleans_pending_approval_and_provider_error_no_half_
                 _messages: Sequence[ToolChatMessage],
                 _tools: Sequence[ToolDefinition] | None,
             ) -> ToolCompletion:
-                raise ProviderError("上游连接重置")
+                raise ProviderError("上游连接重置 sk-PRIVATE_TEST")
 
             _patch_agent_model(monkeypatch, _ScriptedModel([boom_model]))
             transport = httpx.ASGITransport(app=app)
@@ -780,7 +802,9 @@ def test_agent_stream_cancel_cleans_pending_approval_and_provider_error_no_half_
                 )
             assert resp.status_code == 200
             events = _parse_sse_text(resp.text)
-            assert events == [{"type": "error", "message": "上游连接重置"}]
+            assert events == [
+                {"type": "error", "message": "回答未完成，请检查模型设置与网络连接后重试"}
+            ]
 
             async with env.session_factory() as db:
                 rows = (

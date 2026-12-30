@@ -1,0 +1,188 @@
+{
+  "scope": "Diagnostic re-audit of all 16 cross-paper answers from industry-v1. Historical public abstracts, not the BEIR or PDF systems under test.",
+  "checks": {
+    "pair_files": [
+      {
+        "file": "/tmp/q34/pairs.json",
+        "sha256": "17a4bfae5a2ada66d3a948304fbc7adf2b7c2f181a04458d2614adff2c9b28f6",
+        "matches_dataset_sha256": true,
+        "count": 16,
+        "ids": [
+          "X001a",
+          "X025a",
+          "X049a",
+          "X073a",
+          "X001b",
+          "X025b",
+          "X049b",
+          "X073b",
+          "X013a",
+          "X037a",
+          "X061a",
+          "X085a",
+          "X013b",
+          "X037b",
+          "X061b",
+          "X085b"
+        ]
+      },
+      {
+        "file": "/tmp/q34/pairs-r.json",
+        "sha256": "cd09f017cc197d2a201439f3fa51045657d77e81d4d94c756bf302ea199adf51",
+        "matches_dataset_sha256": true,
+        "count": 16,
+        "ids": [
+          "X085b",
+          "X061b",
+          "X037b",
+          "X013b",
+          "X085a",
+          "X061a",
+          "X037a",
+          "X013a",
+          "X073b",
+          "X049b",
+          "X025b",
+          "X001b",
+          "X073a",
+          "X049a",
+          "X025a",
+          "X001a"
+        ]
+      }
+    ],
+    "reverse_order_exact": true,
+    "judges": [
+      {
+        "label": "正序 / judge-first",
+        "file": "/tmp/q34/judge-first.json",
+        "records": 16,
+        "keys_match_pair_order": true,
+        "record_fields_exact": true,
+        "types_valid": true,
+        "citation_keys_match": true,
+        "coverage_units": 32,
+        "support_units": 32,
+        "citation_units": 43
+      },
+      {
+        "label": "反序 / judge-second",
+        "file": "/tmp/q34/judge-second.json",
+        "records": 16,
+        "keys_match_pair_order": true,
+        "record_fields_exact": true,
+        "types_valid": true,
+        "citation_keys_match": true,
+        "coverage_units": 32,
+        "support_units": 32,
+        "citation_units": 43
+      }
+    ]
+  },
+  "scores": {
+    "coverage": {
+      "forward_score": {
+        "numerator": 31,
+        "denominator": 32,
+        "rate": 0.96875
+      },
+      "reverse_score": {
+        "numerator": 30,
+        "denominator": 32,
+        "rate": 0.9375
+      },
+      "item_agreement": {
+        "agreements": 31,
+        "items": 32,
+        "rate": 0.96875
+      },
+      "cohen_kappa_binary": 0.6521739130434783,
+      "marginal_positive_rates": {
+        "forward": 0.96875,
+        "reverse": 0.9375
+      }
+    },
+    "support": {
+      "forward_score": {
+        "numerator": 31,
+        "denominator": 32,
+        "rate": 0.96875
+      },
+      "reverse_score": {
+        "numerator": 30,
+        "denominator": 32,
+        "rate": 0.9375
+      },
+      "item_agreement": {
+        "agreements": 31,
+        "items": 32,
+        "rate": 0.96875
+      },
+      "cohen_kappa_binary": 0.6521739130434783,
+      "marginal_positive_rates": {
+        "forward": 0.96875,
+        "reverse": 0.9375
+      }
+    },
+    "citations": {
+      "forward_score": {
+        "numerator": 41,
+        "denominator": 43,
+        "rate": 0.9534883720930233
+      },
+      "reverse_score": {
+        "numerator": 43,
+        "denominator": 43,
+        "rate": 1.0
+      },
+      "item_agreement": {
+        "agreements": 41,
+        "items": 43,
+        "rate": 0.9534883720930233
+      },
+      "cohen_kappa_binary": 0.0,
+      "marginal_positive_rates": {
+        "forward": 0.9534883720930233,
+        "reverse": 1.0
+      }
+    }
+  },
+  "disagreements": [
+    {
+      "axis": "coverage",
+      "id": "X037a",
+      "unit": 2,
+      "forward": 1,
+      "reverse": 0,
+      "reason": "答案将“最少3只ETF可取得稳定且不错的收益”概括为“可构建有效组合”，未保留收益结果限定；正反序对该限定是否影响覆盖判断不同。"
+    },
+    {
+      "axis": "support",
+      "id": "X037a",
+      "unit": 2,
+      "forward": 1,
+      "reverse": 0,
+      "reason": "支持项依赖覆盖为1；反序因同一处未保留“稳定且不错的收益”限定而记0，正序认为已充分回答。"
+    },
+    {
+      "axis": "citations",
+      "id": "X001a",
+      "citation": "E3",
+      "forward": 0,
+      "reverse": 1,
+      "reason": "E3正文谈研究主题与H-ConvLSTM，但没有800 m/30 min粒度；E2有具体数值。正序按E3未实质支持记0，反序只说明答案事实正确，未说明E3本身如何支持。"
+    },
+    {
+      "axis": "citations",
+      "id": "X049b",
+      "citation": "E2",
+      "forward": 0,
+      "reverse": 1,
+      "reason": "E2正文未写WRF或2016年模拟，WRF只出现在标题；E3正文明确写到WRF对2016年印度季风的模拟。正序按标题不算实质支持记0，反序未给出E2独立支持依据。"
+    }
+  ],
+  "limitations": [
+    "正反序均为同一模型的新上下文评分，不是人工标注或异模型校准。",
+    "两次结果并列报告，不选高分作为结论。"
+  ]
+}

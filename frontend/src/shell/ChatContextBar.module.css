@@ -6,130 +6,43 @@
   min-width: 0;
   max-width: 100%;
   flex-direction: column;
-  gap: 6px;
-  padding: 9px 10px 8px;
+  gap: 4px;
+  padding: 6px 10px;
   background: transparent;
   transition: background-color var(--duration-standard) var(--ease-standard);
 }
 
-.bar::after {
-  content: "";
-  position: absolute;
-  right: 10px;
-  bottom: 0;
-  left: 10px;
-  height: 1px;
-  background: var(--border-subtle);
-  pointer-events: none;
-}
-
-.bar[data-approval] {
-  background: color-mix(in oklab, var(--warning) 6%, transparent);
-}
-
-.controlRow {
+.row {
   display: flex;
   min-width: 0;
-  max-width: 100%;
+  min-height: 24px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  column-gap: 6px;
+  row-gap: 4px;
 }
 
-/* 成组范围切换外壳：浅色 T94 块面承托 T98 选中块，暗色 T21 块面承托 T27 选中块，绝不挖坑 */
-.scopeGroup {
+.summaryBtn {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 1 1 112px;
+  container-type: inline-size;
   min-width: 0;
-  height: 32px;
+  max-width: 100%;
+  height: 24px;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--surface-muted);
-}
-
-.scopeBtn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  height: 26px;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 0 10px;
+  gap: 5px;
+  margin-left: -4px;
+  padding: 0 5px;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-align: left;
   cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  --focus-outline-offset: 1px;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
-}
-
-.scopeBtn[data-pressed] {
-  z-index: 3;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .scopeBtn:not([data-selected]):hover {
-    background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
-    color: var(--foreground);
-  }
-}
-
-.scopeBtn:not([data-selected])[data-pressed] {
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-  color: var(--foreground);
-}
-
-.scopeBtn[data-selected] {
-  z-index: 2;
-  background: var(--surface);
-  color: var(--foreground);
-  box-shadow: var(--shadow-resting);
-}
-
-:global(:root[data-theme="dark"]) .scopeBtn[data-selected] {
-  background: var(--surface-inset);
-  color: var(--foreground);
-  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.24);
-}
-
-.scopeLabel {
-  display: inline-block;
-  pointer-events: none;
-}
-
-/* 研究 Agent 标志开关：与导航轨、底部思考开关共享同一套强调语言，关闭退为中性 */
-.agentBtn {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 32px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px 0 8px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
@@ -137,163 +50,59 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .agentBtn:not([data-active]):not([data-approval]):hover {
-    background: var(--surface-muted-hover);
+  .summaryBtn:hover {
+    background: var(--surface-hover);
     color: var(--foreground);
   }
-
-  .agentBtn[data-active]:not([data-approval]):hover {
-    background: var(--accent-strong);
-  }
-
-  .agentBtn[data-approval]:hover {
-    background: color-mix(in oklab, var(--warning) 20%, var(--surface));
-  }
 }
 
-.agentBtn:not([data-active]):not([data-approval])[data-pressed] {
-  background: var(--surface-muted-active);
-  color: var(--foreground);
+.summaryBtn:active {
+  background: var(--surface-active);
 }
 
-/* 开启研究模式：作为模式开关采用实色 primary + onPrimary，实色焦点取 onSurface */
-.agentBtn[data-active] {
-  background: var(--accent);
-  color: var(--accent-foreground);
-  --focus-outline: var(--foreground);
-}
-
-.agentBtn[data-approval] {
-  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-}
-
-.agentGlyphWrap {
-  position: relative;
-  display: grid;
-  width: 16px;
-  height: 16px;
+.icon {
   flex: none;
-  place-items: center;
   color: var(--text-muted);
-  transition: color var(--duration-fast) var(--ease-standard);
 }
 
-.agentBtn[data-active] .agentGlyphWrap {
-  color: var(--accent-foreground);
-}
-
-.agentBtn[data-approval] .agentGlyphWrap {
-  color: var(--warning);
-}
-
-.agentGlyph {
-  display: block;
-  width: 16px;
-  height: 16px;
-  overflow: visible;
-}
-
-.agentGlyphCutout {
-  fill: var(--surface-muted);
-}
-
-.agentBtn[data-active] .agentGlyphCutout {
-  fill: var(--accent);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .agentBtn[data-active]:not([data-approval]):hover .agentGlyphCutout {
-    fill: var(--accent-strong);
-  }
-}
-
-.agentBtn[data-approval] .agentGlyphCutout {
-  fill: color-mix(in oklab, var(--warning) 15%, var(--shelf-folio-bg, var(--surface)));
-}
-
-.glyphOrbit {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  animation: agentOrbit 1.8s linear infinite;
-}
-
-@keyframes agentOrbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.approvalDot {
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background: var(--warning);
-  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--warning) 15%, var(--surface));
-}
-
-.agentLabel {
-  display: inline-block;
-}
-
-/* 材料与状态说明条：常规单行右对齐，极窄且存在双关键状态时自然折行，绝不裁掉关键提示 */
-.metaRow {
-  display: flex;
-  min-width: 0;
-  min-height: 18px;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  column-gap: 8px;
-  row-gap: 3px;
-  padding-inline: 2px;
-}
-
-.metaViewport {
-  position: relative;
-  display: flex;
-  flex: 1 1 88px;
-  min-width: 0;
-  height: 18px;
-  align-items: center;
+.scopeTag {
   overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-.metaSlide {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: 1.3;
-}
-
-.metaIcon {
+.sep {
   flex: none;
   color: var(--text-muted);
 }
 
-.metaText {
+.fileName {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-secondary);
 }
 
-.metaText[data-numeric="true"] {
-  font-variant-numeric: tabular-nums;
-}
-
-.metaText[data-empty] {
+.fileName[data-empty="true"] {
   color: var(--text-muted);
 }
 
-.metaStatusGroup {
+.chevron {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.chevron[data-open] {
+  transform: rotate(180deg);
+}
+
+.statusGroup {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -302,74 +111,104 @@
   white-space: nowrap;
 }
 
-.metaStatusItem {
+.statusItem {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.metaStatusSep {
+.statusSep {
   color: var(--text-muted);
   font-size: 11px;
   line-height: 1;
 }
 
-.metaStatus {
+.status {
   flex: none;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
-.metaStatus[data-tone="accent"] {
-  padding: 2px 6px;
-  border-radius: 6px;
+.status[data-tone="accent"],
+.status[data-tone="warning"] {
+  color: var(--foreground);
+}
+
+.status[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.detailsClip {
+  overflow: hidden;
+}
+
+.details {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 2px;
+  padding: 7px 9px;
+  border-radius: 8px;
   background: var(--surface-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.detailLine {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.detailLine dt {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.detailLine dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.detailLine dd[data-empty] {
+  color: var(--text-muted);
+}
+
+.detailLine dd[data-changed] {
   color: var(--accent-strong);
+  font-weight: 500;
 }
 
-:global(:root[data-theme="dark"]) .metaStatus[data-tone="accent"] {
-  color: var(--accent);
-}
-
-.metaStatus[data-tone="warning"] {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 84%, var(--foreground));
-}
-
-/* 300px 整栏（含 48px rail -> 250px 内宽）下收紧按钮内边距，右缘继续与会话头、消息及输入对齐 */
-@container (max-width: 272px) {
-  .scopeBtn {
-    padding: 0 8px;
-  }
-
-  .agentBtn {
-    gap: 5px;
-    padding: 0 8px 0 7px;
-  }
-}
-
-/* 极窄宽下仅收起空闲模式说明，待确认 / 执行中 / 下轮生效等关键状态始终保留可见 */
-@container (max-width: 248px) {
-  .metaStatusGroup:not([data-critical]) {
+/* 以按钮分到的宽度为准，给审批和下轮状态留出位置。 */
+@container (width < 190px) {
+  .scopeTag > span {
     display: none;
+  }
+}
+
+@container (width < 145px) {
+  .sep,
+  .fileName {
+    display: none;
+  }
+}
+
+@container (max-width: 248px) {
+  .statusGroup:not([data-critical]) {
+    margin-left: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .bar,
-  .scopeBtn,
-  .agentBtn,
-  .agentGlyphWrap {
+  .summaryBtn,
+  .chevron {
     transition: none;
-  }
-
-  .glyphOrbit {
-    animation: none;
   }
 }

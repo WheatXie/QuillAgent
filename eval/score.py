@@ -15,23 +15,24 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
+from itertools import count
 from pathlib import Path
-from typing import Any
+from typing import Any, Never
 
 EVAL_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(EVAL_DIR))
+sys.path.insert(0, str(EVAL_DIR.parent))
 
-from papers import PAPERS  # noqa: E402
-from schema import Block, RunPayload, read_json, read_run  # noqa: E402
+from eval.papers import PAPERS  # noqa: E402
+from eval.schema import Block, RunPayload, read_json, read_run  # noqa: E402
 
 GOLD_DIR = EVAL_DIR / "gold"
 RUNS_DIR = EVAL_DIR / "runs"
 REPORT_DIR = EVAL_DIR / "report"
 KATEX_SCRIPT = EVAL_DIR / "katex_check.cjs"
+ENGINES = ("pymupdf", "mineru", "hybrid")
 
 # 页眉页脚落在上下各 8% 的带状区里
 EDGE_BAND = 0.08
@@ -446,57 +447,103 @@ def tex_similarity(gold: str, pred: str) -> float:
     return 2 * common / (len(a) + len(b))
 
 
-def _katex(formulas: list[str]) -> list[dict[str, Any]]:
+_VERDICTS = ("ok", "errored", "unsupported")
+
+
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate_field")
+    return fields
+
+
+def _decode_batch(raw: str, size: int) -> tuple[str, list[str]]:
+    """逐行校验匿名序号、封闭字段和枚举值。一条不全，整批缺测。"""
+    if not raw.strip():
+        return "empty_response", []
+    payload = json.loads(raw, object_pairs_hook=_unique_fields)
+    rows = (
+        payload["results"] if isinstance(payload, dict) and payload.keys() == {"results"} else None
+    )
+    if not isinstance(rows, list):
+        return "invalid_response", []
+    if len(rows) != size:
+        return "incomplete", []
+    statuses = []
+    for i, row in enumerate(rows, 1):
+        if (
+            not isinstance(row, dict)
+            or row.keys() != {"id", "status"}
+            or row["id"] != f"F{i}"
+            or row["status"] not in _VERDICTS
+        ):
+            return "invalid_response", []
+        statuses.append(row["status"])
+    return "scored", statuses
+
+
+def _katex(formulas: list[str]) -> tuple[str, list[str]]:
     if not formulas:
-        return []
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as handle:
-        json.dump({"formulas": formulas}, handle, ensure_ascii=False)
-        path = handle.name
+        return "no_output", []
     try:
+        if not KATEX_SCRIPT.is_file():
+            raise FileNotFoundError
         result = subprocess.run(
-            ["node", str(KATEX_SCRIPT), path],
-            capture_output=True,
-            text=True,
+            ["node", KATEX_SCRIPT.name],
+            cwd=KATEX_SCRIPT.parent,
+            input=json.dumps({"formulas": formulas}),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            encoding="utf-8",
             timeout=180,
             check=False,
         )
-    finally:
-        Path(path).unlink(missing_ok=True)
-    if result.returncode != 0:
-        return [{"ok": False, "error": result.stderr[:200], "kind": "runner"} for _ in formulas]
-    return json.loads(result.stdout)["results"]
+        if result.returncode:
+            return ("unavailable" if result.returncode == 3 else "runner_error"), []
+        return _decode_batch(result.stdout, len(formulas))
+    except subprocess.TimeoutExpired:
+        status = "timeout"
+    except OSError:
+        status = "unavailable"
+    except (ValueError, RecursionError):
+        status = "invalid_response"
+    except Exception:  # noqa: BLE001 子进程异常可能携带输入、参数和本机路径
+        status = "runner_error"
+    return status, []
 
 
 def formula_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[str, Any]:
-    """LC 公式可编译率与 FS 公式结构相似度。
-
-    LC 只看预测自己产出的 LaTeX 能否编译，不需要标准答案；
-    FS 需要人工写好的 gold 才比。
-    """
-    produced = [b["text"] for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
-    out: dict[str, Any] = {}
-    if produced:
-        results = _katex(produced)
-        ok = sum(1 for r in results if r.get("ok"))
-        unsupported = sum(1 for r in results if r.get("kind") == "unsupported")
-        out["LC"] = ok / len(produced)
-        sample_err = next((r["error"] for r in results if not r.get("ok") and r.get("error")), "")
-        out["LC_note"] = f"{len(produced)} 条公式，编译通过 {ok}，KaTeX 不支持 {unsupported}" + (
-            f"；首个错误：{sample_err}" if sample_err else ""
-        )
-    else:
-        out["LC"] = None
-        out["LC_note"] = "这一路没有产出公式块"
-
-    ready = [item for item in gold_items if str(item.get("gold", "")).strip()]
+    """LC 按完整编译批次计分，FS 独立按人工标注计分。准入只表示证据完整。"""
+    blocks = [b for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
+    status, verdicts = _katex([b["text"] for b in blocks])
+    counts = {kind: verdicts.count(kind) for kind in _VERDICTS} if verdicts else None
+    ready = [i for i in gold_items if isinstance(i.get("gold"), str) and i["gold"].strip()]
+    out: dict[str, Any] = {
+        "LC": counts["ok"] / len(blocks) if counts else None,
+        "LC_status": status,
+        "LC_note": (
+            f"{len(blocks)} 条公式，编译通过 {counts['ok']}，语法错误 {counts['errored']}，"
+            f"KaTeX 不支持 {counts['unsupported']}"
+            if counts
+            else status
+        ),
+        "formula_results": [
+            {"id": f"F{i}", "status": verdict}
+            for i, verdict in enumerate(verdicts or ["missing"] * len(blocks), 1)
+        ],
+        "formula_counts": counts,
+        "formula_admissible": bool(counts and ready and len(ready) == len(gold_items)),
+        "FS_status": "scored" if len(ready) == len(gold_items) else "partial_gold",
+        "FS_pending": len(gold_items) - len(ready),
+    }
     if not ready:
         out["FS"] = None
+        out["FS_status"] = "no_gold"
         out["FS_note"] = f"{len(gold_items)} 条公式待人工写 gold"
         return out
 
     # 按位置配对，不按字符串相似度挑最像的那条。
     # 32 条产出对 10 条 gold，随便挑最像的总能碰上高分，那是自欺。
-    blocks = [b for b in pred["blocks"] if b["type"] == "formula" and b["text"].strip()]
     scores: list[float] = []
     missed = 0
     for item in ready:
@@ -510,6 +557,7 @@ def formula_metrics(pred: RunPayload, gold_items: list[dict[str, Any]]) -> dict[
         else:
             partner = blocks[0] if blocks else None
             if partner is None:
+                missed += 1
                 scores.append(0.0)
                 continue
         scores.append(tex_similarity(item["gold"], partner["text"]))
@@ -556,7 +604,9 @@ def table_metrics(pred: RunPayload) -> dict[str, Any]:
     value = (summary.get(source) or {}).get("exact_rate")
     if value is None:
         return {"TF1": None, "TF1_note": "报告里没有这一路的数"}
-    return {"TF1": float(value), "TF1_note": f"{summary.get('tables')} 张表二维对齐逐格比"}
+    tables = summary.get("tables")
+    note = f"{tables} 张表二维对齐逐格比" if type(tables) is int else "二维对齐逐格比"
+    return {"TF1": float(value), "TF1_note": note}
 
 
 def perf_metrics(pred: RunPayload) -> dict[str, Any]:
@@ -571,15 +621,23 @@ def perf_metrics(pred: RunPayload) -> dict[str, Any]:
     }
 
 
-def score_doc(alias: str, pred_path: Path) -> dict[str, Any]:
+def score_doc(alias: str, pred_path: Path, engine: str | None = None) -> dict[str, Any]:
     """按篇判分：块级匹配、文字相似度、公式与表格各算一份。"""
     gold_path = GOLD_DIR / f"{alias}.json"
     lines_path = GOLD_DIR / "lines" / f"{alias}.json"
     if not gold_path.exists() or not pred_path.exists():
-        return {"doc": alias, "error": "缺产物或 gold"}
+        return {"doc": alias, "error": "missing_input", "formula_admissible": False}
 
     gold = read_run(gold_path)
     pred = read_run(pred_path)
+    if (
+        gold.get("doc") != alias
+        or gold.get("engine") != "gold"
+        or pred.get("doc") != alias
+        or pred.get("engine") not in ENGINES
+        or (engine is not None and pred.get("engine") != engine)
+    ):
+        return {"doc": alias, "error": "invalid_input", "formula_admissible": False}
     gold_pages, _ = page_texts(gold)
     pred_pages, _ = page_texts(pred)
 
@@ -616,31 +674,85 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    """命令行入口：对一片产物判分，写出报告表。"""
-    parser = argparse.ArgumentParser(description="八项指标打分")
-    parser.add_argument("--engine", action="append", help="pymupdf 或 mineru，可重复")
-    parser.add_argument("--all", action="store_true", help="两路都算并打对照表")
-    parser.add_argument("--alias", action="append", help="只算指定样本")
-    args = parser.parse_args(argv)
+class _Parser(argparse.ArgumentParser):
+    """避免 argparse 在 stderr 回显参数。"""
 
+    def error(self, message: str) -> Never:  # noqa: ARG002 保持 argparse 签名
+        """由 main 统一输出短码。"""
+        raise ValueError("invalid_arguments")
+
+
+def _arguments(argv: list[str] | None) -> tuple[list[str], list[str]]:
+    parser = _Parser(prog="score.py", description="八项指标打分")
+    parser.add_argument("--engine", action="append", choices=ENGINES, help="可重复")
+    parser.add_argument("--all", action="store_true", help="两路都算并打对照表")
+    parser.add_argument("--alias", action="append", choices=[p.alias for p in PAPERS])
+    args = parser.parse_args(argv)
     engines = args.engine or ["pymupdf", "mineru"]
     aliases = [p.alias for p in PAPERS if not args.alias or p.alias in args.alias]
+    return engines, aliases
 
+
+def _write_report(engine: str, report: dict[str, Any]) -> str:
+    """先在内存编码，再独占创建，避免重跑或并发覆盖旧档。"""
+    text = json.dumps(report, ensure_ascii=False, indent=1, allow_nan=False)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    for index in count():
+        suffix = f"-{index}" if index else ""
+        path = REPORT_DIR / f"score-{engine}{suffix}.json"
+        try:
+            with path.open("x", encoding="utf-8") as handle:
+                handle.write(text)
+        except FileExistsError:
+            continue
+        return path.name
+    raise RuntimeError("report_error")
+
+
+def _score_one(alias: str, engine: str) -> dict[str, Any]:
+    try:
+        return score_doc(alias, RUNS_DIR / engine / f"{alias}.json", engine=engine)
+    except Exception:  # noqa: BLE001 CLI 不显示异常中的输入或本机路径
+        return {"doc": alias, "error": "invalid_input", "formula_admissible": False}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """命令行入口：保留独立结构分，编译器故障或缺输入不返回成功。"""
+    try:
+        engines, aliases = _arguments(argv)
+    except ValueError:
+        print("invalid_arguments", file=sys.stderr)
+        return 2
+
     table: dict[str, dict[str, Any]] = {}
+    failed = False
     for engine in engines:
-        results = [score_doc(alias, RUNS_DIR / engine / f"{alias}.json") for alias in aliases]
-        ok = [r for r in results if "error" not in r]
-        (REPORT_DIR / f"score-{engine}.json").write_text(
-            json.dumps(
-                {"engine": engine, "docs": results, "mean": summarize(ok)},
-                ensure_ascii=False,
-                indent=1,
-            ),
-            encoding="utf-8",
-        )
-        table[engine] = summarize(ok)
+        results = [_score_one(alias, engine) for alias in aliases]
+        errors = {r.get("error", r.get("LC_status", "invalid_input")) for r in results} - {
+            "scored",
+            "no_output",
+        }
+        mean = summarize(results)
+        if errors:
+            failed = True
+            mean["LC"] = None
+            for code in sorted(errors):
+                print(code, file=sys.stderr)
+        report = {
+            "engine": engine,
+            "docs": results,
+            "mean": mean,
+            "formula_admissible": bool(results) and all(r["formula_admissible"] for r in results),
+        }
+        try:
+            name = _write_report(engine, report)
+            print(
+                name, "formula_admissible" if report["formula_admissible"] else "formula_incomplete"
+            )
+        except (ValueError, OSError):
+            print("report_error", file=sys.stderr)
+            return 1
+        table[engine] = mean
 
     header = f"{'指标':<6}" + "".join(f"{engine:>12}" for engine in engines)
     print(header)
@@ -651,8 +763,7 @@ def main(argv: list[str] | None = None) -> int:
             value = table[engine].get(key)
             cells.append("n/a" if value is None else f"{value:.3f}")
         print(f"{key:<6}" + "".join(f"{cell:>12}" for cell in cells))
-    print(f"\n明细见 {REPORT_DIR.relative_to(EVAL_DIR.parent)}/score-*.json")
-    return 0
+    return int(failed)
 
 
 if __name__ == "__main__":

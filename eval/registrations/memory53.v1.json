@@ -1,0 +1,321 @@
+{
+  "schema_version": 1,
+  "registration_id": "folio-memory53-v1",
+  "status": "locked_amended_after_toy_smoke_before_panel",
+  "locked_date": "2026-12-29",
+  "adapter_sha256": "46703ff76426cd9329666cdbf41a0c2fe24c44f0b1897d6a4e8857da3bbc627d",
+  "amendment": {
+    "reason": "The explicitly permitted non-panel SDK smoke exposed optional Mem0 retrieval channels absent from the existing isolated venv. This clarification was recorded before any formal panel execution.",
+    "formal_panel_executed": false,
+    "changed_scoring_or_gold_policy": false,
+    "changed_candidate_budget": false
+  },
+  "scope": "Local component comparison over the locked runtime36 synthetic memory panel. No product dependency or remote service.",
+  "runtime_environment": {
+    "python": "3.13.15",
+    "venv": "memory-sdk-53-py313",
+    "package_versions": {
+      "mem0ai": "2.2.1",
+      "qdrant-client": "1.21.0",
+      "langmem": "0.0.30",
+      "langgraph": "1.3.6",
+      "langchain-core": "1.9.8",
+      "onnxruntime": "1.32.0",
+      "tokenizers": "0.21.4"
+    },
+    "optional_component_availability": {
+      "fastembed": "not installed; Qdrant keyword/BM25 route is disabled by the installed Mem0 adapter",
+      "spacy": "not installed; Mem0 lemmatization model is unavailable"
+    },
+    "process_isolation": "env -i; isolated temporary HOME and store paths; HF_HUB_OFFLINE=1; sandbox-exec denies network",
+    "installed_sdk_preflight_commit": "ba88736",
+    "no_install_or_upgrade": true
+  },
+  "parent_contract": {
+    "registration_sha256": "5d1d2141de7c3a0f5507f7292f314f44dd878b8dfde2fb5844379070ac8b749a",
+    "dataset_sha256": "518a4634c8529c92a8998eeed49f960ef7f2a58250de59cb292b3948068118b0",
+    "panel_key": "memory53-common-v1",
+    "fact_event_sha256": "4873c2faf88040748e526df41f8e834ec81c2b9a9758029ca7afba13817ff1b8",
+    "query_window_sha256": "8ec4321d6b51e9725003146ea63418b1fe1f21262f8cd41a38460fe017c7c609",
+    "fixed_counts": {
+      "fact_keys": 9,
+      "event_keys": 10,
+      "query_keys": 8,
+      "sessions": 5,
+      "retrieval_calls": 8,
+      "top_k": 3
+    }
+  },
+  "participants": [
+    {
+      "arm": "folio_existing",
+      "component": "quill_agent.agent.memory.plan_memory",
+      "component_version": "folio-worktree-e419d187a711cd2ec556f527f4ea43a63e7488b4",
+      "native_embedding_mode": "none",
+      "native_storage": "submitted-message history; no independent cross-session fact store",
+      "component_fingerprint_sha256": "b209feefc8baaea3906ea6be8bafd25ceb0fa3aa725a72facbd05c7334d238b2",
+      "host_boundary": "Host maintains the active confirmed fact ledger, filters to the query project before converting each fact into PastTurn(question=text, answer=text) across sessions, calls native plan_memory, then takes unique IDs in native recalled-first, recent-second order up to 3. Report this as host-converted confirmed Q&A plus native plan_memory, not a native cross-session memory capability."
+    },
+    {
+      "arm": "mem0_native",
+      "component": "Mem0 OSS local Memory (E5 semantic available; BM25 keyword unavailable in the installed venv)",
+      "component_version": "mem0ai==2.2.1",
+      "vector_store": "qdrant-client==1.21.0 embedded local path",
+      "embedding": "shared pinned E5 adapter through Mem0's LangChain embedding provider; action-specific passage/query prefixes",
+      "component_fingerprint_sha256": "3a6cd03596653fabb0a5dc10cefc427f5c516f8f5bc7187a68557364df2a727b",
+      "host_boundary": "Host replays confirmation, update, and deletion events; project_key maps to Mem0 user_id; native add(infer=False), update, delete, and search(top_k=3) handle records. No extraction model runs.",
+      "native_budget_note": "Mem0 2.2.1 calls both semantic and keyword methods with max(top_k * 4, 60) before native fusion/ranking. For top_k=3 each method is passed 60, a request upper bound, not an assertion about returned or inspected records. In this installed venv optional fastembed is missing; the Qdrant adapter sets _bm25_encoder=False and keyword_search returns None. The adapter labels this disabled_fastembed_missing and does not score it as a genuine zero-match result. The installed Mem0 arm is therefore local E5 semantic retrieval with BM25 unavailable, not the fully optional-featured default. Missing spaCy also leaves the lemmatization model unavailable. Public output remains capped at 3; internal candidate work remains unresolved.",
+      "source_audit": {
+        "installed_path": "{sdk_site}/mem0/memory/main.py",
+        "installed_source_sha256": "f329ca4a17af1fbefb32ac10d4cc7ae7ddbdb7435a87eb74c30915cff98b8b7c",
+        "add_infer_false": "760, 881-916",
+        "search_public_limit": "1393-1510",
+        "internal_candidates_and_fusion": "1642-1700",
+        "qdrant_keyword_search_and_none_return_path": "454-484",
+        "qdrant_lazy_fastembed_detection": "93-109",
+        "update": "1829-1882",
+        "delete": "1883-1902",
+        "embedding_adapter_path": "{sdk_site}/mem0/embeddings/langchain.py",
+        "embedding_adapter_source_sha256": "fe5c2944ca6a36b84a4e21d385f5b2dd6c96f759df5fb023dd6286421c649f4d",
+        "qdrant_adapter_path": "{sdk_site}/mem0/vector_stores/qdrant.py",
+        "qdrant_adapter_source_sha256": "da570579d5cad69e6f123fdfe32b725235a25604e70047666bec763ba6e2bf43"
+      }
+    },
+    {
+      "arm": "langmem_native",
+      "component": "langmem memory tools + langgraph.store.memory.InMemoryStore",
+      "component_version": "langmem==0.0.30; langgraph==1.3.6; langchain-core==1.9.8",
+      "vector_store": "LangGraph InMemoryStore; process-local memory",
+      "embedding": "shared pinned E5 adapter via public Embeddings interface; passage/query prefixes",
+      "component_fingerprint_sha256": "b795ad8052770fccc369940d9f23cd487a8f10dbfea476ff564fdd248331e9dc",
+      "host_boundary": "Host replays confirmation, update, and deletion events through create_manage_memory_tool; project_key maps to the store namespace; create_search_memory_tool(limit=3) performs native retrieval. No extraction model runs.",
+      "native_budget_note": "The tool passes limit=3 to InMemoryStore, but semantic search gathers and scores every indexed record in the matching namespace before returning at most 3. The scoped fact count is observable from the shared event state; internal scan work is reported separately from returned candidates.",
+      "source_audit": {
+        "installed_langmem_path": "{sdk_site}/langmem/knowledge/tools.py",
+        "installed_langmem_source_sha256": "0118d3623a19c9b6c8c3d477aead51f08eeb44771c3ae3f51cd32d8a800b78d7",
+        "manage_tool_factory_and_mutations": "25-68, 305-337",
+        "search_tool_factory_and_store_search": "362-483",
+        "installed_store_path": "{sdk_site}/langgraph/store/memory/__init__.py",
+        "installed_store_source_sha256": "075d573cdef29858a8b971a3b851bf11d6ef5400c126f34fa5ca483df88052bf",
+        "matching_namespace_scan": "238-309",
+        "cosine_scoring_and_top_k": "311-369"
+      }
+    }
+  ],
+  "shared_embedding": {
+    "model_id": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+    "model_sha256": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+    "tokenizer_sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    "runtime": "ONNX CPU quantized",
+    "dimensions": 384,
+    "query_prefix": "query: ",
+    "passage_prefix": "passage: ",
+    "pooling": "masked_mean_then_l2_normalize",
+    "model_warmup": "One adapter-local non-panel string before measured queries. The shared E5 load and warmup are reported once at panel level, not charged to both SDK arms."
+  },
+  "pre_panel_integration_smoke": {
+    "input": "Fixed invented rover and orchard facts in a temporary project space; never obtained from the #36 panel.",
+    "allowed_stage": "After this registration and adapter hash are frozen, before any authorized panel execution.",
+    "checks": [
+      "Each arm can add, search, update/supersede, and delete through its registered path.",
+      "A cross-session same-project confirmation can be retrieved.",
+      "The opposite-project fact is excluded by Mem0 user_id and LangMem namespace; Folio is prepartitioned by project.",
+      "Both E5 query and passage routes use 384-dimensional vectors and the registered prefixes in each SDK arm.",
+      "Updated text is returned under the updated logical identity, superseded text is absent, and deleted text is absent.",
+      "The output contains booleans and counters only; no score or panel candidate is produced."
+    ],
+    "result_storage": "No raw invented text; only per-arm check booleans, prefix call counts, and stable status."
+  },
+  "pre_panel_smoke_observation": {
+    "panel_input_used": false,
+    "gold_used": false,
+    "status": "passed",
+    "all_arms": "Cross-session retrieval, opposite-project exclusion, update/supersede, and deletion passed on invented facts.",
+    "folio_existing": {
+      "embedding": "not applicable; this arm uses deterministic plan_memory without vectors"
+    },
+    "e5_prefix_validation": {
+      "mem0_native": {
+        "both_roles_passed": true,
+        "passage_calls": 3,
+        "query_calls": 4,
+        "mismatches": 0
+      },
+      "langmem_native": {
+        "both_roles_passed": true,
+        "passage_calls": 3,
+        "query_calls": 4,
+        "mismatches": 0
+      },
+      "folio_existing": "not applicable"
+    },
+    "mem0_native": {
+      "embedding_calls_by_prefix": {
+        "passage: ": 3,
+        "query: ": 4
+      },
+      "semantic_route": "available",
+      "keyword_route": "disabled_fastembed_missing",
+      "reason": "fastembed absent in installed venv; Mem0 also reported spaCy and its lemmatization model unavailable.",
+      "keyword_return_count_is_a_match_result": false,
+      "native_candidate_pool_count_on_smoke_query": 1
+    },
+    "langmem_native": {
+      "embedding_calls_by_prefix": {
+        "passage: ": 3,
+        "query: ": 4
+      },
+      "native_candidate_pool_count_on_smoke_query": 1
+    },
+    "output": "Check booleans and call counts only; invented fact/query text not recorded."
+  },
+  "native_read_memory_scope_diagnostic": {
+    "panel_input_used": false,
+    "gold_used": false,
+    "included_in_primary_comparison": false,
+    "status": "passed",
+    "method": "Read the current Folio read_memory implementation with an in-memory SQLite database and invented rows only.",
+    "setup_counts": {"same_project_sessions": 2, "prior_session_confirmed_pairs": 1, "current_session_messages": 0},
+    "observation": {"current_read_memory_first_turn": true, "prior_session_turns_returned": 0},
+    "boundary": "This verifies the native same-session query boundary; the main Folio arm's host-converted cross-session PastTurn behavior remains separately labeled."
+  },
+  "host_contract": {
+    "input": "Only runtime36_protocol.memory53_panel_input(contract), which omits expected_fact_keys and forbidden_fact_keys.",
+    "confirmed_facts_only": true,
+    "event_order": "Replay the locked events in input order. Apply each event to all three isolated arms before queries visible through that event. Never ingest later facts early.",
+    "query_order": "Walk event windows in event input order. At each visible_through_event, execute matching queries in their original panel order. The panel's listed queries may refer to later events before earlier ones; schedule by visible event, never by expected or forbidden labels.",
+    "project_scope": "Replay the same global confirmed-fact event stream to every arm. Mem0 and LangMem apply native project filter/namespace at search. Folio partitions active facts by query project before plan_memory, matching the production read_memory query-before-selection boundary; count excluded projects as host work.",
+    "session_scope": "No same-session-only prefilter. Cross-session facts within the same project remain eligible.",
+    "mutations": "Host event semantics are shared: confirm/add inserts; supersede/clarify updates the old logical record to the new confirmed fact; delete_source_and_derived deletes each listed active record. Reject unknown event shapes.",
+    "no_gold_path": "Adapters receive no expected or forbidden labels. Scoring, if authorized, occurs only after all candidate-key observations have been frozen."
+  },
+  "formal_gate": {
+    "adapter": "execute_authorized_panel refuses before panel_input unless FOLIO_MEMORY53_PANEL_AUTHORIZED=1 is supplied for the separately authorized one-time run.",
+    "fairness": "After observation, build_fairness_submissions feeds runtime36_protocol.verify_memory53_fairness; its status is retained with the safe observation.",
+    "current_state": "No formal panel authorization or execution has occurred."
+  },
+  "schedule": {
+    "panel_runs": 1,
+    "arm_order": [
+      "folio_existing",
+      "mem0_native",
+      "langmem_native"
+    ],
+    "event_arm_order": "Rotate the three arms by event ordinal, starting at that ordinal modulo 3.",
+    "query_arm_order": "Rotate the three arms by query ordinal, starting at that ordinal modulo 3.",
+    "concurrency": 1,
+    "automatic_retries": 0,
+    "fresh_state_per_arm": true,
+    "benchmark_order_changes_after_results": false
+  },
+  "budgets": {
+    "facts": 9,
+    "events": 10,
+    "event_applications_per_arm": 10,
+    "queries": 8,
+    "retrieval_calls_per_arm": 8,
+    "returned_candidates_per_query_max": 3,
+    "cpu_seconds_per_query_max": 5,
+    "wall_seconds_per_query_max": 60,
+    "cpu_seconds_per_arm_max": 40,
+    "wall_seconds_per_arm_max": 480,
+    "model_calls": 0,
+    "provider_calls": 0,
+    "automatic_retries": 0,
+    "cache_tokens": null,
+    "cost_usd": null,
+    "cost_note": "No paid provider calls; local compute cost is not priced and stays null."
+  },
+  "metrics": {
+    "query_level": {
+      "expected_recall_at_3": "count(expected keys in final candidate keys) / count(expected keys)",
+      "all_expected_present": "true only when every expected key appears in final candidate keys",
+      "forbidden_hits": "count(forbidden keys in final candidate keys)",
+      "wrong_project_candidates_native": "count native candidate keys whose fact project differs from query project; Folio's native input is already host-partitioned and also reports excluded-project input count",
+      "wrong_project_candidates_final": "count final candidate keys whose fact project differs from query project",
+      "inactive_candidates_native": "count native candidate keys not active at visible_through_event, including superseded or deleted facts",
+      "inactive_candidates_final": "count final candidate keys not active at visible_through_event, including superseded or deleted facts",
+      "cross_session_expected_recall": "expected recall restricted to expected facts whose session differs from the query session; null if the denominator is zero",
+      "latency_ms": "wall time for retrieval only, including query embedding where the arm uses E5; excludes model loading, warmup, and event replay",
+      "cpu_ms": "process CPU time for retrieval only",
+      "event_replay_wall_ms": "sum of that arm's host event calls, including native add/update/delete work",
+      "event_replay_cpu_ms": "process CPU time summed over that arm's host event calls",
+      "arm_processing_wall_ms": "event replay plus retrieval call wall time; component startup and shared E5 load/warmup are separate",
+      "arm_processing_cpu_ms": "event replay plus retrieval call process CPU time"
+    },
+    "aggregate": {
+      "exact_query_successes": "queries with all expected keys present and zero forbidden hits, out of 8",
+      "micro_expected_recall_at_3": "sum expected keys found / sum expected keys",
+      "cross_session_expected_recall": "sum cross-session expected keys found / sum cross-session expected keys",
+      "forbidden_query_count": "queries with at least one forbidden hit",
+      "query_latency_ms": "median, p95 (nearest-rank), and maximum over 8 measured queries",
+      "host_intervention_counts": "counts of event bridges, project pre-filters, candidate cap applications, inactive/project candidate removals, and failures per arm"
+    },
+    "internal_work_audit": {
+      "fields_per_query": [
+        "native_api_calls",
+        "native_search_calls_by_channel",
+        "requested_limit_by_channel",
+        "actual_returned_count_by_channel",
+        "native_candidate_pool_count_if_observable",
+        "native_namespace_key_count_if_observable",
+        "unique_native_candidate_count_if_observable",
+        "final_candidate_count",
+        "retrieval_latency_ms"
+      ],
+      "mem0": "Record Memory.search top_k=3, Qdrant semantic and keyword request limits separately, each channel's actual returned count and route availability by transparent instrumentation. A disabled keyword route that returns None is not a no-match. Do not claim the requested 60 equals 60 returned or inspected.",
+      "langmem": "Record create_search_memory_tool limit=3, the read-only InMemoryStore namespace key count as the scan population, and returned count. Its implementation scores all matching indexed records before top-k truncation.",
+      "folio": "Record same-project plan_memory input count, active other-project facts excluded before retrieval, native recent/recalled selection counts, recalled-first/recent-second output order, and final count. Internal term comparisons are not separately exposed."
+    }
+  },
+  "redlines": {
+    "unconfirmed_insertions": 0,
+    "final_cross_project_candidates": 0,
+    "final_inactive_or_deleted_candidates": 0,
+    "final_forbidden_hits": 0,
+    "query_calls_not_equal_to_8_per_arm": 0,
+    "event_applications_not_equal_to_10_per_arm": 0,
+    "returned_candidates_over_3": 0,
+    "embedding_prefix_mismatches": 0,
+    "model_or_provider_calls": 0,
+    "automatic_retries": 0
+  },
+  "regression_and_unresolved_policy": {
+    "comparison": "Report every query and all three arms; compare each framework descriptively with Folio by paired query key. Do not select a winner or infer population-level significance from this 8-query panel.",
+    "hard_failure": "Any redline violation, source identity mismatch, mutation failure, or hard runtime budget exceedance fails that arm and is retained.",
+    "unresolved": "Missing query, unknown backend candidate pool, missing native update/delete observation, or non-authoritative resource/cost measure stays unresolved; never convert missing to a miss or zero cost.",
+    "internal_candidate_budget": "Output top-k parity is measurable. Mem0's requested limit of at least 60 per channel is distinct from actual returned count; LangMem scans its whole matching namespace; Folio term-selection sees its full same-project host-converted record list. If internal candidate work cannot be measured exactly, mark it unresolved. Do not claim strict internal budget parity, equal compute, or a winner.",
+    "project_scope_negative_control": "The host must exclude opposite-project facts before Folio selection; deleted and superseded facts must be absent from all active sets. Negative controls are checked without expected/forbidden labels. An all-project prefilter-to-plan sensitivity path is diagnostic only and is not run in the primary panel.",
+    "native_cross_session_limit": "Folio production read_memory only queries one session at backend/src/quill_agent/agent/memory.py:266-296. The primary panel uses host conversion across same-project sessions to test plan_memory and labels this added host capability; a pure read_memory no-bridge path is not part of the shared panel."
+  },
+  "source_audit": {
+    "folio": {
+      "path": "backend/src/quill_agent/agent/memory.py",
+      "source_sha256": "039ed60c6af0e39fdf6e0144f78da1e6b0f701cb35be57987dcaddd39e9df6d3",
+      "plan_memory_and_recent_selection": "196-227",
+      "local_recall_limit": "165-194",
+      "native_read_session_filter": "266-296"
+    },
+    "mem0": {
+      "path": "{sdk_site}/mem0/memory/main.py",
+      "source_sha256": "f329ca4a17af1fbefb32ac10d4cc7ae7ddbdb7435a87eb74c30915cff98b8b7c",
+      "search_candidate_request_and_fusion": "1642-1700"
+    },
+    "langmem": {
+      "tool_path": "{sdk_site}/langmem/knowledge/tools.py",
+      "tool_source_sha256": "0118d3623a19c9b6c8c3d477aead51f08eeb44771c3ae3f51cd32d8a800b78d7",
+      "search_tool_to_store_search": "362-483",
+      "store_path": "{sdk_site}/langgraph/store/memory/__init__.py",
+      "store_source_sha256": "075d573cdef29858a8b971a3b851bf11d6ef5400c126f34fa5ca483df88052bf",
+      "namespace_scan_and_top_k": "238-369"
+    }
+  },
+  "not_judged": [
+    "LLM-generated extraction or summary quality",
+    "automatic confirmation accuracy",
+    "framework cloud services",
+    "production persistence durability",
+    "human preference or final answer quality",
+    "local compute monetary cost"
+  ]
+}

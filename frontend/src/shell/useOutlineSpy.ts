@@ -15,16 +15,11 @@ const ANCHOR_RATIO = 0.25;
 interface SpyOptions {
   /** 阅读器给的容器，可能是包装层，真正滚动的元素由 scrollHost 再认一次 */
   viewport: HTMLDivElement | null;
+  readerPage: number;
   payload: BlocksPayload | null;
   rows: readonly OutlineRow[];
   /** 只在目录视图可见时测量，切到文字块就别再算 */
   enabled: boolean;
-}
-
-/** 滚动位置换算成「读到第几页的第几 pt」，后面拿它跟条目的 (page, topPt) 比 */
-interface ScrollAnchor {
-  page: number;
-  topPt: number;
 }
 
 function isScrollable(element: HTMLElement): boolean {
@@ -50,59 +45,53 @@ function scrollHost(start: HTMLElement): HTMLElement {
   return start;
 }
 
-/**
- * 参考线落在哪一页的哪个位置。只认页号与页内比例，不用逐条量位置：
- * 阅读器给长文档做虚拟滚动，当前页之外的条目量不到坐标，逐条比会一直停在开头。
- */
-function anchorOf(host: HTMLElement, payload: BlocksPayload): ScrollAnchor | null {
-  // 拿宿主与窗口的交集算可视高度：宿主可能是包含整篇文档的高层，直接用它的高度会把参考线推到文档中部
-  const rect = host.getBoundingClientRect();
-  const top = Math.max(rect.top, 0);
-  const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - top);
-  const line = top + visible * ANCHOR_RATIO;
-  let best: ScrollAnchor | null = null;
-  host.querySelectorAll<HTMLElement>("[data-pdf-viewer-page]").forEach((element) => {
-    const page = Number(element.dataset.pdfViewerPage);
-    const frame = frameOf(payload, page);
-    if (!frame || frame.height <= 0) return;
-    const rect = element.getBoundingClientRect();
-    if (rect.top > line) return;
-    // 页被用户转过 90° 时纵向长度对应载荷的宽轴，页内比例不再成立，只能算到页顶
-    const sameAxis = Math.abs(rect.width / frame.width - rect.height / frame.height) < 0.01;
-    const topPt = sameAxis
-      ? Math.min(frame.height, ((line - rect.top) / rect.height) * frame.height)
-      : 0;
-    if (!best || page > best.page) best = { page, topPt };
-  });
-  return best;
+/** 页号沿用阅读器按可见比例选出的当前页，只在页内比较坐标。 */
+export function pdfOutlineKey(
+  host: HTMLElement,
+  payload: BlocksPayload,
+  rows: readonly OutlineRow[],
+  page: number,
+): string | null {
+  const frame = frameOf(payload, page);
+  const rect = host.querySelector(`[data-pdf-viewer-page="${page}"]`)?.getBoundingClientRect();
+  if (!rect || rect.height <= 0 || !frame) return null;
+
+  const viewport = host.getBoundingClientRect();
+  const top = Math.max(viewport.top, 0);
+  const height = Math.min(viewport.bottom, window.innerHeight) - top;
+  // 跳转距离取整，虚拟页起点仍保留小数。误差按 CSS 像素计算，不随缩放放大。
+  const sameAxis = Math.abs(rect.width / frame.width - rect.height / frame.height) < 0.01;
+  const pointAt = (ratio: number) =>
+    sameAxis ? ((top + height * ratio + 1 - rect.top) / rect.height) * frame.height : 0;
+  const line = pointAt(ANCHOR_RATIO);
+  const middle = pointAt(0.5);
+
+  let previous = rows[0]?.entry.key ?? null;
+  let bookmark = null;
+  let firstTitle = true;
+  let current = null;
+  for (const { entry } of rows) {
+    if (entry.page < page) previous = entry.key;
+    if (entry.page !== page) continue;
+    if (entry.topPt === null) {
+      bookmark ??= entry.key;
+      continue;
+    }
+    // 改变窗口尺寸后，本页首个标题可能还在参考线下方。只对首个标题放宽到上半屏。
+    if (entry.topPt <= (firstTitle ? middle : line)) current = entry.key;
+    firstTitle = false;
+  }
+  // 本页只有页码书签时才按页兜底，避免无坐标条目抢走同页精确的章节。
+  return current ?? (firstTitle ? bookmark : null) ?? previous;
 }
 
-/**
- * 文档顺序里最后一个走到参考线之前的条目；同页条目靠 topPt 分先后。
- * 书签没配上同页标题块时 topPt 为空，这种条目排不出页内先后——
- * 只要还有能定位的条目，就不让它们在当前页顶上算数，免得页内几条互相抢。
- */
-function indexAt(rows: readonly OutlineRow[], anchor: ScrollAnchor | null): number {
-  if (!anchor) return 0;
-  const hasTops = rows.some((row) => row.entry.topPt !== null);
-  let found = -1;
-  rows.forEach((row, index) => {
-    const { page, topPt } = row.entry;
-    if (page > anchor.page) return;
-    if (page < anchor.page) {
-      found = index;
-      return;
-    }
-    if (topPt === null) {
-      if (!hasTops) found = index;
-      return;
-    }
-    if (topPt <= anchor.topPt) found = index;
-  });
-  return found < 0 ? 0 : found;
-}
-
-export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions): string | null {
+export function useOutlineSpy({
+  viewport,
+  readerPage,
+  payload,
+  rows,
+  enabled,
+}: SpyOptions): string | null {
   const [active, setActive] = useState<string | null>(null);
 
   useEffect(() => {
@@ -121,7 +110,11 @@ export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions):
     let settle = 0;
     const measure = () => {
       if (headings) setActive(activeHeading(host, headings));
-      else setActive(rows[indexAt(rows, anchorOf(host, payload))]?.entry.key ?? null);
+      else {
+        const key = pdfOutlineKey(host, payload, rows, readerPage);
+        // 虚拟页尚未挂载时保持上次位置，等待下一次测量。
+        if (key !== null) setActive(key);
+      }
     };
     // 滚完那一下，虚拟滚动还没把新页挂上来，量到的是上一批页的位置；
     // 隔一拍再量一次就追上了，比连续重算便宜
@@ -144,8 +137,7 @@ export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions):
     const capture = { capture: true, passive: true } as const;
     document.addEventListener("scroll", schedule, capture);
     window.addEventListener("resize", schedule);
-    const observer =
-      headings && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     observer?.observe(host);
     return () => {
       if (frame !== 0) window.cancelAnimationFrame(frame);
@@ -154,7 +146,7 @@ export function useOutlineSpy({ viewport, payload, rows, enabled }: SpyOptions):
       window.removeEventListener("resize", schedule);
       observer?.disconnect();
     };
-  }, [viewport, payload, rows, enabled]);
+  }, [viewport, readerPage, payload, rows, enabled]);
 
   return active;
 }

@@ -326,6 +326,31 @@ test("助手预览逐步出现，已保存的图层和文稿不被改写", () =>
     ["旧段", "新增"],
   );
   assert.deepEqual(before.blocks, [{ id: "a", text: "旧段" }]);
+
+  // #24 部分采纳预览：只选第二项时，第一项保持原样，第二项显示预演内容
+  const partialNotes = showChanges({
+    original,
+    proposal,
+    count: 2,
+    selected: [1],
+  }).notes;
+  assert.deepEqual(
+    partialNotes.items.map((m) => [m.id, m.text]),
+    [
+      ["a", "旧文字"],
+      ["b", undefined],
+    ],
+  );
+  const partialDraft = showChanges({
+    original: before,
+    proposal: draft,
+    count: 2,
+    selected: [1],
+  }).draft;
+  assert.deepEqual(
+    partialDraft.blocks.map((b) => b.text),
+    ["新段"],
+  );
 });
 
 import { compared, changes } from "../src/studio/origin.ts";

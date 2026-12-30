@@ -1,5 +1,6 @@
 """只读 final_read 的公开论文回放。历史回答和人工对照严格分开，不请求模型。"""
 
+import argparse
 import json
 import re
 from collections import Counter
@@ -82,23 +83,33 @@ def _history(rows: list[dict[str, Any]], registry: _Registry) -> dict[str, objec
 def _controls(registry: _Registry) -> list[dict[str, object]]:
     cases = {key.split("-")[0]: case for key, case in registry.items()}
     rows = []
-    for qid, eid, sentence, expected in _PROBES:
+    for index, (qid, eid, sentence, expected) in enumerate(_PROBES, 1):
         answer = f"{sentence} [{eid}]"
         evidence = {eid: cases[qid][eid]}
         result = _state(answer, evidence)
+        checks = audit(answer, evidence)
         rows.append(
             {
                 "id": qid + "/" + eid,
                 "expected": expected,
                 "actual": result,
-                "values": len(audit(answer, evidence)),
+                "values": len(checks),
             }
         )
+        if expected == "review":
+            rows[-1]["audit"] = {
+                "probe": index,
+                "matched": sum(bool(check.matched) for check in checks),
+                "missing": sum(not check.matched for check in checks),
+            }
     return rows
 
 
 def main() -> None:
     """使用现有离线快照，缺少时明确报告。快照变化时不套用旧的人工标签。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", action="store_true", help="只输出逐题核验与原指标所需的机器报告")
+    args = parser.parse_args()
     path = _DIRECTORY / "tools.json"
     if not path.is_file():
         raise SystemExit("缺少公开工具回放 tools.json，无法按 E 编号还原摘录")
@@ -114,6 +125,13 @@ def main() -> None:
     fingerprint = sha256(snapshot).hexdigest()
     controls = _controls(registry) if fingerprint == _SOURCE_SHA else "快照有变，跳过人工对照"
     summary = {"snapshot": fingerprint, "historical": histories, "synthetic_controls": controls}
+    if args.cases:
+        summary = {
+            "snapshot": fingerprint,
+            "probes_sha256": sha256(json.dumps(_PROBES, sort_keys=True).encode()).hexdigest(),
+            "synthetic_controls": controls,
+            "ungraded_history": [histories[name]["rows"] for name in _REPORTS],
+        }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

@@ -4,10 +4,11 @@
 响应用 TypedDict 描述，FastAPI 按它做运行期校验，字段漏了会当场报错。
 """
 
+import re
 from datetime import UTC, datetime
-from typing import Literal, NotRequired, TypedDict, cast
+from typing import Annotated, Literal, NotRequired, Self, TypedDict, cast
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, field_validator, model_validator
 
 from .db.models import Dir, File, Message, Project, Session
 from .model_providers.settings import (
@@ -18,6 +19,7 @@ from .model_providers.settings import (
     RetrievalSettings,
 )
 from .retrieval.protocol import IndexSummary
+from .studio.types import Box, Key, Record, StepSelection
 
 
 class CreateProject(BaseModel):
@@ -77,6 +79,9 @@ class CreateTurn(BaseModel):
         return value
 
 
+_MAX_MODEL_ID = 200
+
+
 class SaveModelSettings(BaseModel):
     """保存模型设置的请求体。
 
@@ -85,8 +90,9 @@ class SaveModelSettings(BaseModel):
     """
 
     base_url: str = Field(min_length=1, max_length=2048)
-    model: str = Field(min_length=1, max_length=200)
+    model: str = Field(min_length=1, max_length=_MAX_MODEL_ID)
     api_key: str | None = None
+    supports_vision: bool | None = Field(default=None, strict=True)
 
 
 class TestModelSettings(BaseModel):
@@ -249,6 +255,43 @@ def memory_out(row: Session) -> MemoryOut:
 TeamStatus = Literal["completed", "failed", "timeout", "unverified", "empty"]
 
 
+class TeamLimits(TypedDict):
+    """按轮或按分支的派发上限。输出 token 上限按单次请求计算。"""
+
+    calls: int
+    tools: int
+    input_chars: int
+    output_tokens: int
+    seconds: float
+
+
+class TeamMeter(TypedDict):
+    """允许留空的模型用量和确定的本地派发计数。"""
+
+    limits: TeamLimits
+    calls: int
+    tools: int
+    input_chars: int
+    tokens: int | None
+    outputs: list[int | None]
+    elapsed_ms: int
+    stop: NotRequired[Literal["budget", "timeout"]]
+
+
+TeamStrategy = Literal["single", "parallel", "dependent"]
+TeamFallback = Literal["simple", "budget", "timeout", "steering", "unavailable", "stale"]
+
+
+class BranchReport(TypedDict):
+    """证据编号是主图重编的指针，不携带原句或模型输出。"""
+
+    role: str
+    status: TeamStatus
+    depends_on: list[str]
+    evidence_ids: list[int]
+    meter: TeamMeter
+
+
 class TeamReport(TypedDict):
     """协作核对回执，只保留各分支结果与总量。"""
 
@@ -260,6 +303,11 @@ class TeamReport(TypedDict):
     searches: int
     reads: int
     tool_errors: int
+    strategy: NotRequired[TeamStrategy]
+    fallback: NotRequired[TeamFallback]
+    branches: NotRequired[list[BranchReport]]
+    duplicates: NotRequired[int]
+    conflicts: NotRequired[list[list[int]]]
 
 
 class ResearchContext(TypedDict):
@@ -267,6 +315,7 @@ class ResearchContext(TypedDict):
 
     enabled: bool
     used_brief: bool
+    response_origin: NotRequired[Literal["local"]]
     file_revision: NotRequired[int]
     recent_ids: list[str]
     recalled_ids: list[str]
@@ -275,6 +324,7 @@ class ResearchContext(TypedDict):
     steps: int
     total_tokens: int | None
     team: NotRequired[TeamReport]
+    turn_budget: NotRequired[TeamMeter]
     searches: NotRequired[int]
     reads: NotRequired[int]
     registered: NotRequired[int]
@@ -282,6 +332,12 @@ class ResearchContext(TypedDict):
     selection: NotRequired[Literal["model", "fallback"]]
     selection_ms: NotRequired[int]
     selection_tokens: NotRequired[int]
+    reading_marks: NotRequired[int]
+    reading_chars: NotRequired[int]
+    reading_truncated: NotRequired[bool]
+    reading_stamp: NotRequired[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]]
+    agreement_ids: NotRequired[list[str]]
+    candidate_id: NotRequired[str]
     resumed_steps: NotRequired[int]
     skills: NotRequired[list[str]]
     skipped_skills: NotRequired[list[str]]
@@ -296,6 +352,37 @@ class SessionOut(TypedDict):
     memory: MemoryOut
     created_at: str
     updated_at: str
+
+
+_CREDENTIAL = re.compile(
+    r"""(?i)\b(?:sk-[\w-]{6,}|bearer\s+\S+|(?:api[_-]?key|password|access_token|secret)["']?\s*[:=]\s*\S+)"""
+)
+
+
+def contains_credential(value: str) -> bool:
+    """对仍需展示的引用短摘与审批预览，拦截常见凭据形态。"""
+    return bool(_CREDENTIAL.search(value))
+
+
+def public_model_id(value: str | None) -> str | None:
+    """只允许已知供应商使用一层命名空间，避免把相对路径当作模型。"""
+    if not value or len(value) > _MAX_MODEL_ID or ".." in value:
+        return None
+    provider, separator, slug = value.rpartition("/")
+    if separator and provider not in {"openai", "google", "qwen", "mistralai"}:
+        return None
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]*", slug):
+        return None
+    return None if contains_credential(provider) or contains_credential(slug) else value
+
+
+def evidence_labels(values: list[object]) -> list[str]:
+    """消息引用与实时工具进展只能关联本轮 E 编号。"""
+    return [x for x in values if isinstance(x, str) and re.fullmatch(r"E[1-9][0-9]{0,5}", x)]
+
+
+def _excerpt(value: str) -> str:
+    return "" if contains_credential(value) else value[:160]
 
 
 class MessageRef(TypedDict, total=False):
@@ -313,9 +400,13 @@ class MessageRef(TypedDict, total=False):
     page: int
     line_start: int | None
     line_end: int | None
-    snippet: str
+    snippet: Annotated[str, AfterValidator(_excerpt)]
     locatable: bool
-    evidence_ids: list[str]
+    evidence_ids: Annotated[list[str], AfterValidator(evidence_labels)]
+
+
+message_refs = TypeAdapter(list[MessageRef])
+research_receipt = TypeAdapter(ResearchContext | None)
 
 
 class MessageOut(TypedDict):
@@ -326,6 +417,7 @@ class MessageOut(TypedDict):
     role: str
     content: str
     refs: list[MessageRef]
+    model_id: NotRequired[str]
     research_context: ResearchContext | None
     created_at: str
 
@@ -354,6 +446,59 @@ class PausedResearch(TypedDict):
     team: NotRequired[bool]
 
 
+class ReaderSelection(Record):
+    """单页临时选区。框使用 Studio 未旋转原页归一化坐标。"""
+
+    page: int = Field(ge=1, strict=True)
+    quote: str = Field(default="", max_length=600)
+    box: Box | None = None
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> Self:
+        """文字或区域至少有一个有效。"""
+        if not self.quote.strip() and self.box is None:
+            raise ValueError("选区为空，请重新划选")
+        if self.box and (self.box[0] >= self.box[2] or self.box[1] >= self.box[3]):
+            raise ValueError("选区需要有效面积")
+        return self
+
+
+class VisualConsent(Record):
+    """授权仅适用于同一请求的单个选框、PDF 原生旋转角和像素/点。"""
+
+    allow_once: bool = Field(strict=True)
+    rotation: int = Field(strict=True, ge=0, le=270, multiple_of=90)
+    scale: float = Field(strict=True, ge=0.5, le=3)
+
+
+class ReadingContext(Record):
+    """客户端仅提交当前视口、瞬时选区与已选标识，批注内容由服务端解析。"""
+
+    source_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    notes_version: int | None = Field(default=None, ge=1, strict=True)
+    page: int | None = Field(default=None, ge=1, strict=True)
+    selection: ReaderSelection | None = None
+    visual: VisualConsent | None = None
+    selected_ids: tuple[Key, ...] = Field(default=(), max_length=8)
+
+    @model_validator(mode="after")
+    def validate_version(self) -> Self:
+        """避免换稿后把同名标识当作旧批注。"""
+        if (self.selection or self.selected_ids) and not self.source_hash:
+            raise ValueError("请绑定选区对应的原件版本")
+        if self.selected_ids and not self.notes_version:
+            raise ValueError("请选择同一版本的批注")
+        if (
+            self.visual
+            and self.visual.allow_once
+            and (not self.selection or not self.selection.box or self.selection.page != self.page)
+        ):
+            raise ValueError("请在当前页框选要发送的单个区域")
+        if len(set(self.selected_ids)) != len(self.selected_ids):
+            raise ValueError("选择的批注重复")
+        return self
+
+
 class StreamTurn(CreateTurn):
     """流式回合的请求体：内容照旧，可以临时换一个模型。
 
@@ -364,14 +509,40 @@ class StreamTurn(CreateTurn):
     model: str | None = None
     effort: AnswerEffort = "balanced"
     resume_id: str | None = Field(default=None, min_length=1, max_length=32)
-    show_reasoning: bool = True
+    show_reasoning: bool = Field(default=False, deprecated=True)  # 兼容旧请求，不授予私有流权限
     team: bool = Field(default=False, strict=True)
+    team_policy: Literal["dynamic"] | None = None
+
+    active_file_id: str | None = Field(
+        default=None, min_length=1, max_length=32, pattern=r"^[a-zA-Z0-9_.:-]+$"
+    )
+    reading_context: ReadingContext | None = None
+
+    @model_validator(mode="after")
+    def validate_reader(self) -> Self:
+        """有选区时不能用检索范围猜测来源。"""
+        if (
+            self.reading_context
+            and self.reading_context.visual
+            and (self.resume_id or self.mode == "rag")
+        ):
+            raise ValueError("局部读图只适用于新研究回合")
+        if self.reading_context and not self.active_file_id:
+            raise ValueError("请指定活动文件")
+        return self
 
 
-class ApprovalDecision(BaseModel):
+class ApprovalDecision(StepSelection):
     """人工审批工具执行的裁决请求体。"""
 
-    approved: bool
+    approved: bool = Field(strict=True)
+
+    @model_validator(mode="after")
+    def explicit_approval(self) -> Self:
+        """拒绝不允许同时提交采纳项。"""
+        if not self.approved and self.accepted_steps is not None:
+            raise ValueError("拒绝时不能选择修订项")
+        return self
 
 
 class ApprovalDecisionOut(TypedDict):
@@ -388,6 +559,7 @@ class ModelSettingsOut(TypedDict):
     base_url: str
     model: str
     has_api_key: bool
+    supports_vision: bool
 
 
 class ModelTestOut(TypedDict):
@@ -518,15 +690,18 @@ def session_out(row: Session) -> SessionOut:
 
 def message_out(row: Message) -> MessageOut:
     """拼消息的对外字段。"""
-    return {
+    message: MessageOut = {
         "id": row.id,
         "session_id": row.session_id,
         "role": row.role,
         "content": row.content,
-        "refs": list(row.refs or []),
-        "research_context": cast(ResearchContext | None, row.research_context),
+        "refs": message_refs.validate_python(row.refs or [], strict=True),
+        "research_context": research_receipt.validate_python(row.research_context, strict=True),
         "created_at": iso(row.created_at),
     }
+    if row.role == "assistant" and (model_id := public_model_id(row.model_id)):
+        message["model_id"] = model_id
+    return message
 
 
 def turn_out(session: Session, user: Message, assistant: Message) -> TurnOut:
@@ -544,6 +719,7 @@ def model_settings_out(current: ModelSettings) -> ModelSettingsOut:
         "base_url": current.base_url,
         "model": current.model,
         "has_api_key": bool(current.api_key),
+        "supports_vision": current.supports_vision,
     }
 
 

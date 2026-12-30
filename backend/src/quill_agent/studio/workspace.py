@@ -8,6 +8,7 @@ from quill_agent.errors import ApiError, ErrorCode
 from . import operations as op
 from . import passages, store
 from .layout import Canvas
+from .research_focus import Focus
 from .search import search_draft
 from .types import CONTENT, Annotation, Box, Content, Draft, Notes, Paragraph, Point
 
@@ -35,8 +36,15 @@ def _describe(mark: Annotation) -> dict[str, Any]:
     }
 
 
-def _focus(notes: Notes, page: passages.Page, selected: str | None) -> dict[str, Any]:
+def _focus(
+    notes: Notes, page: passages.Page, selected: str | None, focus: Focus | None
+) -> dict[str, Any]:
     marks = [m for m in notes.items if m.page == page.number]
+    if focus:
+        lookup = {m.id: m for m in marks}
+        if any(key not in lookup for key in focus.ids):
+            raise ApiError(ErrorCode.LAYER_INVALID, "请重新选择当前页的标记")
+        marks = [lookup[key] for key in focus.ids]
     chosen = next((m for m in marks if m.id == selected), None)
     if selected and not chosen:
         raise ApiError(ErrorCode.LAYER_INVALID, "选中的批注不在当前页")
@@ -90,6 +98,7 @@ class Workspace:
     selected: str | None
     page: passages.Page | None = None
     illustration: bool = False
+    focus: Focus | None = None
     _excerpts: dict[str, list[str]] = field(default_factory=dict, init=False)
     _shown: dict[int, str] = field(default_factory=dict, init=False)
 
@@ -108,10 +117,19 @@ class Workspace:
         if isinstance(self.base, Notes):
             if self.page is None:
                 raise op.RevisionError("缺少原页")
-            data = _focus(self.base, self.page, self.selected)
+            data = _focus(self.base, self.page, self.selected, self.focus)
+            if self.focus:
+                self.focus.notes(data)
             self._shown = {row["line"]: row["text"] for row in data["lines"]}
             return data
         blocks = self.base.blocks
+        if self.focus:
+            targets = self.focus.paragraphs(self.base)
+            self.selected = targets[0][0].id
+            return {
+                "selected": self.selected,
+                "blocks": [self._read(b, text) for b, text in targets],
+            }
         pos = next((i for i, b in enumerate(blocks) if b.id == self.selected), None)
         if self.selected and pos is None:
             raise ApiError(ErrorCode.LAYER_INVALID, "请重新选择段落")
@@ -131,9 +149,30 @@ class Workspace:
         """查当前编辑版，搜索返回的片段也需要原句精确匹配。"""
         if not isinstance(self.base, Draft):
             raise op.RevisionError("在批注模式不能搜索编辑稿")
+        if self.focus:
+            raise op.RevisionError("只能操作此次选中的段落")
         rows = {b.id: b for b in self.base.blocks if b.text}
         hits = search_draft([(b.id, b.text) for b in rows.values()], query, limit=_LOOKUP_RESULTS)
         return [self._read(rows[h["block_id"]], h["excerpt"]) for h in hits]
+
+    def _check_focus(self, plan: op.Plan) -> None:
+        if not self.focus or not plan.actions:
+            return
+        if len(self._excerpts) == 1 and not self.focus.text_only:
+            if not self.focus.layout_requested and any(
+                isinstance(a, op.Typeset) for a in plan.actions
+            ):
+                raise op.RevisionError("没有请求调整版式")
+            return
+        replacements = [a for a in plan.actions if isinstance(a, op.Replace) and a.old != a.text]
+        if len(replacements) != len(plan.actions) or any(
+            not any(a.id == key and a.old in text for a in replacements)
+            for key, excerpts in self._excerpts.items()
+            for text in excerpts
+        ):
+            raise op.RevisionError(
+                "请仅用 replace 分别改写每个指定片段，无法全部完成时提交空 actions"
+            )
 
     def _draft_step(self, draft: Draft, action: op.Operation) -> op.Step:
         if not isinstance(action, (op.Replace, op.Insert, op.FormatBlock, op.Typeset)):
@@ -141,12 +180,28 @@ class Workspace:
         if isinstance(action, op.Replace) and not any(
             action.old in s for s in self._excerpts.get(action.id, [])
         ):
+            if self.focus:
+                raise op.RevisionError("只能逐字替换已展示的原句")
             raise op.RevisionError("请先用 draft_lookup 读取这句原文，再逐字指定 old")
         return op.edit(draft, action, set(self._excerpts))
 
     def _notes_steps(self, notes: Notes, plan: op.Plan) -> list[op.Step]:
         if self.page is None:
             raise op.RevisionError("缺少当前页")
+        intent = self.focus.intent if self.focus else None
+        if intent and plan.actions:
+            for action in plan.actions:
+                if isinstance(action, op.Draw) and action.shape == intent:
+                    continue
+                if (
+                    intent == "ellipse"
+                    and isinstance(action, op.MarkText)
+                    and action.style == "circle"
+                ):
+                    continue
+                raise op.RevisionError(
+                    f"请用 draw 的 shape={intent}，说明放入 text，不能替换为其他形状。"
+                )
         canvas = Canvas(self.page, notes.items)
         return [
             op.reply(notes, a, self.selected, self.page.number)
@@ -160,7 +215,13 @@ class Workspace:
         doc = self.base.model_copy(deep=True)
         if isinstance(doc, Notes):
             steps = self._notes_steps(doc, plan)
+            if self.focus and self.focus.intent == "ellipse":
+                # 原句圈注在空间不足时会自动退化为框或线，核对实际轮廓。
+                circles = {m.id for m in doc.items if m.kind == "ellipse"}
+                if any(circles.isdisjoint(step.ids) for step in steps):
+                    raise op.RevisionError("此处无法放下圆形批注，请用 draw 的 shape=ellipse。")
         else:
+            self._check_focus(plan)
             steps = [self._draft_step(doc, a) for a in plan.actions]
         checked = CONTENT.validate_python(doc.model_dump())
         store.validate(checked, self.base.kind, self.page_count)

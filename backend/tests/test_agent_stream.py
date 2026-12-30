@@ -3,11 +3,15 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import replace
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
+from test_agent_hybrid_qa import _setup_env
 
+from quill_agent import schemas
 from quill_agent.agent import service
 from quill_agent.agent.service import TurnResult
 from quill_agent.db.models import Message, Session, utcnow
@@ -295,3 +299,80 @@ def test_run_turn_without_usage_logs_nothing(
         asyncio.run(service.run_turn("s-nousage", "问"))
     assert writes == [("问", "答")]
     assert "usage session=" not in caplog.text
+
+
+def test_chat_model_survives_switch_and_reload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """临时切换模型只影响本轮，重新读取时不依赖当前设置，也不进入上下文。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(service, "stream_complete", _fake_stream([{"type": "text", "delta": "答"}]))
+    monkeypatch.setattr(service, "_load_settings", lambda: SETTINGS)
+
+    async def scenario() -> None:
+        try:
+            for model in ("glm-4.6", "openai/o3", None):
+                events = [e async for e in service.stream_turn(env.session_id, "问", model=model)]
+                assert events[-1]["assistant"]["model_id"] == (model or SETTINGS.model)
+                assert "model_id" not in events[-1]["user"]
+            async with env.session_factory() as db:
+                rows = await service.list_messages(db, env.session_id)
+                assert [schemas.message_out(r).get("model_id") for r in rows] == [
+                    None,
+                    "glm-4.6",
+                    None,
+                    "openai/o3",
+                    None,
+                    SETTINGS.model,
+                ]
+            history, _ = await service._read_history(env.session_id)
+            assert len(history) == 6 and all("model_id" not in m for m in history)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "   ",
+        "m" * 201,
+        "https://example.test",
+        "/tmp/model",
+        "tmp/model",
+        "./model",
+        "../model",
+        "openai/",
+        "openai/o3/extra",
+        "openai/o..3",
+        "openai/sk-12345678",
+        "sk-12345678/o3",
+        "openai/" + SETTINGS.api_key,
+        "openai/" + "m" * 194,
+        r"C:\models",
+        "sk-12345678",
+        "Bearer sample",
+        "api_key=sample",
+        SETTINGS.api_key,
+    ],
+)
+def test_unsafe_model_is_unknown(value: str) -> None:
+    """请求设置照旧，敏感或无效标识不用于消息署名。"""
+    assert service._model_id(replace(SETTINGS, model=value)) is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "openai/o3",
+        "google/gemini-2.5-pro",
+        "qwen/qwen3-32b",
+        "mistralai/mistral-small",
+        "openai/" + "m" * 193,
+    ],
+)
+def test_known_model_namespace(value: str) -> None:
+    """供应商限定名原样保存，长度上限包含供应商和斜杠。"""
+    assert service._model_id(replace(SETTINGS, model=value)) == value

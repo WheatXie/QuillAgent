@@ -1,0 +1,305 @@
+[
+  {
+    "id": "document_parse_ocr",
+    "title": "文档解析与 OCR",
+    "pain": "公式被拆成普通字符、双栏顺序串错或中文扫描页漏字，后续检索就可能找不到原文依据。",
+    "sample": "Stage 0 历史解析集含 8 篇公开 PDF，覆盖长文、公式、表格、中文、学位论文、双栏和图表版式。样本单位是文档页或对齐文本片段。另有逻辑回归 fixture，不计入 OCR 质量样本。",
+    "primary": "字符三元组 Dice 比较输出与参考文本的局部重合度，适合发现抽取漏字和字符次序变化。",
+    "formula": "A、B 分别是同一对齐窗口中输出与参考文本的字符三元组集合。Dice = 2 × |A∩B| / (|A|+|B|)。匹配前去空白，先按文档汇总，不把页面数混成分母。",
+    "secondary": "还看 60 句窗口逐字匹配、文本流位置一致率、图像对象命中与覆盖面积、KaTeX 公式检查。PyMuPDF 与 MinerU 的块框定义不同。缺对象的页面和部分表格、公式记为不适用。",
+    "method": "在相同 PDF 上逐篇配对比较引擎，并按长文、中文、双栏、公式、表格分层观察。重复解析用于检查稳定性。页面没有某类对象时不把该项记为零。",
+    "failure": "字符重合能提示漏字和顺序漂移，却不能证明表格语义或公式推导正确。历史集只有 8 篇，结果不能代表任意扫描质量。",
+    "gate": "逻辑回归先检查块结构、生命周期和来源位置。解析分数只在同引擎、同 PDF 版本、同分母下比较。项目没有通用 OCR 及格线。",
+    "evidence": "eval/README.md 记录 Stage 0 的 8 篇 PDF 与 TR、CA、RO、HL、LC 口径。scripts/qa_lib/catalog.py 将 parse 映射到解析、块、生命周期、融合、切块和 ReadingDoc 等测试。这里引用的是历史解析记录与工程测试，本次没有重跑 OCR。",
+    "status": "历史解析评分已存档，解析逻辑测试已登记。本次没有模型运行，也没有新增 OCR 质量分数。",
+    "command": "./scripts/qa run parse",
+    "sources": [
+      "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+    ]
+  },
+  {
+    "id": "chunking",
+    "title": "证据切块",
+    "pain": "定义或限定条件跨过块边界后，检索可能只拿到半句话。重叠太大则会占预算，挤掉后面的证据。",
+    "sample": "chunking-pilot.v1 有 8 篇论文、10 题，其中 9 题可答、1 题应拒答。固定解析文档和 BM25 回放用于比较 A、B、C、D 四种切块策略。",
+    "primary": "完整证据题率表示：一题所需的全部证据是否同时进入预算内上下文。",
+    "formula": "完整证据题率 = 全部必需证据均可见的可答题数 / 可答题数。本集分母为 9。证据条目召回 = 可见必需证据数 / 必需证据总数，多证据题逐条计数。",
+    "secondary": "同时看证据条目召回、MRR、nDCG、截断 token 估算，以及解析缺失、块边界破碎、检索漏召回和预算截断等失败原因。",
+    "method": "固定问题、BM25 检索器和约 1500 token 预算，再比较各切块策略。用完整证据集合和替代集合分别计分。无答案题单独核验拒答，不进可答题分母。",
+    "failure": "固定语料与 BM25 回放不能说明向量检索会得到相同排序。大块可能碰巧含有目标证据，却挤占其他题预算。平均召回也可能遮住单题断证。",
+    "gate": "先看完整证据题数和失败归因，不设行业通用阈值。前后比较必须固定语料指纹、预算、问题集和证据标注。",
+    "evidence": "eval/baselines/history.v1.json 记有 D 策略完整证据 2/9、A 策略 3/9。eval/chunking_eval.py 对固定文档执行生成、召回、截断和评分。这是离线检索回放，不是模型回答评估。",
+    "status": "离线切块分数和固定逻辑测试已有记录。历史结果没有调用模型，也不能代表最终回答质量。",
+    "command": "./scripts/qa run --eval chunking",
+    "sources": [
+      "https://arxiv.org/abs/2104.08663",
+      "https://github.com/beir-cellar/beir/blob/main/beir/retrieval/evaluation.py"
+    ]
+  },
+  {
+    "id": "retrieval_fusion",
+    "title": "检索与融合",
+    "pain": "用户换种说法后目标论文可能掉出前几名。重复论文也会占掉名额，让其他证据被截掉。",
+    "sample": "本次 SciFact 确认集有 300 道英文检索题。另有 85 篇 PDF、48 道中文题的定位诊断，拆分为 D16 与 H32。历史 industry.v1 另含 112 道可答、16 道拒答和 32 道改写题，口径分开。",
+    "primary": "nDCG@10 衡量相关论文是否排在前面。名次越靠前得分越高，按每题理想排序归一化后再取平均。",
+    "formula": "每题 DCG@10 = Σ[(2^relᵢ−1)/log₂(i+1)]，再除以该题理想排序的 IDCG@10。本次 SciFact 用二元相关标注，整体按 300 题宏平均。",
+    "secondary": "同时看 Recall@40、P@5/P@10、MRR@10、MAP@10 和 Hit@10。历史摘要集另看 Recall@3、nDCG@3 与 32 道改写题的配对变化。",
+    "method": "本次先在 SciFact 训练集 809 题上锁定融合权重，再对公开 test（原作者 dev）300 题确认。各路先取 40 篇，在相同候选并集上比较项目加权 RRF 与分数融合。",
+    "failure": "未标注文档按 TREC 口径计零，不等于专家确认无关。结果只覆盖英文摘要检索，不评全文、生成或引用。用过训练集调参，也不能排除公开语料污染。",
+    "gate": "同一语料、候选深度、去重规则和评测版本下做逐题配对。当前分数融合虽提高平均值，但两种区间跨零、p=0.084809，未达到预登记胜出条件，因此应用保留原默认值。",
+    "evidence": "study/benchmarks/rag-v3/official/report.md 记录加权 RRF nDCG@10 0.698050、分数融合 0.714147，差 0.016097。Recall@40 增 0.041667。industry 历史快照中三条向量路线找全 112/112 道可答题目标，关键词路线为 106/112。",
+    "status": "SciFact 检索与编码器曾按预登记流程实际运行。当前 QA 命令只校验指纹并重算冻结名次，不会再次调用编码器。摘要集 108/112 的回答与引用通过率是另一份历史结果。",
+    "command": "./scripts/qa run --eval rag-scifact",
+    "sources": [
+      "https://arxiv.org/abs/2104.08663",
+      "https://github.com/beir-cellar/beir/blob/main/beir/retrieval/evaluation.py",
+      "https://github.com/usnistgov/trec_eval/blob/main/README"
+    ]
+  },
+  {
+    "id": "context_selection",
+    "title": "预算内上下文选择",
+    "pain": "正确片段排在候选后面，或被裁剪到预算外，模型就看不到完整的标注证据。",
+    "sample": "本次全文诊断有 85 篇 PDF、2220 个规范化页面和 48 道中文题。D16、H32 来自不同来源文档。每题只标一处支持位置，不能当成全部正确出处。",
+    "primary": "完整引文可见题数表示：前五个检索窗口中，至少一个窗口是否完整覆盖标注引文。",
+    "formula": "完整引文可见率 = 至少一个窗口完整覆盖标注引文的题数 / 该拆分题数。D16、H32 分开计算。它衡量可见位置，不等于模型理解或答案正确。",
+    "secondary": "同时比较原窗、450 字符前缀、问题字面切片与等长语义切片的命中题数，并记录逐窗 token 估算。预算口径和题目拆分需分别报告。",
+    "method": "窗口长 900 字符、步长 680。只检查前五窗。transfer 比较原窗、前缀和字面切片。后续 crop 在同一批题上补测头、中、尾三点语义选择，未新增检索或样本。",
+    "failure": "每题只有一个人工核验位置，其他可用证据可能未标。字符数不是模型 token。H32 每领域四题，且 crop 在看过前次结果后登记，不能视为独立验证。",
+    "gate": "本地没有行业通过线。只在相同问题、窗口、前五名和裁剪预算下逐题比较，并把 D16 与 H32 分开。不能用位置命中率宣称最终回答质量。",
+    "evidence": "study/benchmarks/rag-v3/transfer/report.md 中 H32 原窗命中：加权 RRF 6/32、分数融合 9/32。两者前缀及字面切片均为 1/32。crop/report.md 的语义切片为 6/32、7/32。同批题上的追加探索不能当独立样本。历史 rank-replay 另为 5/11 到 6/11。",
+    "status": "三份 RAG v3 报告包含本地检索、窗口定位和追加裁剪实测。QA 的 rag-transfer 只复算冻结位置。rank-replay 依赖未入库的本机候选缓存，缺失时会跳过。",
+    "command": "./scripts/qa run --eval rag-transfer",
+    "sources": [
+      "https://github.com/amazon-science/RAGChecker"
+    ]
+  },
+  {
+    "id": "context_compression",
+    "title": "上下文与工具结果压缩",
+    "pain": "压缩可能删掉关键数字、单位或限定条件。文本变短了，回答却可能据此得出错误结论。",
+    "sample": "compression-paired 固定 14 道问题、111 次工具调用和 30 条必需证据，对相同工具轨迹回放不同压缩策略。",
+    "primary": "证据可见召回衡量压缩后仍能在模型可见文本中找到的必需证据比例。",
+    "formula": "证据可见召回 = 压缩后可见的必需证据数 / 必需证据总数。该历史集分母为 30。完整证据题数另按全部证据可见的可答题计。",
+    "secondary": "还看每题完整证据数、数值可见率和工具正文 token 估算。历史对照为旧策略 19/30、新默认 26/30、原始文本 28/30。",
+    "method": "重放同一批工具轨迹并逐策略比较。删除必需证据的合成负控应降低可见召回。重复工具结果不能重复计为新证据，无答案题单列。",
+    "failure": "工具正文估算不包含完整提示、模型生成或供应商计费。证据仍可见也不能证明模型正确使用单位、时间范围和限定条件。",
+    "gate": "分开报告证据数与 token 估算，不能用节省体积抵消证据丢失。新旧对比须固定工具批次、问题版本和证据标注。",
+    "evidence": "eval/compression_paired.py 复核冻结轨迹。历史结果为可答题完整证据 6/11 到 9/11，关键证据 19/30 到 26/30。工具上下文估算由 217130 增至 234506。估算不是模型账单。",
+    "status": "这是历史工具文本离线回放，没有本次模型调用，也没有重测最终回答是否正确。",
+    "command": "./scripts/qa run --eval compression-paired",
+    "sources": [
+      "https://github.com/amazon-science/RAGChecker",
+      "https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics"
+    ]
+  },
+  {
+    "id": "answer_citation",
+    "title": "回答正确性与引用支持",
+    "pain": "结论可能大致正确，却引用了不支持主张的段落、无效编号，或漏掉题目要求的论文。",
+    "sample": "industry.v1 历史快照保存了 112 道可答题的答案、引用和评审标签。这次重新审阅其中全部 16 道跨篇题，检查 32 个必答事实和 43 个题内引用编号。",
+    "primary": "严格回答与引用通过率要求答案完整正确、每个主张有依据、编号有效，且引用论文集合符合该题标注。",
+    "formula": "严格通过率 = 同时满足正确、完整、引用支持、编号有效和目标论文集合一致的题数 / 112。任一条件失败即该题不通过。16 道资料不足题另算拒答结果。",
+    "secondary": "拆开报告 Recall@3、引用集合匹配、无效编号数、依据不足数和配对差异，避免一个总分掩盖检索或引用问题。",
+    "method": "industry.v1 使用冻结的逐题判定。当时评审来自同一模型家族，没有独立人工复核。此次将历史跨篇题按正反顺序交给同一模型的两个新会话，逐个事实和引文判分。",
+    "failure": "同模型家族复核可能共享偏差，历史集也没有独立人审。冻结答案复算不代表新模型版本、长文问答或其他领域质量。",
+    "gate": "历史摘要集 108/112 仅作回归参照，拒答题另报。上线门槛要依据产品风险集制定。不能把历史分数或新双评结果当成通用阈值。",
+    "evidence": "eval/industry_score.py 校验冻结快照并重算指标。eval/README.md 列出四项严格通过条件及 108/112。QA 不会重新生成答案。跨篇子集另见 claims/report.md。",
+    "status": "跨篇题正序和反序的事实覆盖与引文支持均分别为 31/32 和 30/32。对引用是否有用，两轮分别给出 41/43 和 43/43。还需要人工校准。",
+    "command": "./scripts/qa run --eval industry",
+    "sources": [
+      "https://aclanthology.org/2023.emnlp-main.398.pdf",
+      "https://github.com/amazon-science/RAGChecker",
+      "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+    ]
+  },
+  {
+    "id": "refusal_numeric",
+    "title": "拒答与数值证据",
+    "pain": "资料不足时系统可能编出数字。值看似准确，却把百分数、单位或实验条件用错。",
+    "sample": "industry.v1 有 16 道资料不足题。另有 66 道合成数值核验题和 36 道单位换算挑战题。后两者检查规则，不是模型新生成答案。",
+    "primary": "拒答命中要求资料不足题被明确拒绝且不带引用。数值核验检查带单位和值的合成案例是否被正确分类。",
+    "formula": "拒答命中率 = 正确拒答且零引用的题数 / 16。数值核验以 66 题为独立分母，36 题挑战另算。不得把不同题集的结果合并。",
+    "secondary": "分别记录错误作答数，以及把应复核样本放过的漏报、把无需复核样本误判为复核的误报。跳过项单列，不用总准确率遮住类别错误。",
+    "method": "对拒答和可答题分别核验。单位错配、近似值缺少依据和计算错误作为负例。规则集能检查量值证据，不替代模型回答评审。",
+    "failure": "拒答样本仅 16 题。数值规则不验证因果、实验条件或引用语境。36 题挑战修复后重放不是新的独立盲测。",
+    "gate": "历史摘要集拒答为 16/16。合成数值集规则核验为 66/66。36 题挑战初次为 27/36，修复后同题重放为 36/36。这不证明一般数学可靠。",
+    "evidence": "eval/README.md 记录 16 道拒答题及两套数值集。eval/numeric_evidence.py 对合成案例比较 match、review、skip 标签。误报和漏报是分类计数，不是以拒答题为分母的比率。",
+    "status": "已有冻结拒答结果与合成规则回放。本次没有重跑模型，也没有新增题或成绩。",
+    "command": "./scripts/qa run citation && ./scripts/qa run --eval numeric-check --eval numeric-challenge",
+    "sources": [
+      "https://developers.openai.com/api/docs/guides/evaluation-best-practices",
+      "https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics"
+    ]
+  },
+  {
+    "id": "memory_continuation",
+    "title": "记忆检索与任务续接",
+    "pain": "用户说“接着上次做”时，系统可能接错论文或旧任务，也可能重复执行已经完成的工具动作。",
+    "sample": "memory-paired 用同一批开发题和盲题比较两个本地策略：104 道开发题、40 道盲题。工程续接测试另查暂停、落盘、恢复和动作边界。",
+    "primary": "记忆微平均 F1 在所有题上汇总目标命中、误带和漏找，体现找回率与误带之间的平衡。",
+    "formula": "micro F1 = 2TP / (2TP + FP + FN)，按目标记忆单元计数。续接通过率另算为恢复后状态与动作都符合预期的试验数 / 已执行试验数。",
+    "secondary": "同时看整组全对率、目标召回、误带条数、暂停状态是否落盘，以及恢复后重复动作数。",
+    "method": "旧、新策略在同题上配对比较，并分别报告开发集与盲集。无历史关系问题用于检查误带。恢复后不应重复提交的动作作为状态负控。",
+    "failure": "更保守的激活规则会少带无关记忆，也可能漏掉旧目标。开发集参与策略选择会偏乐观。共享会话里的连续试验也不等于独立用户。",
+    "gate": "召回、误带和整组正确要一起看。历史盲集全对从 20/40 升到 27/40、误带从 9 条降到 0，但目标找回从 29/33 降至 17/33，F1 从 0.6824 降到 0.6296。",
+    "evidence": "eval/README.md 记录 memory-paired 的 104/40 分层与新旧对照。test_agent_memory.py、test_research_pauses.py、test_continuation_actions.py 覆盖工程逻辑。盲题逐条内容不在本章复述。",
+    "status": "记忆状态逻辑有测试，策略对照为历史离线结果。本次不重读盲题、不重新评分，也不调用模型。",
+    "command": "./scripts/qa run memory && ./scripts/qa run --eval memory-paired",
+    "sources": [
+      "https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md",
+      "https://developers.openai.com/api/docs/guides/agent-evals"
+    ]
+  },
+  {
+    "id": "agent_state_trace",
+    "title": "Agent 工具轨迹与终态",
+    "pain": "Agent 可能发起工具调用却没保存结果，失败后仍说已完成，或流式结束状态与数据库终态不一致。",
+    "sample": "agent-state 以脚本模型代替外部模型执行 11 条流程，并用 4 条故意构造的错误检查门禁。agent-reliability 是另一份 8 题、每版 3 轮的冻结轨迹。",
+    "primary": "故障检出率表示预先构造的终态或动作错误中，有多少被门禁正确拦截或标记。",
+    "formula": "故障检出率 = 正确检出的故障试验数 / 4。11 条正常试验分别检查动作顺序、调用计数和最终落盘状态，不并入故障分母。",
+    "secondary": "另看首轮通过、三轮至少一轮通过、三轮全过、引用证据覆盖，以及缺失轨迹和工具调用错误。",
+    "method": "确定性 mock 模型按固定脚本执行。正常流程是正控，四类已登记错误是负控。真实模型快照另行离线复核，不能从 mock 通过率推断。",
+    "failure": "mock 能检查编排和持久化约束，却不覆盖模型何时检索、如何调用工具或如何总结的随机性。冻结可靠性记录不含语义质量、真实账单和逐题延迟。",
+    "gate": "四类故障都应被检出，正常流程满足终态与引用范围断言。缺失轮次要标缺失，不能算失败或零成本。",
+    "evidence": "eval/README.md 说明 agent-state 的 11 条正常流程与 4 条故障负控。eval/agent_reliability.py 复核 8 题 × 3 轮的冻结轨迹。QA 通过只说明对应断言成立。",
+    "status": "已有 mock 状态机测试和历史冻结轨迹评分。本次没有进行真实模型运行。",
+    "command": "./scripts/qa run agent && ./scripts/qa run --eval agent-state --eval agent-reliability",
+    "sources": [
+      "https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md",
+      "https://developers.openai.com/api/docs/guides/agent-evals"
+    ]
+  },
+  {
+    "id": "subagents",
+    "title": "子 Agent 协作",
+    "pain": "子 Agent 可能漏掉关键证据、重复父 Agent 已做工作，或在资料不足时仍拼出结论。",
+    "sample": "team-contrast 有 15 题、62 个证据段，其中 12 道可答、3 道无答案，共标 24 条目标证据。比较单次窄搜、加宽检索、合并结果和团队规则。",
+    "primary": "完整证据题率表示最终汇总是否同时保留每道可答题要求的全部目标证据。",
+    "formula": "完整证据题率 = 目标证据全部覆盖的可答题数 / 12。证据条目召回另按已覆盖目标证据数 / 24 计算。无答案拒答分母为 3。",
+    "secondary": "报告团队与 pooled 方案的逐题差异、重复证据、子任务覆盖、引用归属和无答案误答数。",
+    "method": "固定问题与证据段，比较四种离线路由规则。pooled 是团队方案的对照。3 道无答案题单独用于拒答检查。",
+    "failure": "这是规则 Agent 离线对照，不会运行真实 LLM 子 Agent，也没有测并行成本、父子模型偏差或自然语言规划质量。",
+    "gate": "在相同题目和证据段上配对比较，完整题数与证据覆盖一起报告。历史团队与 pooled 都为 6/12、覆盖 14/24，团队拒答为 1/3。现有数据不支持仅凭协作结构上线。",
+    "evidence": "eval/README.md 与 eval/baselines/history.v1.json 记有四种策略及历史结果。test_research_team.py 检查工程协作逻辑。历史结果不是实际多模型并行评测。",
+    "status": "离线协作规则有对照分数，真实子 Agent 模型效果尚未测。",
+    "command": "./scripts/qa run team && ./scripts/qa run --eval team-contrast",
+    "sources": [
+      "https://arxiv.org/abs/2406.12045",
+      "https://developers.openai.com/api/docs/guides/agent-evals"
+    ]
+  },
+  {
+    "id": "sandbox",
+    "title": "沙箱与科研工具",
+    "pain": "论文复算代码可能读取宿主文件或访问未授权网络。工具报错后也可能把未完成结果写进正式稿件。",
+    "sample": "逻辑测试覆盖沙箱工具和容器生命周期。论文复算评测依赖本机已有 python:3.13-slim 镜像。当前没有完整端到端攻击样本集分数。",
+    "primary": "安全不变量通过率表示本次实际运行的隔离断言中有多少通过。它只描述已测条件。",
+    "formula": "安全不变量通过率 = 通过断言数 / 已执行断言数。跳过项另列，不进分母。Docker 未启动不能记作零失败。",
+    "secondary": "还检查工具结果结构、容器创建和销毁、超时及错误传播。只有已有 fixture 的恶意路径或越权行为才纳入负控。",
+    "method": "确定性工具和容器生命周期测试使用临时目录与临时数据层。越权路径作为负控，检查系统是否拒绝并清理资源。",
+    "failure": "容器测试只能验证配置和生命周期断言，不能证明抵御所有内核漏洞或恶意代码。没有完整攻击覆盖清单，就不能称为安全认证。",
+    "gate": "已登记的隔离断言全部通过且失败时无容器残留。六重隔离是设计范围，不代表已经有红队覆盖率或通用安全通过线。",
+    "evidence": "scripts/qa_lib/catalog.py 登记 sandbox 模块、两个测试文件和可选 Docker 依赖。eval/README.md 说明 QA 使用临时数据目录、临时 SQLite 并禁用 dotenv。",
+    "status": "工程 fixture 与生命周期测试已登记。完整黑盒安全评估和真实攻击集尚未实施。",
+    "command": "./scripts/qa run sandbox",
+    "sources": [
+      "https://docs.docker.com/engine/security/",
+      "https://docs.docker.com/engine/security/seccomp/"
+    ]
+  },
+  {
+    "id": "paper_reproduction",
+    "title": "论文数值复算",
+    "pain": "复算看似得到相似数字，却可能用了错误公式、漏掉缩放因子，或引用了不匹配的论文版本。",
+    "sample": "固定基线含 2 个内置论文计算案例和 4 次容器执行，检查缩放点积注意力数值及一组小型计算复现属性。",
+    "primary": "案例通过率表示两个内置案例声明的计算与来源约束是否全部满足。",
+    "formula": "案例通过率 = 所有断言通过的案例数 / 2。单个数值误差按 |复算值−参考值| / max(|参考值|, ε) 计算。预期失败的负控不算正例失败。",
+    "secondary": "另看缩放与未缩放结果差、重复运行是否稳定、来源指纹、引用完整性和计算延迟复算。",
+    "method": "同一代码在隔离容器里重复运行。相同输入应得到一致输出，未缩放公式作为负控应出现预期差异，并核对材料指纹和引用。",
+    "failure": "两个案例只验证小型计算链与容器复现，不代表整篇论文的方法、数据处理或统计结论都已复现。镜像缺失时跳过，不自动拉取。",
+    "gate": "两个案例正向断言和来源检查通过、重复输出一致、未缩放负控按预期失败，才算固定案例通过。不能外推为科研复现通用认证。",
+    "evidence": "eval/reproduction_eval.py 执行两个内置案例，并在容器中核对缩放计算、方差、重复性、负控、指纹和引用。history 记录 4 次批准容器执行。",
+    "status": "固定案例历史工程基线已有。本次没有启动容器或训练模型。",
+    "command": "./scripts/qa run --eval reproduction",
+    "sources": [
+      "https://arxiv.org/abs/1706.03762"
+    ]
+  },
+  {
+    "id": "annotations",
+    "title": "论文批注与证据定位",
+    "pain": "批注可能锚定到错误行、越出原文范围，或把含糊段落强行标成唯一结论。",
+    "sample": "合成集有 32 个基础案例：15 个可定位、17 个应拒绝，另以 4 种旋转检查布局一致性。annotation-papers 还需本机 PDF，覆盖 8 篇论文和 1152 行。",
+    "primary": "定位决策准确率统计正确锚定和正确拒绝歧义两类结果，单位是基础案例。",
+    "formula": "决策准确率 = 正确定位数 + 正确拒绝数，再除以 32。四种旋转是同题重复呈现，不把 128 次呈现算成独立案例。",
+    "secondary": "分别报告可定位召回 = 正确锚定数 / 15，歧义拒绝率 = 正确拒绝数 / 17。字符或行偏差另列。",
+    "method": "先检查确定性文本位置和布局 fixture，再逐案例对照四种旋转。模糊区域作拒绝负控。模型挑选值得批注的句子需另建人工标注集。",
+    "failure": "合成定位正确不代表模型选对了论文中值得批注的句子。本机 PDF 缺失时，实文档检查会跳过，不能把缺项记零。",
+    "gate": "合成集的定位和拒绝分别报告，不用总体准确率遮住某类漏检。真实文档抽样需要另定人工双标和仲裁规则。",
+    "evidence": "eval/baselines/history.v1.json 记录合成 32 例结果。scripts/qa_lib/catalog.py 的 annotation 项运行 annotation_eval.py，draw 模块另覆盖画布和 PDF Ink 工程行为。",
+    "status": "合成定位历史结果和画布逻辑测试已有。模型选句质量及跨 PDF 实测覆盖尚未建立。",
+    "command": "./scripts/qa run --eval annotation",
+    "sources": [
+      "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+    ]
+  },
+  {
+    "id": "editing_studio",
+    "title": "批注、编辑与工作台",
+    "pain": "用户改写或删除论文笔记后，旧索引可能仍返回已删内容。换源文件时也可能把旧稿状态套到新论文。",
+    "sample": "edit-bench 有 144 条变更操作和 20 道语义改写题，包含创建、修改、删除。语义查询用冻结向量快照评分。",
+    "primary": "陈旧命中率统计已删除条目在删除后仍被搜索返回的比例。",
+    "formula": "陈旧命中率 = 删除后仍命中的条目数 / 72 次删除操作。直接搜索一致率 = 搜到预期状态的操作数 / 144 次变更。",
+    "secondary": "语义改写 Hit@3 = 找回目标的题数 / 20。编辑往返、冲突处理、原件保护和导出一致性由逻辑断言检查。",
+    "method": "对固定快照按变更前后配对搜索。删除条目是负控，未改内容作稳定性对照。工作台换源与撤销行为使用确定性 fixture。",
+    "failure": "冻结向量分数不代表重新运行语义模型。搜索分数正确也不能证明用户编辑体验、复杂协作冲突或导出过程没有问题。",
+    "gate": "删除内容不得回流，未改内容不应无故消失。历史直查 144/144、删除误命中 0/72、语义 Hit@3 为 14/20，仅作固定口径回归参照。",
+    "evidence": "eval/edit_bench.py 与 history 记录变更和语义检索结果。catalog.py 将 studio 测试映射到论文工作台、助手、切换与导出，draw 测试覆盖批注绘制。",
+    "status": "确定性编辑回归和冻结向量评分已有历史记录。没有重新请求向量模型，也没有测试真实用户编辑会话。",
+    "command": "./scripts/qa run studio && ./scripts/qa run --eval edit-bench",
+    "sources": [
+      "https://developers.openai.com/api/docs/guides/evaluation-best-practices",
+      "https://arxiv.org/abs/2104.08663"
+    ]
+  },
+  {
+    "id": "skills",
+    "title": "Skills 与工具能力",
+    "pain": "Skill 描述、参数 schema 与工具实现不一致时，Agent 可能发起错误调用，或在缺少前置条件时继续执行。",
+    "sample": "快速回归用固定 skill registry、schema 和模拟调用 fixture 检查路由。当前没有冻结的真实用户任务集，也没有 skill 成功率基线。",
+    "primary": "契约通过率衡量本次执行的输入、路由和输出断言中有多少符合登记约定。",
+    "formula": "契约通过率 = 通过的契约断言数 / 实际执行的契约断言数。跳过的可选集成用例单列，不计入分子或分母。",
+    "secondary": "还看未知 skill、错误参数是否按预期拒绝，工具失败是否传播，输出 schema 是否有效。",
+    "method": "合法调用作正向 fixture。未知名称、缺参数和格式错误作负控。deterministic mock 只验证路由与错误边界，不代表模型选工具成功率。",
+    "failure": "静态契约通过不证明模型会在自然语言任务中挑对 skill，也不证明外部依赖可用或结果对研究任务有价值。",
+    "gate": "注册清单与运行 schema 一致，非法输入按约定拒绝，工具错误可观测。未经真实任务集验证的模型选 skill 能力仍属待测，没有统一业务门槛。",
+    "evidence": "scripts/qa_lib/catalog.py 把 skills 映射到 test_project_skills.py 和 frontend/tests/skills.test.mjs。目前没有对应的真实任务质量基线。",
+    "status": "工程契约测试已登记。真实模型工具选择和端到端任务成功率尚未测。",
+    "command": "./scripts/qa run skills",
+    "sources": [
+      "https://developers.openai.com/api/docs/guides/agent-evals",
+      "https://github.com/google/adk-docs/blob/main/docs/evaluate/criteria.md"
+    ]
+  },
+  {
+    "id": "cost_latency_observability",
+    "title": "成本、延迟与运行可观测性",
+    "pain": "系统变慢或连续失败时，若没有分阶段记录，就难区分检索、模型、工具还是配额问题。离线 token 估算也容易被误当账单。",
+    "sample": "search-bench 用 8 篇文档、3059 个 chunk、22 个查询跑三轮，记录 65 次热查询。历史 Agent 冻结轨迹的真实 token 与逐题延迟为空。QA 另记本轮新增模型 token。",
+    "primary": "检索延迟按冷启动和热缓存分别报告 P50、P95，避免把首次建索引和后续查询混成一个平均数。",
+    "formula": "n 次成功请求按耗时升序排列，P95 取第 ceil(0.95×n) 个观测值，单位毫秒。错误率 = 失败请求数 / 已发起请求数。每项都附 n，冷、热分开。",
+    "secondary": "还记新增模型 token、离线估算 token、工具调用与失败数、缓存命中和报告完整性。本地估算与真实供应商账单分开。",
+    "method": "同语料、索引指纹、查询集、硬件和并发度下重复冷暖缓存测量。线上任务串行。遇限流即停，未完成轮次标缺失，不填成失败或零成本。",
+    "failure": "SQLite BM25 延迟不是向量召回或完整模型链路延迟。本地 token 计数不等于账单。历史 Agent 字段为空时不能反推成本。",
+    "gate": "绝对 P95 只在同硬件和工作负载下比较。报告要列样本数、失败数、token 口径和缺项。live 脚本尚无硬 token 熔断，QA 会在启动前拒绝。",
+    "evidence": "search-bench 历史热查询 P50 为 491.73→69.35 ms、P95 为 979.73→281.29 ms。冷启动为 365.50→987.47 ms，显示缓存首次构建有代价。README 说明 QA 隔离和 token 口径。",
+    "status": "本地 SQLite 检索性能和预算分栏已有记录。真实模型成本、Agent 端到端延迟及逐题 trace 计费尚未建立。",
+    "command": "./scripts/qa run --eval search-bench && ./scripts/qa compare",
+    "sources": [
+      "https://developers.openai.com/api/docs/guides/agent-evals",
+      "https://docs.cloud.google.com/gemini/platform/models/evaluation/define-metrics",
+      "https://github.com/google/adk-docs/blob/main/docs/evaluate/index.md"
+    ]
+  }
+]

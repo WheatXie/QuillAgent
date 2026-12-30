@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -37,9 +38,11 @@ for _path in (EVAL_DIR, _BACKEND_SRC):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+from chunk_stage_signals import stage_signals  # noqa: E402
 from papers import PAPERS  # noqa: E402 引导 eval 目录路径后导入
 from quill_agent.blocks import BlocksDoc, upgrade_doc  # noqa: E402 引导仓库源码路径后导入
 from quill_agent.chunking import (  # noqa: E402 引导仓库源码路径后导入
+    PARENT_TARGET_CHARS,
     VALID_STRATEGIES,
     Chunk,
     ParentChunk,
@@ -352,6 +355,8 @@ class AnswerQuestionScore:
     locator_page_total: int
     locator_line_hits: int
     locator_line_total: int
+    hit_ranks: tuple[int, ...]
+    ideal_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -1062,6 +1067,8 @@ def _score_answer_question(
         locator_page_total=page_total,
         locator_line_hits=line_hits,
         locator_line_total=line_total,
+        hit_ranks=tuple(rank for rank, rel in ranked_relevance if rel),
+        ideal_count=ideal_k,
     )
 
 
@@ -1306,6 +1313,20 @@ def resolve_snapshot_path(corpus_doc: CorpusDoc, runs_dir: Path) -> Path:
     )
 
 
+def input_fingerprints(dataset_path: Path, runs_dir: Path) -> dict[str, str]:
+    """绑定实际输入的题集和有序快照文件，摘要不含文件名与文献内容。"""
+    raw = dataset_path.read_bytes()
+    documents = parse_dataset(json.loads(raw)).corpus
+    hashes = [
+        hashlib.sha256(resolve_snapshot_path(doc, runs_dir).read_bytes()).hexdigest()
+        for doc in documents
+    ]
+    return {
+        "dataset_sha256": hashlib.sha256(raw).hexdigest(),
+        "snapshots_sha256": hashlib.sha256(json.dumps(hashes).encode()).hexdigest(),
+    }
+
+
 def _extract_doc_title(blocks_doc: BlocksDoc, corpus_doc: CorpusDoc) -> str:
     """优先取 corpus 标题，否则提取首页首个标题块文本，最后退回 alias/id。"""
     if corpus_doc.title.strip():
@@ -1369,8 +1390,10 @@ def run_stage_chunks(
     dataset: EvalDataset,
     runs_dir: Path,
     strategy: Strategy,
+    *,
+    parent_target_chars: int | None = None,
 ) -> ChunksArtifact:
-    """执行阶段 1：加载全部论文快照并按指定策略切块。"""
+    """执行阶段 1；仅策略 D 可选覆盖父块字符目标，默认行为保持不变。"""
     documents: dict[str, DocumentRecord] = {}
     all_chunks: list[ChunkRecord] = []
     parents_by_doc: dict[str, dict[str, ParentRecord]] = {}
@@ -1384,7 +1407,15 @@ def run_stage_chunks(
             doc_title=doc_title,
             markdown=reading_doc.markdown,
         )
-        chunk_set = chunk_reading_doc(reading_doc, strategy=strategy, doc_title=doc_title)
+        if strategy == "D" and parent_target_chars is not None:
+            chunk_set = chunk_reading_doc(
+                reading_doc,
+                strategy=strategy,
+                doc_title=doc_title,
+                parent_target_chars=parent_target_chars,
+            )
+        else:
+            chunk_set = chunk_reading_doc(reading_doc, strategy=strategy, doc_title=doc_title)
         all_chunks.extend(_to_chunk_record(c, corpus_doc.id) for c in chunk_set.chunks)
         parents_by_doc[corpus_doc.id] = {
             pid: _to_parent_record(parent, corpus_doc.id)
@@ -1467,15 +1498,19 @@ def run_stage_truncated(
     )
 
 
+def _artifact_bytes(payload: object) -> bytes:
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
 def _write_json(path: Path, payload: object) -> None:
     """以 UTF-8 格式化写入 JSON 产物。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_bytes(_artifact_bytes(payload))
 
 
-def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
-    """将阶段 1 产物落盘为 chunks.json。"""
-    payload = {
+def chunks_artifact_to_dict(artifact: ChunksArtifact) -> dict[str, object]:
+    """将阶段 1 产物序列化为 JSON 兼容结构，不写磁盘。"""
+    return {
         "schema_version": 1,
         "strategy": artifact.strategy,
         "stats": artifact.stats,
@@ -1522,7 +1557,17 @@ def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
             for doc_id, doc_parents in artifact.parents_by_doc.items()
         },
     }
-    _write_json(path, payload)
+
+
+def chunks_artifact_to_bytes(artifact: ChunksArtifact) -> bytes:
+    """返回与旧 chunks.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
+    return _artifact_bytes(chunks_artifact_to_dict(artifact))
+
+
+def save_chunks_artifact(path: Path, artifact: ChunksArtifact) -> None:
+    """将阶段 1 产物落盘为 chunks.json。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(chunks_artifact_to_bytes(artifact))
 
 
 def load_chunks_artifact(path: Path) -> ChunksArtifact:
@@ -1658,9 +1703,9 @@ def load_retrieved_artifact(path: Path, chunks_artifact: ChunksArtifact) -> Retr
     )
 
 
-def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
-    """将阶段 3 产物落盘为 truncated_context.json。"""
-    payload = {
+def truncated_artifact_to_dict(artifact: TruncatedArtifact) -> dict[str, object]:
+    """将阶段 3 产物序列化为 JSON 兼容结构，不写磁盘。"""
+    return {
         "schema_version": 1,
         "strategy": artifact.strategy,
         "token_budget": artifact.token_budget,
@@ -1692,7 +1737,17 @@ def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
             for q in artifact.questions
         ],
     }
-    _write_json(path, payload)
+
+
+def truncated_artifact_to_bytes(artifact: TruncatedArtifact) -> bytes:
+    """返回与旧 truncated_context.json 相同的 UTF-8 格式化字节（含末尾换行）。"""
+    return _artifact_bytes(truncated_artifact_to_dict(artifact))
+
+
+def save_truncated_artifact(path: Path, artifact: TruncatedArtifact) -> None:
+    """将阶段 3 产物落盘为 truncated_context.json。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(truncated_artifact_to_bytes(artifact))
 
 
 def load_truncated_artifact(path: Path) -> TruncatedArtifact:
@@ -1746,7 +1801,19 @@ def load_truncated_artifact(path: Path) -> TruncatedArtifact:
     )
 
 
-def scored_artifact_to_dict(artifact: ScoredArtifact) -> dict[str, object]:
+def _hit_mask(ranks: tuple[int, ...]) -> int:
+    """QA 仅保留固定原榜各位是否命中，重复块不能重复计分。"""
+    mask = 0
+    for rank in ranks:
+        if not 1 <= rank <= DEFAULT_TOP_N or mask.bit_length() >= rank:
+            raise ValueError("invalid_rank")
+        mask |= 1 << (rank - 1)
+    return mask
+
+
+def scored_artifact_to_dict(
+    artifact: ScoredArtifact, *, include_ranks: bool = False
+) -> dict[str, object]:
     """将阶段 4 打分结果转为可序列化字典。"""
     return {
         "schema_version": 1,
@@ -1766,6 +1833,11 @@ def scored_artifact_to_dict(artifact: ScoredArtifact) -> dict[str, object]:
                 "ndcg": q.ndcg,
                 "evidence_density": q.evidence_density,
                 "first_hit_rank": q.first_hit_rank,
+                **(
+                    {"hit_mask": _hit_mask(q.hit_ranks), "ideal_count": q.ideal_count}
+                    if include_ranks
+                    else {}
+                ),
                 "hit_evidence_ids": list(q.hit_evidence_ids),
                 "matched_set_index": q.matched_set_index,
                 "badcase_bucket": q.badcase_bucket,
@@ -1927,8 +1999,10 @@ def _run_single_strategy(
     token_budget: int,
     top_n: int,
     from_stage: StageName,
+    audit: dict[Strategy, object] | None,
 ) -> ScoredArtifact:
     """按指定起始阶段执行或重放单个策略的四段管线。"""
+    persist = audit is None
     start_idx = STAGE_ORDER.index(from_stage)
     chunks_path = strategy_dir / "chunks.json"
     retrieved_path = strategy_dir / "retrieved.json"
@@ -1937,24 +2011,32 @@ def _run_single_strategy(
 
     if start_idx <= STAGE_ORDER.index("chunks"):
         chunks_art = run_stage_chunks(dataset, runs_dir, strategy)
-        save_chunks_artifact(chunks_path, chunks_art)
+        if persist:
+            save_chunks_artifact(chunks_path, chunks_art)
     else:
         chunks_art = load_chunks_artifact(chunks_path)
 
     if start_idx <= STAGE_ORDER.index("retrieved"):
         retrieved_art = run_stage_retrieved(dataset, chunks_art, top_n=top_n)
-        save_retrieved_artifact(retrieved_path, retrieved_art)
+        if persist:
+            save_retrieved_artifact(retrieved_path, retrieved_art)
     else:
         retrieved_art = load_retrieved_artifact(retrieved_path, chunks_art)
 
     if start_idx <= STAGE_ORDER.index("truncated"):
         truncated_art = run_stage_truncated(chunks_art, retrieved_art, token_budget=token_budget)
-        save_truncated_artifact(truncated_path, truncated_art)
+        if persist:
+            save_truncated_artifact(truncated_path, truncated_art)
     else:
         truncated_art = load_truncated_artifact(truncated_path)
 
     scored_art = score_strategy(dataset, chunks_art, retrieved_art, truncated_art)
-    save_scored_artifact(scored_path, scored_art)
+    if audit is None:
+        save_scored_artifact(scored_path, scored_art)
+    else:
+        audit[strategy] = stage_signals(
+            chunks_art, retrieved_art, truncated_art, scored_art, estimate_tokens
+        )
     return scored_art
 
 
@@ -1968,8 +2050,12 @@ def run_pipeline(
     top_n: int = DEFAULT_TOP_N,
     from_stage: StageName = "chunks",
     dataset_path: Path = DEFAULT_DATASET,
+    qa_stdout: bool = False,
 ) -> dict[Strategy, ScoredArtifact]:
-    """运行多策略分阶段对照评测并生成 summary.json 与 SUMMARY.md。"""
+    """单跑保留阶段重放文件，QA 模式只向管道输出汇总。"""
+    if qa_stdout and from_stage != "chunks":
+        raise ValueError("QA 模式须从切块开始，不读取已有阶段文件")
+    audit: dict[Strategy, object] = {}
     results: dict[Strategy, ScoredArtifact] = {}
     for strategy in strategies:
         results[strategy] = _run_single_strategy(
@@ -1980,6 +2066,7 @@ def run_pipeline(
             token_budget=token_budget,
             top_n=top_n,
             from_stage=from_stage,
+            audit=audit if qa_stdout else None,
         )
 
     effective_budget = next(iter(results.values())).token_budget if results else token_budget
@@ -1998,6 +2085,26 @@ def run_pipeline(
             for strategy, scored in results.items()
         },
     }
+    if qa_stdout:
+        # QA 不传磁盘路径。新增评分依据只在管道中使用，不改变历史文件格式。
+        print(
+            json.dumps(
+                {
+                    **summary_payload,
+                    "stage_signals": audit,
+                    "dataset": dataset_path.name,
+                    **input_fingerprints(dataset_path, runs_dir),
+                    "parent_target_chars": PARENT_TARGET_CHARS,
+                    "strategies": {
+                        key: scored_artifact_to_dict(
+                            value, include_ranks=key == "D" and value.top_n == DEFAULT_TOP_N
+                        )
+                        for key, value in results.items()
+                    },
+                }
+            )
+        )
+        return results
     _write_json(out_dir / "summary.json", summary_payload)
     md = render_summary_markdown(
         results,
@@ -2031,6 +2138,7 @@ def _parse_strategies(raw: str) -> list[Strategy]:
 def build_arg_parser() -> argparse.ArgumentParser:
     """构造命令行参数解析器。"""
     parser = argparse.ArgumentParser(description="阶段 1 分阶段切块对照评测管线")
+    parser.add_argument("--qa-stdout", action="store_true")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="评测集 JSON 路径")
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR, help="融合快照目录")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="评测报告输出目录")
@@ -2071,7 +2179,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         top_n=args.top_n,
         from_stage=cast(StageName, args.from_stage),
         dataset_path=args.dataset,
+        qa_stdout=args.qa_stdout,
     )
+    if args.qa_stdout:
+        return 0
     for strategy in strategies:
         m = results[strategy].metrics
         print(

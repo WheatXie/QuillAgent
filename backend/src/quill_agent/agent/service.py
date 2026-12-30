@@ -18,10 +18,23 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quill_agent import schemas, skills
-from quill_agent.agent import pauses, tracing
+from quill_agent.agent import (
+    governance,
+    pauses,
+    procedure_review,
+    reading,
+    studio_tools,
+    tracing,
+    vision,
+)
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
+    DEFAULT_MAX_STEPS,
+    NO_EVIDENCE_REPLY,
+    PROJECT_MAX_STEPS,
+    UNVERIFIED_REPLY,
     AgentRunConfig,
+    AgentState,
     CheckpointHooks,
     ResearchGraph,
     build_research_graph,
@@ -30,12 +43,12 @@ from quill_agent.agent.graph import (
 from quill_agent.agent.memory import MemoryPlan, read_memory
 from quill_agent.agent.memory_selector import select_history
 from quill_agent.agent.prompts import ANSWER_SYSTEM, ANSWER_USER_TEMPLATE
-from quill_agent.agent.tools import ToolContext
+from quill_agent.agent.tools import NOTE_WRITE_FAILURES, ToolContext
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.config import DERIVED_DIR
 from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
-from quill_agent.db.models import Message, Project, Session, new_id, utcnow
+from quill_agent.db.models import Message, Project, ResearchPause, Session, new_id, utcnow
 from quill_agent.errors import ApiError, ErrorCode
 from quill_agent.markdown_source import is_markdown, paragraph_label
 from quill_agent.model_providers.client import (
@@ -55,6 +68,7 @@ from quill_agent.parse import load_blocks
 from quill_agent.reading_doc import SourceLocator
 from quill_agent.retrieval.hybrid import PgHybridRetriever, has_searchable_chunks
 from quill_agent.retrieval.protocol import RetrievedChunk, SearchRequest, SearchResult
+from quill_agent.studio import source
 
 from . import retrieval
 
@@ -74,12 +88,6 @@ CANDIDATE_TEXT_LIMIT = 1200
 HYBRID_CANDIDATE_TEXT_LIMIT = 2400
 HYBRID_TOKEN_BUDGET = 2400
 
-# 检索不到候选时直接拒答；相关但撑不住时也走这句，不拿常识补
-NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
-
-# 模型给了回答却对应不到候选块，答案不能当可引用结论提交
-UNVERIFIED_REPLY = "无法核实答案来源。"
-
 # 每会话一把进程内的锁。单进程够用，多进程部署要换成数据库行锁
 _LOCKS: dict[str, asyncio.Lock] = {}
 
@@ -88,7 +96,7 @@ _PENDING_APPROVALS: dict[tuple[str, str], asyncio.Future[bool]] = {}
 
 # 研究 Agent 需直接透传到 SSE 的运行期事件类型
 _PASSTHROUGH_AGENT_EVENTS: frozenset[str] = frozenset(
-    {"reasoning", "tool_call", "tool_result", "approval_resolved"}
+    {"reasoning", "tool_call", "tool_result", "approval_resolved", "vision_reply"}
 )
 
 logger = logging.getLogger(__name__)
@@ -160,13 +168,18 @@ def submit_approval_decision(
     approval_id: str,
     *,
     approved: bool,
+    accepted_steps: list[int] | None = None,
 ) -> schemas.ApprovalDecisionOut:
     """提交人工审批裁决并唤醒挂起中的研究 Agent 流。"""
     future = _PENDING_APPROVALS.get((session_id, approval_id))
     if future is None:
         raise ApiError(ErrorCode.APPROVAL_MISSING)
-    if future.done():
+    if future.done() or (isinstance(future, _Approval) and future.inbox and future.inbox.stopping):
         raise ApiError(ErrorCode.APPROVAL_RESOLVED)
+    if approved and isinstance(future, _Approval) and future.studio:
+        future.studio.authorize(approval_id, accepted_steps)
+    elif accepted_steps is not None:
+        raise ApiError(ErrorCode.LAYER_INVALID, "只有工作台提议支持逐项采纳")
     future.set_result(approved)
     return {"ok": True, "approval_id": approval_id, "approved": approved}
 
@@ -207,6 +220,21 @@ def _history_of(rows: Sequence[Message]) -> list[ChatMessage]:
         history.pop()
     messages: list[ChatMessage] = []
     for row in history:
+        if row.role == "assistant" and (
+            row.memory_excluded
+            or (
+                row.research_context
+                and (
+                    row.research_context.get("reading_stamp")
+                    or row.research_context.get("agreement_ids")
+                    or not row.research_context["enabled"]
+                )
+            )
+        ):
+            # 普通聊天没有活动文件绑定，排除整对批注问答。
+            if messages and messages[-1]["role"] == "user":
+                messages.pop()
+            continue
         if row.role == "assistant":
             messages.append({"role": "assistant", "content": row.content})
         elif row.role == "system":
@@ -248,6 +276,8 @@ async def update_memory(db: AsyncSession, session_id: str, form: schemas.MemoryS
     session = await db.get(Session, session_id)
     if session is None:
         raise ApiError(ErrorCode.SESSION_MISSING)
+    if schemas.memory_out(session) != form.stored():
+        session.memory_epoch = Session.memory_epoch + 1
     session.memory = form.stored()
     await db.commit()
     return session
@@ -302,7 +332,9 @@ async def _turn_locked(session_id: str, content: str) -> TurnResult:
     messages.append({"role": "user", "content": content})
     reply = await _ask_model(settings, messages)
     _log_usage(session_id, reply.usage)
-    return await _write_turn(session_id, content, reply.text, first_turn=first_turn)
+    return await _write_turn(
+        session_id, content, reply.text, first_turn=first_turn, model_id=_model_id(settings)
+    )
 
 
 async def _qa_turn_locked(
@@ -341,6 +373,7 @@ async def _qa_turn_locked(
         content,
         reply,
         first_turn=first_turn,
+        model_id=_model_id(settings, reply),
         user_refs=user_refs,
         assistant_refs=refs,
     )
@@ -375,6 +408,11 @@ async def _read_history(session_id: str) -> tuple[list[ChatMessage], bool]:
         row = await db.get(Session, session_id)
         if row is None:
             raise ApiError(ErrorCode.SESSION_MISSING)
+        if not await governance.enabled(db, row):
+            first = await db.scalar(
+                select(Message.id).where(Message.session_id == session_id).limit(1)
+            )
+            return [], first is None
         rows = (
             await db.scalars(
                 select(Message)
@@ -408,6 +446,16 @@ async def _ask_model(settings: ModelSettings, messages: list[ChatMessage]) -> Co
         raise _provider_api_error(exc) from exc
 
 
+def _model_id(settings: ModelSettings, verified_reply: str | None = None) -> str | None:
+    """检索与研究的本地兜底文案没有模型署名，普通聊天不按正文判断。"""
+    if verified_reply in (NO_EVIDENCE_REPLY, UNVERIFIED_REPLY, *NOTE_WRITE_FAILURES.values()):
+        return None
+    model_id = schemas.public_model_id(settings.model)
+    if not model_id or model_id in (settings.api_key, settings.base_url):
+        return None
+    return None if settings.api_key in model_id.split("/") else model_id
+
+
 @tracing.span("save")
 async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     session_id: str,
@@ -415,10 +463,13 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
     reply: str,
     *,
     first_turn: bool,
+    model_id: str | None,
     user_refs: Sequence[schemas.MessageRef] | None = None,
     assistant_refs: Sequence[schemas.MessageRef] | None = None,
     research_context: schemas.ResearchContext | None = None,
     pause_id: str | None = None,
+    policy: governance.Policy | None = None,
+    trace: list[dict[str, Any]] | None = None,
 ) -> TurnResult:
     """把一轮的两条消息和会话状态放在一个事务里提交。"""
     now = utcnow()
@@ -431,16 +482,19 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
             session_id=session_id,
             role="user",
             content=content,
-            refs=list(user_refs or []),
+            refs=schemas.message_refs.validate_python(list(user_refs or []), strict=True),
             created_at=now,
         )
         assistant = Message(
             id=new_id(),
             session_id=session_id,
             role="assistant",
+            model_id=model_id,
             content=reply,
-            refs=list(assistant_refs or []),
-            research_context=dict(research_context) if research_context else None,
+            refs=schemas.message_refs.validate_python(list(assistant_refs or []), strict=True),
+            research_context=schemas.research_receipt.validate_python(
+                research_context, strict=True
+            ),
             created_at=now + timedelta(microseconds=1),
         )
         if first_turn:
@@ -448,7 +502,31 @@ async def _write_turn(  # noqa: PLR0913  落库边界，参数各自独立
         row.updated_at = assistant.created_at
         if pause_id is not None:
             await pauses.consume(db, session_id, pause_id)
+        assistant.memory_excluded = bool(
+            (policy and policy.checklist)
+            or governance.declaration(content)
+            or (research_context and not research_context["enabled"])
+            or not await governance.enabled(db, row)
+        )
+        if policy and trace and not assistant.memory_excluded and policy.epoch == row.memory_epoch:
+            assistant.procedure_receipt = procedure_review.capture(
+                assistant.refs, trace, policy.generation, policy.epoch
+            )
         db.add_all([user, assistant])
+        if (
+            policy
+            and policy.proposal
+            and assistant.research_context
+            and assistant.research_context["enabled"]
+        ):
+            await db.flush()
+            if candidate_id := await governance.record(db, row, user, policy):
+                assistant.research_context = {
+                    **assistant.research_context,
+                    "candidate_id": candidate_id,
+                }
+
+        tracing.committing()
         await db.commit()
         return TurnResult(session=row, user=user, assistant=assistant)
 
@@ -1117,7 +1195,8 @@ async def prepare_stream(
     *,
     scope: schemas.ChatScope | None = None,
     mode: schemas.ChatMode | None = None,
-) -> None:
+    reader: schemas.StreamTurn | None = None,
+) -> reading.Snapshot | None:
     """流式开跑前的检查：会话还在、没人占用、模型已配置，单篇模式再查文件与产物或索引。
 
     检查放在返回 SSE 之前做，这样 404 / 409 / 412 走正常状态码，不会变成半截流。
@@ -1137,6 +1216,12 @@ async def prepare_stream(
         qa_scope or "plain",
         mode or "rag",
     )
+    snapshot = None
+    if reader:
+        async with SessionFactory() as db:
+            snapshot = await reading.capture(db, project_id, reader)
+        if snapshot and not qa_scope:
+            raise ApiError(ErrorCode.LAYER_INVALID, "请指定单篇或全项目研究范围")
     if qa_scope == "file" and file_id:
         name, revision = await _ensure_paper(session_id, file_id)
         async with SessionFactory() as db:
@@ -1145,6 +1230,7 @@ async def prepare_stream(
         if not has_chunks:
             await _read_current_blocks(file_id, name, revision)
     _load_settings()
+    return snapshot
 
 
 def _turn_settings(model: str | None, effort: schemas.AnswerEffort) -> ModelSettings:
@@ -1158,6 +1244,7 @@ def _turn_settings(model: str | None, effort: schemas.AnswerEffort) -> ModelSett
     return replace(
         settings,
         model=model or settings.model,
+        supports_vision=settings.supports_vision and (model or settings.model) == settings.model,
         answer_instruction=instruction,
         expanded_context=effort == "deep",
     )
@@ -1183,6 +1270,7 @@ async def _hybrid_events(
         content,
         reply,
         first_turn=first_turn,
+        model_id=_model_id(settings, reply),
         user_refs=target.user_refs,
         assistant_refs=refs,
     )
@@ -1209,6 +1297,7 @@ async def _paper_events(
         content,
         reply,
         first_turn=first_turn,
+        model_id=_model_id(settings, reply),
         user_refs=[{"kind": "file", "file_id": paper["file_id"]}],
         assistant_refs=refs,
     )
@@ -1251,7 +1340,9 @@ async def _plain_events(
     if not reply:
         yield {"type": "error", "message": "模型没有返回内容"}
         return
-    result = await _write_turn(session_id, content, reply, first_turn=first_turn)
+    result = await _write_turn(
+        session_id, content, reply, first_turn=first_turn, model_id=_model_id(settings)
+    )
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
 
@@ -1307,6 +1398,23 @@ class _AgentRunContext:
     user_refs: list[schemas.MessageRef]
     receipt: schemas.ResearchContext
     scope: pauses.RunScope
+    studio: studio_tools.Session
+    local_reply: str | None = None
+
+    def action_scope(self) -> pauses.RunScope:
+        """首次预演在原本无批注的文件上创建空层，校验时只认本次锁定的 v1。"""
+        snapshot = self.scope.snapshot
+        preview = self.studio.preview
+        if (
+            snapshot
+            and snapshot.notes_version is None
+            and preview
+            and preview.file_id == snapshot.file_id
+            and preview.kind == "notes"
+            and preview.version == 1
+        ):
+            return replace(self.scope, snapshot=replace(snapshot, notes_version=1))
+        return self.scope
 
     def checkpoints(self) -> CheckpointHooks:
         """断点随会话记忆开关启用。执行审批操作前始终核对来源。"""
@@ -1318,9 +1426,9 @@ class _AgentRunContext:
 
         async def before_action() -> None:
             async with SessionFactory() as db:
-                await pauses.prepare_action(db, self.scope)
+                await pauses.prepare_action(db, self.action_scope())
 
-        return CheckpointHooks(save_step, before_action)
+        return CheckpointHooks(save_step, before_action, studio=self.studio)
 
 
 async def _resolve_agent_scope(
@@ -1347,11 +1455,31 @@ async def _resolve_agent_scope(
                 or file_row.project_id != project_id
             ):
                 raise ApiError(ErrorCode.FILE_MISSING, "文件不在当前会话里")
-        memory, first_turn = await read_memory(db, session_row, file_id, question)
-        selected = skills.choose(await skills.library_for(db, project_id), "research", question)
+        if choice.snapshot:
+            label = "reading_context" if choice.snapshot.payload else "active_file"
+            async with tracing.span("prepare", label) as step:
+                await reading.recheck(db, project_id, choice.snapshot, file_id)
+                if choice.snapshot.truncated:
+                    step.reason = "over_limit"
+        visual = choice.snapshot and choice.snapshot.visual
+        selected = (
+            skills.Selection()
+            if visual
+            else skills.choose(await skills.library_for(db, project_id), "research", question)
+        )
         scope = await pauses.begin(
             db, session_row, question, file_id, replace(choice, skill_digest=selected.digest)
         )
+        if visual:
+            first_turn = not await db.scalar(
+                select(Message.id).where(Message.session_id == session_id).limit(1)
+            )
+            memory = MemoryPlan(False)
+        else:
+            stamp = choice.snapshot.stamp if choice.snapshot else None
+            memory, first_turn = await read_memory(
+                db, session_row, file_id, question, reading_stamp=stamp, policy=scope.policy
+            )
         return project_id, file_row, memory, first_turn, scope, selected
 
 
@@ -1366,6 +1494,64 @@ async def _select_agent_history(
         if memory.selection == "fallback":
             call.status, call.reason = "failed", "provider_unavailable"
         return memory
+
+
+def _restore_questions(memory: MemoryPlan, ids: list[str]) -> list[str]:
+    # 旧断点也只按已选 ID 取本轮范围内的历史，保持选择顺序，不重跑模型。
+    candidates = {t.message_id: t.question for t in (*memory.recalled, *memory.candidates)}
+    return [candidates[k] for k in ids if k in candidates]
+
+
+def _attach_sources(
+    initial: AgentState,
+    receipt: schemas.ResearchContext,
+    paper: FileRow | None,
+    snapshot: reading.Snapshot | None,
+) -> None:
+    """模型只拿有界片段，持久回执只拿绑定摘要与计数。"""
+    if paper:
+        receipt["file_revision"] = paper.parse_revision
+    if snapshot and snapshot.payload:
+        if not snapshot.visual:
+            initial["reading_payload"] = snapshot.payload
+            initial["explain_marks"] = snapshot.explain
+        receipt["reading_marks"] = snapshot.marks
+        receipt["reading_stamp"] = snapshot.stamp
+        receipt["reading_chars"] = len(snapshot.payload)
+        receipt["reading_truncated"] = snapshot.truncated
+
+
+async def _graph_for_turn(
+    initial: AgentState,
+    project_id: str,
+    snapshot: reading.Snapshot | None,
+    settings: ModelSettings,
+) -> tuple[ResearchGraph, str | None]:
+    """授权不传给工具或协作者，未获授权的图像问题本地回答。"""
+    tool_ctx = ToolContext(
+        project_id=project_id,
+        session_factory=SessionFactory,
+        derived_dir=DERIVED_DIR,
+        retriever_factory=_build_retriever,
+        reading=None if snapshot and snapshot.visual else snapshot,
+    )
+    if not snapshot or not snapshot.visual:
+        return _build_agent_graph(tool_ctx, settings), None
+    if isinstance(snapshot.visual, str):
+        return _build_agent_graph(tool_ctx, settings), snapshot.visual
+    if not settings.supports_vision:
+        return _build_agent_graph(tool_ctx, settings), vision.NO_CAPABILITY
+    async with SessionFactory() as db:
+        file = await reading.recheck(db, project_id, snapshot)
+        path = await source.pdf_path(db, file)
+    initial["explain_marks"] = "crop"
+    initial["team"] = False
+    graph = build_research_graph(
+        tool_ctx=tool_ctx,
+        settings=settings,
+        model_caller=vision.Once(path, snapshot.source_hash, snapshot.visual),
+    )
+    return graph, None
 
 
 @tracing.span("prepare")
@@ -1386,38 +1572,44 @@ async def _prepare_agent_run(
         tracing.pause_available()
     # 选择器只收问题片段，在读取历史的事务结束后调用。
     restored = scope.pause.payload if scope.pause and choice.resume_id else {}
-    if "step" not in restored:
+    dynamic = bool(restored.get("dynamic")) if choice.resume_id else choice.dynamic
+    # 等预算的两臂均不另发历史选择模型请求。
+    if not dynamic and "step" not in restored and not (choice.snapshot and choice.snapshot.visual):
         memory = await _select_agent_history(memory, content, settings)
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
-    tool_ctx = ToolContext(
-        project_id=project_id,
-        session_factory=SessionFactory,
-        derived_dir=DERIVED_DIR,
-        retriever_factory=_build_retriever,
-    )
+    team_enabled = bool(restored.get("team")) if choice.resume_id else choice.team
     cfg = AgentRunConfig(
         project_id=project_id,
         session_id=session_id,
         scope=qa_scope,
         file_id=scoped_file_id,
         file_name=paper.name if paper else None,
+        max_steps=(
+            PROJECT_MAX_STEPS
+            if qa_scope == "project" and not dynamic and not team_enabled
+            else DEFAULT_MAX_STEPS
+        ),
     )
     initial = cfg.build_initial_state(content, memory.messages())
     # 接续遵循原研究的选择，客户端不能临时扩大委派范围。
-    initial["team"] = bool(restored.get("team")) if choice.resume_id else choice.team
-    initial["brief"] = memory.brief
-    initial["answer_instruction"] = settings.answer_instruction + selected.prompt
-    initial["expanded_context"] = settings.expanded_context
-    initial["recalled_questions"] = [turn.question for turn in memory.recalled]
+    initial["team"] = team_enabled
+    if dynamic and not (choice.snapshot and choice.snapshot.visual):
+        initial["team_policy"] = "dynamic"
+    initial.update(
+        brief=memory.brief,
+        answer_instruction=settings.answer_instruction + selected.prompt,
+        expanded_context=settings.expanded_context,
+        recalled_questions=[turn.question for turn in memory.recalled],
+    )
     receipt = memory.receipt()
     if "step" in restored:
         receipt = cast(schemas.ResearchContext, dict(restored["receipt"]))
         initial["completed_step"] = restored["step"]
-        initial["recalled_questions"] = restored["recalled"]
-    if paper:
-        receipt["file_revision"] = paper.parse_revision
+        initial["recalled_questions"] = _restore_questions(memory, receipt["recalled_ids"])
+    _attach_sources(initial, receipt, paper, choice.snapshot)
+    graph, local_reply = await _graph_for_turn(initial, project_id, choice.snapshot, settings)
     if selected.names:
         receipt["skills"] = list(selected.names)
     if selected.skipped:
@@ -1425,7 +1617,9 @@ async def _prepare_agent_run(
     if choice.resume_id:
         receipt["resumed_steps"] = int(restored.get("step", {}).get("step_count", 0))
     return _AgentRunContext(
-        graph=_build_agent_graph(tool_ctx, settings),
+        studio=studio_tools.Session(SessionFactory, settings),
+        graph=graph,
+        local_reply=local_reply,
         thread_id=f"{session_id}:{new_id()}",
         initial_input=dict(initial),
         first_turn=first_turn,
@@ -1449,16 +1643,69 @@ def _log_agent_usage(session_id: str, raw_usage: object) -> None:
         _log_usage(session_id, usage)
 
 
+class _Approval(asyncio.Future[bool]):
+    def __init__(self, scope: pauses.RunScope, studio: studio_tools.Session | None) -> None:
+        super().__init__()
+        self.scope = scope
+        self.studio = studio
+        self.inbox = tracing.current_inbox()
+
+    async def verify(self, approval_id: str) -> None:
+        """核验来源、断点及工作副本。仅使失效的预演结束，不批准任何操作。"""
+        try:
+            async with SessionFactory() as db:
+                await pauses.check_action(db, self.scope)
+                if task := self.scope.pause:
+                    current = await db.get(ResearchPause, task.id)
+                    if (
+                        not current
+                        or current.session_id != self.scope.session_id
+                        or current.stamp != task.stamp
+                    ):
+                        raise ApiError(ErrorCode.RESUME_EXPIRED)
+                if self.studio:
+                    await self.studio.verify(db, approval_id)
+        except ApiError:
+            # 过期的卡不再等待下一次点击。唤醒原生产者，让它释放自己的租约。
+            if self.studio and not self.done():
+                self.studio.expired = True
+                self.set_result(False)
+            raise
+
+
+async def approval_available(session_id: str, approval_id: str, run_id: str | None = None) -> bool:
+    """只读检查当前挂起请求。完成、停用或轮换后的旧记录没有审批能力。"""
+    future = _PENDING_APPROVALS.get((session_id, approval_id))
+    if future is None and run_id is None:
+        raise ApiError(ErrorCode.APPROVAL_MISSING)
+    if future is None or future.done():
+        return False
+    if not isinstance(future, _Approval):
+        return run_id is None
+    if run_id and (not future.inbox or future.inbox.run_id != run_id):
+        return False
+    await future.verify(approval_id)
+    if future.inbox and not await future.inbox.allow_action():
+        return False
+    return not future.done()
+
+
 @contextmanager
-def _pending_approval(session_id: str, approval_id: str) -> Iterator[asyncio.Future[bool]]:
+def _pending_approval(
+    scope: pauses.RunScope, approval_id: str, studio: studio_tools.Session | None = None
+) -> Iterator[asyncio.Future[bool]]:
     """登记待人工审批 Future，并在恢复或客户端取消断开时立即清理。"""
-    key = (session_id, approval_id)
-    future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+    key = (scope.session_id, approval_id)
+    future = _Approval(scope, studio)
     _PENDING_APPROVALS[key] = future
+    if inbox := tracing.current_inbox():
+        inbox.watch_approval(future)
     try:
         yield future
     finally:
         _PENDING_APPROVALS.pop(key, None)
+        if inbox:
+            inbox.approval = None
 
 
 async def _emit_agent_final(
@@ -1467,14 +1714,20 @@ async def _emit_agent_final(
     ctx: _AgentRunContext,
     final_event: Mapping[str, Any],
 ) -> AsyncGenerator[dict[str, object]]:
-    """处理研究 Agent final 事件：记用量、发 text、原子落库并输出 done。"""
+    """处理研究 Agent final 事件：先原子落库，再发 text 和 done。"""
     _log_agent_usage(session_id, final_event.get("usage"))
     reply = str(final_event.get("answer", ""))
     refs = cast(list[schemas.MessageRef], list(final_event.get("refs") or []))
     receipt = ctx.receipt.copy()
-    receipt["compressed_count"] = int(final_event.get("compressed_count", 0))
-    receipt["steps"] = int(final_event.get("steps", 0))
+    if ctx.local_reply:
+        receipt["response_origin"] = "local"
+    receipt.update(
+        compressed_count=int(final_event.get("compressed_count", 0)),
+        steps=int(final_event.get("steps", 0)),
+    )
     trace = cast(list[dict[str, Any]], final_event.get("tool_trace") or [])
+    if ctx.scope.snapshot and any(t.get("name") == "read_annotations" for t in trace):
+        receipt["reading_stamp"] = ctx.scope.snapshot.stamp
     receipt["searches"] = sum(t.get("name") == "search_project" for t in trace)
     receipt["reads"] = sum(t.get("name") == "read_file" for t in trace)
     receipt["registered"] = len({eid for t in trace for eid in t.get("evidence_ids", [])})
@@ -1490,17 +1743,23 @@ async def _emit_agent_final(
     receipt["total_tokens"] = (final_event.get("usage") or {}).get("total_tokens") or None
     if receipt["total_tokens"] is not None:
         receipt["total_tokens"] += receipt.get("selection_tokens", 0)
-    yield {"type": "text", "delta": reply}
+    if meter := final_event.get("turn_budget"):
+        receipt["turn_budget"] = meter
+        receipt["total_tokens"] = meter["tokens"]
     result = await _write_turn(
         session_id,
         content,
         reply,
         first_turn=ctx.first_turn,
+        model_id=None if ctx.local_reply else _model_id(ctx.studio.model, reply),
         user_refs=ctx.user_refs,
         assistant_refs=refs,
         research_context=receipt,
         pause_id=ctx.scope.pause.id if ctx.scope.pause else None,
+        policy=ctx.scope.policy,
+        trace=trace,
     )
+    yield {"type": "text", "delta": reply}
     yield {"type": "done", **schemas.turn_out(result.session, result.user, result.assistant)}
 
 
@@ -1513,8 +1772,17 @@ class _SegmentResult:
     errored: bool = False
 
 
+def _record_denial(step: tracing.Step, studio: studio_tools.Session) -> None:
+    inbox = tracing.current_inbox()
+    if studio.expired:
+        step.status, step.reason = "failed", "invalid_input"
+    elif inbox and inbox.pending:
+        step.status, step.reason = "interrupted", "cancelled"
+    else:
+        step.status, step.reason = "rejected", "user_rejected"
+
+
 async def _run_agent_segment(
-    session_id: str,
     ctx: _AgentRunContext,
     *,
     initial_input: Mapping[str, Any] | None,
@@ -1540,12 +1808,16 @@ async def _run_agent_segment(
                 if ev_type in _PASSTHROUGH_AGENT_EVENTS:
                     yield event
                 elif ev_type == "approval_required":
-                    with _pending_approval(session_id, str(event.get("approval_id", ""))) as future:
+                    with _pending_approval(
+                        ctx.action_scope(),
+                        str(event.get("approval_id", "")),
+                        ctx.studio if event.get("tool") == studio_tools.NAME else None,
+                    ) as future:
                         async with tracing.span("approval", str(event.get("tool", ""))) as step:
                             yield event
-                            approved = await future
+                            approved = await ctx.studio.wait(future)
                             if not approved:
-                                step.status, step.reason = "rejected", "user_rejected"
+                                _record_denial(step, ctx.studio)
                             outcome.next_resume = {"approved": approved}
                     return
                 elif ev_type == "final":
@@ -1561,6 +1833,13 @@ async def _drive_agent_loop(
     ctx: _AgentRunContext,
 ) -> AsyncGenerator[dict[str, object]]:
     """驱动 stream_agent_run，支持同连接内一次或多次人工审批挂起与恢复。"""
+    if ctx.local_reply:
+        async with aclosing(
+            _emit_agent_final(session_id, content, ctx, {"answer": ctx.local_reply})
+        ) as events:
+            async for event in events:
+                yield event
+        return
     initial_input: Mapping[str, Any] | None = ctx.initial_input
     resume_decision: Mapping[str, Any] | None = None
 
@@ -1568,7 +1847,6 @@ async def _drive_agent_loop(
         outcome = _SegmentResult()
         async with aclosing(
             _run_agent_segment(
-                session_id,
                 ctx,
                 initial_input=initial_input,
                 resume_decision=resume_decision,
@@ -1611,9 +1889,19 @@ async def _agent_stream_events(
             scoped_file_id=scoped_file_id,
             choice=choice,
         )
-        async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
-            async for event in stream:
-                yield event
+        # 纯读图只允许本次提问的一次请求，没有可采用追加指令的后续决策。
+        if not (choice.snapshot and choice.snapshot.visual) and (
+            inbox := tracing.open_inbox(SessionFactory)
+        ):
+            inbox.pause_id = ctx.scope.pause.id if ctx.scope.pause else None
+            if choice.resume_id and inbox.pause_id:
+                await inbox.resume()
+        try:
+            async with aclosing(_drive_agent_loop(session_id, content, ctx)) as stream:
+                async for event in stream:
+                    yield event
+        finally:
+            await ctx.studio.close()
     except ApiError as exc:
         yield {"type": "error", "message": exc.message}
 
@@ -1629,6 +1917,8 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
     mode: schemas.ChatMode | None = None,
     resume_id: str | None = None,
     team: bool = False,
+    team_policy: str | None = None,
+    snapshot: reading.Snapshot | None = None,
 ) -> AsyncGenerator[dict[str, object]]:
     """跑一轮流式对话，结束时两条消息一起落库。
 
@@ -1653,7 +1943,13 @@ async def stream_turn(  # noqa: PLR0913  流式回合公开入口，参数均为
                     content,
                     settings=settings,
                     scoped_file_id=file_id if qa_scope == "file" else None,
-                    choice=pauses.Continuation(effort, resume_id, team=team),
+                    choice=pauses.Continuation(
+                        effort,
+                        resume_id,
+                        team=team,
+                        dynamic=team_policy == "dynamic",
+                        snapshot=snapshot,
+                    ),
                 )
                 if mode == "agent"
                 else _stream_qa_events(

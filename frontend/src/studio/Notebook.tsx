@@ -8,6 +8,7 @@ import {
   CopyPlus,
   CornerDownLeft,
   Highlighter,
+  MessageSquarePlus,
   MessageSquareText,
   Minus,
   MousePointer2,
@@ -110,11 +111,15 @@ export function NotebookBar({
   title,
   go,
   actions,
+  chatMarkIds,
+  onToggleChatMark,
 }: {
   book: Notebook;
   title: string;
   go: (mark: Mark) => void;
   actions?: ReactNode;
+  chatMarkIds?: readonly string[];
+  onToggleChatMark?: (mark: Mark) => void;
 }) {
   const { surface, setTool, apply, working, reset } = book;
   const { tool, marks, disabled } = surface;
@@ -181,22 +186,41 @@ export function NotebookBar({
               {!marks.length ? (
                 <p>选一种工具，在原文上点按或拖动。</p>
               ) : (
-                groups.map(({ anchor: mark, label, count }) => (
-                  <Option
-                    key={mark.id}
-                    onClick={() => {
-                      go(mark);
-                      surface.inspect(mark);
-                    }}
-                  >
-                    <i style={{ background: inkColor(mark.ink) }} />
-                    <span>
-                      第 {mark.page} 页 · {mark.author === "agent" ? "助手" : "手动"}
-                      {count > 1 && mark.kind !== "pen" && !mark.regions?.length ? "图解" : ""}
-                      <strong>{label || nameFor(mark.kind)}</strong>
-                    </span>
-                  </Option>
-                ))
+                groups.map(({ anchor: mark, label, count }) => {
+                  const picked = chatMarkIds?.includes(mark.id) ?? false;
+                  return (
+                    <div key={mark.id} className={s.catalogRow}>
+                      <Option
+                        onClick={() => {
+                          go(mark);
+                          surface.inspect(mark);
+                        }}
+                      >
+                        <i style={{ background: inkColor(mark.ink) }} />
+                        <span>
+                          第 {mark.page} 页 · {mark.author === "agent" ? "助手" : "手动"}
+                          {count > 1 && mark.kind !== "pen" && !mark.regions?.length ? "图解" : ""}
+                          <strong>{label || nameFor(mark.kind)}</strong>
+                        </span>
+                      </Option>
+                      {onToggleChatMark ? (
+                        <button
+                          type="button"
+                          className={s.catalogPick}
+                          aria-pressed={picked}
+                          aria-label={picked ? "移出对话参考" : "加入对话参考"}
+                          title={picked ? "移出对话参考" : "加入对话参考"}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onToggleChatMark(mark);
+                          }}
+                        >
+                          {picked ? "已选" : "+对话"}
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })
               )}
             </div>
           </Popup>
@@ -267,7 +291,19 @@ function IllustrationTools({
   );
 }
 
-function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
+function Comment({
+  book,
+  mark,
+  chatMarkIds,
+  onToggleChatMark,
+  onDraftMarkInChat,
+}: {
+  book: Notebook;
+  mark: Mark;
+  chatMarkIds?: readonly string[];
+  onToggleChatMark?: (mark: Mark) => void;
+  onDraftMarkInChat?: (mark: Mark) => void;
+}) {
   const { surface, apply } = book;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(mark.text);
@@ -277,6 +313,7 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
   const must = mark.kind === "note" || mark.kind === "label" || !!mark.regions?.length;
   const valid = !must || !!text.trim();
   const exists = surface.marks.some((item) => item.id === mark.id);
+  const inChat = exists && (chatMarkIds?.includes(mark.id) ?? false);
   if (before !== mark.text) {
     setBefore(mark.text);
     setText(mark.text);
@@ -335,6 +372,27 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
       />
       <div className={s.foot}>
         <Swatches ink={mark.ink} onChange={(tone) => apply(tone, mark.width)} />
+        {exists && onToggleChatMark && (
+          <button
+            type="button"
+            className={s.chatAction}
+            aria-pressed={inChat}
+            onClick={() => onToggleChatMark(mark)}
+          >
+            {inChat ? "已在对话" : "加入对话"}
+          </button>
+        )}
+        {exists && onDraftMarkInChat && (
+          <button
+            type="button"
+            className={s.chatAction}
+            title="在统一对话输入框起草一句话（不会自动发送）"
+            onClick={() => onDraftMarkInChat(mark)}
+          >
+            <MessageSquarePlus size={12} aria-hidden="true" />
+            起草提问
+          </button>
+        )}
         {grouped && (
           <button type="button" className={s.split} onClick={() => book.separate(mark)}>
             拆开
@@ -354,10 +412,30 @@ function Comment({ book, mark }: { book: Notebook; mark: Mark }) {
   );
 }
 
-export function NoteDetail({ book }: { book: Notebook }) {
+export function NoteDetail({
+  book,
+  chatMarkIds,
+  onToggleChatMark,
+  onDraftMarkInChat,
+}: {
+  book: Notebook;
+  chatMarkIds?: readonly string[];
+  onToggleChatMark?: (mark: Mark) => void;
+  onDraftMarkInChat?: (mark: Mark) => void;
+}) {
   const { chosen, surface } = book;
   if (surface.disabled) return null;
-  if (chosen) return <Comment key={chosen.id} mark={chosen} book={book} />;
+  if (chosen)
+    return (
+      <Comment
+        key={chosen.id}
+        mark={chosen}
+        book={book}
+        chatMarkIds={chatMarkIds}
+        onToggleChatMark={onToggleChatMark}
+        onDraftMarkInChat={onDraftMarkInChat}
+      />
+    );
   if (surface.tool === "select") return null;
   const tip =
     surface.tool === "note" || surface.tool === "label"

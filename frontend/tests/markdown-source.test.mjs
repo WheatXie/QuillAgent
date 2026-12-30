@@ -438,3 +438,74 @@ test("同一落点的多个编号只显示正文所引，Markdown 不把逻辑�
   assert.equal(missing.disabled, true);
   assert.doesNotMatch(missing.location, /第 1 页/);
 });
+
+function readerPdfCase() {
+  const file = { id: doc.file_id, name: "台架.pdf", parse_revision: 3, status: "ready" };
+  const lines = [
+    { text: "冷台记录保压时间为 32 s。", bbox: [4, 8, 75, 16] },
+    { text: "热台记录保压时间为 57 s。", bbox: [4, 22, 75, 30] },
+    { text: "冷台记录保压时间为 32 s。", bbox: [4, 70, 75, 78] },
+  ];
+  const pdf = {
+    ...doc,
+    engine: "pymupdf",
+    pages: [{ page: 1, width: 80, height: 120, rotation: 0 }],
+    blocks: [
+      { id: "bottom", page: 1, lines: lines.slice(2), parse_revision: 3 },
+      { id: "top", page: 1, lines: lines.slice(0, 2), parse_revision: 3 },
+    ],
+  };
+  const ref = {
+    kind: "evidence",
+    file_id: file.id,
+    page: 1,
+    block_id: "top",
+    parse_revision: 3,
+    evidence_ids: ["E1"],
+    snippet: lines[0].text,
+  };
+  const sources = (rows, id) =>
+    refChips(rows, [file], file.id)
+      .filter((c) => c.evidenceIds?.includes(id))
+      .map((c) => liveRef(c, [file], [id]));
+  return { pdf, ref, lines, sources };
+}
+
+test("同页同编号按块与行回到三处，重复句不串段", () => {
+  const { pdf, ref, lines, sources } = readerPdfCase();
+  const rows = [
+    { ...ref, line_start: 0, line_end: 0 },
+    { ...ref, snippet: lines[1].text, line_start: 1, line_end: 1 },
+    { ...ref, block_id: "bottom", line_start: 0, line_end: 0 },
+  ];
+  const hits = sources(rows, "E1").map((c) => locateRef(c.target, pdf).bbox);
+  assert.deepEqual(
+    hits,
+    lines.map((line) => line.bbox),
+  );
+});
+
+test("同块缺行号时两个编号各按唯一摘录落行，不借用首条", () => {
+  const { pdf, ref, lines, sources } = readerPdfCase();
+  const second = { ...ref, evidence_ids: ["E2"], snippet: lines[1].text };
+  for (const rows of [
+    [ref, second],
+    [second, ref],
+  ]) {
+    const [chip] = sources(rows, "E2");
+    assert.deepEqual(locateRef(chip.target, pdf).bbox, lines[1].bbox);
+  }
+});
+
+test("同一位置的禁用来源不能借另一个编号跳转，也不应禁用有效来源", () => {
+  const { ref, sources } = readerPdfCase();
+  const unavailable = { ...ref, evidence_ids: ["E2"], locatable: false };
+  for (const rows of [
+    [ref, unavailable],
+    [unavailable, ref],
+  ]) {
+    const enabled = (id) => sources(rows, id).some((c) => !c.disabled && c.target);
+    assert.equal(enabled("E1"), true);
+    assert.equal(enabled("E2"), false);
+  }
+});

@@ -15,6 +15,23 @@ import {
   runHistory,
   teamTiming,
 } from "../src/shell/runTrace.ts";
+import {
+  applyPublicToolEvent,
+  buildTimelineSteps,
+  canDeleteTimelineRun,
+  deriveTimelineSummary,
+  formatLocationBadges,
+  formatSanitizedCopySummary,
+  isHistoricalReadOnly,
+  isSameTimelineTarget,
+  matchArchivedRun,
+  resolveLatestTimelineTarget,
+  sanitizeLocations,
+  sanitizePublicText,
+  settlePublicToolCalls,
+  shortDuration,
+  timelineTargetKey,
+} from "../src/shell/timelineModel.ts";
 
 const base = Date.parse("2026-01-05T08:00:00.000Z");
 const time = (offset) => new Date(base + offset).toISOString();
@@ -45,6 +62,19 @@ function node(id, kind, start, duration, parent = run.run_id, more = {}) {
     ...more,
   };
 }
+
+test("行内命令、时间线与脱敏复制共用毫秒、秒和分秒格式", () => {
+  assert.deepEqual([0, 12.6, 999, 1000, 1250, 59_999, 60_000, 125_999].map(shortDuration), [
+    "0ms",
+    "13ms",
+    "999ms",
+    "1.0s",
+    "1.3s",
+    "60.0s",
+    "1m 0s",
+    "2m 5s",
+  ]);
+});
 
 test("增量按节点覆盖，终态不重复计时，下一轮不串节点", () => {
   const root = node(run.run_id, "run", 0, null, null);
@@ -315,10 +345,11 @@ test("旧 SSE、新增 trace 和工具事件混合分片可读，只有显式协
   assert.deepEqual(requests[0], { path: "/api/sessions/sid/turns/stream", body: agent });
   assert.deepEqual(requests[1], {
     path: "/api/sessions/sid/turns/stream?trace=true",
-    body: { ...agent, team: true },
+    body: { ...agent, team: true, team_policy: "dynamic" },
   });
   assert.equal("team" in requests[2].body, false);
   assert.equal("team" in requests[3].body, false);
+  for (const { body } of requests.slice(2)) assert.equal("team_policy" in body, false);
 });
 
 test("两支助手四次加主流程一次，父节点、回执和重复事件不重复计费", () => {
@@ -389,4 +420,569 @@ test("在途、失败、缺少用量及明确零值分开，重试和接续只�
     assert.equal(runUsage({ ...run, nodes: [{ ...next, tokens }] }).total.tokens, null);
   }
   assert.equal(runUsage({ ...run, nodes: [node("tool", "tool", 0, 20)] }), undefined);
+});
+
+test("历史记录只读与清除门禁：进行中不可删，归档终态只读可清除且不影响其他会话", () => {
+  assert.equal(isHistoricalReadOnly({ live: true, status: "running" }), false);
+  assert.equal(isHistoricalReadOnly({ live: false, status: "completed" }), true);
+  assert.equal(isHistoricalReadOnly({ live: false, status: "interrupted" }), true);
+  assert.equal(isHistoricalReadOnly({ live: true, status: "cancelled" }), true);
+
+  const settled = { ...run, status: "completed" };
+  assert.equal(canDeleteTimelineRun({ hasArchive: true, live: false, run: settled }), true);
+  assert.equal(canDeleteTimelineRun({ hasArchive: true, live: true, run }), false);
+  assert.equal(canDeleteTimelineRun({ hasArchive: true, live: false, run }), false);
+  assert.equal(canDeleteTimelineRun({ hasArchive: false, live: false, run: settled }), false);
+});
+
+test("打开哪个 run、单实例去重、会话隔离与同问重试不串轮", () => {
+  const s1Old = {
+    ...run,
+    session_id: "sess-1",
+    run_id: "run-old",
+    assistant_id: "asst-1",
+    status: "completed",
+    started_at: time(0),
+  };
+  const s1Unanswered = {
+    ...run,
+    session_id: "sess-1",
+    run_id: "run-unanswered",
+    assistant_id: null,
+    status: "interrupted",
+    reason: "restart",
+    started_at: time(5000),
+  };
+  const s2Other = {
+    ...run,
+    session_id: "sess-2",
+    run_id: "run-other",
+    assistant_id: "asst-1",
+    status: "completed",
+    started_at: time(9000),
+  };
+
+  // 会话严格隔离：sess-1 不匹配 sess-2 的归档
+  assert.equal(
+    matchArchivedRun([s2Other], { sessionId: "sess-1", assistantId: "asst-1" }),
+    undefined,
+  );
+  assert.equal(
+    matchArchivedRun([s1Old, s2Other], { sessionId: "sess-1", assistantId: "asst-1" })?.run_id,
+    "run-old",
+  );
+
+  // /timeline 优先打开在途轮；无在途时打开最近有轨迹的回答；仅有无答复归档时也能打开
+  const livePick = resolveLatestTimelineTarget({
+    sessionId: "sess-1",
+    turns: [
+      { turnId: "t1", versionId: "v1", assistantId: "asst-1", live: false, hasData: true },
+      { turnId: "t2", versionId: "v2", runId: "run-live", live: true, hasData: true },
+    ],
+    archiveRows: [s1Old, s1Unanswered, s2Other],
+  });
+  assert.equal(livePick?.key, "run:run-live");
+  assert.equal(livePick?.source, "slash");
+
+  const unansweredPick = resolveLatestTimelineTarget({
+    sessionId: "sess-1",
+    turns: [],
+    archiveRows: [s1Unanswered, s2Other],
+  });
+  assert.equal(unansweredPick?.runId, "run-unanswered");
+  assert.equal(unansweredPick?.sessionId, "sess-1");
+
+  // 空会话无记录返回 null，绝不越界打开其他会话
+  assert.equal(
+    resolveLatestTimelineTarget({
+      sessionId: "sess-empty",
+      turns: [],
+      archiveRows: [s1Old, s2Other],
+    }),
+    null,
+  );
+
+  // 同轮先按 turn/version 打开、随后到达 run_id，判定为同一实例，不开双窗
+  const beforeRunId = {
+    sessionId: "sess-1",
+    key: timelineTargetKey({ turnId: "t2", versionId: "v1" }),
+    turnId: "t2",
+    versionId: "v1",
+    source: "inline",
+  };
+  const afterRunId = {
+    sessionId: "sess-1",
+    key: timelineTargetKey({ runId: "run-live", turnId: "t2", versionId: "v1" }),
+    runId: "run-live",
+    turnId: "t2",
+    versionId: "v1",
+    source: "slash",
+  };
+  assert.equal(isSameTimelineTarget(beforeRunId, afterRunId), true);
+
+  // 重试同一提问产生新 versionId，与旧版区分不串轮
+  const retried = {
+    sessionId: "sess-1",
+    key: timelineTargetKey({ turnId: "t2", versionId: "v2" }),
+    turnId: "t2",
+    versionId: "v2",
+    source: "inline",
+  };
+  assert.equal(isSameTimelineTarget(beforeRunId, retried), false);
+  assert.equal(isSameTimelineTarget(beforeRunId, { ...beforeRunId, sessionId: "sess-2" }), false);
+});
+
+test("事件聚合去重、审批确认不等于已写入（以 tool_result.ok 为准）及 #17 工具支持", () => {
+  // 1) 同 call_id 去重，并按 read_annotations / propose_studio 正确展示
+  let calls = applyPublicToolEvent(
+    [],
+    {
+      type: "tool_call",
+      call_id: "call_1",
+      name: "read_annotations",
+      arguments: { secret_arg: "hidden" },
+      summary: "进行中：读取活动文件的标记",
+    },
+    base,
+  );
+  calls = applyPublicToolEvent(
+    calls,
+    {
+      type: "tool_call",
+      call_id: "call_1",
+      name: "read_annotations",
+      arguments: {},
+      summary: "进行中：读取活动文件的标记",
+    },
+    base + 20,
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].label, "读取文件标记");
+
+  calls = applyPublicToolEvent(
+    calls,
+    {
+      type: "tool_result",
+      call_id: "call_1",
+      name: "read_annotations",
+      ok: true,
+      summary: "已完成：读取活动文件的标记",
+      duration_ms: 42,
+    },
+    base + 50,
+  );
+  assert.equal(calls[0].status, "success");
+  assert.equal(calls[0].resultOk, true);
+  assert.equal(calls[0].durationMs, 42);
+
+  // 2) propose_studio 经 approval_resolved(approved=true) 后尚未拿到 tool_result，绝不写成已写入
+  calls = applyPublicToolEvent(
+    calls,
+    {
+      type: "approval_required",
+      call_id: "call_2",
+      approval_id: "apr_0123456789abcdef0123456789abcdef",
+      tool: "propose_studio",
+      arguments: { code: "secret-payload" },
+      preview: { raw_image: "data:image/png;base64,AAAA" },
+      reason: "请核对 2 项改动",
+    },
+    base + 100,
+  );
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].status, "approval");
+  const live = { live: true, stopped: false };
+  assert.equal(deriveTimelineSummary({ ...live, calls }).statusLabel, "等待确认");
+
+  calls = applyPublicToolEvent(
+    calls,
+    {
+      type: "approval_resolved",
+      call_id: "call_2",
+      approval_id: "apr_0123456789abcdef0123456789abcdef",
+      tool: "propose_studio",
+      approved: true,
+    },
+    base + 200,
+  );
+  assert.equal(calls[1].status, "approved_pending");
+  assert.deepEqual(deriveTimelineSummary({ ...live, calls }), {
+    statusLabel: "已批准",
+    tone: "running",
+    headline: "预演 PDF 改动 · 等待执行结果",
+  });
+  assert.equal(calls[1].resultOk, undefined);
+  assert.doesNotMatch(calls[1].summary ?? "", /已写入|已完成/);
+
+  // 3) 纠偏撤销导致 approved=true 后 tool_result.ok=false：严格标为失败/未执行
+  const revoked = applyPublicToolEvent(
+    calls,
+    {
+      type: "tool_result",
+      call_id: "call_2",
+      name: "propose_studio",
+      ok: false,
+      error: "approval_revoked",
+      summary: "审批已撤销，未执行",
+    },
+    base + 260,
+  );
+  assert.equal(revoked[1].status, "error");
+  const ended = { live: false, stopped: false, calls: revoked };
+  assert.equal(deriveTimelineSummary(ended).statusLabel, "失败");
+  assert.equal(deriveTimelineSummary({ ...ended, stopped: true }).statusLabel, "已停止");
+  assert.equal(
+    deriveTimelineSummary({ ...ended, run: { ...run, status: "completed" } }).statusLabel,
+    "已完成",
+  );
+  assert.equal(revoked[1].resultOk, false);
+  const revokedSteps = buildTimelineSteps({
+    traceSteps: [],
+    calls: revoked,
+    now: null,
+    live: false,
+  });
+  assert.match(revokedSteps[1].approvalNote ?? "", /未成功执行/);
+
+  // 4) 批准后在 tool_result 到达前停止：绝不伪造已写入
+  const halted = settlePublicToolCalls(calls, "stopped");
+  assert.equal(halted[1].status, "stopped");
+  assert.equal(halted[1].resultOk, false);
+  assert.match(halted[1].summary ?? "", /未收到执行结果/);
+
+  // 5) 只有收到 tool_result.ok === true 才确认采纳成功
+  const written = applyPublicToolEvent(
+    calls,
+    {
+      type: "tool_result",
+      call_id: "call_2",
+      name: "propose_studio",
+      ok: true,
+      summary: "已采纳预演，原 PDF 保持不变",
+      duration_ms: 85,
+    },
+    base + 300,
+  );
+  assert.equal(written[1].status, "success");
+  assert.equal(written[1].resultOk, true);
+  assert.equal(written[1].summary, "已采纳预演，原 PDF 保持不变");
+});
+
+test("脱敏边界与未知事件回退：reasoning、参数、凭据、图像载荷与未知事件不进入界面和摘要", () => {
+  // 阻断凭据、图像 base64、原始 JSON
+  assert.equal(sanitizePublicText("Bearer secret-token-123"), undefined);
+  assert.equal(sanitizePublicText("api_key=sk-1234567890abcdef"), undefined);
+  assert.equal(sanitizePublicText("data:image/png;base64,iVBORw0KGgo="), undefined);
+  assert.equal(sanitizePublicText('{"code":"print(1)"}'), undefined);
+  assert.equal(sanitizePublicText("已完成：检索文献，共 2 条"), "已完成：检索文献，共 2 条");
+
+  // 受控位置只保留白名单字段，剔除原文 snippet/path 与非法编号
+  const locs = sanitizeLocations(
+    [
+      {
+        evidence_id: "e1",
+        file_id: "abcdef123456",
+        page: 3,
+        line_start: 1,
+        line_end: 3,
+        snippet: "secret-paper-text",
+        path: "/Users/secret.pdf",
+      },
+      { evidence_id: "BAD", file_id: "abcdef123456", page: 1 },
+      { evidence_id: "E2", file_id: "invalid-id", page: 2 },
+    ],
+    ["E1", "E2"],
+  );
+  assert.deepEqual(locs, [
+    { evidence_id: "E1", file_id: "abcdef123456", page: 3, line_start: 1, line_end: 3 },
+  ]);
+  assert.deepEqual(formatLocationBadges(locs, ["E1"]), ["E1 · 第 3 页 · 第 2–4 行"]);
+
+  // reasoning 与未来未知事件安全忽略
+  const initial = applyPublicToolEvent(
+    [],
+    {
+      type: "tool_call",
+      call_id: "c1",
+      name: "search_project",
+      arguments: { query: "secret-query", token: "sk-1234567890" },
+      summary: "进行中：检索文献，定位候选证据",
+    },
+    base,
+  );
+  const afterReasoning = applyPublicToolEvent(initial, {
+    type: "reasoning",
+    delta: "secret-chain-of-thought",
+  });
+  const afterUnknown = applyPublicToolEvent(afterReasoning, {
+    type: "steering",
+    payload: "secret-steering-raw",
+  });
+  const afterResult = applyPublicToolEvent(
+    afterUnknown,
+    {
+      type: "tool_result",
+      call_id: "c1",
+      name: "search_project",
+      ok: true,
+      summary: "已完成：检索文献，共 1 条（E1）",
+      output: "raw-full-text-secret",
+      evidence_ids: ["E1"],
+      locations: [
+        { evidence_id: "E1", file_id: "abcdef123456", page: 4, snippet: "secret-snippet" },
+      ],
+      duration_ms: 120,
+    },
+    base + 120,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(afterResult),
+    /secret-query|sk-123456|secret-chain-of-thought|raw-full-text-secret|secret-snippet/,
+  );
+
+  // 未知工具名、未知节点类型与未知状态安全回退
+  const weirdDetail = {
+    ...run,
+    status: "completed",
+    nodes: [
+      node("u1", "future_kind", 10, 50, run.run_id, {
+        name: "future_secret_tool",
+        status: "future_status",
+        reason: "secret_reason",
+      }),
+    ],
+  };
+  const weirdSteps = buildTimelineSteps({
+    traceSteps: recordedSteps(weirdDetail, null),
+    detail: weirdDetail,
+    calls: afterResult,
+    now: null,
+    live: false,
+  });
+  assert.equal(weirdSteps[0].kind, "unknown");
+  assert.equal(weirdSteps[0].status, "unknown");
+  assert.equal(weirdSteps[0].statusLabel, "状态未知");
+  assert.equal(weirdSteps[0].reason, null);
+  assert.equal(explainStatus("future_status", "secret_reason"), "状态未知");
+
+  // 回答内联摘要区分停止中与超时，复制摘要不含敏感信息
+  const stoppingSummary = deriveTimelineSummary({
+    run,
+    steps: weirdSteps,
+    calls: afterResult,
+    live: false,
+    stopped: true,
+    stopping: true,
+  });
+  assert.equal(stoppingSummary.tone, "stopping");
+  assert.equal(stoppingSummary.statusLabel, "停止中");
+  const publicSteps = buildTimelineSteps({
+    traceSteps: [],
+    calls: afterResult,
+    now: null,
+    live: false,
+  });
+  assert.deepEqual(publicSteps[0].locationBadges, ["E1 · 第 4 页"]);
+
+  const timeoutSummary = deriveTimelineSummary({
+    run: { ...run, status: "interrupted", reason: "timeout" },
+    steps: [],
+    calls: [],
+    live: false,
+    stopped: false,
+  });
+  assert.equal(timeoutSummary.statusLabel, "已超时");
+
+  const copied = formatSanitizedCopySummary({
+    mode: "agent",
+    statusLabel: "已完成",
+    durationMs: 120,
+    steps: publicSteps,
+  });
+  assert.match(copied, /研究过程 · 已完成 · 120ms/);
+  assert.match(copied, /E1 · 第 4 页/);
+  assert.doesNotMatch(copied, /secret|abcdef123456|2026-/);
+});
+
+test("#16 多工具回合浮窗摘要：保留工具顺序、相邻重复合并、过多折叠且不泄露原始载荷", () => {
+  const detail = {
+    ...run,
+    status: "completed",
+    duration_ms: 1850,
+    nodes: [
+      node(run.run_id, "run", 0, 1850, null),
+      node("t1", "tool", 50, 80, run.run_id, { name: "list_files" }),
+      node("t2", "tool", 140, 70, run.run_id, { name: "list_files" }),
+      node("t3", "tool", 260, 220, run.run_id, { name: "search_project" }),
+      node("t4", "tool", 520, 180, run.run_id, { name: "read_file" }),
+      node("t5", "tool", 760, 110, run.run_id, { name: "read_annotations" }),
+      node("t6", "tool", 980, 260, run.run_id, { name: "propose_studio" }),
+    ],
+  };
+  const calls = [
+    {
+      id: "c1",
+      name: "list_files",
+      label: "查看目录",
+      status: "success",
+      summary: "已完成：列出项目文献，共 3 篇",
+      resultOk: true,
+      evidenceIds: [],
+      locations: [],
+    },
+    {
+      id: "c2",
+      name: "list_files",
+      label: "查看目录",
+      status: "success",
+      summary: "已完成：列出项目文献，共 3 篇",
+      resultOk: true,
+      evidenceIds: [],
+      locations: [],
+    },
+    {
+      id: "c3",
+      name: "search_project",
+      label: "检索文献",
+      status: "success",
+      summary: "已完成：检索文献，定位候选证据，共 2 条（E1、E2）",
+      resultOk: true,
+      evidenceIds: ["E1", "E2"],
+      locations: [],
+    },
+    {
+      id: "c4",
+      name: "read_file",
+      label: "精读段落",
+      status: "success",
+      summary: "已完成：阅读文献片段，核对原文，共 1 条（E1）",
+      resultOk: true,
+      evidenceIds: ["E1"],
+      locations: [],
+    },
+    {
+      id: "c5",
+      name: "read_annotations",
+      label: "读取文件标记",
+      status: "success",
+      summary: "已完成：读取活动文件的标记",
+      resultOk: true,
+      evidenceIds: [],
+      locations: [],
+    },
+    {
+      id: "c6",
+      name: "propose_studio",
+      label: "预演 PDF 改动",
+      status: "success",
+      summary: "已采纳预演，原 PDF 保持不变",
+      resultOk: true,
+      evidenceIds: [],
+      locations: [],
+    },
+  ];
+  const steps = buildTimelineSteps({
+    traceSteps: recordedSteps(detail, null),
+    detail,
+    calls,
+    now: null,
+    live: false,
+  });
+  // 折叠只影响标题，浮窗仍展示全部步骤及回执。
+  assert.deepEqual(
+    steps.map((step) => step.summary),
+    calls.map((call) => call.summary),
+  );
+  const summary = deriveTimelineSummary({
+    run: detail,
+    detail,
+    steps,
+    calls,
+    live: false,
+    stopped: false,
+  });
+  assert.equal(summary.headline, "查看目录 ×2 · 检索文献 · +2 项 · 预演 PDF 改动");
+  assert.doesNotMatch(summary.headline, /共 \d+ 步/);
+
+  // propose_studio 受控错误码文案完整覆盖
+  assert.match(explainStatus("failed", "studio_conflict"), /版本已变化/);
+  assert.match(explainStatus("failed", "studio_revoked"), /旧预演已撤销/);
+  assert.match(explainStatus("failed", "studio_ambiguous"), /具体页码或标记/);
+  assert.match(explainStatus("failed", "studio_unsafe"), /安全展示/);
+  assert.match(explainStatus("failed", "studio_busy"), /正在编辑/);
+
+  const headline = (calls) =>
+    deriveTimelineSummary({ run: detail, steps: [], calls, live: false, stopped: false }).headline;
+  // 旧记录没有工具节点时按公开调用回退，失败、非相邻及未知工具不能合并。
+  assert.equal(headline(calls), summary.headline);
+  assert.equal(headline([calls[0], calls[2], calls[0]]), "查看目录 · 检索文献 · 查看目录");
+  assert.equal(headline([calls[0], { ...calls[1], status: "error" }]), "查看目录 · 查看目录");
+  const unknown = { ...calls[0], name: "unknown", label: "secret-label" };
+  assert.equal(headline([unknown, unknown]), "核验步骤 · 核验步骤");
+});
+
+test("浮窗与行内读取同一运行状态，流中审批、重连、停止和断线优先级一致", () => {
+  const detail = {
+    ...run,
+    nodes: [node("a", "approval", 0, null, run.run_id, { name: "propose_studio" })],
+  };
+  const steps = buildTimelineSteps({
+    traceSteps: recordedSteps(detail, null),
+    detail,
+    now: null,
+    live: true,
+  });
+  const state = { detail, live: true, stopped: false };
+  for (const [overrides, label] of [
+    [{}, "等待确认"],
+    [{ reconnecting: true }, "重连中"],
+    [{ reconnecting: true, needsVerify: true }, "待核对"],
+    [{ needsVerify: true, stopping: true }, "停止中"],
+    [{ live: false }, "连接中断"],
+    [{ live: false, stopped: true }, "停止中"],
+    [{ live: false, detail: localSnapshot(detail, true) }, "停止中"],
+    [{ live: false, detail: localSnapshot(detail, false) }, "意外中断"],
+  ]) {
+    const inline = deriveTimelineSummary({ ...state, ...overrides });
+    const dialog = deriveTimelineSummary({ ...state, ...overrides, steps });
+    assert.equal(inline.statusLabel, label);
+    assert.equal(dialog.statusLabel, label);
+    assert.equal(dialog.tone, inline.tone);
+  }
+});
+
+test("未知根状态与跳过不冒充成功，不展示上游状态和原因", () => {
+  const ended = { live: false, stopped: false };
+  for (const status of ["future_status", "constructor", "secret-token", null]) {
+    const summary = deriveTimelineSummary({
+      ...ended,
+      run: { ...run, status, reason: "secret_reason" },
+    });
+    assert.deepEqual(summary, { tone: "neutral", statusLabel: "状态未知" });
+  }
+  assert.equal(
+    deriveTimelineSummary({ ...ended, run: { ...run, status: "skipped" } }).statusLabel,
+    "已跳过",
+  );
+});
+
+test("#24 流中显示最新工具动作，部分采纳按实际回执展示", () => {
+  let calls = applyPublicToolEvent([], { type: "tool_call", call_id: "p1", name: "read_file" });
+  calls = applyPublicToolEvent(calls, { type: "tool_call", call_id: "p2", name: "propose_studio" });
+  const live = deriveTimelineSummary({ live: true, stopped: false, calls });
+  assert.equal(live.headline, "预演活动 PDF 的改动");
+  const partial = "已采纳第 2 项（1/2），原 PDF 保持不变。";
+  calls = applyPublicToolEvent(calls, {
+    type: "tool_result",
+    call_id: "p2",
+    name: "propose_studio",
+    ok: true,
+    summary: partial,
+  });
+  const steps = buildTimelineSteps({ traceSteps: [], calls, live: true, now: null });
+  assert.equal(steps[1].summary, partial);
+  assert.equal(
+    deriveTimelineSummary({ live: true, stopped: false, calls, steps }).headline,
+    "阅读文献片段，核对原文",
+  );
 });

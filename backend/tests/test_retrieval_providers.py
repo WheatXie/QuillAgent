@@ -593,6 +593,7 @@ def test_retrieval_settings_routes_save_and_hide_keys(
     chat_get = client.get("/api/model-settings")
     assert chat_get.status_code == 200
     assert chat_get.json() == {
+        "supports_vision": False,
         "base_url": "https://chat.example.com/v1",
         "model": "gpt-4o",
         "has_api_key": True,

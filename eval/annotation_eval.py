@@ -7,7 +7,8 @@ import argparse
 import json
 import tempfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from hashlib import sha256
 from pathlib import Path
 
 import pymupdf
@@ -87,34 +88,47 @@ def make_sample(path: Path) -> None:
         pdf.save(path)
 
 
-def assess(page: passages.Page, item: Case) -> str:
+def assess(page: passages.Page, item: Case, rotation: int) -> tuple[str, dict[str, int]]:
     """坐标按独立标注的原始起止字复核。重复子串样例的目标都在最后一次出现。"""
-    if tuple(line.text for line in page.lines) != item.lines:
-        raise ValueError(f"{item.name} 构造的 PDF 行与期望不一致，不能把解析失败计成正确拒绝")
+    equal = tuple(line.text for line in page.lines) == item.lines
+    if not equal or not page.lines:
+        raise ValueError("invalid_source_lines")
+    source = {"source_page": page.number, "rotation": rotation, "lines_equal": int(equal)}
     try:
         found = passages.locate(page, item.query, item.first, item.last)
     except passages.AmbiguousError:
-        return "missed" if item.gold else "rejected"
+        if item.gold:
+            return "missed", {}
+        return "rejected", source | {"ambiguous": 1, "has_regions": 0}
     if not item.gold:
-        return "false_mark"
+        regions = bool(found.regions)
+        if not regions:
+            raise ValueError("invalid_locator_result")
+        return "false_mark", source | {"ambiguous": 0, "has_regions": int(regions)}
     expected = []
     for number, words in item.gold:
         line = page.lines[number - 1]
         start = line.text.rindex(words)
         expected.append(passages.envelope(list(line.glyphs[start : start + len(words)])))
-    return (
+    mark = (
         "correct"
         if found.regions == expected and found.text == "\n".join(text for _, text in item.gold)
         else "wrong_location"
     )
+    return mark, {}
 
 
-def original_lines() -> dict[str, Counter[str]]:
+def original_lines(
+    samples: dict[str, dict[str, str]], fingerprints: dict[str, str]
+) -> dict[str, Counter[str]]:
     """逐页抽首行、1/3、2/3 与末行。已知原句与行号，核对是否仍能定位到本行。"""
     results = {}
     for doc in PAPERS:
         counts: Counter[str] = Counter()
-        with pymupdf.open(paper_path(doc)) as pdf:
+        data = paper_path(doc).read_bytes()
+        fingerprints[doc.alias] = sha256(data).hexdigest()
+        samples[doc.alias] = {}
+        with pymupdf.open(stream=data, filetype="pdf") as pdf:
             for index in range(len(pdf)):
                 raw = pdf[index]
                 raw.set_rotation(0)
@@ -135,10 +149,12 @@ def original_lines() -> dict[str, Counter[str]]:
                     try:
                         hit = passages.locate(page, quote, row.number)
                     except passages.AmbiguousError:
-                        counts["missed"] += 1
+                        mark = "missed"
                     else:
                         ok = hit.text == quote and hit.regions == [box]
-                        counts["exact" if ok else "wrong"] += 1
+                        mark = "exact" if ok else "wrong"
+                    counts[mark] += 1
+                    samples[doc.alias][f"{doc.alias}.p{index + 1}.l{row.number}"] = mark
         results[doc.alias] = counts
     return results
 
@@ -154,17 +170,35 @@ def main() -> None:
         make_sample(path)
         data = paper.Original(path, "")
         by_case = {}
-        for index, item in enumerate(CASES):
-            marks = []
-            for turn, _ in enumerate(ROTATIONS):
-                result = assess(passages.extract(data, 1 + index * len(ROTATIONS) + turn), item)
-                marks.append(result)
-            by_case[item.name] = marks[0] if len(set(marks)) == 1 else "inconsistent"
-    real = original_lines() if args.papers else {}
+        all_marks = {}
+        observations: dict[str, list[dict[str, int]]] = {}
+        # extract 会先归零旋转元数据，从同一文件独立读取实际方向。
+        with pymupdf.open(path) as pdf:
+            for index, item in enumerate(CASES):
+                marks = []
+                for turn in range(len(ROTATIONS)):
+                    number = 1 + index * len(ROTATIONS) + turn
+                    page = passages.extract(data, number)
+                    result, observed = assess(page, item, pdf[number - 1].rotation)
+                    if observed:
+                        observations.setdefault(item.name, []).append(observed)
+                    marks.append(result)
+                all_marks[item.name] = marks
+                by_case[item.name] = marks[0] if len(set(marks)) == 1 else "inconsistent"
+    samples: dict[str, dict[str, str]] = {}
+    fingerprints: dict[str, str] = {}
+    real = original_lines(samples, fingerprints) if args.papers else {}
     totals = sum(real.values(), Counter())
     print(
         json.dumps(
             {
+                "cases_sha256": sha256(
+                    json.dumps([asdict(item) for item in CASES], sort_keys=True).encode()
+                ).hexdigest(),
+                "marks": all_marks,
+                "observations": observations,
+                "samples": samples,
+                "fingerprints": fingerprints,
                 "independent": len(CASES),
                 "rotations": ROTATIONS,
                 "total_pages": len(CASES) * len(ROTATIONS),

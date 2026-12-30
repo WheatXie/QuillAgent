@@ -10,6 +10,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 from test_agent_approval_stream import (
+    SETTINGS,
     _multitool_model,
     _parse_sse_text,
     _patch_agent_model,
@@ -21,7 +22,7 @@ from test_agent_approval_stream import (
 )
 from test_agent_stream import _fake_stream
 
-from quill_agent.agent import graph, numeric_evidence, service, trace_store, tracing
+from quill_agent.agent import graph, numeric_evidence, service, team_budget, trace_store, tracing
 from quill_agent.agent.tools import EvidenceRegistry
 from quill_agent.db.models import Message, TraceRow
 from quill_agent.main import app
@@ -33,6 +34,7 @@ from quill_agent.model_providers.client import (
 )
 
 SECRET = "PRIVATE_KEY_/Users/secret/问题"
+NOTE_MARKER = "PRIVATE_NOTE_MARKER"
 FORM = {"content": SECRET, "mode": "agent", "scope": "project"}
 
 
@@ -126,7 +128,13 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
     assert check["retained"] == check["inline"] == 1
     assert not check["unknown"] and not check["team_retained"]
     assert nodes[0]["node_id"] == detail["run_id"] and nodes[0]["parent_id"] is None
-    assert len([node for node in nodes if node["kind"] == "model"]) == 3
+    assert detail["schema_version"] == "trace.v2"
+    assert detail["policy_version"] == "research.v1"
+    assert detail["citation_count"] == 1
+    models = [node for node in nodes if node["kind"] == "model"]
+    assert [node["attempt"] for node in models] == [1, 2, 3]
+    assert (models[0]["prompt_tokens"], models[0]["completion_tokens"]) == (20, 10)
+    assert [node["attempt"] for node in nodes if node["kind"] == "tool"] == [1, 1]
     assert all(node["ended_at"] and node["duration_ms"] >= 0 for node in nodes)
     for item in nodes:
         if item["kind"] == "tool":
@@ -141,6 +149,8 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
         "save",
     }
     updates = [event for event in events if event["type"] == "trace"]
+    assert [e["run"]["event_count"] for e in updates] == list(range(1, len(updates) + 1))
+    assert detail["event_count"] == len(updates)
     assert [*{event["node"]["node_id"]: event["node"] for event in updates}.values()] == nodes
     raw = json.dumps([detail, updates], ensure_ascii=False)
     for value in (
@@ -158,7 +168,8 @@ def _assert_tree(events: list[dict[str, Any]], detail: dict[str, Any]) -> None:
 def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """验证 SSE 的步骤增量可无损拼回详情、旧消息关联、清理和越权隔离。"""
     env = _setup_env(tmp_path, monkeypatch)
-    _patch_agent_model(monkeypatch, _multitool_model())
+    model = _multitool_model()
+    _patch_agent_model(monkeypatch, model)
     path = f"/api/sessions/{env.session_id}"
 
     async def scenario() -> None:
@@ -170,13 +181,120 @@ def test_trace_history_sse_and_remove(tmp_path: Path, monkeypatch: pytest.Monkey
                 (run,) = (await client.get(path + "/runs")).json()
                 assert "nodes" not in run and run == events[-2]["run"]
                 url = path + "/runs/" + run["run_id"]
-                _assert_tree(events, (await client.get(url)).json())
+                detail = (await client.get(url)).json()
+                _assert_tree(events, detail)
+                expected = [
+                    {"reason": "unknown", "candidate_count": 5, "tools": list(tools)}
+                    for tools in model.offered
+                ]
+                _assert_routes(events, detail, (await client.get(url + "/export")).json(), expected)
+                await _assert_export(client, url, run["run_id"])
                 other = url.replace(env.session_id, "other")
                 assert (await client.get(other)).status_code == 404
+                assert (await client.get(other + "/export")).status_code == 404
                 assert (await client.delete(other)).status_code == 404
                 assert (await client.delete(url)).json() == {"ok": True}
                 assert (await client.get(url)).status_code == 404
                 assert await _count(env, Message) == 2
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def _assert_routes(
+    events: list[dict[str, Any]],
+    detail: dict[str, Any],
+    export: dict[str, Any],
+    expected: list[dict[str, Any]],
+) -> None:
+    live = [e["node"] for e in events if e["type"] == "trace" and e["node"]["kind"] == "model"]
+    assert [n.get("route") for n in live] == [r for r in expected for _ in range(2)]
+    for rows in (detail["nodes"], export["spans"]):
+        assert [n.get("route") for n in rows if n["kind"] == "model"] == expected
+        assert all("route" not in n for n in rows if n["kind"] != "model")
+
+
+def test_model_route_after_budget_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """相同请求分别开放、只读和强制收尾。预算提前拒绝的请求不得多算一次模型调用。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _ScriptedModel([ToolCompletion("完成", "", (), None)])
+
+    async def source() -> AsyncGenerator[tracing.Event]:
+        meter = team_budget.start()
+        state: graph.AgentState = {"question": "请保存笔记", "turn_budget": meter}
+        await graph._decide(state, SETTINGS, model, None)
+        await graph._decide({**state, "question": "只读，不要保存笔记"}, SETTINGS, model, None)
+        await graph._decide({**state, "force_final": True}, SETTINGS, model, None)
+        meter["calls"] = meter["limits"]["calls"]
+        await graph._decide(state, SETTINGS, model, None)
+        yield {"type": "done", "assistant": {"refs": []}}
+
+    async def scenario() -> None:
+        try:
+            factory, sid = env.session_factory, env.session_id
+            events = [e async for e in tracing.observe(factory, sid, "agent", source(), True)]
+            assert events[-1]["type"] == "done" and model.call_count == 3
+            write, read, closed = model.offered
+            assert "write_note" in write and "write_note" not in read and not closed
+            async with _client() as client:
+                url = f"/api/sessions/{sid}/runs/" + events[-2]["run"]["run_id"]
+                detail = (await client.get(url)).raise_for_status().json()
+                export = (await client.get(url + "/export")).raise_for_status().json()
+            _assert_routes(
+                events,
+                detail,
+                export,
+                [
+                    {"reason": "explicit", "candidate_count": 5, "tools": list(write)},
+                    {"reason": "read_only", "candidate_count": 5, "tools": list(read)},
+                    {"reason": "closed", "candidate_count": 0, "tools": []},
+                ],
+            )
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_invalid_route_discarded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """无效回执整项丢弃，不能借嵌套字段、非模型节点或诊断导出泄露数据。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    valid = {"reason": "explicit", "candidate_count": 5, "tools": ["write_note"]}
+    invalid: list[Any] = [
+        valid | {"arguments": SECRET},
+        valid | {"tools": ["read_file", SECRET]},
+        valid | {"reason": SECRET},
+        valid | {"tools": [{"name": SECRET}]},
+        valid | {"candidate_count": True},
+        valid | {"candidate_count": 1000},
+        valid | {"tools": ["read_file", "read_file"]},
+        SECRET,
+    ]
+
+    async def source() -> AsyncGenerator[tracing.Event]:
+        for bad in invalid:
+            async with tracing.span("model", route=bad):
+                pass
+        yield {"type": "done", "assistant": {"refs": []}}
+
+    async def scenario() -> None:
+        try:
+            factory, sid = env.session_factory, env.session_id
+            events = [e async for e in tracing.observe(factory, sid, "agent", source(), True)]
+            assert events[-1]["type"] == "done" and SECRET not in str(events)
+            assert all("route" not in e["node"] for e in events if e["type"] == "trace")
+            run = events[-2]["run"]
+            raw = await trace_store.detail(factory, sid, run["run_id"])
+            for node, bad in zip(raw["nodes"], [valid, *invalid], strict=True):
+                node["route"] = bad
+            await trace_store.save(factory, run, raw["nodes"], prune=False, active=())
+            async with _client() as client:
+                url = f"/api/sessions/{sid}/runs/" + run["run_id"]
+                for suffix, key in (("", "nodes"), ("/export", "spans")):
+                    response = (await client.get(url + suffix)).raise_for_status()
+                    assert SECRET not in response.text
+                    assert all("route" not in n for n in response.json()[key])
         finally:
             await env.engine.dispose()
 
@@ -216,6 +334,39 @@ def test_quantities_in_trace_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     asyncio.run(scenario())
 
 
+def test_path_in_note_request_blocks_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """原含路径样例仍须拦截，即使模型强行调用也不能产生审批或泄露输入。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    model = _write_note_model()
+    _patch_agent_model(monkeypatch, model)
+    path = f"/api/sessions/{env.session_id}"
+
+    async def scenario() -> None:
+        try:
+            async with _client() as client, asyncio.timeout(4):
+                reply = await client.post(
+                    path + "/turns/stream?trace=true",
+                    json={**FORM, "content": SECRET + "，保存笔记"},
+                )
+                events = _parse_sse_text(reply.raise_for_status().text)
+                assert events[-1]["type"] == "done"
+                assert model.offered and all("write_note" not in tools for tools in model.offered)
+                assert not any(e["type"] == "approval_required" for e in events)
+                (run,) = (await client.get(path + "/runs")).json()
+                url = path + "/runs/" + run["run_id"]
+                detail = (await client.get(url)).raise_for_status().json()
+                export = (await client.get(url + "/export")).raise_for_status().json()
+                assert not any(n["kind"] == "approval" for n in detail["nodes"])
+                traces = [e for e in events if e["type"] == "trace"]
+                assert SECRET not in json.dumps([traces, detail, export], ensure_ascii=False)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("decision", ["reject", "cancel", "disconnect"])
 def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str) -> None:
     """审批未决时直接查详情。裁决、主动停止和中断连接均释放会话。"""
@@ -226,7 +377,12 @@ def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decis
     async def scenario() -> None:
         try:
             async with _client() as client, asyncio.timeout(4):
-                req = asyncio.create_task(client.post(path + "/turns/stream?trace=true", json=FORM))
+                req = asyncio.create_task(
+                    client.post(
+                        path + "/turns/stream?trace=true",
+                        json={**FORM, "content": NOTE_MARKER + "，请保存笔记"},
+                    )
+                )
                 approval_id = await _wait_for_pending_approval(env.session_id)
                 (run,) = (await client.get(path + "/runs")).json()
                 url = path + "/runs/" + run["run_id"]
@@ -234,10 +390,17 @@ def test_waiting_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decis
                 waiting = pending["nodes"][-1]
                 assert waiting["kind"] == "approval" and waiting["status"] == "running"
                 assert waiting["name"] == "write_note" and not waiting["ended_at"]
+                snapshot = (await client.get(url + "/export")).json()
+                assert not snapshot["terminal_confirmed"] and snapshot["missing_end_count"] == 0
+                assert snapshot["duration_ms"] is snapshot["spans"][-1]["duration_ms"] is None
                 assert (await client.delete(url)).status_code == 409
                 await _resolve(client, req, path + "/approvals/" + approval_id, url, decision)
                 detail = (await client.get(url)).json()
                 await _assert_stopped(env, detail, decision)
+                final = (await client.get(url + "/export")).raise_for_status().json()
+                assert NOTE_MARKER not in json.dumps(
+                    [pending, snapshot, detail, final], ensure_ascii=False
+                )
                 assert (env.session_id, approval_id) not in service._PENDING_APPROVALS
                 assert not service._lock_for(env.session_id).locked()
         finally:
@@ -357,6 +520,9 @@ def test_bounds_recovery_and_concurrent_children(
             detail = await tracing.get_run(factory, sid, run["run_id"])
             nodes = detail["nodes"]
             assert detail["truncated"] and len(nodes) == 7
+            assert detail["dropped_count"] == events[-2]["run"]["dropped_count"] == 11
+            assert detail["citation_count"] is None
+            assert [n["attempt"] for n in nodes if n["kind"] == "model"] == [1, 1]
             assert SECRET not in json.dumps(detail, ensure_ascii=False)
             agents = {n["node_id"] for n in nodes if n["kind"] == "agent"}
             assert {n["parent_id"] for n in nodes if n["kind"] == "model"} == agents
@@ -369,10 +535,42 @@ def test_bounds_recovery_and_concurrent_children(
 
 
 async def _recover_snapshot(env: _StreamEnv, events: list[dict[str, Any]]) -> None:
-    run = events[2]["run"]
-    nodes = [item["node"] for item in events[:3]]
+    run = events[2]["run"].copy()
+    for key in (
+        "schema_version",
+        "policy_version",
+        "citation_count",
+        "write_failures",
+        "event_count",
+        "dropped_count",
+    ):
+        run.pop(key, None)
+    run["assistant_id"] = SECRET
+    run["reasoning"] = SECRET
+    nodes = [item["node"].copy() for item in events[:3]]
+    for node in nodes:
+        for key in ("attempt", "prompt_tokens", "completion_tokens"):
+            node.pop(key, None)
+        node["arguments"] = SECRET
+        node["name"] = SECRET
     await trace_store.save(env.session_factory, run, nodes, prune=False, active=())
     restored = await tracing.get_run(env.session_factory, env.session_id, run["run_id"])
+    async with _client() as client:
+        url = f"/api/sessions/{env.session_id}/runs/{run['run_id']}"
+        result = await client.get(url)
+        assert result.status_code == 200 and SECRET not in result.text
+        assert SECRET not in (await client.get(f"/api/sessions/{env.session_id}/runs")).text
+        response = await client.get(url + "/export")
+        assert SECRET not in response.text
+        export = response.json()
+        assert not export["terminal_confirmed"] and export["missing_end_count"] == 3
+        assert export["duration_ms"] is export["ended_at"] is export["dropped_count"] is None
+        assert (
+            export["schema_version"] is export["policy_version"] is export["citation_count"] is None
+        )
+        assert all(n["attempt"] is n["duration_ms"] is None for n in export["spans"])
+        assert all(n["citations"] is None for n in export["spans"])
+        assert all("route" not in n for n in [*restored["nodes"], *export["spans"]])
     assert restored["status"] == "interrupted" and restored["reason"] == "restart"
     assert all(step["status"] == "interrupted" and step["ended_at"] for step in restored["nodes"])
 
@@ -461,6 +659,7 @@ def test_stalled_model_liveness_and_final_retry(
                         await _assert_heartbeat(factory, sid)
             (run,) = await tracing.list_runs(factory, sid)
             assert run["status"] == "completed" and writes.count("completed") == 2
+            assert run["write_failures"] == 1 and run["dropped_count"] == 0
         finally:
             await env.engine.dispose()
 
@@ -513,6 +712,90 @@ def test_stuck_diagnostic_cleanup_does_not_block_response(
             assert run["run_id"] not in tracing._active
         finally:
             release.set()
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+async def _assert_export(client: httpx.AsyncClient, url: str, run_id: str) -> None:
+    response = await client.get(url + "/export")
+    assert response.status_code == 200
+    result = response.json()
+    assert result == (await client.get(url + "/export")).json()
+    assert result["schema_version"] == "trace.v2" and result["policy_version"] == "research.v1"
+    assert result["run_id"] == run_id
+    assert result["purpose"] == "diagnostic" and result["replayable"] is False
+    assert result["terminal_confirmed"] and result["citation_count"] == 1
+    assert not result["truncated"] and result["dropped_count"] == 0
+    assert result["event_count"] == len(result["spans"]) * 2
+    root, *children = result["spans"]
+    assert root["span_id"] == run_id and root["parent_span_id"] is None
+    models = [n for n in children if n["kind"] == "model"]
+    assert [n["attempt"] for n in models] == [1, 2, 3]
+    assert [n["parent_span_id"] for n in children if n["kind"] == "tool"] == [
+        models[0]["span_id"],
+        models[1]["span_id"],
+    ]
+    assert models[0]["tokens"] == 30 and models[0]["duration_ms"] >= 0
+    audit = next(n["citations"] for n in children if n["kind"] == "verification")
+    assert audit["registered"] >= 1 and audit["locators"] >= 1
+    assert audit["cited"] == audit["inline"] == audit["retained"] == 1
+    assert audit["unknown"] == 0
+    for word in (SECRET, "FlashAttention", "session_id", "assistant_id", "reasoning", "arguments"):
+        assert word not in response.text
+
+
+async def _unsafe_metadata() -> AsyncGenerator[tracing.Event]:
+    injected: Any = SECRET
+    async with tracing.span("model", SECRET) as model:
+        usage: Any = {"total_tokens": False, "prompt_tokens": SECRET, "completion_tokens": -4}
+        model.usage(usage)
+        model.status = injected
+    for _ in range(2):
+        async with tracing.span("tool", SECRET) as tool:
+            tool.reason = injected
+            tool.tokens = injected
+    refs = [
+        {"kind": "evidence", "locatable": True, "evidence_ids": ["E1"], "snippet": SECRET},
+        {"kind": "evidence", "locatable": True, "evidence_ids": ["E1", "E2"]},
+        {"kind": "evidence", "locatable": False, "evidence_ids": ["E3"]},
+        {"kind": "file", "file_id": SECRET},
+    ]
+    yield {"type": "done", "assistant": {"id": SECRET, "content": SECRET, "refs": refs}}
+
+
+def test_untrusted_metadata_is_never_diagnostic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """模型和工具的自由文本不能借短码、标签、用量或关联号进入诊断。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    sid = env.session_id
+
+    async def scenario() -> None:
+        try:
+            events = [
+                e
+                async for e in tracing.observe(
+                    env.session_factory, sid, "agent", _unsafe_metadata(), True
+                )
+            ]
+            assert events[-1]["type"] == "done"
+            assert SECRET not in json.dumps(events[:-1], ensure_ascii=False)
+            async with _client() as client:
+                (run,) = (await client.get(f"/api/sessions/{sid}/runs")).json()
+                url = f"/api/sessions/{sid}/runs/{run['run_id']}"
+                assert SECRET not in (await client.get(url)).text
+                response = await client.get(url + "/export")
+                assert SECRET not in response.text
+                result = response.json()
+                assert result["citation_count"] == 2
+                _, model, first, second = result["spans"]
+                assert (
+                    model["tokens"] is model["prompt_tokens"] is model["completion_tokens"] is None
+                )
+                assert model["status"] == "interrupted"
+                assert (first["attempt"], second["attempt"]) == (1, 2)
+        finally:
             await env.engine.dispose()
 
     asyncio.run(scenario())

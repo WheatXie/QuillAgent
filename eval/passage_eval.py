@@ -1,9 +1,10 @@
 """给定已知页码，测单次和连续精读能否覆盖原文。完全离线，不测模型选页能力。"""
 
+import argparse
 import json
 from dataclasses import replace
 
-from chunking_eval import match_evidence_in_text
+from chunking_eval import input_fingerprints, match_evidence_in_text
 from quill_agent.agent.passages import (
     PAGE_TARGET,
     READ_FILE_CHAR_LIMIT,
@@ -39,7 +40,7 @@ def windows(doc: ReadingDoc, page: int) -> tuple[str, list[str]]:
     return full[:PAGE_TARGET], chunks
 
 
-def main() -> None:
+def main(*, qa_stdout: bool = False) -> None:
     """按同一套 51 个标注逐个检查，另查带公式号的原始定位。"""
     dataset = parse_dataset(json.loads(DATASET.read_text(encoding="utf-8")))
     corpus = _load_corpus_blocks(dataset, runs_dir=DEFAULT_RUNS_DIR, blocks_by_doc=None)
@@ -92,8 +93,12 @@ def main() -> None:
             for key in ("old", "first", "any_window", "together", "formula")
         },
     }
+    report = {"summary": summary, "rows": rows, **input_fingerprints(DATASET, DEFAULT_RUNS_DIR)}
+    if qa_stdout:
+        print(json.dumps(report))
+        return
     OUTPUT.mkdir(exist_ok=True, parents=True)
-    (OUTPUT / "passages.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2))
+    (OUTPUT / "passages.json").write_text(json.dumps(report, indent=2))
     print(summary)
     for row in rows:
         if not row["first"] or row["formula"] is not None:
@@ -101,4 +106,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--qa-stdout", action="store_true")
+    main(qa_stdout=parser.parse_args().qa_stdout)

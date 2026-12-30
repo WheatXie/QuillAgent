@@ -1,4 +1,4 @@
-/* 审批卡坐落于会话 card 内部，统一取 block(T94/T21) 层级，以面色步进 + 左侧状态竖条分层，不画外描边 */
+/* 审批卡坐落于会话 card 内部，使用单层安静的中性面色，左右内边距一致，不画外描边与左侧彩条 */
 .card {
   position: relative;
   container-type: inline-size;
@@ -7,7 +7,7 @@
   max-width: 100%;
   flex-direction: column;
   gap: 9px;
-  padding: 11px 11px 11px 14px;
+  padding: 11px 12px;
   overflow: hidden;
   border: 0;
   border-radius: 12px;
@@ -20,105 +20,108 @@
   transition: background-color var(--duration-standard) var(--ease-standard);
 }
 
-/* 确认后保持 block 面不挖暗坑，仅略降视觉强调把注意力交还正文 */
-.card:not([data-status="pending"]) {
+/* 确认后缩成安静紧凑的操作回执，把注意力交还正文 */
+.card[data-settled] {
+  gap: 7px;
+  padding: 9px 12px;
   background: var(--surface-muted);
-}
-
-.statusRail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  background: var(--border-strong);
-  transition: background-color var(--duration-standard) var(--ease-standard);
-}
-
-.card[data-status="pending"] .statusRail {
-  background: var(--warning);
-}
-
-.card[data-status="approved"] .statusRail {
-  background: var(--success);
 }
 
 .header {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 7px;
 }
 
 .toolWell {
-  display: grid;
-  width: 24px;
-  height: 24px;
+  display: inline-flex;
+  width: 16px;
+  height: 1.35em;
   flex: none;
-  place-items: center;
-  border-radius: 7px;
-  background: var(--surface);
+  align-items: center;
+  justify-content: center;
+  background: transparent;
   color: var(--text-secondary);
-  transition:
-    background-color var(--duration-standard) var(--ease-standard),
-    color var(--duration-standard) var(--ease-standard);
+  transition: color var(--duration-standard) var(--ease-standard);
 }
 
-:global(:root[data-theme="dark"]) .toolWell {
-  background: var(--surface-inset);
+.card[data-frozen] .toolWell {
+  color: var(--text-muted);
 }
 
-.card[data-status="pending"] .toolWell {
-  background: color-mix(in oklab, var(--warning) 14%, var(--surface));
-  color: var(--warning);
+.toolWell[data-tone="success"] {
+  color: color-mix(in oklab, var(--success) 82%, var(--foreground));
 }
 
-.card[data-status="approved"] .toolWell {
-  background: color-mix(in oklab, var(--success) 13%, var(--surface));
-  color: var(--success);
+.toolWell[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.summary {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 8px;
+  row-gap: 2px;
 }
 
 .title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   margin: 0;
-  overflow: hidden;
   color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 500;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .statusTag {
   display: inline-flex;
   flex: none;
-  height: 20px;
   align-items: center;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.35;
   white-space: nowrap;
 }
 
+.statusTag[data-tone="waiting_receipt"] {
+  color: var(--text-secondary);
+}
+
 .statusTag[data-tone="warning"] {
-  background: color-mix(in oklab, var(--warning) 15%, var(--surface));
-  color: color-mix(in oklab, var(--warning) 85%, var(--foreground));
+  color: var(--foreground);
 }
 
 .statusTag[data-tone="success"] {
-  background: color-mix(in oklab, var(--success) 14%, var(--surface));
   color: color-mix(in oklab, var(--success) 82%, var(--foreground));
 }
 
+.statusTag[data-tone="danger"] {
+  color: var(--danger);
+}
+
 .statusTag[data-tone="neutral"] {
-  background: color-mix(in oklab, var(--foreground) 7%, transparent);
   color: var(--text-muted);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .reason {
@@ -129,61 +132,61 @@
   overflow-wrap: anywhere;
 }
 
-/* 确认后收束为紧凑一行，浅色反回 card、暗色抬升至 inset，不画描边 */
-.settledDisclosure {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 28px;
+.settledToggle {
+  display: inline-flex;
+  flex: none;
+  height: 20px;
+  min-width: 22px;
+  margin-top: -1px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 8px;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 5px;
   border: 0;
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-xs);
-  text-align: left;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard);
 }
 
-:global(:root[data-theme="dark"]) .settledDisclosure {
-  background: var(--surface-inset);
+.settledToggle:focus-visible {
+  outline: 1.5px solid var(--foreground);
+  outline-offset: 1px;
+  color: var(--foreground);
+}
+
+.settledToggleLabel {
+  line-height: 1;
+}
+
+@container (max-width: 280px) {
+  .settledToggle {
+    width: 22px;
+    padding: 0;
+  }
+
+  .settledToggleLabel {
+    display: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settledDisclosure:hover {
+  .settledToggle:hover {
     background: var(--surface-hover);
     color: var(--foreground);
   }
 
-  :global(:root[data-theme="dark"]) .settledDisclosure:hover {
-    background: color-mix(in oklab, var(--foreground) 7%, var(--surface-inset));
+  :global(:root[data-theme="dark"]) .settledToggle:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
   }
-}
-
-.settledSummary {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settledAction {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
 }
 
 .payloadClip {
@@ -425,7 +428,6 @@
 
 .footerSlot {
   min-width: 0;
-  max-width: 100%;
 }
 
 .autoHeight {
@@ -436,6 +438,441 @@
 .autoHeightInner {
   position: relative;
   padding: 3px;
+}
+
+.actionsWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.expiredNote,
+.frozenNote {
+  margin: 0;
+  color: color-mix(in oklab, var(--danger) 82%, var(--foreground));
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.frozenNote {
+  color: var(--text-secondary);
+}
+
+.selectionHint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.studioReceipt {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.studioReceiptLead {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.studioUnsafe {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.studioBox {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studioMeta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.studioFile {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studioMetaInfo {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.studioKind {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.studioSep {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+.studioVersion,
+.studioCount {
+  font-variant-numeric: tabular-nums;
+}
+
+.studioMetaBar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.studioSelectAllBtn {
+  flex: none;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.studioSelectAllBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .studioSelectAllBtn:not(:disabled):hover {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.studioSteps {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studioStep {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.studioStep:last-child {
+  padding-bottom: 2px;
+}
+
+.studioStep[data-muted] .studioInspectBtn {
+  color: var(--text-secondary);
+}
+
+.studioStep[data-muted] .studioDiffText,
+.studioStep[data-muted] .studioLocateBtn,
+.studioStep[data-muted] .studioPlace {
+  color: var(--text-muted);
+}
+
+.studioStep[data-inspected] .studioInspectBtn {
+  font-weight: 600;
+}
+
+.studioStepHead {
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studioStepLead {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.studioCheckbox {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.studioCheckbox:disabled {
+  cursor: not-allowed;
+}
+
+.studioInspectBtn {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  padding: 1px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.studioOpText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studioStepRight {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.studioStepBadge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.studioStepBadge[data-tone="success"] {
+  color: color-mix(in oklab, var(--success) 78%, var(--foreground));
+}
+
+.studioStepBadge[data-tone="warning"] {
+  color: var(--text-secondary);
+}
+
+.studioStepBadge[data-tone="muted"] {
+  color: var(--text-muted);
+}
+
+.studioLinkHint {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.studioLocateBtn {
+  display: inline-flex;
+  flex: none;
+  height: 22px;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .studioLocateBtn:hover {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.studioLocateBtn:focus-visible,
+.studioInspectBtn:focus-visible,
+.studioSelectAllBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.studioPlace {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.studioDiffRow {
+  display: grid;
+  grid-template-columns: 2.3em minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.studioDiffLabel {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.studioDiffText {
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.studioDiffRow[data-side="before"] .studioDiffText {
+  color: var(--text-secondary);
+}
+
+.studioDiffRow[data-side="before"][data-replaced] .studioDiffText {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--text-muted) 60%, transparent);
+}
+
+.studioDiffEmpty {
+  min-width: 0;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.studioInspectMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.studioInkNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 2px;
+  color: var(--text-secondary);
+}
+
+.studioInkDot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: 1px solid color-mix(in oklab, var(--foreground) 18%, transparent);
+  border-radius: 9999px;
+}
+
+.studioResultWrap {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.studioResultMain {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.studioResultMain .resultIcon,
+.studioResultMain .btnSpinner {
+  margin-top: 2px;
+}
+
+.studioResultWrap .reloadLayerBtn {
+  margin-inline-start: 20px;
+}
+
+.reloadLayerBtn {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:global(:root[data-theme="dark"]) .reloadLayerBtn {
+  background: var(--surface-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reloadLayerBtn:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .actions {
@@ -611,22 +1048,64 @@
   }
 
   .actions {
-    justify-content: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 6px;
+  }
+
+  .actions > .reloadLayerBtn,
+  .actions > .denyBtn:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .actions > .reloadLayerBtn {
+    min-width: 0;
+    width: 100%;
+    justify-content: center;
   }
 
   .denyBtn,
   .approveBtn {
-    flex: 1 1 0;
     min-width: 0;
+    width: 100%;
     padding-inline: 8px;
+  }
+
+  .studioStepLead {
+    gap: 5px;
+  }
+}
+
+@container (max-width: 200px) {
+  .countLabel {
+    display: none;
+  }
+
+  .denyBtn,
+  .approveBtn {
+    padding-inline: 6px;
+  }
+
+  .header {
+    gap: 6px;
+  }
+
+  .summary {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .studioStep {
+    padding-block: 6px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .statusRail,
   .toolWell,
-  .settledDisclosure,
+  .settledToggle,
+  .studioStep,
   .dataToggle,
   .dataChevron,
   .noteToggle,

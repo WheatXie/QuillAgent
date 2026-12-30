@@ -49,6 +49,8 @@ class ModelSettings:
     # 仅本轮生成使用。设置文件不读写此字段，检索和历史消息也不拼接它。
     answer_instruction: str = ""
     expanded_context: bool = False
+    supports_vision: bool = False
+    max_output_tokens: int | None = None
 
     @property
     def configured(self) -> bool:
@@ -193,10 +195,13 @@ def load_settings() -> ModelSettings:
         base_url=str(data.get("base_url") or ""),
         model=str(data.get("model") or ""),
         api_key=str(data.get("api_key") or ""),
+        supports_vision=data.get("vision_target") == [data.get("base_url"), data.get("model")],
     )
 
 
-def save_settings(*, base_url: str, model: str, api_key: str | None) -> ModelSettings:
+def save_settings(
+    *, base_url: str, model: str, api_key: str | None, supports_vision: bool | None = None
+) -> ModelSettings:
     """保存一套对话模型配置，保留文件中已存的检索模型配置。
 
     api_key 传 None 表示沿用旧 Key，但只在协议、主机、端口都没变时沿用；换主机
@@ -213,7 +218,17 @@ def save_settings(*, base_url: str, model: str, api_key: str | None) -> ModelSet
         api_key=str(existing.get("api_key") or ""),
     )
     key = _resolve_saved_key(old.base_url, old.api_key, normalized, api_key)
-    current = ModelSettings(base_url=normalized, model=model_id, api_key=key)
+    # 旧客户端未传声明时，只沿用同一服务、同一模型的能力。
+    target = [normalized, model_id]
+    if supports_vision is None:
+        supports_vision = existing.get("vision_target") == target
+    if supports_vision:
+        existing["vision_target"] = target
+    else:
+        existing.pop("vision_target", None)
+    current = ModelSettings(
+        base_url=normalized, model=model_id, api_key=key, supports_vision=supports_vision
+    )
     existing["base_url"] = current.base_url
     existing["model"] = current.model
     existing["api_key"] = current.api_key

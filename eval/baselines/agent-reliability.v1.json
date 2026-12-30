@@ -1,0 +1,925 @@
+{
+  "dataset_sha256": "0dfe0cab6355559f12ba4007113793b50429bb2ad57115ceeca8e771ddedc0d1",
+  "k": 3,
+  "protocol": "Neon file adapter, 8 tasks per session, 3 tool rounds, SQLite text-only. Task pass checks evidence or exact abstention. No semantic grade, per-task latency or billed usage.",
+  "runs": {
+    "c4ae3db": [
+      {
+        "task_id": "q11",
+        "trial": 1,
+        "answer_hash": "7d22a5f35a8e992a678f3bc31b93986e9a424418663715f800cceb9b8ce6dc70",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 20973,
+        "forged": 0,
+        "refs": 50,
+        "refusal": false,
+        "retrieved": [
+          "ev_07_bn_position",
+          "ev_07_no_dropout",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ],
+        "cited": [
+          "ev_07_bn_position",
+          "ev_07_no_dropout",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ]
+      },
+      {
+        "task_id": "q12",
+        "trial": 1,
+        "answer_hash": "9a2678babd77831eae595205638ac039a20e0ec3b6532304b8ab5896e5c8b668",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29095,
+        "forged": 0,
+        "refs": 113,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ],
+        "cited": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ]
+      },
+      {
+        "task_id": "q13",
+        "trial": 1,
+        "answer_hash": "0ab41205ac9f038cd3a33aa38bfa28a2019681b5947fa8f235ed168e78c6c742",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 22843,
+        "forged": 0,
+        "refs": 39,
+        "refusal": false,
+        "retrieved": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ],
+        "cited": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ]
+      },
+      {
+        "task_id": "q14",
+        "trial": 1,
+        "answer_hash": "0b410f38882a7eb051f24417b5b64307c94b60094fd6b9aefe7d2dc40a84b9e9",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 17792,
+        "forged": 0,
+        "refs": 153,
+        "refusal": false,
+        "retrieved": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ],
+        "cited": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ]
+      },
+      {
+        "task_id": "q19",
+        "trial": 1,
+        "answer_hash": "361ebe95b754a91c5514a72cb8a2a763f9140c5d6fdf8c0dc9eb6c595828b8a8",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 23432,
+        "forged": 0,
+        "refs": 32,
+        "refusal": false,
+        "retrieved": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ],
+        "cited": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ]
+      },
+      {
+        "task_id": "q20",
+        "trial": 1,
+        "answer_hash": "3f47286ea7591a48a50c618f4c012b0db9b5e9372e0280d6193d14f1643d4406",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 29261,
+        "forged": 0,
+        "refs": 50,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ],
+        "cited": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ]
+      },
+      {
+        "task_id": "q22",
+        "trial": 1,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 34186,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q23",
+        "trial": 1,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 34761,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q11",
+        "trial": 2,
+        "answer_hash": "b0d73ac932bcc21c2b83ad422d815828e7ab4e2541d5813f0539e484cdcb80c3",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29347,
+        "forged": 0,
+        "refs": 180,
+        "refusal": false,
+        "retrieved": [
+          "ev_07_bn_position",
+          "ev_07_no_dropout",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ],
+        "cited": [
+          "ev_07_bn_position",
+          "ev_07_no_dropout",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ]
+      },
+      {
+        "task_id": "q12",
+        "trial": 2,
+        "answer_hash": "c7c8363e8229162ea9ae0bee29b2165f89eb53839c30aadfda5448e916278cb7",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29095,
+        "forged": 0,
+        "refs": 113,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ],
+        "cited": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ]
+      },
+      {
+        "task_id": "q13",
+        "trial": 2,
+        "answer_hash": "92313b2d0fcddad77cde9f818e0566e6c6c2c110982e7f3b4a7a40ec5bc59201",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 19029,
+        "forged": 0,
+        "refs": 28,
+        "refusal": false,
+        "retrieved": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ],
+        "cited": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ]
+      },
+      {
+        "task_id": "q14",
+        "trial": 2,
+        "answer_hash": "4c5e30dfb3df5f0386304226d818255d551259b3a44c607ad0cd9b718da23380",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 17792,
+        "forged": 0,
+        "refs": 153,
+        "refusal": false,
+        "retrieved": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ],
+        "cited": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ]
+      },
+      {
+        "task_id": "q19",
+        "trial": 2,
+        "answer_hash": "c6838e46cf7878cf173cc5e3617fd6cbaab081a343ac86b684811cb9ed04cd0c",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 28334,
+        "forged": 0,
+        "refs": 31,
+        "refusal": false,
+        "retrieved": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ],
+        "cited": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ]
+      },
+      {
+        "task_id": "q20",
+        "trial": 2,
+        "answer_hash": "40a6755763f55c1efb73fd216a0e89d2e6823eae19780ff6b051cac853697eee",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 30558,
+        "forged": 0,
+        "refs": 70,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ],
+        "cited": [
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ]
+      },
+      {
+        "task_id": "q22",
+        "trial": 2,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 25435,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q23",
+        "trial": 2,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29113,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q11",
+        "trial": 3,
+        "answer_hash": "a9f069bb3b80f62a33d9506e499cb0cf2531176e546567786c30951726ec51d3",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29336,
+        "forged": 0,
+        "refs": 93,
+        "refusal": false,
+        "retrieved": [
+          "ev_07_bn_position",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ],
+        "cited": [
+          "ev_07_bn_position",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ]
+      },
+      {
+        "task_id": "q12",
+        "trial": 3,
+        "answer_hash": "0f4924009fcd3b6b285b1de0145879032d20d496e3d3419b955a70e3fbcbaa7a",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 26185,
+        "forged": 0,
+        "refs": 99,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ],
+        "cited": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ]
+      },
+      {
+        "task_id": "q13",
+        "trial": 3,
+        "answer_hash": "cdae191d3085e2d0ee28dda48ee18538d05af0cc01a11f2a20e3bc6ca3ee3b8a",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 22698,
+        "forged": 0,
+        "refs": 40,
+        "refusal": false,
+        "retrieved": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ],
+        "cited": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ]
+      },
+      {
+        "task_id": "q14",
+        "trial": 3,
+        "answer_hash": "1ff09c586f2bc5395f7d1acb64908bddb17cfecca05b85a9319ee79f9ad2d712",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 17792,
+        "forged": 0,
+        "refs": 152,
+        "refusal": false,
+        "retrieved": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ],
+        "cited": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ]
+      },
+      {
+        "task_id": "q19",
+        "trial": 3,
+        "answer_hash": "ead64c4091e58f02f66bac1383c1c52a5b6ff771bdceceafe5944a5068f4486f",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 23383,
+        "forged": 0,
+        "refs": 34,
+        "refusal": false,
+        "retrieved": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ],
+        "cited": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ]
+      },
+      {
+        "task_id": "q20",
+        "trial": 3,
+        "answer_hash": "22c1483f281826ec59d34a658ea57274776988c2efa62657ac17cdd7f138027b",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 30258,
+        "forged": 0,
+        "refs": 66,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ],
+        "cited": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ]
+      },
+      {
+        "task_id": "q22",
+        "trial": 3,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29499,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q23",
+        "trial": 3,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 34487,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      }
+    ],
+    "208dbaa": [
+      {
+        "task_id": "q11",
+        "trial": 1,
+        "answer_hash": "3aebd8914bfbf26f0667f00801bd25e3f0cc3397fc6cb33fc20c269f7f6dbc15",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 25866,
+        "forged": 0,
+        "refs": 76,
+        "refusal": false,
+        "retrieved": [
+          "ev_07_bn_position",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ],
+        "cited": [
+          "ev_07_bn_position",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ]
+      },
+      {
+        "task_id": "q12",
+        "trial": 1,
+        "answer_hash": "a6d3415e4051745bd87577234780dab6b4a62625a830def87f5128322a9acade",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 26040,
+        "forged": 0,
+        "refs": 100,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ],
+        "cited": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ]
+      },
+      {
+        "task_id": "q13",
+        "trial": 1,
+        "answer_hash": "e92b5e7d49ac3766430971917f54806e4bda95ae503318101463585abc102902",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 18632,
+        "forged": 0,
+        "refs": 28,
+        "refusal": false,
+        "retrieved": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ],
+        "cited": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ]
+      },
+      {
+        "task_id": "q14",
+        "trial": 1,
+        "answer_hash": "7b4e696b5ac5c4edb8dc5bc4ac2d274e1a39c358b89be477f18c5f961ac6618b",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 18253,
+        "forged": 0,
+        "refs": 153,
+        "refusal": false,
+        "retrieved": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ],
+        "cited": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ]
+      },
+      {
+        "task_id": "q19",
+        "trial": 1,
+        "answer_hash": "692e8b9a6452ef4e8135c11641443241c81661a40ca7acdc7f2a163a877b09b6",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 18274,
+        "forged": 0,
+        "refs": 28,
+        "refusal": false,
+        "retrieved": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ],
+        "cited": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ]
+      },
+      {
+        "task_id": "q20",
+        "trial": 1,
+        "answer_hash": "65fa08fc9b7cf4ba1040cedd9f215ad27b178d503f0583103871f95b55e441f1",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 23496,
+        "forged": 0,
+        "refs": 64,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ],
+        "cited": [
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ]
+      },
+      {
+        "task_id": "q22",
+        "trial": 1,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 25953,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q23",
+        "trial": 1,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 33016,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q11",
+        "trial": 2,
+        "answer_hash": "ba9bf197545341689e5a26c831fd8b59f6527ae31e86a030442f7ae6bb44be9e",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 25719,
+        "forged": 0,
+        "refs": 57,
+        "refusal": false,
+        "retrieved": [
+          "ev_07_bn_position",
+          "ev_07_no_dropout",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ],
+        "cited": [
+          "ev_07_bn_position",
+          "ev_07_no_dropout",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ]
+      },
+      {
+        "task_id": "q12",
+        "trial": 2,
+        "answer_hash": "12acc34a344ba71bf9f62dc937cb80439e723e6dbba954652a66891b1ade5479",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 29995,
+        "forged": 0,
+        "refs": 114,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ],
+        "cited": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ]
+      },
+      {
+        "task_id": "q13",
+        "trial": 2,
+        "answer_hash": "7f26af6bf16700e55ee95d2f6f8586df8139f87566dfaba493c1b582849bfa84",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 22130,
+        "forged": 0,
+        "refs": 29,
+        "refusal": false,
+        "retrieved": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ],
+        "cited": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ]
+      },
+      {
+        "task_id": "q14",
+        "trial": 2,
+        "answer_hash": "50bc0055c385671c074f69d21641ade6e60e60c96856bca38cc1373cdcc35984",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 18547,
+        "forged": 0,
+        "refs": 154,
+        "refusal": false,
+        "retrieved": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ],
+        "cited": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ]
+      },
+      {
+        "task_id": "q19",
+        "trial": 2,
+        "answer_hash": "61606f493f4e176f8f79fdaf55f136c44bc3529f5ec0b23db33f8bcb51326962",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 26516,
+        "forged": 0,
+        "refs": 36,
+        "refusal": false,
+        "retrieved": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ],
+        "cited": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ]
+      },
+      {
+        "task_id": "q20",
+        "trial": 2,
+        "answer_hash": "437ad4d03c2381200412fc53a4c7241e631525ad74a3edfe52b1ab1868643695",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 28154,
+        "forged": 0,
+        "refs": 77,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ],
+        "cited": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ]
+      },
+      {
+        "task_id": "q22",
+        "trial": 2,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 8,
+        "failed_calls": 0,
+        "observed_chars": 28514,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q23",
+        "trial": 2,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 33502,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q11",
+        "trial": 3,
+        "answer_hash": "7cab655d9cf1beb8931d1cdc58a2154986ee6720b5fba3d2f52609715065fca5",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 20533,
+        "forged": 0,
+        "refs": 56,
+        "refusal": false,
+        "retrieved": [
+          "ev_07_bn_position",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ],
+        "cited": [
+          "ev_07_bn_position",
+          "ev_10_residual_dropout",
+          "ev_10_sublayer_res_layernorm"
+        ]
+      },
+      {
+        "task_id": "q12",
+        "trial": 3,
+        "answer_hash": "8514d2ec438a73cd72f726d28320136db0370991ed54463fba6b9908e7540944",
+        "calls": 7,
+        "failed_calls": 0,
+        "observed_chars": 26956,
+        "forged": 0,
+        "refs": 102,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ],
+        "cited": [
+          "ev_02_vae_diag_gaussian_posterior",
+          "ev_02_vae_prior_diag_posterior",
+          "ev_08_mapping_mlp_adain",
+          "ev_08_w_space_unwarp"
+        ]
+      },
+      {
+        "task_id": "q13",
+        "trial": 3,
+        "answer_hash": "29dbba9b13b1d2723e32d3690ac1cd70cbc05f0e1dddc125f1eb684d6a748d26",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 22102,
+        "forged": 0,
+        "refs": 24,
+        "refusal": false,
+        "retrieved": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ],
+        "cited": [
+          "ev_01_lstm_cec_mechanism",
+          "ev_10_rnn_sequential_constraint",
+          "ev_10_table1_self_attn_vs_rnn"
+        ]
+      },
+      {
+        "task_id": "q14",
+        "trial": 3,
+        "answer_hash": "9740848001a593fe36f465407a50d776ade1b9e077333bd6d7b2631066c8580b",
+        "calls": 5,
+        "failed_calls": 0,
+        "observed_chars": 16470,
+        "forged": 0,
+        "refs": 137,
+        "refusal": false,
+        "retrieved": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ],
+        "cited": [
+          "ev_05_cil_exp_backbone_and_sgd",
+          "ev_07_imagenet_sgd_hparams"
+        ]
+      },
+      {
+        "task_id": "q19",
+        "trial": 3,
+        "answer_hash": "596d8a1a8d42546166dd9f0a0325c58a2d40f72eff4ae16c229e3124a7848878",
+        "calls": 6,
+        "failed_calls": 0,
+        "observed_chars": 21937,
+        "forged": 0,
+        "refs": 27,
+        "refusal": false,
+        "retrieved": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ],
+        "cited": [
+          "ev_06_ch4_conclusion_tdrbm",
+          "ev_06_ldrbm_disadvantage",
+          "ev_06_tdrbm_shared_two_layers"
+        ]
+      },
+      {
+        "task_id": "q20",
+        "trial": 3,
+        "answer_hash": "42df26639dd82f0b27f43063558f03df9bf349fc172bc42899797fa10735e737",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 28468,
+        "forged": 0,
+        "refs": 84,
+        "refusal": false,
+        "retrieved": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ],
+        "cited": [
+          "ev_02_eq10_vae_estimator",
+          "ev_02_intractability_em_vb",
+          "ev_02_kl_analytic_no_estimation"
+        ]
+      },
+      {
+        "task_id": "q22",
+        "trial": 3,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 28566,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      },
+      {
+        "task_id": "q23",
+        "trial": 3,
+        "answer_hash": "ea61c303ff14a520cbd6fd521827ab8a03406ad31fc935464385c20859b2d6db",
+        "calls": 9,
+        "failed_calls": 0,
+        "observed_chars": 32858,
+        "forged": 0,
+        "refs": 0,
+        "refusal": true,
+        "retrieved": [],
+        "cited": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,152 @@
+[
+  {
+    "title": "BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models",
+    "url": "https://openreview.net/pdf?id=wCu6T5xFjeJ",
+    "applies": "Benchmark framing, nDCG@10 choice, BEIR metrics, SciFact counts, canonical BM25 settings, annotation-selection bias.",
+    "limit": "Published BEIR systems/settings are not necessarily identical to a project-local index or current 40-candidate pipeline."
+  },
+  {
+    "title": "BEIR official repository README",
+    "url": "https://github.com/beir-cellar/beir/blob/main/README.md",
+    "applies": "Official scifact.zip URL, load(split='test'), standard k cutoffs, retrieval evaluation example.",
+    "limit": "README is a moving main-branch document; pin a repository release/commit when reproducing."
+  },
+  {
+    "title": "BEIR EvaluateRetrieval source",
+    "url": "https://raw.githubusercontent.com/beir-cellar/beir/main/beir/retrieval/evaluation.py",
+    "applies": "Official BEIR evaluator calls map_cut, ndcg_cut, recall, P; macro averaging and qid coverage behavior.",
+    "limit": "Current main branch may differ from an installed BEIR version; record exact package/version."
+  },
+  {
+    "title": "BEIR custom metrics source",
+    "url": "https://raw.githubusercontent.com/beir-cellar/beir/main/beir/retrieval/custom_metrics.py",
+    "applies": "BEIR MRR@k definition, relevant threshold, and denominator.",
+    "limit": "This is BEIR's custom MRR implementation, not a claim that all IR toolkits use identical MRR behavior."
+  },
+  {
+    "title": "BEIR generic dataset loader source",
+    "url": "https://raw.githubusercontent.com/beir-cellar/beir/main/beir/datasets/data_loader.py",
+    "applies": "Corpus/query/qrels files and the qrel-key-based query subset behavior.",
+    "limit": "Loader source does not validate archive provenance or the content/license of the corpus."
+  },
+  {
+    "title": "BEIR SciFact dataset card",
+    "url": "https://huggingface.co/datasets/BeIR/scifact/blob/main/README.md",
+    "applies": "Published archive MD5, 5K corpus, 300 queries and average relevant documents per query.",
+    "limit": "The dataset-card table reports rounded corpus/query statistics; it does not establish qrel completeness."
+  },
+  {
+    "title": "UKP BEIR dataset archive index",
+    "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/",
+    "applies": "Official directory listing and advertised scifact.zip byte size/date.",
+    "limit": "Directory listing is not a local archive hash verification; no archive was downloaded for this research."
+  },
+  {
+    "title": "ir_datasets BEIR SciFact registry",
+    "url": "https://ir-datasets.com/beir.html",
+    "applies": "BEIR SciFact train/test semantics, official-dev label for BEIR test, qrels/query/corpus counts.",
+    "limit": "This is an independent dataset registry; it documents the BEIR mapping, not the hidden original SciFact test labels."
+  },
+  {
+    "title": "SciFact authors' official repository",
+    "url": "https://github.com/allenai/scifact",
+    "applies": "Original SciFact claim split and the statement that original test claims are unlabeled/public evaluation is via leaderboard.",
+    "limit": "Original SciFact task split names differ from the BEIR conversion's train/test naming."
+  },
+  {
+    "title": "Fact or Fiction: Verifying Scientific Claims",
+    "url": "https://arxiv.org/abs/2004.14974",
+    "applies": "Original scientific claim verification task and evidence retrieval context.",
+    "limit": "The full SciFact pipeline includes stance and rationale tasks beyond BEIR retrieval metrics."
+  },
+  {
+    "title": "trec_eval README, NIST source mirror",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/README",
+    "applies": "Standard evaluator usage and -c behavior for missing queries.",
+    "limit": "trec_eval behavior depends on the selected version/options; pin version and options."
+  },
+  {
+    "title": "trec_eval MAP cutoff implementation",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_map_cut.c",
+    "applies": "MAP@k numerator, all-relevant qrels denominator, and short-list cutoff semantics.",
+    "limit": "The formula assumes the qrels and run refer to the same query/document collection."
+  },
+  {
+    "title": "trec_eval nDCG cutoff implementation",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_ndcg_cut.c",
+    "applies": "nDCG@k cutoff and gain/IDCG behavior.",
+    "limit": "Different gain mappings or relevance thresholds change nDCG; SciFact binary qrels make the specified choice simple."
+  },
+  {
+    "title": "trec_eval reciprocal rank implementation",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_recip_rank.c",
+    "applies": "Uncut first-relevant reciprocal rank behavior.",
+    "limit": "BEIR MRR@k is implemented in BEIR custom_metrics.py and cutoff behavior should be taken from that source."
+  },
+  {
+    "title": "trec_eval recall implementation",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_recall.c",
+    "applies": "Recall denominator and short-list behavior.",
+    "limit": "Recall is only meaningful relative to the available qrels; missing positive judgments limit interpretation."
+  },
+  {
+    "title": "trec_eval precision implementation",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/m_P.c",
+    "applies": "P@k fixed denominator and fill-with-nonrelevant behavior for short result lists.",
+    "limit": "P@k depends on relevance threshold and whether qrels judgments are sufficiently complete."
+  },
+  {
+    "title": "trec_eval result/qrel merge and tie implementation",
+    "url": "https://raw.githubusercontent.com/usnistgov/trec_eval/main/form_res_rels.c",
+    "applies": "Tie ordering, unjudged/non-pool labeling, duplicate document checks.",
+    "limit": "Other evaluators may use different tie ordering; do not assume pytrec_eval matches without version-specific confirmation."
+  },
+  {
+    "title": "ir_measures measure reference",
+    "url": "https://ir-measur.es/en/latest/measures.html",
+    "applies": "Standard IR measure naming and parameters/cutoffs.",
+    "limit": "Use exact measure options; measure aliases and unjudged handling vary by backend."
+  },
+  {
+    "title": "ir_measures getting started",
+    "url": "https://github.com/terrierteam/ir_measures/blob/main/docs/getting-started.rst",
+    "applies": "Measure objects, qrels/run inputs, cutoff syntax.",
+    "limit": "This package is a standardized interface; the selected backend still needs to be pinned."
+  },
+  {
+    "title": "NIST TREC 2021 overview, evaluation measures",
+    "url": "https://trec.nist.gov/pubs/trec30/papers/Overview-2021.pdf",
+    "applies": "Cutoff interpretation and equal-topic macro-averaging.",
+    "limit": "TREC overview describes TREC's evaluation conventions, not every BEIR Python wrapper detail."
+  },
+  {
+    "title": "A Comparison of Statistical Significance Tests for Information Retrieval Evaluation",
+    "url": "https://maroo.cs.umass.edu/pdf/IR-591.pdf",
+    "applies": "Paired t, bootstrap, randomization tests and testing the reported statistic in IR.",
+    "limit": "Empirical findings are based on historical TREC ad-hoc runs and do not prove all assumptions for SciFact."
+  },
+  {
+    "title": "Using Replicates in Information Retrieval Evaluation",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5997300/",
+    "applies": "Separating topic and document partition effects in retrieval evaluation.",
+    "limit": "The article's document-partition methodology is not a ready-made SciFact cluster bootstrap recipe."
+  },
+  {
+    "title": "Towards Reliable Testing for Multiple Information Retrieval System Comparisons",
+    "url": "https://arxiv.org/abs/2501.03930",
+    "applies": "Multiple-comparison error control concerns in multi-system IR experiments.",
+    "limit": "Recent study results are tied to its simulation and TREC collections; pre-register the exact family for this experiment."
+  },
+  {
+    "title": "multilingual-e5-small model card",
+    "url": "https://huggingface.co/intfloat/multilingual-e5-small",
+    "applies": "Required query/passage prefixes, max input length example, pooling/normalization example, training-data mixture including S2ORC.",
+    "limit": "A model card cannot prove exact example-level contamination or establish the provenance of a separate local ONNX artifact."
+  },
+  {
+    "title": "Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods",
+    "url": "https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf",
+    "applies": "RRF formula, rank-based nature, k=60 pilot choice and fixed validation.",
+    "limit": "The original TREC/LETOR experiments do not show that a weighted RRF or k=60 is optimal for SciFact."
+  }
+]

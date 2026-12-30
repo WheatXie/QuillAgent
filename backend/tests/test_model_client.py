@@ -14,10 +14,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from openai._models import construct_type
 from openai.types.chat import ChatCompletionChunk
 
-from quill_agent.model_providers import client
+from quill_agent.main import app
+from quill_agent.model_providers import client, settings
 from quill_agent.model_providers.client import (
     ProviderAuthError,
     ProviderError,
@@ -241,6 +243,47 @@ def test_list_models_sorted_and_deduped(upstream: Callable[..., tuple[_Upstream,
     ids = asyncio.run(client.list_models(_settings(base_url)))
     assert ids == ["a-model", "b-model"]
     assert [request[1] for request in server.requests] == ["/v1/models"]
+
+
+def test_list_models_form_is_temporary(
+    upstream: Callable[..., tuple[_Upstream, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """发现模型只接受请求体里的临时配置，不跨源复用，也不写回设置。"""
+    saved, url = upstream("models")
+    other, target = upstream("models")
+    monkeypatch.setattr(settings, "load_settings", lambda: _settings(url))
+    monkeypatch.setattr(settings, "_write_raw", lambda _: pytest.fail("发现模型不能写配置"))
+    api = TestClient(app)
+    path = "/api/model-settings/models"
+    assert api.post(path, json={}).json() == ["a-model", "b-model"]
+    assert api.post(path, json={"base_url": target}).status_code == 400
+    assert not other.requests
+    form = {"base_url": target, "api_key": SECRET_MARKER}
+    assert api.post(path, json=form).json() == ["a-model", "b-model"]
+    [(_, route, headers, _)] = other.requests
+    assert route == "/v1/models" and f"Bearer {SECRET_MARKER}" in headers.values()
+    assert api.get(path).json() == ["a-model", "b-model"]
+    monkeypatch.setattr(settings, "load_settings", lambda: pytest.fail("查询参数应先被拒绝"))
+    for method in ("GET", "POST"):
+        rejected = api.request(method, path, params=form, json={})
+        assert rejected.status_code == 400 and SECRET_MARKER not in rejected.text
+    assert len(saved.requests) == 2 and len(other.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/model-settings/models"),
+        ("POST", "/api/model-settings/test"),
+        ("PUT", "/api/model-settings"),
+        ("POST", "/api/retrieval-settings/test"),
+        ("PUT", "/api/retrieval-settings"),
+    ],
+)
+def test_settings_validation_hides_form(method: str, path: str) -> None:
+    """拒绝错误表单时不回送原始输入。"""
+    response = TestClient(app).request(method, path, json=[{"api_key": SECRET_MARKER}])
+    assert response.status_code == 422 and SECRET_MARKER not in response.text
 
 
 def test_complete_keeps_prefix_and_returns_usage(

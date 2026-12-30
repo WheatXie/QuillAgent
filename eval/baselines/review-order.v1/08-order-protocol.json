@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29T05:42:30.370495+00:00",
+  "measure": "same model isolated ordered vs reverse, all 16 synthetic grade controls (not two humans), exact labels, per-dimension coverage and kappa, synthetic whole-answer criteria only; no imputation",
+  "protocol": "gemini-helium-high via agy, 1 isolated CLI call per presentation with >60s gap, no tools or private labels; on invalid response exclude batch role, no retries. Cost unknown. input digest excludes token.",
+  "hashes": {
+    "model": "7dcc206a90d4538992908fcaa1fb0c3e9c2e66e4cab4eb34a41221c53d25eac5",
+    "reverse": "7145c31ed36c098bb9a9ece3759f21376651e9b48985444a930ab8a11a774425"
+  }
+}

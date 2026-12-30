@@ -22,6 +22,7 @@ import {
   FilePlus2,
   BetweenHorizontalStart,
   Ellipsis,
+  MessageSquarePlus,
   Rows3,
 } from "lucide-react";
 import { Action, Option, Popup } from "./Tools";
@@ -43,11 +44,13 @@ interface Props {
   working: Working<Draft>;
   title: string;
   modes: ReactNode;
+  actions: ReactNode;
   locate: (origin: Origin) => void;
   entry: Entry;
   location: RefObject<DraftLocation | null>;
   preview?: Draft;
-  assistant: (id: string | null, origin: number | undefined) => ReactNode;
+  assistant?: (id: string | null, origin: number | undefined) => ReactNode;
+  onDraftInChat?: (input: { page: number; quote: string }) => void;
 }
 
 function pageStyle(l: Layout) {
@@ -136,11 +139,13 @@ export function DraftDesk({
   working,
   title,
   modes,
+  actions,
   locate,
   entry,
   location,
   preview,
   assistant,
+  onDraftInChat,
 }: Props) {
   const { doc, state } = working;
   const sheet = useRef<HTMLElement>(null);
@@ -271,7 +276,7 @@ export function DraftDesk({
           {title.replace(/\.pdf$/i, "")}
         </div>
         <div className={s.group}>
-          {assistant(selected?.id ?? null, selected?.origin?.page)}
+          {assistant?.(selected?.id ?? null, selected?.origin?.page)}
           <Action label="撤销" onClick={doc.undo} disabled={busy || !state.undo}>
             <Undo2 />
           </Action>
@@ -280,6 +285,7 @@ export function DraftDesk({
           </Action>
           <Revision working={working} title={title} reset={() => select(null)} />
           <ExportButton working={working} title={title} disabled={busy} />
+          {actions}
         </div>
       </div>
       <div className={s.bar} role="toolbar" aria-label="编辑工具">
@@ -323,6 +329,19 @@ export function DraftDesk({
                 <Option onClick={showOrigin}>
                   <BookOpen />
                   看原文 · 第 {selected.origin.page} 页
+                </Option>
+              )}
+              {onDraftInChat && (
+                <Option
+                  onClick={() =>
+                    onDraftInChat({
+                      page: selected.origin?.page ?? entry.reading.page,
+                      quote: selected.text.slice(0, 600),
+                    })
+                  }
+                >
+                  <MessageSquarePlus />
+                  在对话中起草改稿
                 </Option>
               )}
               <Option onClick={() => shift(-1)} disabled={index <= 0}>

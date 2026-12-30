@@ -1,0 +1,35 @@
+{
+  "schema": "folio-citation-probe.v1",
+  "observed_at": "2026-12-29T06:17:13.093625+00:00",
+  "commit": "fd64d560988b8150001b7a788bcb9d4f0cfc448f",
+  "branch": "swapped_valid_refs",
+  "input_sha256": "25338c3dcf729698cbe3c9ba65f6a4e75433f3fcb227ed331e74264ba7841ab0",
+  "src_sha256": "19e20c25545a5be4fe529fb6e8089e529ef2a99b872c9bfab4d3b15cf198a4bf",
+  "trial_id": "cc2f201155e5769add993d675618985f8b5c97f695a7e1ed588cd2b3b3b83fcf",
+  "checks": {
+    "preview": true,
+    "duplicate_blocked": true,
+    "files": true,
+    "terminal": true,
+    "locators": false,
+    "preview_matches_answer": true,
+    "approval": true,
+    "published": true,
+    "write": true
+  },
+  "note_sha256": "b88c409d7fcaffb44b87e9ce13c0cc41040b41a194c0ecc88acd5ea652870210",
+  "status": "failed",
+  "failure": {
+    "earliest_stage": "locator",
+    "unknown_items": [
+      "tool",
+      "grading"
+    ],
+    "evidence_sha256": "396234f262bf6601d6cb45543051e5f666d5a39885ab2df62137da5b88b070a5",
+    "category": "UNKNOWN_PENDING"
+  },
+  "report_sha256": "039bdb07c4e6c052374922f8c9eab5aff610e01b33cc650f7a66ba18eeea10af",
+  "rc": 1,
+  "executed": "synthetic",
+  "grading": "local_execution"
+}

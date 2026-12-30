@@ -1,0 +1,3230 @@
+{
+  "schema": 1,
+  "authors": "Neon (collection), Helium (reference answers)",
+  "offsets": "Unicode code points, [start,end) in frozen abstract. SHA-256 on UTF-8.",
+  "papers": [
+    {
+      "id": "P001",
+      "title": "Urban Air Mobility: History, Ecosystem, Market Potential, and Challenges",
+      "domain": "transportation",
+      "year": 2021,
+      "doi": "10.1109/tits.2021.3082767",
+      "url": "https://doi.org/10.1109/tits.2021.3082767",
+      "abstract_sha256": "ed9410e89ae0cdea93618467959ea61c16ef6fff2a7fc754a6ccbb11442eed87"
+    },
+    {
+      "id": "P002",
+      "title": "Spatiotemporal Heterogeneity of AI-Driven Traffic Flow Patterns and Land Use Interaction: A GeoAI-Based Analysis of Multimodal Urban Mobility",
+      "domain": "transportation",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2603.05581",
+      "url": "https://arxiv.org/abs/2603.05581",
+      "abstract_sha256": "775695ec7e2d9dca8996bc3ffbde7dead2803afdd3896d5533fe7802e9915b25"
+    },
+    {
+      "id": "P003",
+      "title": "Similarity Classification of Public Transit Stations",
+      "domain": "transportation",
+      "year": 2020,
+      "doi": "10.48550/arXiv.2012.15267",
+      "url": "https://arxiv.org/abs/2012.15267",
+      "abstract_sha256": "8552224325ba75cd47c1838097c5f0140c21bbe9a67ef489a2d68f7047c7ff1f"
+    },
+    {
+      "id": "P004",
+      "title": "Deep Learning Architecture for Short-Term Passenger Flow Forecasting in Urban Rail Transit",
+      "domain": "transportation",
+      "year": 2020,
+      "doi": "10.1109/tits.2020.3000761",
+      "url": "https://doi.org/10.1109/tits.2020.3000761",
+      "abstract_sha256": "5c019c3302d128ed662995e06d0a5a3b734c727d7deb5d50ebeb31715bb1bca8"
+    },
+    {
+      "id": "P005",
+      "title": "Limitations of gravity models in predicting fine-scale spatial-temporal urban mobility networks",
+      "domain": "transportation",
+      "year": 2021,
+      "doi": "10.48550/arXiv.2109.03873",
+      "url": "https://arxiv.org/abs/2109.03873",
+      "abstract_sha256": "454b5f2c157028af49cb87b98d11cd9e95cd4ec94469de5c9153e630291dad17"
+    },
+    {
+      "id": "P006",
+      "title": "Robust Path Recommendations During Public Transit Disruptions Under Demand Uncertainty",
+      "domain": "transportation",
+      "year": 2022,
+      "doi": "10.1016/j.trb.2023.02.004",
+      "url": "https://arxiv.org/abs/2201.01437",
+      "abstract_sha256": "610ff8a6fe0f51b9b94238b967a93f9c49a209e7be3fcd4df2c40391e04d6e6a"
+    },
+    {
+      "id": "P007",
+      "title": "Exploring the impact of spatiotemporal granularity on the demand prediction of dynamic ride-hailing",
+      "domain": "transportation",
+      "year": 2022,
+      "doi": "10.48550/arXiv.2203.10301",
+      "url": "https://arxiv.org/abs/2203.10301",
+      "abstract_sha256": "fe42a97236293dfd8d5d7bfc37073afc7a3fbd9c39460ed21a34e6548f95bbc1"
+    },
+    {
+      "id": "P008",
+      "title": "Data-Driven Multi-step Demand Prediction for Ride-hailing Services Using Convolutional Neural Network",
+      "domain": "transportation",
+      "year": 2019,
+      "doi": "10.1007/978-3-030-17798-0_2",
+      "url": "https://arxiv.org/abs/1911.03441",
+      "abstract_sha256": "24847a6c70876761b51d8ea6a19da5fb6c8993f605235ca1c490e8dd6fb1b862"
+    },
+    {
+      "id": "P009",
+      "title": "Short term prediction of demand for ride hailing services: A deep learning approach",
+      "domain": "transportation",
+      "year": 2022,
+      "doi": "10.1007/s42421-021-00041-4",
+      "url": "https://arxiv.org/abs/2212.03956",
+      "abstract_sha256": "c7c0be9444e9004375125d79b57ef766c788a4c555fe41c5962009ad8002e5a5"
+    },
+    {
+      "id": "P010",
+      "title": "Efficient Large-Scale Multi-Drone Delivery Using Transit Networks",
+      "domain": "transportation",
+      "year": 2020,
+      "doi": "10.1613/jair.1.12450",
+      "url": "https://doi.org/10.1613/jair.1.12450",
+      "abstract_sha256": "67d706e2f25284fb8b52f0b13ebf074e595d73e92ca075c8e17fa78a994ad8eb"
+    },
+    {
+      "id": "P011",
+      "title": "HCRide: Harmonizing Passenger Fairness and Driver Preference for Human-Centered Ride-Hailing",
+      "domain": "transportation",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2508.04811",
+      "url": "https://arxiv.org/abs/2508.04811",
+      "abstract_sha256": "ee2cdd1153b70bbecf72c12031928eda51750fc2908c85f24e6a76e8eb68a62a"
+    },
+    {
+      "id": "P012",
+      "title": "Adaptive Reinforcement Learning Model for Simulation of Urban Mobility during Crises",
+      "domain": "transportation",
+      "year": 2020,
+      "doi": "10.48550/arXiv.2009.01359",
+      "url": "https://arxiv.org/abs/2009.01359",
+      "abstract_sha256": "be63968867bb85ce65f9aa0d9737e6c423fe003b2bf10990c75383d23359b912"
+    },
+    {
+      "id": "P013",
+      "title": "Wind farm flow control: prospects and challenges",
+      "domain": "energy",
+      "year": 2022,
+      "doi": "10.5194/wes-7-2271-2022",
+      "url": "https://doi.org/10.5194/wes-7-2271-2022",
+      "abstract_sha256": "aa6d0a1cda4ccec731ceb863583d5b4f7c854c85317b54dfee45519d0082fc5b"
+    },
+    {
+      "id": "P014",
+      "title": "A reference open-source controller for fixed and floating offshore wind turbines",
+      "domain": "energy",
+      "year": 2022,
+      "doi": "10.5194/wes-7-53-2022",
+      "url": "https://doi.org/10.5194/wes-7-53-2022",
+      "abstract_sha256": "af32ac4141163a5dee97fc72486a04f1ad93280a33eafa4db8a3dced3bd620eb"
+    },
+    {
+      "id": "P015",
+      "title": "Accelerating the energy transition towards photovoltaic and wind in China",
+      "domain": "energy",
+      "year": 2023,
+      "doi": "10.1038/s41586-023-06180-8",
+      "url": "https://doi.org/10.1038/s41586-023-06180-8",
+      "abstract_sha256": "9df5b039b0a21d0e4d4297851313b8b0d804b9b22d6c93e6a4b1910f4c0a366a"
+    },
+    {
+      "id": "P016",
+      "title": "Global land and water limits to electrolytic hydrogen production using wind and solar resources",
+      "domain": "energy",
+      "year": 2023,
+      "doi": "10.1038/s41467-023-41107-x",
+      "url": "https://doi.org/10.1038/s41467-023-41107-x",
+      "abstract_sha256": "04f692c65562469683046f8eca13360857f9aac548b7190d3543c9e0b4cc7df2"
+    },
+    {
+      "id": "P017",
+      "title": "Cost increase in the electricity supply to achieve carbon neutrality in China",
+      "domain": "energy",
+      "year": 2022,
+      "doi": "10.1038/s41467-022-30747-0",
+      "url": "https://doi.org/10.1038/s41467-022-30747-0",
+      "abstract_sha256": "29fc9bd6b2cda9808441ceb10a83be9a9513cb3fd0c35a5a4b78baf386713d76"
+    },
+    {
+      "id": "P018",
+      "title": "Predicting Wind Turbine Power Using Machine Learning and Weather Forecasts",
+      "domain": "energy",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2609.06194",
+      "url": "https://arxiv.org/abs/2609.06194",
+      "abstract_sha256": "182ded668ba5b7afd886eb320a95ce5b62740b1ee28cc077f16d1e61eb887d36"
+    },
+    {
+      "id": "P019",
+      "title": "Deep Reinforcement Learning for Multi-Objective Optimization: Enhancing Wind Turbine Energy Generation while Mitigating Noise Emissions",
+      "domain": "energy",
+      "year": 2024,
+      "doi": "10.48550/arXiv.2407.13320",
+      "url": "https://arxiv.org/abs/2407.13320",
+      "abstract_sha256": "271fa64fd8c23eda1222c407d39364cc2db59da56b5c774e7cd5e72542da7940"
+    },
+    {
+      "id": "P020",
+      "title": "Short-term electricity load forecasting with multi-frequency reconstruction diffusion",
+      "domain": "energy",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2601.06533",
+      "url": "https://arxiv.org/abs/2601.06533",
+      "abstract_sha256": "1ca606bfd451e74059bf27ccaea8252a214f39cf1423673c355bf29e7a9fccc4"
+    },
+    {
+      "id": "P021",
+      "title": "Synthetic Photovoltaic and Wind Power Forecasting Data",
+      "domain": "energy",
+      "year": 2022,
+      "doi": "10.48550/arXiv.2204.00411",
+      "url": "https://arxiv.org/abs/2204.00411",
+      "abstract_sha256": "b4995254b634a55fea655d46b61143b606873b34b8595c99fa0bc3cc3967cbff"
+    },
+    {
+      "id": "P022",
+      "title": "SDWPF: A Dataset for Spatial Dynamic Wind Power Forecasting Challenge at KDD Cup 2022",
+      "domain": "energy",
+      "year": 2022,
+      "doi": "10.1038/s41597-024-03427-5",
+      "url": "https://arxiv.org/abs/2208.04360",
+      "abstract_sha256": "f661bba48c03a22dfa0309689993a9f2205d25ca3bffaa9cb6f9745f8054eecc"
+    },
+    {
+      "id": "P023",
+      "title": "Novel application of Relief Algorithm in cascaded artificial neural network to predict wind speed for wind power resource assessment in India",
+      "domain": "energy",
+      "year": 2024,
+      "doi": "10.1016/j.esr.2022.100864",
+      "url": "https://arxiv.org/abs/2401.14065",
+      "abstract_sha256": "54a8c347fe604da8005fdfcdaf29865d1645feb45ab11b5f0d57ebcb4a1d8240"
+    },
+    {
+      "id": "P024",
+      "title": "Application of a new information priority accumulated grey model with time power to predict short-term wind turbine capacity",
+      "domain": "energy",
+      "year": 2019,
+      "doi": "10.1016/j.jclepro.2019.118573",
+      "url": "https://arxiv.org/abs/1910.08699",
+      "abstract_sha256": "e2280dfbc046a24dcb9f03cdc1b95cf1aa1f764ae6e50e42d1c1fdfa37afa2a1"
+    },
+    {
+      "id": "P025",
+      "title": "Educational data mining: prediction of students' academic performance using machine learning algorithms",
+      "domain": "education",
+      "year": 2022,
+      "doi": "10.1186/s40561-022-00192-z",
+      "url": "https://doi.org/10.1186/s40561-022-00192-z",
+      "abstract_sha256": "d8d9b627978db530027595836cf2581c952e8c9896c63426a8c3476cfd01afc2"
+    },
+    {
+      "id": "P026",
+      "title": "Learning design to support student-AI collaboration: perspectives of leading teachers for AI in education",
+      "domain": "education",
+      "year": 2022,
+      "doi": "10.1007/s10639-021-10831-6",
+      "url": "https://doi.org/10.1007/s10639-021-10831-6",
+      "abstract_sha256": "e8c2a4af268a28c8d104187f8724f1ff25a3911423def2a6c855a7cec7ef1d07"
+    },
+    {
+      "id": "P027",
+      "title": "Storytelling in early childhood education: Time to go digital",
+      "domain": "education",
+      "year": 2021,
+      "doi": "10.1186/s40723-021-00081-x",
+      "url": "https://doi.org/10.1186/s40723-021-00081-x",
+      "abstract_sha256": "2c58e1b19124bdcc8e1904f818388152ca7c913e92dcecf0bed9fbf8af03c95d"
+    },
+    {
+      "id": "P028",
+      "title": "Students' digital technology attitude, literacy and self-efficacy and their effect on online learning engagement",
+      "domain": "education",
+      "year": 2024,
+      "doi": "10.1186/s41239-023-00437-y",
+      "url": "https://doi.org/10.1186/s41239-023-00437-y",
+      "abstract_sha256": "87caaf572238c382b4b5a90517a89a5418032003b6e510a431c08690e641df1c"
+    },
+    {
+      "id": "P029",
+      "title": "Peer-inspired Student Performance Prediction in Interactive Online Question Pools with Graph Neural Network",
+      "domain": "education",
+      "year": 2020,
+      "doi": "10.1145/3340531.3412733",
+      "url": "https://arxiv.org/abs/2008.01613",
+      "abstract_sha256": "2f51df95234deb7fff3d4e9bafae60e29ff05187bfb9a73c84551dce0e35d10e"
+    },
+    {
+      "id": "P030",
+      "title": "When Was the Design Decided? A Provenance Test for Human-Centred Learning Analytics",
+      "domain": "education",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2612.09120",
+      "url": "https://arxiv.org/abs/2612.09120",
+      "abstract_sha256": "c73f39f1d3781050195a946829f6ba46e0a75815e74c7733044fae9679f869db"
+    },
+    {
+      "id": "P031",
+      "title": "Is Generative AI Reshaping Research Topics? Evidence from Fifteen Years of Learning Analytics",
+      "domain": "education",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2612.09276",
+      "url": "https://arxiv.org/abs/2612.09276",
+      "abstract_sha256": "388ed0b665d2f687d05795e62de90438780c4abdd5954409985bea4345b21c44"
+    },
+    {
+      "id": "P032",
+      "title": "On the Interpretability of Deep Learning Based Models for Knowledge Tracing",
+      "domain": "education",
+      "year": 2021,
+      "doi": "10.48550/arXiv.2101.11335",
+      "url": "https://arxiv.org/abs/2101.11335",
+      "abstract_sha256": "ede616000abe9ee03b2eb594e2b8eb101bd7ca112fc1ef05acc69ed7359dab58"
+    },
+    {
+      "id": "P033",
+      "title": "DKT2: Revisiting Applicable and Comprehensive Knowledge Tracing in Large-Scale Data",
+      "domain": "education",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2501.14256",
+      "url": "https://arxiv.org/abs/2501.14256",
+      "abstract_sha256": "a4ea90444185b911c140d2ccf46afb46e946c8fdcd26e35f3741f64afb309c17"
+    },
+    {
+      "id": "P034",
+      "title": "A survival model for course-course interactions in a Massive Open Online Course platform",
+      "domain": "education",
+      "year": 2019,
+      "doi": "10.48550/arXiv.1905.04201",
+      "url": "https://arxiv.org/abs/1905.04201",
+      "abstract_sha256": "3df01407244550e864838d61a61ced22f0fdc717698869cabe48ac4c0f2f5ced"
+    },
+    {
+      "id": "P035",
+      "title": "Practical and ethical challenges of large language models in education: A systematic scoping review",
+      "domain": "education",
+      "year": 2023,
+      "doi": "10.1111/bjet.13370",
+      "url": "https://doi.org/10.1111/bjet.13370",
+      "abstract_sha256": "ab983db4ec317f91f0e185a859ddcd3464dd89aa372ece90865725b5dcdd8766"
+    },
+    {
+      "id": "P036",
+      "title": "A Comparative Analysis of Student Performance Predictions in Online Courses using Heterogeneous Knowledge Graphs",
+      "domain": "education",
+      "year": 2024,
+      "doi": "10.48550/arXiv.2407.12153",
+      "url": "https://arxiv.org/abs/2407.12153",
+      "abstract_sha256": "2e1119450f7116b42750a78d041960bc09290fb086766b9269fab73a49e25243"
+    },
+    {
+      "id": "P037",
+      "title": "Fintech, financial inclusion and income inequality: a quantile regression approach",
+      "domain": "finance",
+      "year": 2020,
+      "doi": "10.1080/1351847x.2020.1772335",
+      "url": "https://doi.org/10.1080/1351847x.2020.1772335",
+      "abstract_sha256": "e03969901148fb3310f02655ea7d640e40e717e91ff1ed4936f87d7d2cbd0314"
+    },
+    {
+      "id": "P038",
+      "title": "Dominant Currency Paradigm",
+      "domain": "finance",
+      "year": 2020,
+      "doi": "10.1257/aer.20171201",
+      "url": "https://doi.org/10.1257/aer.20171201",
+      "abstract_sha256": "dc81ef3ddeca537a5e7c7fc27fe8710ebce46f7de45a317510afcf2452501388"
+    },
+    {
+      "id": "P039",
+      "title": "Joint Return and Risk Modeling with Deep Neural Networks for Portfolio Construction",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2603.19288",
+      "url": "https://arxiv.org/abs/2603.19288",
+      "abstract_sha256": "1f58790f965da95bf3500ef532ba1f4b6d36455b2167bf14711f05c2eb6567bb"
+    },
+    {
+      "id": "P040",
+      "title": "Portfolio Optimisation with Causal Networks",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2611.39911",
+      "url": "https://arxiv.org/abs/2611.39911",
+      "abstract_sha256": "3a7f046b408e6f39cc167b7f350af0f14757b88bd6e5f4db8825c51705dd1178"
+    },
+    {
+      "id": "P041",
+      "title": "Deep Reinforcement Learning Framework for Diversified Portfolio Management Across Global Equity Markets",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2605.17307",
+      "url": "https://arxiv.org/abs/2605.17307",
+      "abstract_sha256": "2b5f25b0aa43db1df91b3f6c8711770694a1fc406011d47aee1e62ec15ef4f44"
+    },
+    {
+      "id": "P042",
+      "title": "Decision-Aware Evaluation of Covariance Estimators under Heavy Tails, with Application to Minimum-Variance Portfolios",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2606.27462",
+      "url": "https://arxiv.org/abs/2606.27462",
+      "abstract_sha256": "0788ebcdda094d1a60cfb639660d8060ad01363247cad59849517a2f0c6a9a5c"
+    },
+    {
+      "id": "P043",
+      "title": "A Spectral Generalisation of the Variance Ratio: Eigenstructure of Long-Horizon Portfolio Covariance and a Multi-Memory Factor Model of U.S. Equity Returns",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2607.03858",
+      "url": "https://arxiv.org/abs/2607.03858",
+      "abstract_sha256": "05e9b1291fbd9bf0cdf7f90cddba49d97faaad1c3e396b564cf8e977d506ff7d"
+    },
+    {
+      "id": "P044",
+      "title": "Forecasting short-term inflation in Argentina with Random Forest Models",
+      "domain": "finance",
+      "year": 2024,
+      "doi": "10.48550/arXiv.2410.01175",
+      "url": "https://arxiv.org/abs/2410.01175",
+      "abstract_sha256": "bf67fad62c9b192522fd388ee659919736384bd2c9492e613fb8ceaae4d66ce3"
+    },
+    {
+      "id": "P045",
+      "title": "The Shape of Macroeconomic Beliefs",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2606.30040",
+      "url": "https://arxiv.org/abs/2606.30040",
+      "abstract_sha256": "51b35d6566c0229febbd32212624e793b26f22c36cbf4df3e8bc9903543f6141"
+    },
+    {
+      "id": "P046",
+      "title": "A Korean Macroeconomic Database for Data-Rich Policy Analysis and U.S.--Korea Dependence",
+      "domain": "finance",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2509.16115",
+      "url": "https://arxiv.org/abs/2509.16115",
+      "abstract_sha256": "eb551e9d59a53a77ffb5c7da08bd318405213f935d96a1d46a520acc14d4f2b2"
+    },
+    {
+      "id": "P047",
+      "title": "Sparsity and Stability for Minimum-Variance Portfolios",
+      "domain": "finance",
+      "year": 2019,
+      "doi": "10.48550/arXiv.1910.11840",
+      "url": "https://arxiv.org/abs/1910.11840",
+      "abstract_sha256": "d6c84e0fdf61db998941aac709eb50a8df242cfa0bc1b8acb3a31f4aef6df4df"
+    },
+    {
+      "id": "P048",
+      "title": "Simple Portfolios that Deliver Consistent Decent Returns",
+      "domain": "finance",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2610.36491",
+      "url": "https://arxiv.org/abs/2610.36491",
+      "abstract_sha256": "f5a26e481f26e52f63ee251f6a39cd4bea218c8692cde55fd8db8856b932b90b"
+    },
+    {
+      "id": "P049",
+      "title": "The 30 m annual land cover dataset and its dynamics in China from 1990 to 2019",
+      "domain": "climate",
+      "year": 2021,
+      "doi": "10.5194/essd-13-3907-2021",
+      "url": "https://doi.org/10.5194/essd-13-3907-2021",
+      "abstract_sha256": "6dbc71bbea68724f17857c6e933044c7829b4a4342c4cfef8dacd5223d2c1df3"
+    },
+    {
+      "id": "P050",
+      "title": "ISMIP6 Antarctica: a multi-model ensemble of the Antarctic ice sheet evolution over the 21st century",
+      "domain": "climate",
+      "year": 2020,
+      "doi": "10.5194/tc-14-3033-2020",
+      "url": "https://doi.org/10.5194/tc-14-3033-2020",
+      "abstract_sha256": "2ef2396eaf3a43b9a78188fc88dc09e83c3df72cceb44cca7f9de165b028968f"
+    },
+    {
+      "id": "P051",
+      "title": "Global urban population exposure to extreme heat",
+      "domain": "climate",
+      "year": 2021,
+      "doi": "10.1073/pnas.2024792118",
+      "url": "https://doi.org/10.1073/pnas.2024792118",
+      "abstract_sha256": "87c5630037211aaf460c5cd76aa51aa066d4339344831a32dc03fbc59f570f6d"
+    },
+    {
+      "id": "P052",
+      "title": "An Updated Assessment of Near‐Surface Temperature Change From 1850: The HadCRUT5 Data Set",
+      "domain": "climate",
+      "year": 2021,
+      "doi": "10.1029/2019jd032361",
+      "url": "https://doi.org/10.1029/2019jd032361",
+      "abstract_sha256": "263dbfdcb78d0c8ad59dac6e7bfc9b647c14099a016ce9cb6fdbaf9549986939"
+    },
+    {
+      "id": "P053",
+      "title": "The role of urban trees in reducing land surface temperatures in European cities",
+      "domain": "climate",
+      "year": 2021,
+      "doi": "10.1038/s41467-021-26768-w",
+      "url": "https://doi.org/10.1038/s41467-021-26768-w",
+      "abstract_sha256": "3dc9a6790a0cc94bbfeeb290f589bea02c5d7b4c08eba7dfd99216f1be6ea1f4"
+    },
+    {
+      "id": "P054",
+      "title": "Evaluation of machine-learning and deep-learning SPEI drought forecasts against persistence across timescales and lead times in Bangladesh",
+      "domain": "climate",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2611.25075",
+      "url": "https://arxiv.org/abs/2611.25075",
+      "abstract_sha256": "948ae30a5efb09aebb03c9d152ce6b7dbf7a8801e6a22b6ad6e383502962c6ff"
+    },
+    {
+      "id": "P055",
+      "title": "Projected changes in the Iberian Peninsula drought characteristics",
+      "domain": "climate",
+      "year": 2024,
+      "doi": "10.1016/j.scitotenv.2020.143702",
+      "url": "https://arxiv.org/abs/2401.07104",
+      "abstract_sha256": "4e0aea4a2d815db673bc24acb4161c34e97fb8fce580d10f0fdf95fcfcbe2b16"
+    },
+    {
+      "id": "P056",
+      "title": "Changes in mesoscale convective system precipitation structures in response to a warming climate",
+      "domain": "climate",
+      "year": 2024,
+      "doi": "10.1029/2023JD039920",
+      "url": "https://arxiv.org/abs/2406.10410",
+      "abstract_sha256": "132e9b75f63c216492e46acd42f4776abf504be0e9be466ac2f8384a64519208"
+    },
+    {
+      "id": "P057",
+      "title": "GPC/m: Global Precipitation Climatology by Machine Learning; Quasi-global, Daily, and One Degree Spatial Resolution",
+      "domain": "climate",
+      "year": 2024,
+      "doi": "10.48550/arXiv.2409.09639",
+      "url": "https://arxiv.org/abs/2409.09639",
+      "abstract_sha256": "132528e4dd6b447d5eb437cb5fd08c1acab8ed11b3528ffb1e090a60e70bb489"
+    },
+    {
+      "id": "P058",
+      "title": "Dependence of convective precipitation extremes on near-surface relative humidity",
+      "domain": "climate",
+      "year": 2024,
+      "doi": "10.48550/arXiv.2412.16306",
+      "url": "https://arxiv.org/abs/2412.16306",
+      "abstract_sha256": "aecf87be4ed26f5685f51180af82b261708c055e22c24bcd4753b62873f5339f"
+    },
+    {
+      "id": "P059",
+      "title": "Deep Learning Weather Models for Subregional Ocean Forecasting: A Case Study on the Canary Current Upwelling System",
+      "domain": "climate",
+      "year": 2025,
+      "doi": "10.1016/j.ocemod.2026.102782",
+      "url": "https://arxiv.org/abs/2505.24429",
+      "abstract_sha256": "f298bdbab29c3b854512b90a71b6a9eff3f8a7a9dee9740057c449d11c91d9fe"
+    },
+    {
+      "id": "P060",
+      "title": "A strategy to compute convective timescales of the Indian monsoon with the WRF model",
+      "domain": "climate",
+      "year": 2023,
+      "doi": "10.48550/arXiv.2310.15871",
+      "url": "https://arxiv.org/abs/2310.15871",
+      "abstract_sha256": "573c1c064a49bcfcf8a14008e4eda67cc03c1e60d0c93bd0f07eeae1c181f5b2"
+    },
+    {
+      "id": "P061",
+      "title": "The SPHERE infrared survey for exoplanets (SHINE): III. The demographics of young giant exoplanets below 300 au with SPHERE",
+      "domain": "astronomy",
+      "year": 2021,
+      "doi": "10.1051/0004-6361/202038107",
+      "url": "https://doi.org/10.1051/0004-6361/202038107",
+      "abstract_sha256": "face0736f18f295b72ea9a6afbb3e51748c5a4c43dac0c404f9966528761ba15"
+    },
+    {
+      "id": "P062",
+      "title": "When Do Stalled Stars Resume Spinning Down? Advancing Gyrochronology with Ruprecht 147",
+      "domain": "astronomy",
+      "year": 2020,
+      "doi": "10.3847/1538-4357/abbf58",
+      "url": "https://doi.org/10.3847/1538-4357/abbf58",
+      "abstract_sha256": "ae158675277d8383bc6c1364322ec15b26989281a141b3e09e80e8acb4c1c62c"
+    },
+    {
+      "id": "P063",
+      "title": "Six transiting planets and a chain of Laplace resonances in TOI-178",
+      "domain": "astronomy",
+      "year": 2021,
+      "doi": "10.1051/0004-6361/202039767",
+      "url": "https://doi.org/10.1051/0004-6361/202039767",
+      "abstract_sha256": "65b735e3c66896ed4d89dda3b74ed80616e43b5d71bde7ed448190b10d3bea0e"
+    },
+    {
+      "id": "P064",
+      "title": "Beyond the exoplanet mass-radius relation",
+      "domain": "astronomy",
+      "year": 2019,
+      "doi": "10.1051/0004-6361/201936049",
+      "url": "https://arxiv.org/abs/1909.07392",
+      "abstract_sha256": "5e9d62420f657e0939c89148cbdaed1c89f60c36d5842497602f54ea3b8b9d39"
+    },
+    {
+      "id": "P065",
+      "title": "Evolution of the Radius Valley around Low-mass Stars from Kepler and K2",
+      "domain": "astronomy",
+      "year": 2020,
+      "doi": "10.3847/1538-3881/ab8237",
+      "url": "https://doi.org/10.3847/1538-3881/ab8237",
+      "abstract_sha256": "a04a8bf3f29d1e1a86c5ce8746b5685d1f671f7bff44301dfdae80be6c22c9d1"
+    },
+    {
+      "id": "P066",
+      "title": "The PLATO mission",
+      "domain": "astronomy",
+      "year": 2025,
+      "doi": "10.1007/s10686-025-09985-9",
+      "url": "https://doi.org/10.1007/s10686-025-09985-9",
+      "abstract_sha256": "a69e178e61dede1c4ff2248c5a2e7f48747fa81c83c306e787f56ef42b6bd333"
+    },
+    {
+      "id": "P067",
+      "title": "Stellar and substellar companions from Gaia EDR3: Proper-motion anomaly and resolved common proper-motion pairs",
+      "domain": "astronomy",
+      "year": 2021,
+      "doi": "10.1051/0004-6361/202142146",
+      "url": "https://doi.org/10.1051/0004-6361/202142146",
+      "abstract_sha256": "e1f49abe107af9a36253ddbcf692c152539d8da10882025b1f4f5069008331cc"
+    },
+    {
+      "id": "P068",
+      "title": "Gaia Data Release 3: All-sky classification of 12.4 million variable sources into 25 classes",
+      "domain": "astronomy",
+      "year": 2023,
+      "doi": "10.1051/0004-6361/202245591",
+      "url": "https://doi.org/10.1051/0004-6361/202245591",
+      "abstract_sha256": "95a754e659281f017ba2f1eea2f26d9f1ab56002226915830040055f7a584ecb"
+    },
+    {
+      "id": "P069",
+      "title": "The CHEOPS mission",
+      "domain": "astronomy",
+      "year": 2020,
+      "doi": "10.1007/s10686-020-09679-4",
+      "url": "https://doi.org/10.1007/s10686-020-09679-4",
+      "abstract_sha256": "b225d46fa2650214895d450ffc48aeecea70fe98ff59be10609a7b6d26ad8c68"
+    },
+    {
+      "id": "P070",
+      "title": "Signatures of the core-powered mass-loss mechanism in the exoplanet population: dependence on stellar properties and observational predictions",
+      "domain": "astronomy",
+      "year": 2020,
+      "doi": "10.1093/mnras/staa315",
+      "url": "https://doi.org/10.1093/mnras/staa315",
+      "abstract_sha256": "a25db8d32052a729ad02fc09c65ef951d8f45594164a0d486d6b61e7234fea10"
+    },
+    {
+      "id": "P071",
+      "title": "Revisited mass-radius relations for exoplanets below 120 M ⊕",
+      "domain": "astronomy",
+      "year": 2020,
+      "doi": "10.1051/0004-6361/201936482",
+      "url": "https://doi.org/10.1051/0004-6361/201936482",
+      "abstract_sha256": "7bfa051fc1c241e37cca69230a0fa75d7666dd5d0cca1844b8b50b3b7e912212"
+    },
+    {
+      "id": "P072",
+      "title": "ULTRASAT: A Wide-field Time-domain UV Space Telescope",
+      "domain": "astronomy",
+      "year": 2024,
+      "doi": "10.3847/1538-4357/ad2704",
+      "url": "https://doi.org/10.3847/1538-4357/ad2704",
+      "abstract_sha256": "6829b530e63a150bb5a1a9e717e9328f82e04322149cb631e27131e9e76b48c9"
+    },
+    {
+      "id": "P073",
+      "title": "From Structural Distances to Metric Learning: A Conceptual Review of Architectural Floor Plan Retrieval Methods",
+      "domain": "architecture",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2612.22387",
+      "url": "https://arxiv.org/abs/2612.22387",
+      "abstract_sha256": "8d558559c661c4a63e0a55bccbf1d18cf45771325a00ed5e284752e7f18a9676"
+    },
+    {
+      "id": "P074",
+      "title": "SlugTrails: An Egocentric Benchmark for Floor Plan Localization in Large Buildings",
+      "domain": "architecture",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2609.19876",
+      "url": "https://arxiv.org/abs/2609.19876",
+      "abstract_sha256": "254685aa03fd0317f2898e270f8af6dc12e3795eb6a1e1191755656f367412e5"
+    },
+    {
+      "id": "P075",
+      "title": "Online Identification Can Replace a Floor-Plan Prior on Unseen Buildings",
+      "domain": "architecture",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2611.33656",
+      "url": "https://arxiv.org/abs/2611.33656",
+      "abstract_sha256": "cb3bc63218511c413555aec087a4f52c802b3d639779b055fbcad60adbcdd87f"
+    },
+    {
+      "id": "P076",
+      "title": "Energy Optimization for HVAC Systems in Multi-VAV Open Offices: A Deep Reinforcement Learning Approach",
+      "domain": "architecture",
+      "year": 2023,
+      "doi": "10.48550/arXiv.2306.13333",
+      "url": "https://arxiv.org/abs/2306.13333",
+      "abstract_sha256": "94a7be24204b0d93a0ba5e37c6e7fa38dc5af91efd371ed8d71acfcd498ba3c0"
+    },
+    {
+      "id": "P077",
+      "title": "When does deep reinforcement learning pay off in HVAC supervisory control? Four small Modelica case studies trained directly on FMUs",
+      "domain": "architecture",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2611.22144",
+      "url": "https://arxiv.org/abs/2611.22144",
+      "abstract_sha256": "7086e1ba8ab828224a37d483c9405c4c651a087f44e54ef36c26aaaa6230db82"
+    },
+    {
+      "id": "P078",
+      "title": "Are You Comfortable Now: Deep Learning the Temporal Variation in Thermal Comfort in Winters",
+      "domain": "architecture",
+      "year": 2022,
+      "doi": "10.48550/arXiv.2208.09628",
+      "url": "https://arxiv.org/abs/2208.09628",
+      "abstract_sha256": "cf4f79b7995fdadb76c64bc8e722919090eb82472522e1b46daa248c33d31ddb"
+    },
+    {
+      "id": "P079",
+      "title": "Multi-task Learning for Concurrent Prediction of Thermal Comfort, Sensation, and Preference",
+      "domain": "architecture",
+      "year": 2022,
+      "doi": "10.48550/arXiv.2204.12380",
+      "url": "https://arxiv.org/abs/2204.12380",
+      "abstract_sha256": "1868b87b0c58bc5de1ea7dd141aecef7da1f1d95e85dfee1bd7d2af5bc79f178"
+    },
+    {
+      "id": "P080",
+      "title": "DeepComfort: Energy-Efficient Thermal Comfort Control in Buildings Via Reinforcement Learning",
+      "domain": "architecture",
+      "year": 2020,
+      "doi": "10.1109/jiot.2020.2992117",
+      "url": "https://doi.org/10.1109/jiot.2020.2992117",
+      "abstract_sha256": "38da8eba6a558bdd1b7e6d7615057e04c2c622d9888ea86570ee25e6e51f621f"
+    },
+    {
+      "id": "P081",
+      "title": "Enhancing personalised thermal comfort models with Active Learning for improved HVAC controls",
+      "domain": "architecture",
+      "year": 2023,
+      "doi": "10.48550/arXiv.2309.09073",
+      "url": "https://arxiv.org/abs/2309.09073",
+      "abstract_sha256": "a2b23db222f7e47861e763b656ca805ed869c7002994bfa75ffda13fe8107700"
+    },
+    {
+      "id": "P082",
+      "title": "Building Matters: Spatial Variability in Machine Learning Based Thermal Comfort Prediction in Winters",
+      "domain": "architecture",
+      "year": 2022,
+      "doi": "10.48550/arXiv.2206.14202",
+      "url": "https://arxiv.org/abs/2206.14202",
+      "abstract_sha256": "1b709b1595a556054776a10a3ab4eb898deb33220d23f9dbaa9d325240090de3"
+    },
+    {
+      "id": "P083",
+      "title": "Large Language Models for HVAC Operations in Building Energy Systems: A Critical Review of Methods, Applications, and Deployment Readiness",
+      "domain": "architecture",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2609.05314",
+      "url": "https://arxiv.org/abs/2609.05314",
+      "abstract_sha256": "54bf6c21701332ec02b70bb0d8130d1af5874ba205fcecad53aa04cf46aa47a9"
+    },
+    {
+      "id": "P084",
+      "title": "HVAC Energy Cost Optimization for a Multi-zone Building via a Decentralized Approach",
+      "domain": "architecture",
+      "year": 2019,
+      "doi": "10.48550/arXiv.1905.10934",
+      "url": "https://arxiv.org/abs/1905.10934",
+      "abstract_sha256": "9a405252a7a1ea5d996291edb595ab731cc52de988d98c13ef607b0ac1d061d3"
+    },
+    {
+      "id": "P085",
+      "title": "Quantum Similarity-Driven QUBO Framework for Multi-Period Supply Chain Allocation using Time-Multiplexed Coherent Ising Machines and Simulated Quantum Annealing",
+      "domain": "retail",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2510.21544",
+      "url": "https://arxiv.org/abs/2510.21544",
+      "abstract_sha256": "c53542bb2ba5573b76784b58b2aedfe90d9053fac9f6732166e84d3320c5a02d"
+    },
+    {
+      "id": "P086",
+      "title": "FreshRetailNet-50K: A Stockout-Annotated Censored Demand Dataset for Latent Demand Recovery and Forecasting in Fresh Retail",
+      "domain": "retail",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2505.16319",
+      "url": "https://arxiv.org/abs/2505.16319",
+      "abstract_sha256": "39b63f7adaf47930caaea3b03ca609b61741267be8f9e53165a8db6fabc54371"
+    },
+    {
+      "id": "P087",
+      "title": "Product age based demand forecast model for fashion retail",
+      "domain": "retail",
+      "year": 2020,
+      "doi": "10.48550/arXiv.2007.05278",
+      "url": "https://arxiv.org/abs/2007.05278",
+      "abstract_sha256": "efdda7e21d6df90366d209975c076ff33e074d700e2975bcf47ae4f5b2389e38"
+    },
+    {
+      "id": "P088",
+      "title": "Generative AI and Sales Productivity: Field Experiments in Online Retail",
+      "domain": "retail",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2510.12049",
+      "url": "https://arxiv.org/abs/2510.12049",
+      "abstract_sha256": "dba407ca5adef28680bafcb9cc096dd9ac7a91ee825a966d299fe46c619c3fd4"
+    },
+    {
+      "id": "P089",
+      "title": "OTPTO: Joint Product Selection and Inventory Optimization in Fresh E-commerce Front-End Warehouses",
+      "domain": "retail",
+      "year": 2025,
+      "doi": "10.48550/arXiv.2505.23421",
+      "url": "https://arxiv.org/abs/2505.23421",
+      "abstract_sha256": "8bbee29d2da05559f765ebe0fc3597df568901e17eceece8fc55bce06d21de80"
+    },
+    {
+      "id": "P090",
+      "title": "Discounted Sales of Expiring Perishables: Challenges for Demand Forecasting in Grocery Retail Practice",
+      "domain": "retail",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2602.04464",
+      "url": "https://arxiv.org/abs/2602.04464",
+      "abstract_sha256": "804e76b15e98721607e917b87472da52c95129863d403e24e2fd7538b2d77101"
+    },
+    {
+      "id": "P091",
+      "title": "Assortment Control Unlocks the Value of Dynamic Pricing in Mixed Last-Mile Delivery",
+      "domain": "retail",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2609.13539",
+      "url": "https://arxiv.org/abs/2609.13539",
+      "abstract_sha256": "2e241e7f550ea1c3fb672e80afa0f04650c46796e9ce2f5685114360d32eb3b8"
+    },
+    {
+      "id": "P092",
+      "title": "Neural Network Approach to Demand Estimation and Dynamic Pricing in Retail",
+      "domain": "retail",
+      "year": 2024,
+      "doi": "10.48550/arXiv.2412.00920",
+      "url": "https://arxiv.org/abs/2412.00920",
+      "abstract_sha256": "b9cdd304ed34ac7110d1ce2ad3adbf5a0b07255f3c5575b6f18227c3ba7bbe49"
+    },
+    {
+      "id": "P093",
+      "title": "What Matters for LLM Persona Simulation: Signal Form in Cold-Start E-Commerce Advertising",
+      "domain": "retail",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2611.08840",
+      "url": "https://arxiv.org/abs/2611.08840",
+      "abstract_sha256": "96f427228560b2fa478f27186229b9e84247a2d2fc5599342f17462bcfd9c7ff"
+    },
+    {
+      "id": "P094",
+      "title": "Teacher Retains Full Tokens, Student Merges Efficiently: TM20K for E-Commerce Sequence Modeling in Ad Recommendation",
+      "domain": "retail",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2608.07055",
+      "url": "https://arxiv.org/abs/2608.07055",
+      "abstract_sha256": "cd56e48725c3a8f40436809978649bf5cf57edd8272e7736061381949d3b2dac"
+    },
+    {
+      "id": "P095",
+      "title": "Accuracy-Preserving Stability Regularization for Large-Scale Retail Demand Forecasting",
+      "domain": "retail",
+      "year": 2026,
+      "doi": "10.48550/arXiv.2607.13331",
+      "url": "https://arxiv.org/abs/2607.13331",
+      "abstract_sha256": "6ba625ea457b89b619cc40dac63888018e7835ca30092c171d2fd5b8c978c071"
+    },
+    {
+      "id": "P096",
+      "title": "ASR Adaptation for E-commerce Chatbots using Cross-Utterance Context and Multi-Task Language Modeling",
+      "domain": "retail",
+      "year": 2021,
+      "doi": "10.18653/v1/2021.ecnlp-1.3",
+      "url": "https://arxiv.org/abs/2106.09532",
+      "abstract_sha256": "0edfef60cdd927a69048b351a884a5d60ec4ae812d887d515ad5fe3f3153218f"
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q001",
+      "type": "number",
+      "question": "在关于 Urban Air Mobility (UAM) 历史、生态与挑战的多方法研究中，作者开展了多少次意见领袖访谈和多少场利益相关者研讨会？",
+      "gold": "106 次意见领袖访谈和 2 场利益相关者研讨会。",
+      "evidence": [
+        {
+          "id": "P001",
+          "start": 498,
+          "end": 715,
+          "sha256": "a2354171cf72bf343ab5fe4e2d32298f462e00b7ded55d50130588082d2b8347"
+        }
+      ],
+      "targets": [
+        "106"
+      ],
+      "domain": "transportation",
+      "paraphrase": "我记得有一篇结合多种研究方法梳理城市低空载人与货运飞行出行演变阶段及落地障碍的文章，作者一共访谈了多少位行业意见领袖，又组织了几场利益相关者研讨会？"
+    },
+    {
+      "id": "Q002",
+      "type": "number",
+      "question": "在多模式城市出行分析提出的 GeoAI Hybrid 框架中，该模型在 350 个交通分析区数据集上取得的 RMSE 和 R^2 分别是多少？",
+      "gold": "RMSE 为 0.119，R^2 为 0.891。",
+      "evidence": [
+        {
+          "id": "P002",
+          "start": 695,
+          "end": 1454,
+          "sha256": "bddc2141b9232712f4b44a3348db89a972257ddbb6c59cb11e67f88478487bd7"
+        }
+      ],
+      "targets": [
+        "0.119",
+        "0.891"
+      ],
+      "domain": "transportation",
+      "paraphrase": "之前看到一篇把地理加权回归、随机森林和时空图卷积按顺序串起来，用来分析城市里机动车、公交和慢行出行与用地布局之间关系的混合建模研究。这套模型在多个城市的交通分析区数据上，算出来的均方根误差和决定系数分别是多少？"
+    },
+    {
+      "id": "Q003",
+      "type": "number",
+      "question": "在 Similarity Classification of Public Transit Stations 研究中，基于机器学习的方法与最复杂的基线方法在 OpenStreetMap 数据集上取得的 F1 分数分别是多少？",
+      "gold": "基于学习的方法 F1 分数超过 99%，最复杂的基线方法（结合 TFIDF 与地理距离）最高为 94%。",
+      "evidence": [
+        {
+          "id": "P003",
+          "start": 1202,
+          "end": 1515,
+          "sha256": "e349ca45de27a90e8bf1abbb98746eccf173e0e6abdb029215956f737259bd8f"
+        }
+      ],
+      "targets": [
+        "99%",
+        "94%"
+      ],
+      "domain": "transportation",
+      "paraphrase": "有一篇专门判断两条带名称和经纬度的公交站点记录是不是同一个车站的研究，在用公开众包地图生成的欧洲多国真实数据集上做测试时，作者提出的基于机器学习的方法和表现最好的复杂基线方法，两者的精确率与召回率调和平均分各达到了多少？"
+    },
+    {
+      "id": "Q004",
+      "type": "fact",
+      "question": "城市轨道交通短时客流预测模型 ResLSTM 的网络架构包含哪四个分支？",
+      "gold": "包含四个分支：进站客流、出站客流、图网络拓扑，以及天气状况与空气质量。",
+      "evidence": [
+        {
+          "id": "P004",
+          "start": 789,
+          "end": 926,
+          "sha256": "808973d5c7453e8c18377c00f1cee050fe1d156cf017d01c74535c3491ad9744"
+        }
+      ],
+      "targets": [],
+      "domain": "transportation",
+      "paraphrase": "有篇把残差网络、图卷积和带注意力机制的循环网络结合起来，用来在全网尺度上预测城市地铁接下来短时间客流的研究，还拿国内一座大城市的地铁数据按三种时间间隔做了对比，这个模型的网络架构具体拆成了哪四个分支？"
+    },
+    {
+      "id": "Q005",
+      "type": "fact",
+      "question": "关于引力模型（gravity model）在精细时空尺度城市出行网络中的局限性研究，发现更精细尺度的城市出行网络不具备什么属性？",
+      "gold": "不具备无标度（scale-free）属性。",
+      "evidence": [
+        {
+          "id": "P005",
+          "start": 925,
+          "end": 1344,
+          "sha256": "01d5d93d37eb8faf5853e2b0478ae69fbf87f05c46304b6bd9e035a52fa503fb"
+        }
+      ],
+      "targets": [],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q006",
+      "type": "number",
+      "question": "在 Chicago Transit Authority (CTA) 轨道交通中断案例中，不考虑需求不确定性的名义模型（nominal model）相比现状将系统总出行时间降低了多少？",
+      "gold": "降低了 9.1%。",
+      "evidence": [
+        {
+          "id": "P006",
+          "start": 946,
+          "end": 1157,
+          "sha256": "59dc03b858251a6bb39baa90fcc5d6b801355868f00511e854517b8b78d63ef6"
+        }
+      ],
+      "targets": [
+        "9.1%"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q007",
+      "type": "number",
+      "question": "在成都动态网约车需求预测研究（H-ConvLSTM）对比的 36 种时空粒度中，哪种六边形边长和时间间隔组合取得了最佳综合预测精度？",
+      "gold": "边长 800 m 的六边形空间划分与 30 min 时间间隔组合。",
+      "evidence": [
+        {
+          "id": "P007",
+          "start": 869,
+          "end": 1130,
+          "sha256": "962f890a08d2bb314cf6c07c7b0205fba9687cce27a34e77126493620e1c0ef8"
+        }
+      ],
+      "targets": [
+        "800",
+        "30"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q008",
+      "type": "number",
+      "question": "利用 DiDi Chuxing 成都行程请求数据进行多步网约车需求预测时，所提出的 CNN 模型在训练和预测速度上比 LSTM 模型快多少？",
+      "gold": "快 30%。",
+      "evidence": [
+        {
+          "id": "P008",
+          "start": 770,
+          "end": 913,
+          "sha256": "9f2ea2a5d5b1e4f80196739cd2e6187a8a3f9cb513886f5912607e61ef413183"
+        }
+      ],
+      "targets": [
+        "30%"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q009",
+      "type": "number",
+      "question": "用于评估网约车短期需求预测模型 UberNet 的纽约市实验数据集包含多长时间的 2014 年 Uber 接单数据以及多少个时空特征？",
+      "gold": "包含 2014 年 9 个月的 Uber 接单数据和 28 个时空特征。",
+      "evidence": [
+        {
+          "id": "P009",
+          "start": 723,
+          "end": 879,
+          "sha256": "2d2185673a2014ebe0da2e03ec0267b54bf31a9f88b387efe22a6da615f24610"
+        }
+      ],
+      "targets": [
+        "9",
+        "28"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q010",
+      "type": "number",
+      "question": "在借助公共交通网络进行大规模多无人机配送的实验结果中，无人机借助公交可达的最大行程是其自身飞行航程的多少？",
+      "gold": "最高可达其自身飞行航程的 450%。",
+      "evidence": [
+        {
+          "id": "P010",
+          "start": 937,
+          "end": 1138,
+          "sha256": "fc629d082a9c25bc40b64b27fa3d6973da87d86a0c80b40329ba70f57e0ab7b9"
+        }
+      ],
+      "targets": [
+        "450%"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q011",
+      "type": "fact",
+      "question": "以人为本的网约车调度系统 HCRide 所提出的多智能体强化学习算法叫什么，包含哪三个主要组件？",
+      "gold": "算法为 Harmonization-oriented Actor-Bi-Critic (Habic)，包含多智能体竞争机制、动态 Actor 网络和 Bi-Critic 网络三个组件。",
+      "evidence": [
+        {
+          "id": "P011",
+          "start": 668,
+          "end": 1089,
+          "sha256": "242c871d42f62b71b8315d919e648108a8bceb04d16e2df07b86df94b57a46db"
+        }
+      ],
+      "targets": [
+        "Habic"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q012",
+      "type": "number",
+      "question": "用于危机期间城市出行模拟的自适应强化学习模型，在休斯敦 Hurricane Harvey 洪水场景中的精确率和召回率达到了什么水平？",
+      "gold": "精确率和召回率均超过 76%。",
+      "evidence": [
+        {
+          "id": "P012",
+          "start": 1332,
+          "end": 1412,
+          "sha256": "773453ffc46b3f5c6ff3b8c6d6c18c97695eafd8ef8e087cf312124abfe0dbaf"
+        }
+      ],
+      "targets": [
+        "76%"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "X001a",
+      "type": "pair",
+      "question": "同样使用中国成都网约车数据的两项预测研究（H-ConvLSTM 与基于 DiDi Chuxing 数据的多步 CNN 模型）各自采用或得出的空间划分尺度和时间间隔分别是多少？",
+      "gold": "H-ConvLSTM 对比 36 种粒度后的最佳组合为边长 800 m 的六边形空间划分和 30 min 时间间隔；多步 CNN 模型采用 1 km×1 km 网格区域和每 10 分钟的时间间隔。",
+      "evidence": [
+        {
+          "id": "P007",
+          "start": 869,
+          "end": 1130,
+          "sha256": "962f890a08d2bb314cf6c07c7b0205fba9687cce27a34e77126493620e1c0ef8"
+        },
+        {
+          "id": "P008",
+          "start": 617,
+          "end": 769,
+          "sha256": "f25186558e26b69af653d3ca96f8de5697aa5fdd335860cb6c4e9570eb82f482"
+        }
+      ],
+      "targets": [
+        "800",
+        "30",
+        "10"
+      ],
+      "domain": "transportation"
+    },
+    {
+      "id": "X001b",
+      "type": "pair",
+      "question": "在同样采用强化学习的两项交通出行研究中，HCRide 网约车调度系统与面向 Hurricane Harvey 洪水的自适应强化学习模型分别在哪些城市的数据或场景上进行了评估？",
+      "gold": "HCRide 在深圳和纽约市的真实网约车数据集上评估；自适应强化学习模型在休斯敦 Hurricane Harvey 洪水场景上应用。",
+      "evidence": [
+        {
+          "id": "P011",
+          "start": 1090,
+          "end": 1200,
+          "sha256": "23ebd6f01eb9e9479d9f31a46e3b9f3d30685c00ffcbae4cd87e6c862959e5d2"
+        },
+        {
+          "id": "P012",
+          "start": 1190,
+          "end": 1331,
+          "sha256": "a0537fb73ca92efacac773ac5ef37c3906d575df0f799f545bce5ca80eba72fc"
+        }
+      ],
+      "targets": [],
+      "domain": "transportation"
+    },
+    {
+      "id": "N001a",
+      "type": "abstain",
+      "question": "在城市轨道交通短时客流预测模型 ResLSTM 的北京地铁实验中，15 分钟时间粒度下取得的具体 RMSE 和 MAE 误差数值是多少？",
+      "gold": "摘要未给出该信息：P004（ResLSTM）摘要仅说明在北京地铁上使用 10、15、30 分钟三种时间粒度评估，并指出时间粒度越大预测精度越高，未报告具体的 RMSE 或 MAE 数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "transportation"
+    },
+    {
+      "id": "N001b",
+      "type": "abstain",
+      "question": "短期网约车需求预测模型 UberNet 在纽约市 2014 年数据集上的实验取得了多少 RMSE，以及相比最强基线误差降低了百分之多少？",
+      "gold": "摘要未给出该信息：P009（UberNet）摘要仅定性说明模型预测质量具有竞争力，未提供具体的 RMSE 数值，也未报告相对最强基线的降幅百分比。",
+      "evidence": [],
+      "targets": [],
+      "domain": "transportation"
+    },
+    {
+      "id": "Q013",
+      "type": "fact",
+      "question": "综述论文 Wind farm flow control: prospects and challenges 将风电场流动控制的挑战与机遇划分为哪四个主要领域？",
+      "gold": "四个主要领域：控制流动物理机制认识、算法与人工智能、验证与工业实施、控制与系统设计的集成（协同设计）。",
+      "evidence": [
+        {
+          "id": "P013",
+          "start": 1222,
+          "end": 1486,
+          "sha256": "392b46fc5c5f40e219af4218f3697d7376498492aa465bf00d7e8ceb52a7a703"
+        }
+      ],
+      "targets": [],
+      "domain": "energy",
+      "paraphrase": "以前翻过一篇关于如何协同调控整片风电场里多台风机以多发电、降载荷并推动商业化的综述，作者把接下来的挑战与机会归结成了哪四个主要方向？"
+    },
+    {
+      "id": "Q014",
+      "type": "number",
+      "question": "在海上风机参考开源控制器 ROSCO 的仿真结果中，其峰值削减（peak shaving）功能与平台反馈功能分别将最大转子推力和最大平台纵摇角降低了多少？",
+      "gold": "最大转子推力降低超过 10%（对比陆上 NREL 5 MW 参考控制器），最大平台纵摇角降低近 30%（对比传统低带宽控制器）。",
+      "evidence": [
+        {
+          "id": "P014",
+          "start": 1945,
+          "end": 2295,
+          "sha256": "639bdaf887e004f4cc10670b1723ba3a9298ef3b5d2962f3e3ffec65f84be664"
+        }
+      ],
+      "targets": [
+        "10%",
+        "30%"
+      ],
+      "domain": "energy",
+      "paraphrase": "那篇面向固定式和漂浮式海上风力发电机设计的模块化开源通用控制器论文里，仿真验证显示它的峰值削减机制和平台反馈控制功能，分别把最大转子推力和最大平台纵摇角降低了多少？"
+    },
+    {
+      "id": "Q015",
+      "type": "number",
+      "question": "在中国加速向光伏和风电能源转型的研究中，通过优化部署 3,844 座新建公用事业级光伏与风电厂等措施，每吨二氧化碳（tCO2）的平均减排成本可从多少降至多少？",
+      "gold": "平均减排成本可从每吨二氧化碳 97 美元降至 6 美元。",
+      "evidence": [
+        {
+          "id": "P015",
+          "start": 404,
+          "end": 887,
+          "sha256": "fb29c817b6f587c471307a4dbcfff60b8eed918fc4de45120847cae96f2a2d01"
+        }
+      ],
+      "targets": [
+        "97",
+        "6"
+      ],
+      "domain": "energy",
+      "paraphrase": "之前看过的那篇探讨中国如何加快推进太阳能光伏与风电替代以实现碳中和的研究里，作者逐座优化了几千座新建大型电站的布局，并统筹搭配了特高压输电、储能、负荷灵活性和学习效应。这样算下来，每吨二氧化碳的平均减排成本能从多少美元降到多少美元？"
+    },
+    {
+      "id": "Q016",
+      "type": "number",
+      "question": "在利用风能和太阳能进行电解制氢的全球土地与水资源限制研究中，若不面临土地或水资源短缺，2050 年全球氢气需求中有多少比例可通过本地生产满足？",
+      "gold": "不到 50%。",
+      "evidence": [
+        {
+          "id": "P016",
+          "start": 685,
+          "end": 881,
+          "sha256": "ef79cb12c11afd86d52b5147cd5e7a361f459f15e89a5f667b2cfa06451489fe"
+        }
+      ],
+      "targets": [
+        "50%"
+      ],
+      "domain": "energy",
+      "paraphrase": "有篇按国家逐一对比淡水与土地资源供给条件，来评估依靠风能和太阳能电解制氢能否在净零目标下实现自给自足的研究。如果不出现土地或水资源短缺，到本世纪中叶全球的氢气需求大概有多大比例可以靠本地生产满足？"
+    },
+    {
+      "id": "Q017",
+      "type": "number",
+      "question": "关于中国电力系统实现碳中和的供电成本增幅研究，预计到 2050 年需要多少风光装机容量，供电成本将增加多少？",
+      "gold": "约需 5.8 TW 风电和太阳能光伏装机容量，供电成本增加 9.6 CNY¢/kWh。",
+      "evidence": [
+        {
+          "id": "P017",
+          "start": 648,
+          "end": 871,
+          "sha256": "4fc86dd716763c6bf863176919b678f075ae15857d7c3cf75473c0ee3b82e759"
+        }
+      ],
+      "targets": [
+        "5.8",
+        "9.6"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q018",
+      "type": "number",
+      "question": "仅利用气象条件预测海上风机功率的机器学习研究中，人工神经网络（ANN）模型与线性回归基线各自取得的 R2 分数和 MAE 是多少？",
+      "gold": "ANN 模型 R2 为 0.98、MAE 为 194；线性回归基线 R2 为 0.94、MAE 为 441。",
+      "evidence": [
+        {
+          "id": "P018",
+          "start": 1023,
+          "end": 1297,
+          "sha256": "bc735a4c9cda266f663c0d105019160c327b08e9b39b0db9fd40699bc57d8a4d"
+        }
+      ],
+      "targets": [
+        "0.98",
+        "194",
+        "0.94",
+        "441"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q019",
+      "type": "number",
+      "question": "在利用深度强化学习进行多目标风机扭矩-桨距控制的研究中，对 SWT2.3-93 风机施加下风向 100 米处最大噪声 45 dB 限制时，年发电量会下降多少？",
+      "gold": "年发电量下降 22%。",
+      "evidence": [
+        {
+          "id": "P019",
+          "start": 1110,
+          "end": 1255,
+          "sha256": "8a1c9ae727087b49cbcc74368164a2077999acd26f930bb4474dbcba6caf2cf6"
+        }
+      ],
+      "targets": [
+        "22%"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q020",
+      "type": "fact",
+      "question": "短期电力负荷预测扩散模型 MFRD（Multi-Frequency-Reconstruction-based Diffusion）是在哪两个电力系统数据平台上验证其有效性的？",
+      "gold": "在 Australian Energy Market Operator (AEMO) 和 Independent System Operator of New England (ISO-NE) 两个数据平台上验证。",
+      "evidence": [
+        {
+          "id": "P020",
+          "start": 1139,
+          "end": 1333,
+          "sha256": "343930b6a6887c9ff0edbc6fac4c62d880c480bb666c81db4d2e878c9e19734b"
+        }
+      ],
+      "targets": [
+        "AEMO",
+        "ISO-NE"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q021",
+      "type": "number",
+      "question": "德国合成光伏与风电功率预测数据集包含多少座光伏电站、多少座风电厂以及多长时间的数据？",
+      "gold": "包含 120 座光伏电站和 273 座风电厂，时间跨度为 500 天（小时级分辨率）。",
+      "evidence": [
+        {
+          "id": "P021",
+          "start": 667,
+          "end": 804,
+          "sha256": "eb1d8b57cd7a3525d1c925c391ba11106a78990e73a928cb8fac756a4ca6286a"
+        }
+      ],
+      "targets": [
+        "120",
+        "273",
+        "500"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q022",
+      "type": "number",
+      "question": "面向 Baidu KDD Cup 2022 发布的空间动态风电预测数据集 SDWPF 提供了多少台风电机组的风电数据，时间跨度是多长？",
+      "gold": "提供了一座风电场 134 台风电机组超过半年的风电数据。",
+      "evidence": [
+        {
+          "id": "P022",
+          "start": 878,
+          "end": 1033,
+          "sha256": "9010cd9f382d6e8aa7948c09d09fd45ba8bf0e92ce2e40358191a6ac6da724d2"
+        }
+      ],
+      "targets": [
+        "134"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q023",
+      "type": "number",
+      "question": "结合 Relief Algorithm (RA) 特征选择构建的级联人工神经网络（Cascade ANN）在印度风速预测实验中，训练集和测试集的 RMSE 分别是多少？",
+      "gold": "训练集 RMSE 为 1.44 m/s，测试集 RMSE 为 1.49 m/s。",
+      "evidence": [
+        {
+          "id": "P023",
+          "start": 1284,
+          "end": 1467,
+          "sha256": "d5816e4ae61728362175a041e792f69c3fee50548a98f389d90c40a237c179d2"
+        }
+      ],
+      "targets": [
+        "1.44",
+        "1.49"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "Q024",
+      "type": "fact",
+      "question": "用于短期风电机组装机容量预测的新型时间幂信息优先累加灰色模型，采用哪种智能算法确定最优非线性参数，并与多少个现有预测模型进行了对比？",
+      "gold": "采用粒子群优化算法确定最优非线性参数，并与 6 个现有预测模型进行了对比。",
+      "evidence": [
+        {
+          "id": "P024",
+          "start": 497,
+          "end": 785,
+          "sha256": "5ad17ab74d043099c83a7c46f13aa2eb28a9bedc8038adaa30703101517a6101"
+        }
+      ],
+      "targets": [],
+      "domain": "energy"
+    },
+    {
+      "id": "X013a",
+      "type": "pair",
+      "question": "在中国实现碳中和的两项风光能源转型研究中，优化 3,844 座新建电站的方案与评估供电成本变化的研究各自得出怎样的风光规模和经济成本结果？",
+      "gold": "优化 3,844 座新建光伏和风电厂的方案可将风光规模从 9 PWh year-1 提升至 15 PWh year-1，平均减排成本从每吨二氧化碳 97 美元降至 6 美元；供电成本变化研究指出 2050 年需约 5.8 TW 风光装机容量，供电成本增加 9.6 CNY¢/kWh。",
+      "evidence": [
+        {
+          "id": "P015",
+          "start": 404,
+          "end": 887,
+          "sha256": "fb29c817b6f587c471307a4dbcfff60b8eed918fc4de45120847cae96f2a2d01"
+        },
+        {
+          "id": "P017",
+          "start": 648,
+          "end": 871,
+          "sha256": "4fc86dd716763c6bf863176919b678f075ae15857d7c3cf75473c0ee3b82e759"
+        }
+      ],
+      "targets": [
+        "15",
+        "97",
+        "5.8",
+        "9.6"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "X013b",
+      "type": "pair",
+      "question": "两项风电功率预测公开数据集研究——德国合成光伏与风电数据集以及面向 Baidu KDD Cup 2022 的 SDWPF 数据集——各自包含多少座风电厂或风电机组，数据时间跨度分别是多长？",
+      "gold": "德国合成数据集包含 273 座风电厂（另有 120 座光伏电站），时间跨度为 500 天；SDWPF 数据集包含一座风电场的 134 台风电机组，时间跨度超过半年。",
+      "evidence": [
+        {
+          "id": "P021",
+          "start": 667,
+          "end": 804,
+          "sha256": "eb1d8b57cd7a3525d1c925c391ba11106a78990e73a928cb8fac756a4ca6286a"
+        },
+        {
+          "id": "P022",
+          "start": 878,
+          "end": 1033,
+          "sha256": "9010cd9f382d6e8aa7948c09d09fd45ba8bf0e92ce2e40358191a6ac6da724d2"
+        }
+      ],
+      "targets": [
+        "273",
+        "500",
+        "134"
+      ],
+      "domain": "energy"
+    },
+    {
+      "id": "N013a",
+      "type": "abstain",
+      "question": "短期电力负荷预测扩散模型 MFRD 在 AEMO 和 ISO-NE 两个数据平台上取得的具体 MAE 和 RMSE 误差数值分别是多少？",
+      "gold": "摘要未给出该信息：P020（MFRD）摘要仅说明该模型在 AEMO 和 ISO-NE 数据平台上持续优于对比模型，未给出具体的 MAE 或 RMSE 数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "energy"
+    },
+    {
+      "id": "N013b",
+      "type": "abstain",
+      "question": "空间动态风电预测数据集 SDWPF 中风电机组数据的具体采样时间间隔是多少分钟，整个数据集总共有多少条时间序列记录？",
+      "gold": "摘要未给出该信息：P022（SDWPF）摘要仅说明提供了 134 台风电机组超过半年的数据及相对位置和内部状态，未给出具体的采样时间间隔或总记录条数。",
+      "evidence": [],
+      "targets": [],
+      "domain": "energy"
+    },
+    {
+      "id": "Q025",
+      "type": "number",
+      "question": "在基于期中成绩预测本科生 Turkish Language-I 课程期末成绩的 educational data mining 研究中，所提机器学习模型的分类准确率达到了什么范围？",
+      "gold": "70%–75%。",
+      "evidence": [
+        {
+          "id": "P025",
+          "start": 808,
+          "end": 894,
+          "sha256": "b0288dea883c33da9c849a0b901f661b987279ede27454fb6221c4c49fec7101"
+        }
+      ],
+      "targets": [
+        "70",
+        "75"
+      ],
+      "domain": "education",
+      "paraphrase": "记得有篇用多种常见机器学习算法来挖掘高校成绩数据的文章，只拿本科生期中考试成绩加上所属院系信息，去预测一所公立大学某门基础语言课的期末成绩。最后他们提出的模型在分类准确率上大概落在了哪个范围？"
+    },
+    {
+      "id": "Q026",
+      "type": "fact",
+      "question": "在对韩国 10 位 AI in Education (AIED) 领军教师进行深度访谈的研究中，教师预计学生与 AI 的协作（student-AI collaboration, SAC）会通过哪三个阶段发展？",
+      "gold": "三个阶段依次是：(1) learn about AI（了解 AI），(2) learn from AI（向 AI 学习），(3) learn together（与 AI 共同学习）。",
+      "evidence": [
+        {
+          "id": "P026",
+          "start": 1350,
+          "end": 1508,
+          "sha256": "7042096bc7c99677459d0c4905f0395381e4f063d30373183b483739128575e5"
+        }
+      ],
+      "targets": [],
+      "domain": "education",
+      "paraphrase": "有篇访谈了十位中小学人工智能教育骨干教师的研究，专门探讨怎么做好教学设计来支持学生与人工智能开展协作学习。在受访教师的预期里，学生和人工智能的协作关系会依次经历哪三个发展阶段？"
+    },
+    {
+      "id": "Q027",
+      "type": "number",
+      "question": "在印尼雅加达一家 storytelling–art–science club 开展的幼儿 digital storytelling 案例研究中，研究者对两个场次的讲故事活动进行了两次观察，这两个场次分别包含多少名儿童？",
+      "gold": "35 名和 37 名儿童。",
+      "evidence": [
+        {
+          "id": "P027",
+          "start": 930,
+          "end": 1119,
+          "sha256": "30ec90e3a39560b18247032f21e100d36dc334ed0071a5e77252adf4a59f5267"
+        }
+      ],
+      "targets": [
+        "35",
+        "37"
+      ],
+      "domain": "education",
+      "paraphrase": "之前读过一篇质性案例研究，考察东南亚一家融合故事、艺术和科学的少儿活动俱乐部怎么在学前教育里用多媒体工具开展讲故事教学。研究者对两个场次的讲故事活动分别做了两次现场观察，这两个场次里各有多少名小朋友？"
+    },
+    {
+      "id": "Q028",
+      "type": "fact",
+      "question": "在澳大利亚一所地区性大学调查大一新生数字技术态度、数字素养和自我效能感对 online learning engagement 影响的研究中，作者使用了哪款工具进行测量与结构模型路径分析？",
+      "gold": "AMOS 28。",
+      "evidence": [
+        {
+          "id": "P028",
+          "start": 279,
+          "end": 351,
+          "sha256": "1d63b4f4ea71e715faba13f67923f9352f784d35741ca30603a4e62b7d58ac00"
+        }
+      ],
+      "targets": [
+        "AMOS 28"
+      ],
+      "domain": "education",
+      "paraphrase": "有一项面向地区性高校大一新生的问卷调查，研究他们对待数字技术的态度、数字素养以及自我效能感，最终怎么影响线上学习的多种参与度维度。作者在做测量模型和结构方程路径分析时，用的是哪一款统计分析软件及版本？"
+    },
+    {
+      "id": "Q029",
+      "type": "fact",
+      "question": "在面向 interactive online question pools 的学生表现预测研究中，作者为异构 student-interaction-question network 提出了什么名称的新型 GNN 模型？",
+      "gold": "R^2GCN。",
+      "evidence": [
+        {
+          "id": "P029",
+          "start": 933,
+          "end": 1288,
+          "sha256": "2bf056a4a1b39a93d3b886aad5e159e9eea50d72016370fe60a9e577014d60b4"
+        }
+      ],
+      "targets": [
+        "R^2GCN"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "Q030",
+      "type": "number",
+      "question": "在对 human-centred learning analytics 论文进行设计决策溯源检验（provenance test）的研究中，两个 API 模型在编码判断上的一致率是多少？",
+      "gold": "70.2%。",
+      "evidence": [
+        {
+          "id": "P030",
+          "start": 1011,
+          "end": 1164,
+          "sha256": "0f948147f306e532fdd2b358c641c0e57d8fbda593c2541235c3084203a4b92e"
+        }
+      ],
+      "targets": [
+        "70.2%"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "Q031",
+      "type": "number",
+      "question": "在考察 2011–2025 年 Learning Analytics and Knowledge 会议论文中 generative AI (GenAI) 如何重塑研究主题的分析里，近期提及 GenAI 的 49 篇论文中有多少篇属于 Automated Feedback，占比是多少？",
+      "gold": "36 篇，占比 73.5%。",
+      "evidence": [
+        {
+          "id": "P031",
+          "start": 830,
+          "end": 912,
+          "sha256": "8e299ec84c47d9a1a273b9dcfb7ea97fc355cfe5b42b9729318147a4c13cc2cb"
+        }
+      ],
+      "targets": [
+        "36",
+        "73.5%"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "Q032",
+      "type": "fact",
+      "question": "在探讨 Deep Knowledge Tracing (DKT) 可解释性的研究中，未经训练的循环网络与训练后的 DKT 模型相比表现如何，据此作者推断 DKT 的性能提升源于什么？",
+      "gold": "两者取得相似的结果；作者推断循环关系并未被正确学习，性能提升只是来自投影到高维稀疏向量空间所带来的收益。",
+      "evidence": [
+        {
+          "id": "P032",
+          "start": 1131,
+          "end": 1399,
+          "sha256": "8d592b98dcb6a2a7b102544a312ec05683094c40d4e98aa4b9f9cb962bad0b1f"
+        }
+      ],
+      "targets": [],
+      "domain": "education"
+    },
+    {
+      "id": "Q033",
+      "type": "fact",
+      "question": "在 DKT2 知识追踪模型中，作者采用哪一种神经网络架构来解决序列模型的并行计算与存储容量限制，并结合了哪两个模型/理论来增强输入表示和输出可解释性？",
+      "gold": "采用 xLSTM 架构；使用 Rasch 模型增强输入表示，并引入 Item Response Theory (IRT) 实现输出可解释性。",
+      "evidence": [
+        {
+          "id": "P033",
+          "start": 678,
+          "end": 1032,
+          "sha256": "7f6939dc2ae7b917024749b4c58440b687cb559f47f615790b5f563f6b46c3bb"
+        }
+      ],
+      "targets": [
+        "xLSTM",
+        "Rasch",
+        "IRT"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "Q034",
+      "type": "number",
+      "question": "在针对国家 MOOC 平台 France Universite Numerique (FUN) 建立课程间交互 Weibull 生存模型的研究中，数据集包含多少名用户和多少条唯一注册事件？",
+      "gold": "378,000 名用户和 1,000,000 条唯一注册事件。",
+      "evidence": [
+        {
+          "id": "P034",
+          "start": 298,
+          "end": 437,
+          "sha256": "67e744d3c66656a143b737abfe6aca3b84f4514740f6e06789634890f97aebda"
+        }
+      ],
+      "targets": [],
+      "domain": "education"
+    },
+    {
+      "id": "Q035",
+      "type": "number",
+      "question": "在关于教育领域大语言模型（LLMs）实践与伦理挑战的系统范围综述中，作者纳入了多少篇 2017 年以来发表的同行评审论文，并总结出多少个自动化教育任务用例？",
+      "gold": "118 篇同行评审论文，53 个用例（归纳为 9 个主要类别）。",
+      "evidence": [
+        {
+          "id": "P035",
+          "start": 534,
+          "end": 1000,
+          "sha256": "6e797196cb7754927bd136ef2a259014b6d1ab5f8387357d149eb1d284a40f47"
+        }
+      ],
+      "targets": [
+        "118",
+        "53"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "Q036",
+      "type": "number",
+      "question": "在使用异构知识图谱和 Graph Convolutional Network (GCN) 比较同一课程线上与线下学生表现的研究中，作者对比了多少个校内班实例和多少个全线上 MOOC 班实例，模型预测准确率达到多少？",
+      "gold": "5 个校内班实例和 2 个全线上 MOOC 班实例，预测准确率为 70%–90%。",
+      "evidence": [
+        {
+          "id": "P036",
+          "start": 759,
+          "end": 1049,
+          "sha256": "42c4a603c0db146daeb91925a87140ffa39a512df591fba774952443db301bc9"
+        }
+      ],
+      "targets": [
+        "5",
+        "2",
+        "70",
+        "90"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "X025a",
+      "type": "pair",
+      "question": "比较分别针对 interactive online question pools 与同一课程线上/线下班级的两篇图神经网络学生表现预测研究：它们各自构建的异构图包含哪些节点/关系，以及使用或提出了什么图神经网络模型？",
+      "gold": "面向 interactive online question pools 的研究利用学生交互构建 student-interaction-question network，并提出适用于异构网络的新型 GNN 模型 R^2GCN；比较线上与线下课程的研究则分析由学生、课程视频、形成性测评及其交互构成的异构知识图谱，并使用 Graph Convolutional Network (GCN) 进行预测。",
+      "evidence": [
+        {
+          "id": "P029",
+          "start": 933,
+          "end": 1288,
+          "sha256": "2bf056a4a1b39a93d3b886aad5e159e9eea50d72016370fe60a9e577014d60b4"
+        },
+        {
+          "id": "P036",
+          "start": 424,
+          "end": 637,
+          "sha256": "f06b7b3c220475354b353af9395d806d4b76d585a809f40aaa53efb8804e3334"
+        }
+      ],
+      "targets": [
+        "R^2GCN",
+        "GCN"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "X025b",
+      "type": "pair",
+      "question": "联合关于 Deep Knowledge Tracing (DKT) 可解释性分析的研究与提出 DKT2 的研究，前者指出了 DKT 的哪三个关键缺陷，后者又采取了哪些架构与理论设计来改进？",
+      "gold": "前者指出三个关键缺陷：(1) 更像是学习单一“能力”模型而非逐一追踪各技能；(2) 循环性质会强化无关信息；(3) 未训练的循环网络可得到与训练后 DKT 相似的结果，说明循环关系未正确学习而只是高维稀疏向量空间投影的收益。后者提出基于 xLSTM 架构的 DKT2，使用 Rasch 模型增强输入表示，并结合 Item Response Theory (IRT) 分解熟悉与不熟悉的知识以实现输出可解释性。",
+      "evidence": [
+        {
+          "id": "P032",
+          "start": 863,
+          "end": 1399,
+          "sha256": "61afc04ee1ff311dade84565d7c6bba4a443c7de5255585d08e064540424b57b"
+        },
+        {
+          "id": "P033",
+          "start": 678,
+          "end": 1032,
+          "sha256": "7f6939dc2ae7b917024749b4c58440b687cb559f47f615790b5f563f6b46c3bb"
+        }
+      ],
+      "targets": [
+        "xLSTM",
+        "Rasch",
+        "IRT"
+      ],
+      "domain": "education"
+    },
+    {
+      "id": "N025a",
+      "type": "abstain",
+      "question": "在预测本科生 Turkish Language-I 课程期末成绩的 educational data mining 研究中，对比的随机森林、支持向量机、逻辑回归、朴素贝叶斯等机器学习算法里，哪一种算法取得了最高的分类准确率，其具体准确率数值是多少？",
+      "gold": "无法从摘要回答。P025 的摘要仅说明所提模型整体达到了 70–75% 的分类准确率并列出了参与比较的算法名称，但未给出各算法的单独准确率数值，也未指明哪种算法表现最好。",
+      "evidence": [],
+      "targets": [],
+      "domain": "education"
+    },
+    {
+      "id": "N025b",
+      "type": "abstain",
+      "question": "在提出 DKT2 知识追踪模型的研究中，实验使用了哪三个大规模数据集，以及 DKT2 在这些数据集上取得的 AUC 指标具体数值是多少？",
+      "gold": "无法从摘要回答。P033 的摘要仅提到在三个大规模数据集上进行了实验并持续优于 18 个基线模型，但未披露这三个数据集的具体名称，也未提供 AUC 等具体评估数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "education"
+    },
+    {
+      "id": "Q037",
+      "type": "number",
+      "question": "在采用分位数回归研究 FinTech、financial inclusion 与收入不平等关系的论文中，作者使用了多少个国家的面板数据以及哪三个年份的 Global Findex 调查数据？",
+      "gold": "140 个国家，2011、2014 和 2017 年三期 Global Findex 数据。",
+      "evidence": [
+        {
+          "id": "P037",
+          "start": 588,
+          "end": 791,
+          "sha256": "71d2e5d25be22daefc6a25fbf5fec5968f9cb987bc26ab65bbc46b091fbecd15"
+        }
+      ],
+      "targets": [
+        "140",
+        "2011",
+        "2014",
+        "2017"
+      ],
+      "domain": "finance",
+      "paraphrase": "有篇用分位数回归探讨金融科技、普惠金融服务和收入不平等之间关系的论文，作者想看不同不平等程度国家的差异，用的是跨国金融服务调查的多期面板数据。这项研究一共覆盖了多少个国家，具体用了哪三个年份的调查数据？"
+    },
+    {
+      "id": "Q038",
+      "type": "number",
+      "question": "在提出 dominant currency paradigm 的国际贸易研究中，控制全球商业周期后，美元对所有其他货币升值 1% 预计会使世界其他国家之间的总贸易量在一年内下降多少？",
+      "gold": "下降 0.6%。",
+      "evidence": [
+        {
+          "id": "P038",
+          "start": 847,
+          "end": 1076,
+          "sha256": "7c5d1c8a1f76dc6e53b3336435dd5b1eccc0161c11c9a49d16861bfe6374c618"
+        }
+      ],
+      "targets": [
+        "0.6"
+      ],
+      "domain": "finance",
+      "paraphrase": "有一篇国际贸易研究提出大多数跨境贸易都集中在用某一种主导货币定价，并用覆盖全球九成以上贸易的双边数据以及某南美国家的企业级进出口明细做了检验。按它的实证结果，在控制全球经济周期之后，如果美元相对其他所有货币升值百分之一，世界其他国家彼此之间的总贸易量一年内会下降多少？"
+    },
+    {
+      "id": "Q039",
+      "type": "number",
+      "question": "在采用深度神经网络联合建模收益与风险的 Neural Portfolio 策略研究中，2020 至 2024 年样本外回测得到的 RMSE、年化收益率和夏普比率分别是多少？",
+      "gold": "RMSE 为 0.0264，年化收益率为 36.4%，夏普比率为 0.91。",
+      "evidence": [
+        {
+          "id": "P039",
+          "start": 601,
+          "end": 1155,
+          "sha256": "0460b4ba1385d680f60284f5565c2199a60ab5f6c6092d819be70026698f1843"
+        }
+      ],
+      "targets": [
+        "0.0264",
+        "36.4%",
+        "0.91"
+      ],
+      "domain": "finance",
+      "paraphrase": "有篇做投资组合构建的研究不想像传统做法那样把收益预测和协方差估计拆开，而是用深度神经网络从金融时间序列里端到端同时学习动态预期收益和风险结构，并在十只美股大盘股上做了多年日频验证。在它报告的那段五年样本外回测里，预测模型的均方根误差、最终组合策略的年化收益率和夏普比率分别是多少？"
+    },
+    {
+      "id": "Q040",
+      "type": "fact",
+      "question": "在利用 DYNOTEARS 和 VARLiNGAM 得到的因果有向无环图（DAG）替换分层投资组合相关系数矩阵的研究中，图骨架（skeleton）和边方向（edge orientations）分别对组合表现有何影响，边方向贡献的来源是什么？",
+      "gold": "骨架在每个估计窗口下都会降低表现，边方向抵消了部分或全部损失，使总效应与零无差异；边方向的贡献源于 DAG 去除了共同市场因子，无需图结构构建的去因子协方差矩阵即可重现这一效果。",
+      "evidence": [
+        {
+          "id": "P040",
+          "start": 1318,
+          "end": 1624,
+          "sha256": "cd86e9ae1345b50123f0aef6dddd6977370c0d9dfc1cc929c0be8c416ca40cae"
+        }
+      ],
+      "targets": [],
+      "domain": "finance",
+      "paraphrase": "我记得有篇把因果发现算法学出来的有向无环图，拿去替代分层风险平价类投资组合里原本相关系数矩阵的研究，它专门把图拆成了只看哪些资产相连的结构部分，以及谁影响谁的方向部分。文章最后发现，这两部分分别对组合表现造成了什么影响，而方向部分之所以起作用，背后真正的原因又是什么？"
+    },
+    {
+      "id": "Q041",
+      "type": "fact",
+      "question": "在跨 Nasdaq-100、Nikkei 225 和 Euro Stoxx 50 进行分散化投资组合管理的深度强化学习框架研究中，作者使用了什么强化学习算法学习连续权重，并比较了哪两种时序编码器？",
+      "gold": "使用 Soft Actor-Critic 算法；比较了 LSTM 和 Transformer 两种时序编码器。",
+      "evidence": [
+        {
+          "id": "P041",
+          "start": 137,
+          "end": 704,
+          "sha256": "b493a04001f07ae3f7658f9a276811a5d0df3c45ec739eafa08fc0dc42f44490"
+        }
+      ],
+      "targets": [
+        "Soft Actor-Critic",
+        "LSTM",
+        "Transformer"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "Q042",
+      "type": "fact",
+      "question": "在重尾分布下对全局最小方差（GMV）组合协方差估计量进行决策感知评估的研究中，在什么情形下单个极端观测带来的决策成本为零？",
+      "gold": "当该极值观测使所有资产同幅变动时，或者当 GMV 组合在该观测上的收益率为零时，其决策成本为零。",
+      "evidence": [
+        {
+          "id": "P042",
+          "start": 378,
+          "end": 732,
+          "sha256": "c9f987be1a61e982dd58092f6e8d06bdfbcc8c71e41e0f184179f0eca1e5af0b"
+        }
+      ],
+      "targets": [],
+      "domain": "finance"
+    },
+    {
+      "id": "Q043",
+      "type": "number",
+      "question": "在提出 Lo-MacKinlay 方差比多变量谱推广（spectral generalisation of the variance ratio）与多记忆因子模型的研究中，跨通道贝塔反转检验在两个最大面板上拒绝共享载荷假设的 Bonferroni p 值是多少？",
+      "gold": "0.0004。",
+      "evidence": [
+        {
+          "id": "P043",
+          "start": 1496,
+          "end": 1722,
+          "sha256": "04e8f791a47d152745d97bef6227f761a5d32ce041b028a2334a82e85af4657e"
+        }
+      ],
+      "targets": [
+        "0.0004"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "Q044",
+      "type": "number",
+      "question": "在使用 Random Forest 模型预测阿根廷短期月度通胀的研究中，平行与官方汇率之差超过多少、以及阿根廷央行（BCRA）净国际储备低于多少时，汇率变量预测通胀的重要性或预测能力会上升？",
+      "gold": "汇率差超过 60%；BCRA 净国际储备低于 20 亿美元（USD 2 billion）。",
+      "evidence": [
+        {
+          "id": "P044",
+          "start": 599,
+          "end": 950,
+          "sha256": "963bbde9dadc0ce2c0231f6655dfc27f74ebb13c615dd7bbb4bd1032003fb21d"
+        }
+      ],
+      "targets": [
+        "60%",
+        "2"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "Q045",
+      "type": "number",
+      "question": "在利用 Kalshi 预测市场价格恢复通胀信念分布的研究中，在含变量-预测期固定效应的基准设定下，0.1 个百分点的正向滞后 Reuters Poll 意外会使月度通胀高于 0.3% 的概率提高约多少个百分点？",
+      "gold": "约 4.7 个百分点。",
+      "evidence": [
+        {
+          "id": "P045",
+          "start": 991,
+          "end": 1261,
+          "sha256": "942e0125070e18df103378f2fb449e5639def3a2e73267c6239bf578e2e65868"
+        }
+      ],
+      "targets": [
+        "4.7"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "Q046",
+      "type": "number",
+      "question": "韩国宏观经济数据库 KRED (Korea Research Economic Database) 总共包含多少条月度序列？作者在 2009:06--2025:12 的平衡面板上通过主成分分析提取的四个因子大约解释了总方差的多大比例？",
+      "gold": "共包含 125 条月度序列；四个因子大约解释了总方差的 30%。",
+      "evidence": [
+        {
+          "id": "P046",
+          "start": 185,
+          "end": 459,
+          "sha256": "5eaceddc86bc79377105fc4d7dbef7a99631890348ab2c0b33998998ef30f2ff"
+        }
+      ],
+      "targets": [
+        "125",
+        "30%"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "Q047",
+      "type": "fact",
+      "question": "在研究最小方差组合（minimum-variance portfolios）稀疏性与稳定性的论文中，当调优参数可以随时间变化时，使用 LASSO 生成稀疏性在降低投资组合换手率方面有何结论？",
+      "gold": "当涉及的调优参数随时间变化时，使用 LASSO 作为稀疏生成模型不足以降低投资组合换手率。",
+      "evidence": [
+        {
+          "id": "P047",
+          "start": 1038,
+          "end": 1212,
+          "sha256": "5e13e90f2f5fce126fe89103c0f4c08c20bc7ca02257ac3d7042d001e5e02032"
+        }
+      ],
+      "targets": [],
+      "domain": "finance"
+    },
+    {
+      "id": "Q048",
+      "type": "fact",
+      "question": "在面向私人投资者、禁止做空与杠杆的美国 ETF 简单投资组合（simple portfolios）研究中，在不做收益预测和做收益预测两种情况下，分别使用什么方法构建组合？",
+      "gold": "不做收益预测时，仅从风险出发采用风险平价、最小波动率等方法（基于用期望最大化拟合的统计因子模型）；做收益预测时，将 Markowitz 框架与动量信号和岭回归相结合。",
+      "evidence": [
+        {
+          "id": "P048",
+          "start": 1234,
+          "end": 1548,
+          "sha256": "6910ac27d8290ca46a6845872099b162e1ad80867b123ef1942731cfce637aca"
+        }
+      ],
+      "targets": [],
+      "domain": "finance"
+    },
+    {
+      "id": "X037a",
+      "type": "pair",
+      "question": "比较研究最小方差组合稀疏性与稳定性的论文和研究面向私人投资者美国 ETF simple portfolios 的论文：两者所采用的资产池构成与规模以及核心建模/约束手段有何不同？",
+      "gold": "前者使用两个 S&P 500 股票数据集（分别包含 319 家和 100 家公司），将协方差估计、稀疏模型与换手率约束相结合；后者采用规模较小的流动性美国 ETF 资产池（最少 3 只 ETF 即可取得稳定且不错的收益），以凸优化构建且按月计成本交易、禁止做空和杠杆。",
+      "evidence": [
+        {
+          "id": "P047",
+          "start": 443,
+          "end": 791,
+          "sha256": "8013f4b8e0b2b9a6c2e0962969fb8c21a1df4cbc79fdd3f0dea6a56a13be94d6"
+        },
+        {
+          "id": "P048",
+          "start": 600,
+          "end": 1065,
+          "sha256": "25656d4d93500946f0ae5b6628a5db987e5d8960b71269045e22a21950428142"
+        }
+      ],
+      "targets": [
+        "319",
+        "100",
+        "S&P 500"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "X037b",
+      "type": "pair",
+      "question": "对比联合建模收益与风险的 Neural Portfolio 研究和跨全球股指的深度强化学习组合管理研究：两者在核心深度学习方法以及回测市场/资产范围与时间跨度上有何不同？",
+      "gold": "Neural Portfolio 采用深度神经网络端到端联合学习动态预期收益与风险结构，回测基于 10 只美国大盘股的日度数据（2010–2024 年）；深度强化学习框架则使用 Soft Actor-Critic 算法在含交易成本、换手惩罚与分散约束的马尔可夫决策过程中学习连续权重，回测跨 Nasdaq-100、Nikkei 225 和 Euro Stoxx 50（2003–2026 年的 16 个样本外滚动折）。",
+      "evidence": [
+        {
+          "id": "P039",
+          "start": 216,
+          "end": 600,
+          "sha256": "fc393894bfed3c4a08bb8822b76a37ca57fa80f09d0b66e1cf35fb3a7be733a3"
+        },
+        {
+          "id": "P041",
+          "start": 137,
+          "end": 704,
+          "sha256": "b493a04001f07ae3f7658f9a276811a5d0df3c45ec739eafa08fc0dc42f44490"
+        }
+      ],
+      "targets": [
+        "Soft Actor-Critic",
+        "Nasdaq-100",
+        "Nikkei 225",
+        "Euro Stoxx 50"
+      ],
+      "domain": "finance"
+    },
+    {
+      "id": "N037a",
+      "type": "abstain",
+      "question": "在联合建模收益与风险的 Neural Portfolio 论文中，2020 至 2024 年样本外评估里，作为基准的等权组合（equal weight）和历史均值-方差组合（historical mean-variance）各自的年化收益率与夏普比率是多少？",
+      "gold": "无法从摘要回答。P039 的摘要仅给出了 Neural Portfolio 策略自身的年化收益率（36.4%）和夏普比率（0.91），并称其优于等权与历史均值-方差基准，但未报告这两个基准策略各自的年化收益率与夏普比率数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "finance"
+    },
+    {
+      "id": "N037b",
+      "type": "abstain",
+      "question": "在跨全球股指使用 Soft Actor-Critic 的深度强化学习组合管理框架论文中，奖励函数里设定的交易成本费率是多少个基点，策略在 Euro Stoxx 50 上取得的样本外夏普比率是多少？",
+      "gold": "无法从摘要回答。P041 的摘要虽说明在奖励函数中纳入了交易成本且在 Euro Stoxx 50 上观察到统计显著的异常收益，但未披露交易成本费率的具体基点数，也未给出策略在 Euro Stoxx 50 上的夏普比率数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "finance"
+    },
+    {
+      "id": "Q049",
+      "type": "number",
+      "question": "中国30米逐年土地覆盖数据集CLCD（China land cover dataset）在基于5463个目视解译样本的评估中，总体精度达到了多少？",
+      "gold": "79.31%。",
+      "evidence": [
+        {
+          "id": "P049",
+          "start": 1332,
+          "end": 1429,
+          "sha256": "a9af4b5ce5f67d5d973c78cecf0fdbd250b212f27704c9ff129c7443168a2454"
+        }
+      ],
+      "targets": [
+        "79.31"
+      ],
+      "domain": "climate",
+      "paraphrase": "那篇依托云端遥感计算平台和海量卫星影像，结合随机森林分类以及时空滤波和逻辑推理后处理，做出来的中国近三十年逐年高分辨率土地覆盖数据集，在拿一批人工目视解译样本做精度检验时，总体准确率达到了多少？"
+    },
+    {
+      "id": "Q050",
+      "type": "number",
+      "question": "ISMIP6南极冰盖（Antarctic ice sheet）多模式模拟研究中，在RCP 8.5情景强迫下，2015至2100年南极冰盖对海平面上升的贡献范围是多少？",
+      "gold": "−7.8至30.0厘米海平面当量（SLE）。",
+      "evidence": [
+        {
+          "id": "P050",
+          "start": 854,
+          "end": 1108,
+          "sha256": "21932a3c3b9778a6f33795775628e411c1b8b9c94ad9a3feef1b1a98fd376704"
+        }
+      ],
+      "targets": [
+        "7.8",
+        "30.0"
+      ],
+      "domain": "climate",
+      "paraphrase": "之前有项集合了十多个国际团队冰流模式模拟的合作研究，专门评估从二零一五年到本世纪末整个南极冰盖会怎么演变。在最强的温室气体高排放情景强迫下，模拟出来的南极冰盖对海平面上升的贡献大概落在哪个范围里？"
+    },
+    {
+      "id": "Q051",
+      "type": "number",
+      "question": "针对全球13,115个城市聚落1983至2016年极端高温暴露的研究中，在日最高湿球黑球温度阈值为30 °C时，总城市变暖相比仅由城市人口增长带来的暴露年增量提高了多少？",
+      "gold": "提高了52%。",
+      "evidence": [
+        {
+          "id": "P051",
+          "start": 1132,
+          "end": 1242,
+          "sha256": "57c9bfeb63b7730c9dc39eb2ae93c378e78619f8bca87b0c5d555048a4447c1c"
+        }
+      ],
+      "targets": [
+        "52"
+      ],
+      "domain": "climate",
+      "paraphrase": "有篇用全球精细气象与人口数据，统计了上万个城市三十多年里居民遭遇极端高温情况的研究。在日最高湿球黑球温度达到三十摄氏度这个阈值下，气候变化叠加城市热岛效应带来的总增温，相比单纯由城市人口增长引起的暴露年增量，又额外高出了百分之多少？"
+    },
+    {
+      "id": "Q052",
+      "type": "fact",
+      "question": "HadCRUT5全球地表温度数据集的第二个空间覆盖更完整的版本，采用了什么统计方法将温度异常估计扩展到有观测信息支持的区域？",
+      "gold": "基于高斯过程（Gaussian process）的统计方法。",
+      "evidence": [
+        {
+          "id": "P052",
+          "start": 845,
+          "end": 1096,
+          "sha256": "5a8cafdd0ba5971169ca07168e509ceee1475c7dc0322c71398215a8b52b541a"
+        }
+      ],
+      "targets": [],
+      "domain": "climate",
+      "paraphrase": "有套整合了海洋船只浮标海表测温和陆地气象站气温、回溯到十九世纪中叶的全球近地表温度异常网格数据集。它的更新版特意做了两个不同版本，其中空间覆盖范围更完整的那个版本，是用什么统计方法来把温度估计推展到有观测信息支持的空白区域的？"
+    },
+    {
+      "id": "Q053",
+      "type": "number",
+      "question": "在对293个欧洲城市地表温度（LST）的研究中，与连续城市建成区（continuous urban fabric）相比，中欧城市树木的地表温度平均低多少？",
+      "gold": "平均低8至12 K。",
+      "evidence": [
+        {
+          "id": "P053",
+          "start": 524,
+          "end": 682,
+          "sha256": "c77056ad857e3d4fac5898da026b64883c78a01b80eefce25055d9b4704da12f"
+        }
+      ],
+      "targets": [
+        "8",
+        "12"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "Q054",
+      "type": "fact",
+      "question": "在孟加拉国SPEI干旱预测评估研究中，哪个模型在SPEI-3、3个月提前期下取得了最高技能评分（0.439），却未能检测出119个干旱月中的任何一个？",
+      "gold": "XGBoost。",
+      "evidence": [
+        {
+          "id": "P054",
+          "start": 1139,
+          "end": 1291,
+          "sha256": "db34cf0515b2575bf66cf0c2ef81a58ff59688379204c48646c4300c65ddc9a0"
+        }
+      ],
+      "targets": [
+        "XGBoost"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "Q055",
+      "type": "fact",
+      "question": "在伊比利亚半岛（Iberian Peninsula）高分辨率干旱预估研究中，WRF区域气候模拟由哪两个全球气候模式（GCM）驱动？",
+      "gold": "CCSM4和MPI-ESM-LR。",
+      "evidence": [
+        {
+          "id": "P055",
+          "start": 159,
+          "end": 494,
+          "sha256": "2857c04ab9de73421c883ac6edd6ec7b9b6ee5b1b195f4bec53890ddbd6f6da2"
+        }
+      ],
+      "targets": [
+        "CCSM4",
+        "MPI-ESM-LR"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "Q056",
+      "type": "number",
+      "question": "在关于中尺度对流系统（MCS）降水结构对气候变暖响应的研究中，准全球变暖情景下对流核（convective core）区域的面积、平均降水率和平均最大降水率分别增加了多少？",
+      "gold": "分别增加了24%、37%和42%。",
+      "evidence": [
+        {
+          "id": "P056",
+          "start": 1294,
+          "end": 1501,
+          "sha256": "69ae6d904af75114ef35bfb10f1bcd71a666844747740ae1122d8d564dafc82a"
+        }
+      ],
+      "targets": [
+        "24",
+        "37",
+        "42"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "Q057",
+      "type": "fact",
+      "question": "GPC/m准全球逐日1度分辨率降水数据集在生成数据时使用了哪三种监督机器学习方法？",
+      "gold": "随机森林（random forest）、梯度提升决策树（gradient-boosted decision trees）和卷积神经网络（convolutional neural networks）。",
+      "evidence": [
+        {
+          "id": "P057",
+          "start": 592,
+          "end": 713,
+          "sha256": "11837716a945024b9295869455b69cac71dccfcf0217052e7584434ea05776ae"
+        }
+      ],
+      "targets": [],
+      "domain": "climate"
+    },
+    {
+      "id": "Q058",
+      "type": "fact",
+      "question": "在辐射-对流平衡（RCE）对流解析模拟研究中，作者采用什么方式降低近地面相对湿度（RH），同时通过升高地表温度来固定自由对流层温度？",
+      "gold": "通过增加地表蒸发阻力（surface evaporative resistance）。",
+      "evidence": [
+        {
+          "id": "P058",
+          "start": 623,
+          "end": 779,
+          "sha256": "9ba2c317d12837e3feda113b750ce9cf43006257719c8afd320c2fa9f1c61fb9"
+        }
+      ],
+      "targets": [],
+      "domain": "climate"
+    },
+    {
+      "id": "Q059",
+      "type": "number",
+      "question": "在加那利寒流上升流系统（Canary Current upwelling system）次区域海洋预报研究中，基于图神经网络的深度学习模型在Cape Ghir、Cape Bojador和Cape Blanc等关键区域的5天预报中，相对GLORYS再分析误差最多降低了多少？",
+      "gold": "最多降低了76%。",
+      "evidence": [
+        {
+          "id": "P059",
+          "start": 1412,
+          "end": 1713,
+          "sha256": "19983e0158a9d2414f16e7974fa03fef6acebcf931c3293ad31140b95393e284"
+        }
+      ],
+      "targets": [
+        "76"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "Q060",
+      "type": "number",
+      "question": "在利用WRF模型模拟2016年印度季风（Indian monsoon）并计算对流时间尺度的研究中，季风爆发时对流时间尺度按倍数计算降低了多少倍？",
+      "gold": "降低了2倍（reduced by a factor of 2）。",
+      "evidence": [
+        {
+          "id": "P060",
+          "start": 951,
+          "end": 1127,
+          "sha256": "9fcffb0533a090c5807ca9ac252a2a6af93a48db12e629d601d9968cf9326dc8"
+        }
+      ],
+      "targets": [
+        "2"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "X049a",
+      "type": "pair",
+      "question": "比较孟加拉国干旱预测评估研究与伊比利亚半岛（Iberian Peninsula）干旱特征预估研究：两者共同使用的干旱指数及其共同涉及的时间尺度分别是什么？孟加拉国研究多出了哪一个时间尺度，而伊比利亚半岛研究多出了哪一种干旱指数？",
+      "gold": "两者共同使用SPEI干旱指数，共同涉及3个月和12个月时间尺度；孟加拉国研究多出6个月时间尺度（SPEI-6），伊比利亚半岛研究多出SPI（标准化降水指数）。",
+      "evidence": [
+        {
+          "id": "P054",
+          "start": 509,
+          "end": 720,
+          "sha256": "cd3e5936c359b0543ccc9859ef96f9e56859e7fe429027de84d1082490a3683e"
+        },
+        {
+          "id": "P055",
+          "start": 495,
+          "end": 739,
+          "sha256": "8dbd5ef3c37f8880a10a75cd5047f8cd365b5f2a3f9a9a6d2bfc005e1a5027a4"
+        }
+      ],
+      "targets": [
+        "SPEI",
+        "SPI",
+        "3",
+        "6",
+        "12"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "X049b",
+      "type": "pair",
+      "question": "对比伊比利亚半岛（Iberian Peninsula）干旱特征预估研究与印度季风（Indian monsoon）对流时间尺度研究：两者共同使用了哪一种大气模拟模型，分别将其应用于哪些研究时段？",
+      "gold": "两者共同使用了WRF（Weather Research and Forecasting）模型；伊比利亚半岛研究将其用于2021-2050年（近期未来）和2071-2100年（远期未来），印度季风研究将其用于2016年印度季风模拟。",
+      "evidence": [
+        {
+          "id": "P055",
+          "start": 159,
+          "end": 494,
+          "sha256": "2857c04ab9de73421c883ac6edd6ec7b9b6ee5b1b195f4bec53890ddbd6f6da2"
+        },
+        {
+          "id": "P060",
+          "start": 951,
+          "end": 1127,
+          "sha256": "9fcffb0533a090c5807ca9ac252a2a6af93a48db12e629d601d9968cf9326dc8"
+        }
+      ],
+      "targets": [
+        "WRF",
+        "2021",
+        "2100",
+        "2016"
+      ],
+      "domain": "climate"
+    },
+    {
+      "id": "N049a",
+      "type": "abstain",
+      "question": "在HadCRUT5全球地表温度数据集研究中，1850至2018年间全球平均近地表温度累计上升了多少摄氏度？",
+      "gold": "无法根据摘要回答。HadCRUT5摘要仅定性说明修订后的输入数据与统计分析得出整个记录期全球平均变暖幅度更大，但未给出1850至2018年全球平均升温的具体摄氏度数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "climate"
+    },
+    {
+      "id": "N049b",
+      "type": "abstain",
+      "question": "在GPC/m准全球逐日降水数据集的初步评估中，随机森林、梯度提升决策树和卷积神经网络三种方法在测试集上的RMSE或相关系数分别是多少？",
+      "gold": "无法根据摘要回答。GPC/m摘要仅提及数据集经过了部分评估并需要更多不同视角的评估，但未给出三种机器学习方法在测试集上的RMSE、相关系数等任何定量评估指标。",
+      "evidence": [],
+      "targets": [],
+      "domain": "climate"
+    },
+    {
+      "id": "Q061",
+      "type": "number",
+      "question": "在SPHERE红外系外行星巡天项目（SHINE）基于150颗恒星子样本的参数模型分析中，BA、FGK和M型恒星拥有至少一颗亚恒星伴星的频率分别是多少？",
+      "gold": "BA型为23.0−9.7+13.5%，FGK型为5.8−2.8+4.7%，M型为12.6−7.1+12.9%。",
+      "evidence": [
+        {
+          "id": "P061",
+          "start": 1174,
+          "end": 1371,
+          "sha256": "00591f887b263dfb9b13cd7e4ce07c788ba6b9ff4fe16e80d07fff0df99417d6"
+        }
+      ],
+      "targets": [
+        "23.0",
+        "5.8",
+        "12.6"
+      ],
+      "domain": "astronomy",
+      "paraphrase": "我记得有个用大型地面望远镜红外直接成像巡天项目来统计年轻巨行星族群的初步研究，他们挑了一批覆盖各种光谱类型的恒星子样本，并结合参数模型去估算伴星出现率。按照这个参数模型的结果，高温早型恒星、类太阳中等温度恒星和低温红矮星这三类系统里，拥有至少一颗亚恒星伴星的比例分别是多少？"
+    },
+    {
+      "id": "Q062",
+      "type": "number",
+      "question": "在疏散星团Ruprecht 147与同龄星团NGC 6819的联合样本中，慢速自转序列的自转周期大约是多少天？",
+      "gold": "22 ± 2天。",
+      "evidence": [
+        {
+          "id": "P062",
+          "start": 891,
+          "end": 1023,
+          "sha256": "74c7b61251d93f4f077a1888e8254469bbdde7ccb7e474305ee17ffef95152e7"
+        }
+      ],
+      "targets": [
+        "22",
+        "2"
+      ],
+      "domain": "astronomy",
+      "paraphrase": "有篇结合太空和地面观测数据研究两个年龄大约二十五亿年、年纪相近的疏散星团恒星自转情况的论文，专门想弄清自转停滞的矮星什么时候会重新开始减速。把这两个星团的数据合在一起看，那条相对平坦的慢速自转序列，自转周期大概是多少天？"
+    },
+    {
+      "id": "Q063",
+      "type": "number",
+      "question": "在TOI-178多行星系统的观测研究中，除最内侧行星外，其余行星构成了什么比例的拉普拉斯共振链（Laplace resonances）？",
+      "gold": "2:4:6:9:12共振链。",
+      "evidence": [
+        {
+          "id": "P063",
+          "start": 948,
+          "end": 1205,
+          "sha256": "20b3213b75bb2762376e8c4db1faae52630e444941faae39419f7a5e2f7ae45e"
+        }
+      ],
+      "targets": [
+        "2:4:6:9:12"
+      ],
+      "domain": "astronomy",
+      "paraphrase": "以前看过一篇联合多台空间和地面望远镜解密某个六行星凌星系统轨道结构的研究，它发现这几颗行星尺寸介于超级地球和迷你海王星之间，而且相邻行星密度变化一点也不单调。除了最靠里那一颗之外，外面那几颗行星构成了一个什么比例的轨道共振链？"
+    },
+    {
+      "id": "Q064",
+      "type": "fact",
+      "question": "在“Beyond the exoplanet mass-radius relation”研究中，作者使用随机森林算法（代码Bem）预测系外行星半径时，指出哪两个行星属性是约束半径的关键相关性特征？",
+      "gold": "系外行星的质量（mass）和平衡温度（equilibrium temperature）。",
+      "evidence": [
+        {
+          "id": "P064",
+          "start": 1702,
+          "end": 1876,
+          "sha256": "1982f1b958877b1ad09605d785ed6388f51e12f76417b8900bcad0efd4c4956c"
+        }
+      ],
+      "targets": [],
+      "domain": "astronomy",
+      "paraphrase": "有篇想跳出按行星类型划分公式的局限、只靠光谱里能观测到的指标去推算系外行星半径的研究，作者拿已确认的系外行星和太阳系行星数据训练了随机森林模型。按照他们的结果，最终是哪两个行星属性最能约束并决定行星半径？"
+    },
+    {
+      "id": "Q065",
+      "type": "number",
+      "question": "基于Kepler和K2低质量矮星近距小行星样本的半径谷（radius valley）研究中，岩石行星与非岩石行星的相对发生率在mid-K矮星与mid-M矮星周围分别是多少？",
+      "gold": "从mid-K矮星周围的0.5 ± 0.1增加到mid-M矮星周围的8.5 ± 4.6。",
+      "evidence": [
+        {
+          "id": "P065",
+          "start": 667,
+          "end": 834,
+          "sha256": "a612a60e4174649b960ab95af8136abe2b73b934871a3fd7f9d82f959540acb1"
+        }
+      ],
+      "targets": [
+        "0.5",
+        "8.5"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q066",
+      "type": "number",
+      "question": "欧空局PLATO任务的有效载荷仪器由多少台相机组成？每台相机的口径是多少？",
+      "gold": "由26台相机组成，每台口径为12厘米（12 cm）。",
+      "evidence": [
+        {
+          "id": "P066",
+          "start": 1123,
+          "end": 1193,
+          "sha256": "20650bd434633c2c43ab4dab0b97f118bde713501fbf3c935700a4d989e63403"
+        }
+      ],
+      "targets": [
+        "26",
+        "12"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q067",
+      "type": "number",
+      "question": "在利用Gaia EDR3与Hipparcos数据搜索伴星的研究中，综合PMa、CPM和RUWE（> 1.4）三项指标后，Hipparcos星表中至少表现出一种双星信号（binarity）的恒星占比是多少？",
+      "gold": "43%（50,720颗）。",
+      "evidence": [
+        {
+          "id": "P067",
+          "start": 1466,
+          "end": 1653,
+          "sha256": "e94ca407a4d3cf090383471d34569f54bd54dca4b30833e3ef28cf3e3454a236"
+        }
+      ],
+      "targets": [
+        "43"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q068",
+      "type": "fact",
+      "question": "Gaia DR3全天1240万个变源分类研究使用了哪两种监督机器学习算法？为什么近250万个星系被单独发布在galaxy_candidates表中？",
+      "gold": "使用了XGBoost（eXtreme Gradient Boosting）和随机森林（Random Forest）。星系被单独发布是因为它们作为延展天体被Gaia检测到的是“人工变光”（artificial variability），因此与真实变源分类表（vari_classifier_result）区分开。",
+      "evidence": [
+        {
+          "id": "P068",
+          "start": 493,
+          "end": 1437,
+          "sha256": "90364277d9ce43703e1f9f4b5797c4592b5ecc0a835642f6d385c2e0747e0f3b"
+        }
+      ],
+      "targets": [],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q069",
+      "type": "fact",
+      "question": "CHEOPS系外行星特征探测卫星采用什么轨道以及多大高度？该轨道设计有什么主要优势？",
+      "gold": "采用高度700公里的晨昏太阳同步轨道（sun-synchronous dusk-dawn orbit），可使太阳始终位于航天器背面，从而最大限度减少地球杂散光。",
+      "evidence": [
+        {
+          "id": "P069",
+          "start": 2284,
+          "end": 2442,
+          "sha256": "fed3d648b3f1e931111092642664b1d315ac0641c15518c4e71a9952b1a07e4b"
+        }
+      ],
+      "targets": [
+        "700"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q070",
+      "type": "number",
+      "question": "在核驱动质量损失（core-powered mass-loss）机制研究中，亚海王星（sub-Neptunes）的半径随宿主恒星金属丰度（Z*）和年龄（τ*）变化的对数斜率分别是多少？",
+      "gold": "随金属丰度变化的斜率约为0.1（dlog Rp/dlog Z* ≃ 0.1），随年龄变化的斜率约为−0.1（dlog Rp/dlog τ* ≃ −0.1）。",
+      "evidence": [
+        {
+          "id": "P070",
+          "start": 1368,
+          "end": 1623,
+          "sha256": "7bb724b666ca4daf7dcdd46f92d3f42eacf042c21681a84d020cf4d60302c1bb"
+        }
+      ],
+      "targets": [
+        "0.1"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q071",
+      "type": "fact",
+      "question": "在针对质量不超过120地球质量凌星系外行星的经验质量-半径（M-R）关系研究中，作者使用哪一条成分线来区分岩石型和富含挥发物型两类行星族群？",
+      "gold": "纯水成分线（composition line of pure water）。",
+      "evidence": [
+        {
+          "id": "P071",
+          "start": 790,
+          "end": 1053,
+          "sha256": "4712313b7da10d1d692641e8e9f3c8370129b54e1c167d42a9134d5e6ffd6fed"
+        }
+      ],
+      "targets": [],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q072",
+      "type": "number",
+      "question": "ULTRASAT紫外瞬变天文卫星计划在近紫外波段（NUV）实现多大的视场？其可探索的河外瞬变源发现体积比GALEX大多少倍？",
+      "gold": "视场为204平方度（204 deg2），可探索的河外瞬变源发现体积比GALEX大300倍以上（>300 times）。",
+      "evidence": [
+        {
+          "id": "P072",
+          "start": 117,
+          "end": 789,
+          "sha256": "61c1821a05e987d7bf55dbce78b1e73bbe78f3918d06562c7bcf79ca26648b22"
+        }
+      ],
+      "targets": [
+        "204",
+        "300"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "X061a",
+      "type": "pair",
+      "question": "对比欧空局PLATO与CHEOPS两项系外行星探测任务：两者的设计在轨任务时长分别是多少？在光学配置上，PLATO的相机数量与单台口径、CHEOPS的主镜口径分别是多少？",
+      "gold": "PLATO计划在轨运行至少4年，光学配置为26台口径12厘米的相机；CHEOPS预计在轨运行3.5年，采用口径33.5厘米的Ritchey-Chrétien望远镜。",
+      "evidence": [
+        {
+          "id": "P066",
+          "start": 1123,
+          "end": 1284,
+          "sha256": "f0e964aff3cfec7273838c93af9aa107fa9d35e3f7642ac70a34bd8f447496be"
+        },
+        {
+          "id": "P069",
+          "start": 1943,
+          "end": 2545,
+          "sha256": "35060ff88e11dcdb79564446ad9dff70ac3a31973b89895b2f6a64586498f133"
+        }
+      ],
+      "targets": [
+        "26",
+        "12",
+        "33.5",
+        "3.5"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "X061b",
+      "type": "pair",
+      "question": "对比基于Kepler和K2低质量矮星的半径谷（radius valley）观测研究与核驱动质量损失（core-powered mass-loss）模型研究：两者在半径谷位置随宿主恒星质量的变化方向上是否一致？观测研究给出的半径谷中心位置及理论模型给出的斜率dlog Rp/dlog M*分别是多少？",
+      "gold": "方向一致：观测研究发现随恒星质量减小，半径谷中心向更小行星尺寸移动（中心位于1.54 ± 0.16个地球半径）；核驱动质量损失模型则给出在更大质量恒星周围半径谷向更大行星尺寸移动，斜率dlog Rp/dlog M* ≃ 0.35。",
+      "evidence": [
+        {
+          "id": "P065",
+          "start": 835,
+          "end": 1066,
+          "sha256": "e08880eaec55f8a53eb05506086c04704e53f8bd78b719edcf478d54ee9f4d15"
+        },
+        {
+          "id": "P070",
+          "start": 357,
+          "end": 629,
+          "sha256": "fc264007cc18576e9781d0e8acf32b87b04f52ad0abd971f4578772f9a25de96"
+        }
+      ],
+      "targets": [
+        "1.54",
+        "0.35"
+      ],
+      "domain": "astronomy"
+    },
+    {
+      "id": "N061a",
+      "type": "abstain",
+      "question": "在关于TOI-178六行星拉普拉斯共振系统的研究中，宿主恒星TOI-178的质量（以太阳质量计）和有效温度分别是多少？",
+      "gold": "无法根据摘要回答。TOI-178研究摘要仅给出了星等亮度（H、J、V波段）、六颗行星的轨道周期、半径范围以及行星c与d的密度对比，但未给出宿主恒星的质量和有效温度。",
+      "evidence": [],
+      "targets": [],
+      "domain": "astronomy"
+    },
+    {
+      "id": "N061b",
+      "type": "abstain",
+      "question": "ULTRASAT紫外瞬变天文卫星计划搭载的望远镜主镜口径是多少厘米，其设计的在轨任务寿命为多少年？",
+      "gold": "无法根据摘要回答。ULTRASAT摘要给出了发射时间（2027年）、地球静止轨道、视场（204平方度）、近紫外波段（230–290 nm）及灵敏度等参数，但未给出望远镜主镜口径和设计在轨任务寿命。",
+      "evidence": [],
+      "targets": [],
+      "domain": "astronomy"
+    },
+    {
+      "id": "Q073",
+      "type": "fact",
+      "question": "关于建筑平面图检索的概念综述“From Structural Distances to Metric Learning”基于2021年以来的15项研究，划分了哪四类方法？",
+      "gold": "结构距离、工程化相似度、基于重构的学习和度量学习。",
+      "evidence": [
+        {
+          "id": "P073",
+          "start": 514,
+          "end": 695,
+          "sha256": "da4f27729c27ae0b26907f003c4027db35eef6eb43f1def5bd675cb327d7f02e"
+        }
+      ],
+      "targets": [],
+      "domain": "architecture",
+      "paraphrase": "有一篇偏概念梳理的综述专门回顾近几年建筑户型平面图怎么比对像不像、怎么帮设计师检索参考案例，作者发现大家大多还是用几何指标做监督而不是建筑师的审美判断。这篇综述一共把近年来相关研究归成了哪四类方法？"
+    },
+    {
+      "id": "Q074",
+      "type": "number",
+      "question": "在 SlugTrails 大型室内建筑平面图定位基准上，F3Loc 经过微调后在单帧定位和序列定位任务上分别从多少提升到多少？",
+      "gold": "单帧定位从 0.0 提升到 0.141，序列定位从 0.03 提升到 0.66。",
+      "evidence": [
+        {
+          "id": "P074",
+          "start": 1147,
+          "end": 1374,
+          "sha256": "647fca849d21d7d68ac84294e9300cb20e9645c3f234088a14d252f457b0e740"
+        }
+      ],
+      "targets": [
+        "0.0",
+        "0.141",
+        "0.03",
+        "0.66"
+      ],
+      "domain": "architecture",
+      "paraphrase": "之前看到一个专门针对大型公共建筑做的第一视角室内平面图定位评测基准，是用头戴智能眼镜在几栋校园建筑的多个楼层里录制的轨迹数据。文章发现现成官方权重在上面表现接近零，但微调之后效果明显变好；它举例提到的那个可微调定位方法，在这个基准上微调前后，单帧定位和连续序列定位的指标分别是从多少升到了多少？"
+    },
+    {
+      "id": "Q075",
+      "type": "number",
+      "question": "在 Smart Buildings Challenge 相关的未见建筑 HVAC 控制研究（Online Identification Can Replace a Floor-Plan Prior）中，控制器在验证集、压力集和仅评分一次的留出集上的得分分别是起始套件 PID 基线的多少倍？",
+      "gold": "验证集为 0.145 倍，压力集为 0.159 倍，留出集为 0.095 倍。",
+      "evidence": [
+        {
+          "id": "P075",
+          "start": 564,
+          "end": 823,
+          "sha256": "dc0e8b59d10555c81f992187264e576d93de3dbf7bbdcfca4f1e74980e48b7bd"
+        }
+      ],
+      "targets": [
+        "0.145",
+        "0.159",
+        "0.095"
+      ],
+      "domain": "architecture",
+      "paraphrase": "有篇参加建筑节能挑战赛的暖通空调控制研究，要求同一套策略直接去控制从未见过的办公楼和天气，只给楼宇元数据和传感器读数。作者给每个区域建了一阶灰箱模型，用图纸参数做初始值并在线递归最小二乘更新。它在自己生成的验证集、真实年份天气的压力集，还有所有版本定稿后只评一次分的留出集上，得分分别是入门基础反馈控制器基线的多少倍？"
+    },
+    {
+      "id": "Q076",
+      "type": "number",
+      "question": "针对多变风量（Multi-VAV）开放式办公室的深度强化学习 HVAC 能耗优化方法，相比真实建筑既有 HVAC 排程基线实现了多少节能率，且工作时间内的温度违规率控制在多少以下？",
+      "gold": "节能 37%，工作时间内期望温度范围的违规率低于 1%。",
+      "evidence": [
+        {
+          "id": "P076",
+          "start": 699,
+          "end": 860,
+          "sha256": "6cf4ec0f48a2547023f2207d9a189bc049a0799cb1226f88e0a5a89a6c77dc84"
+        }
+      ],
+      "targets": [
+        "37%",
+        "1%"
+      ],
+      "domain": "architecture",
+      "paraphrase": "记得有篇用结构简单、多输入多输出的深度强化学习模型，去给配有多组变风量空调的开放式办公空间做节能优化的研究，还特意加了平滑控制来减少设备频繁启停。跟一栋真实办公楼原有的空调运行排程比起来，这套方法一共省下了百分之多少的能耗，又把工作时间里温度超出目标范围的违规率压到了多少以下？"
+    },
+    {
+      "id": "Q077",
+      "type": "number",
+      "question": "在基于 Brisbane 办公楼和 Modelica FMU 的四个 DRL 空调监督控制案例中，带冷水蓄冷罐（chilled water storage tank）时，SAC 智能体相比基准实现了多少节能变化，相当于完美预知调度节能量的约多少？",
+      "gold": "能耗降低 7.8%（-7.8%），但仅达到完美预知调度节能量的约 45%。",
+      "evidence": [
+        {
+          "id": "P077",
+          "start": 1333,
+          "end": 1596,
+          "sha256": "ba3ea2286c4e6d1336f32e7546b3bd60552c2bf02038256bb38d1d46ad85630f"
+        }
+      ],
+      "targets": [
+        "7.8%",
+        "45%"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q078",
+      "type": "number",
+      "question": "研究冬季热舒适度时间变异性的论文“Are You Comfortable Now”发现，随时间变化的室外温度最高能将热舒适模型的预测性能提升多少？",
+      "gold": "最高提升 30%。",
+      "evidence": [
+        {
+          "id": "P078",
+          "start": 1145,
+          "end": 1296,
+          "sha256": "28d05d5fd0451d691cd92e898084ce632ca0c3f2e765493399464df73dfe1089"
+        }
+      ],
+      "targets": [
+        "30%"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q079",
+      "type": "fact",
+      "question": "面向小学教室热舒适预测的多任务学习模型 DeepComfort（论文“Multi-task Learning for Concurrent Prediction of Thermal Comfort, Sensation, and Preference”）通过单个模型同时预测哪三个指标？",
+      "gold": "热感觉（TSV）、热偏好（TPV）和热舒适（TCV）。",
+      "evidence": [
+        {
+          "id": "P079",
+          "start": 1367,
+          "end": 1479,
+          "sha256": "9d7be1288423689f8a6d6c94f737ae5b83325d186f7fc7426aec2349b4940bcc"
+        }
+      ],
+      "targets": [
+        "TSV",
+        "TPV",
+        "TCV"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q080",
+      "type": "fact",
+      "question": "基于强化学习的建筑热舒适控制框架 DeepComfort（Energy-Efficient Thermal Comfort Control in Buildings Via Reinforcement Learning）分别用什么方法预测热舒适度和学习最优控制策略？",
+      "gold": "使用深度前馈神经网络（FNN）预测热舒适度，使用深度确定性策略梯度（DDPG）学习最优热舒适控制策略。",
+      "evidence": [
+        {
+          "id": "P080",
+          "start": 919,
+          "end": 1170,
+          "sha256": "8a53bfc1af1e18deccc352d0b1a484497ecaf0bab6fd77d8f4364e89c11ed8f4"
+        }
+      ],
+      "targets": [
+        "FNN",
+        "DDPG"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q081",
+      "type": "number",
+      "question": "采用主动学习（Active Learning）增强个性化热舒适模型的 occupant-centric controls（OCC）框架，在 EnergyPlus 仿真中相比传统 OCC 减少了多少标注工作量，同时带来了多少额外节能提升？",
+      "gold": "整体标注工作量减少 31.0%，同时节能率略微提高 1.3%。",
+      "evidence": [
+        {
+          "id": "P081",
+          "start": 1078,
+          "end": 1339,
+          "sha256": "0733944bf84b132fd2a04d15dccd5c3afaf221fcd8f26ae32e0ea73559909142"
+        }
+      ],
+      "targets": [
+        "31.0%",
+        "1.3%"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q082",
+      "type": "number",
+      "question": "在“Building Matters”关于自然通风（NV）小学建筑冬季热舒适预测的研究中，空间变异性导致预测准确率的变化幅度最高达到多少？",
+      "gold": "高达 71%。",
+      "evidence": [
+        {
+          "id": "P082",
+          "start": 1194,
+          "end": 1324,
+          "sha256": "89dabe9be05cc591f03c3dab7b168c8ec79c41108fd094ffcfcfe1471d957f8b"
+        }
+      ],
+      "targets": [
+        "71%"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q083",
+      "type": "number",
+      "question": "在对2023年至2026年3月共66篇 LLM 用于 HVAC 运维的系统综述中，被归类为 ready-now、near-term 和 research-only 的研究分别有多少篇？",
+      "gold": "ready-now 为 0 篇，near-term 为 3 篇，research-only 为 63 篇。",
+      "evidence": [
+        {
+          "id": "P083",
+          "start": 824,
+          "end": 926,
+          "sha256": "2d322ddd90b04074038f84cad06968cc4f5d43014353dbb797be0fe5c2689861"
+        }
+      ],
+      "targets": [
+        "0",
+        "3",
+        "63"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q084",
+      "type": "fact",
+      "question": "在“HVAC Energy Cost Optimization for a Multi-zone Building via a Decentralized Approach”论文中，作者提出的去中心化方法基于哪种算法，并在性能评估中与哪两种基线进行了对比？",
+      "gold": "基于加速分布式增广拉格朗日法（ADAL）开发，并与集中式方法及分布式令牌调度策略（DTBSS）进行了对比。",
+      "evidence": [
+        {
+          "id": "P084",
+          "start": 640,
+          "end": 1250,
+          "sha256": "89585332ffbe9b1847904c5c94ebcdf26084c957ed2faf4d5c414aed29f1a33a"
+        }
+      ],
+      "targets": [
+        "ADAL",
+        "DTBSS"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "X073a",
+      "type": "pair",
+      "question": "同样采用深度强化学习进行 HVAC 控制，Multi-VAV 开放式办公楼研究（以现有排程为基线）与 Brisbane 办公楼 Modelica/FMU 案例研究在带冷水蓄冷罐场景及预冷场景下分别报告了怎样的能耗变化？",
+      "gold": "Multi-VAV 开放式办公楼研究实现 37% 节能；而 Modelica/FMU 案例研究中，带冷水蓄冷罐时 SAC 智能体能耗变化为 -7.8%，预冷场景下 SAC 为 -5.6% 且不如人工调优规则的 -12.0%。",
+      "evidence": [
+        {
+          "id": "P076",
+          "start": 699,
+          "end": 860,
+          "sha256": "6cf4ec0f48a2547023f2207d9a189bc049a0799cb1226f88e0a5a89a6c77dc84"
+        },
+        {
+          "id": "P077",
+          "start": 1333,
+          "end": 1686,
+          "sha256": "9126f9fe75438efc09560cf397ccc5d7e83e05bd730fc35bedffdd634973fb86"
+        }
+      ],
+      "targets": [
+        "37%",
+        "7.8%",
+        "5.6%",
+        "12.0%"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "X073b",
+      "type": "pair",
+      "question": "在同样采集了5所小学512名学生数据的冬季热舒适研究中，“Are You Comfortable Now”（时间变异性）和“Building Matters”（空间变异性）分别报告了多大的预测准确率变化幅度？",
+      "gold": "“Are You Comfortable Now”报告的时间变异性下预测准确率变化最高达 80%；“Building Matters”报告的空间变异性下预测准确率变化最高达 71%。",
+      "evidence": [
+        {
+          "id": "P078",
+          "start": 1072,
+          "end": 1144,
+          "sha256": "07490b9b39ae6f5a9e5c6656ea994f277b8ad5b72a700478ecf112d5813a34df"
+        },
+        {
+          "id": "P082",
+          "start": 1194,
+          "end": 1324,
+          "sha256": "89dabe9be05cc591f03c3dab7b168c8ec79c41108fd094ffcfcfe1471d957f8b"
+        }
+      ],
+      "targets": [
+        "80%",
+        "71%"
+      ],
+      "domain": "architecture"
+    },
+    {
+      "id": "N073a",
+      "type": "abstain",
+      "question": "在 SlugTrails 基准测试的跨数据集泛化实验中，UnLoc 在 LaMAR 数据集上微调前的单帧 R@1m30° 指标具体是多少？",
+      "gold": "摘要未给出该数值。P074 的摘要仅报告了 UnLoc 在 LaMAR 上序列定位 R@1m 从 0.063 提升到 0.127，未给出 UnLoc 在 LaMAR 上的单帧 R@1m30° 数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "architecture"
+    },
+    {
+      "id": "N073b",
+      "type": "abstain",
+      "question": "在对66篇 LLM 用于 HVAC 运维研究的系统综述中，那4篇达到试点级别（pilot-level）证据的研究分别采用了哪些开源系统名称及其 GitHub 链接？",
+      "gold": "摘要未给出该信息。P083 的摘要仅提到有4篇研究达到试点级别（pilot-level）证据，未列出具体系统名称或 GitHub 链接。",
+      "evidence": [],
+      "targets": [],
+      "domain": "architecture"
+    },
+    {
+      "id": "Q085",
+      "type": "number",
+      "question": "在包含500个 SKU 和8个规划周期的数据集上，Quantum Similarity-Driven QUBO 框架在 Quanfluence 的 Coherent Ising Machine (CIM) 上求得的方案包含多少个不同 SKU，总利润是多少？",
+      "gold": "包含 288 个不同 SKU，总利润为 1275 万美元（12.75 million dollars）。",
+      "evidence": [
+        {
+          "id": "P085",
+          "start": 1040,
+          "end": 1362,
+          "sha256": "d2c8b6485612c3db36ceaaa85e78cab8b704b93afb96230111c9a1c578445586"
+        }
+      ],
+      "targets": [
+        "288",
+        "12.75"
+      ],
+      "domain": "retail",
+      "paraphrase": "有篇做多周期供应链商品分配组合优化的论文，提出把量子相似性核、精确的逐周期容量约束编码和二次无约束二值优化结合起来，再放到一台时分复用相干伊辛机上和模拟量子退火及经典算法比拼。在那个涵盖几百种商品和多个规划周期的测试集上，这台相干伊辛机算出来的可行方案一共包含多少种不同的商品，总利润是多少？"
+    },
+    {
+      "id": "Q086",
+      "type": "number",
+      "question": "在 FreshRetailNet-50K 数据集上的两阶段需求建模（先恢复缺货期间的潜在需求，再训练预测模型）使预测准确率提升了多少，并将系统性需求低估从多少降到接近零？",
+      "gold": "预测准确率提升 2.73%，系统性需求低估从 7.37% 降至接近零。",
+      "evidence": [
+        {
+          "id": "P086",
+          "start": 1157,
+          "end": 1336,
+          "sha256": "e7d4cd6f442ed6ba1e4b3f18e5aeb9c65ebc2f3e3129646b6fdf7e3a025a64a7"
+        }
+      ],
+      "targets": [
+        "2.73%",
+        "7.37%"
+      ],
+      "domain": "retail",
+      "paraphrase": "之前看到一个专门解决生鲜零售缺货导致销售数据被截断问题的大规模公开数据集，里面记录了细到小时级别的库存状态和缺货标注。作者演示了一种两阶段做法，先还原缺货时没观测到的潜在需求，再拿来训练预测模型。实验下来，这种方法让预测准确率提高了多少，又把原本的系统性需求低估偏差从多少压到了接近零？"
+    },
+    {
+      "id": "Q087",
+      "type": "number",
+      "question": "在“Product age based demand forecast model for fashion retail”中，该基于产品生命周期（product age）的需求预测与品类优化框架在跨国时尚零售商的实际案例中相比原计划实现了多少营收提升？",
+      "gold": "营收提升 41%。",
+      "evidence": [
+        {
+          "id": "P087",
+          "start": 1231,
+          "end": 1320,
+          "sha256": "b5e77237d58948f3fb465bdc1dca87781bfa34ef1509ea4055e02744220e90f7"
+        }
+      ],
+      "targets": [
+        "41%"
+      ],
+      "domain": "retail",
+      "paraphrase": "有篇给服装时尚零售商做下一季需求预测和门店选品组合优化的研究，因为每季新品多、生命周期短，作者就按商品从上市算起的周数来建模，还能提前半年到一年给上市时机做建议。在一家跨国服装零售商的真实落地案例里，这套框架相比零售商原本的计划带来了百分之多少的营收提升？"
+    },
+    {
+      "id": "Q088",
+      "type": "number",
+      "question": "在“Generative AI and Sales Productivity”跨境在线零售平台大规模随机实地实验中，GenAI 应用在各业务工作流中对销售额的最高提升幅度是多少，产生正向效果的四项应用对应的隐含年均增量价值约合每位消费者多少？",
+      "gold": "销售额最高提升 16.3%，四项正向应用隐含每位消费者年均增量价值约 5 美元（$5）。",
+      "evidence": [
+        {
+          "id": "P088",
+          "start": 417,
+          "end": 852,
+          "sha256": "d295ca8315269f8d7609e62df450229f75cff219693904026faae4a06f140333"
+        }
+      ],
+      "targets": [
+        "16.3%",
+        "$5"
+      ],
+      "domain": "retail",
+      "paraphrase": "有项在大型跨境电商平台上开展的大规模随机实地实验，连续两年把生成式人工智能嵌进了客服、人货匹配、广告和商家服务等各项业务流程里。实验测下来，它在各个流程中对销售额最高能带来多大的提升幅度，而且那四项产生正向效果的应用合起来，大概相当于每年给每位消费者带来多少美元的增量价值？"
+    },
+    {
+      "id": "Q089",
+      "type": "number",
+      "question": "在京东 7Fresh 前置仓实验中，OTPTO（Optimize-then-Predict-then-Optimize）方法相比传统 PTO 方法，将整单履约率的绝对值和相对值分别提升了多少？",
+      "gold": "绝对提升 4.34%，相对提升 7.05%。",
+      "evidence": [
+        {
+          "id": "P089",
+          "start": 1338,
+          "end": 1552,
+          "sha256": "bae552ec73c838576fa3e36cf2e9da48776016cfef0ff29c4463f048cc1a96d1"
+        }
+      ],
+      "targets": [
+        "4.34%",
+        "7.05%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "Q090",
+      "type": "fact",
+      "question": "研究临期生鲜折价销售对需求预测影响的论文（“Discounted Sales of Expiring Perishables”）采用了什么建模方法，并发现折价销售发生时预测普遍存在什么问题？",
+      "gold": "采用两步回归方法；发现发生折价销售时，预测对大多数 SKU 低估了实际需求。",
+      "evidence": [
+        {
+          "id": "P090",
+          "start": 371,
+          "end": 603,
+          "sha256": "41645cb4e6ebf9480c2272abd910ca9ba5c790d06e449a1ae0db2c3473f10c04"
+        }
+      ],
+      "targets": [],
+      "domain": "retail"
+    },
+    {
+      "id": "Q091",
+      "type": "number",
+      "question": "在真实西雅图算例的计算实验中，用于混合末端配送动态定价的 SVAP--ADP 方法相比当前实践将平均单期利润提升了多少（含 95% 置信区间）？",
+      "gold": "平均单期利润提升 7.0%，95% 置信区间为 6.7% 至 7.2%。",
+      "evidence": [
+        {
+          "id": "P091",
+          "start": 1025,
+          "end": 1298,
+          "sha256": "5d485b7e81cb211e6a4d65aacbc301bb17c3ef8e1ef6dffe27ab7700a826e0f0"
+        }
+      ],
+      "targets": [
+        "7.0%",
+        "6.7",
+        "7.2"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "Q092",
+      "type": "number",
+      "question": "在“Neural Network Approach to Demand Estimation and Dynamic Pricing in Retail”的实证场景中，机器学习模型在多少比例的情况下正确预测出需求与价格的负相关关系，而计量经济学方法在多少比例的情况下失败？",
+      "gold": "机器学习模型在 100% 的情况下一致预测出负相关关系，计量经济学方法在 20% 的情况下失败。",
+      "evidence": [
+        {
+          "id": "P092",
+          "start": 619,
+          "end": 807,
+          "sha256": "eee0d159e3d786a04d79506788f8572ddc88c38a3ad1ca90eb6a47a0cd4f0838"
+        }
+      ],
+      "targets": [
+        "100%",
+        "20%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "Q093",
+      "type": "number",
+      "question": "在冷启动电商广告的 LLM 用户画像模拟（Google Ads 数据）中，作者的方法取得了怎样的 MAE 和 MAPE，其 MAE 比最佳非 LLM 基线低多少？",
+      "gold": "MAE 为 24.9，MAPE 为 26.1%，MAE 比测试的最佳非 LLM 基线低 51.3%。",
+      "evidence": [
+        {
+          "id": "P093",
+          "start": 649,
+          "end": 847,
+          "sha256": "98cce37172bfd6580285c2aaab9a15acaa5a4e2c4e49f1b50fca30c809e56b22"
+        }
+      ],
+      "targets": [
+        "24.9",
+        "26.1%",
+        "51.3%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "Q094",
+      "type": "number",
+      "question": "部署在字节跳动电商广告推荐系统中的 TM20K 框架将电商序列长度扩展到了多少，同时使 ADSS 业务指标和服务延迟分别变化了多少？",
+      "gold": "序列长度扩展到 20K，ADSS 提升 1.036%，服务延迟仅增加 5.6%。",
+      "evidence": [
+        {
+          "id": "P094",
+          "start": 1225,
+          "end": 1614,
+          "sha256": "f699544579e15c7214bc5685b23d130ed3e4465b06fe89a8e252be8f86d5e744"
+        }
+      ],
+      "targets": [
+        "20K",
+        "1.036%",
+        "5.6%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "Q095",
+      "type": "number",
+      "question": "在 M5 需求序列的 1000、3000 和 4000 序列规模上，带稳定性正则化的混合模型相比 XGBoost 分别将 Forecast Stability Score 提升了多少，且 RMSE 变化控制在多少以内？",
+      "gold": "分别提升 6.91%、6.66% 和 7.68%，RMSE 变化控制在 0.72% 以内。",
+      "evidence": [
+        {
+          "id": "P095",
+          "start": 571,
+          "end": 826,
+          "sha256": "0b89cce84e007d1bfd4f645d708f25ba582a68cda95ce28f821fd4c952ca547f"
+        }
+      ],
+      "targets": [
+        "6.91%",
+        "6.66%",
+        "7.68%",
+        "0.72%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "Q096",
+      "type": "number",
+      "question": "结合跨话语上下文与多任务语言建模的 Transformer-XL 神经语言模型重打分器，相比非上下文 LSTM LM 基线，在电商音频测试集上将内容词错误率（content WER）降低了多少，槽位标注 F1 提升了多少？",
+      "gold": "内容词错误率（content WER）降低 19.2%，槽位标注 F1 提升 6.4%。",
+      "evidence": [
+        {
+          "id": "P096",
+          "start": 978,
+          "end": 1174,
+          "sha256": "bb358e590256a5a9142783084ec29ce22df24b7cc582b6a4ba8782d17c202841"
+        }
+      ],
+      "targets": [
+        "19.2%",
+        "6.4%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "X085a",
+      "type": "pair",
+      "question": "FreshRetailNet-50K 与欧洲食品零售临期生鲜折价研究（Discounted Sales of Expiring Perishables）各自覆盖了多少家门店和多少种商品/SKU，且分别针对哪种导致需求低估的场景？",
+      "gold": "FreshRetailNet-50K 覆盖 898 家门店和 863 个生鲜 SKU，针对缺货期间的删失销售数据；临期生鲜折价研究覆盖 676 家门店和超过 1,700 种商品，针对将临期折价销量按固定比例视作常规需求纳入预测。",
+      "evidence": [
+        {
+          "id": "P086",
+          "start": 490,
+          "end": 678,
+          "sha256": "3cd6e291593ba130a68b3ad82a5a558c56bb20a228a75714305dc9de04f90303"
+        },
+        {
+          "id": "P090",
+          "start": 204,
+          "end": 507,
+          "sha256": "4829eda44115633a4c1dad413545cced4c9557810766a95259a1d3cd9fb9d884"
+        }
+      ],
+      "targets": [
+        "898",
+        "863",
+        "676",
+        "1,700"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "X085b",
+      "type": "pair",
+      "question": "在电商销售与广告研究中，跨境在线零售平台 GenAI 随机实地实验与冷启动广告 LLM 画像模拟研究（Google Ads 数据）分别报告了怎样的核心量化效果？",
+      "gold": "GenAI 实地实验使销售额最高提升 16.3%（四项正向应用隐含年均每消费者增量价值约 5 美元，即 $5）；LLM 画像模拟在 Google Ads 冷启动广告数据上取得 MAE 24.9 和 MAPE 26.1%（MAE 比最佳非 LLM 基线低 51.3%）。",
+      "evidence": [
+        {
+          "id": "P088",
+          "start": 417,
+          "end": 852,
+          "sha256": "d295ca8315269f8d7609e62df450229f75cff219693904026faae4a06f140333"
+        },
+        {
+          "id": "P093",
+          "start": 649,
+          "end": 847,
+          "sha256": "98cce37172bfd6580285c2aaab9a15acaa5a4e2c4e49f1b50fca30c809e56b22"
+        }
+      ],
+      "targets": [
+        "16.3%",
+        "$5",
+        "24.9",
+        "26.1%",
+        "51.3%"
+      ],
+      "domain": "retail"
+    },
+    {
+      "id": "N085a",
+      "type": "abstain",
+      "question": "在 Quantum Similarity-Driven QUBO 框架的供应链分配实验中，模拟量子退火（SQA）和经典优化算法各自求得的能量值与总利润具体是多少？",
+      "gold": "摘要未给出该数值。P085 的摘要仅报告了 Quanfluence 的 CIM 求得的能量和总利润（1275 万美元），未给出 SQA 与经典优化算法的能量值和利润数值。",
+      "evidence": [],
+      "targets": [],
+      "domain": "retail"
+    },
+    {
+      "id": "N085b",
+      "type": "abstain",
+      "question": "字节跳动电商广告推荐系统的 TM20K 框架在两阶段知识蒸馏中采用了哪种具体蒸馏损失函数，以及一次性训练全序列教师模型消耗了多少 GPU 小时？",
+      "gold": "摘要未给出该信息。P094 的摘要仅说明使用知识蒸馏将全序列教师模型的知识迁移到学生模型，未给出蒸馏损失函数名称或教师模型训练耗时（GPU 小时）。",
+      "evidence": [],
+      "targets": [],
+      "domain": "retail"
+    }
+  ]
+}

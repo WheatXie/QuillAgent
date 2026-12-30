@@ -18,7 +18,8 @@ from test_agent_approval_stream import (
     _StreamEnv,
 )
 
-from quill_agent.agent import pauses, service
+from quill_agent.agent import graph, pauses, service
+from quill_agent.agent.memory import MemoryPlan, PastTurn
 from quill_agent.db.engine import build_engine
 from quill_agent.db.models import File, Message, ResearchPause
 from quill_agent.main import app
@@ -29,7 +30,7 @@ from quill_agent.model_providers.client import (
     ToolDefinition,
 )
 
-QUESTION = "FlashAttention 在哪种内存分块？"
+QUESTION = "FlashAttention 在哪种内存分块？请写入笔记。"
 
 
 async def _pause(env: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> str:
@@ -63,6 +64,12 @@ async def _pause(env: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> str:
     async with env.session_factory() as db:
         payload = await db.scalar(select(ResearchPause.payload))
         stored = json.dumps(payload)
+        assert payload and "recalled" not in payload
+        assert stored.count("FlashAttention SRAM speedup") == 1
+        assert "arguments" not in payload["step"]["tool_trace"][0]
+        assert graph._search_queries(payload["step"]["messages"]) == {
+            "lookup": "FlashAttention SRAM speedup"
+        }
         assert "NEVER_PERSIST" not in stored and "FOR_APPROVAL_ONLY" not in stored
         assert await db.scalar(select(Message)) is None
     return pending[0]["id"]
@@ -87,10 +94,12 @@ async def _resume_and_repeat(sid: str, task: str, model: _ScriptedModel) -> None
     ) as client:
         path = f"/api/sessions/{sid}"
         body = {"content": QUESTION, "mode": "agent", "scope": "project", "resume_id": task}
+        body["model"] = "glm-4.6"
         assert (await client.get(path + "/paused")).json()[0]["id"] == task
         events = _parse_sse_text((await client.post(path + "/turns/stream", json=body)).text)
         assert events[-1]["type"] == "done"
         msg = events[-1]["assistant"]
+        assert msg["model_id"] == "glm-4.6"
         assert msg["refs"][0]["locatable"]
         assert msg["research_context"]["resumed_steps"] == 1
         assert (await client.get(path + "/paused")).json() == []
@@ -193,3 +202,10 @@ def test_oversized_step_reports_last_complete_progress(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_restore_recalled_questions_by_id() -> None:
+    """历史选择按原顺序从同一范围的候选集取回，未选提问和回答不进背景。"""
+    a, b, c = (PastTurn(k, "问题" + k, "答案" + k) for k in ("a", "b", "c"))
+    memory = MemoryPlan(enabled=True, recalled=(a,), candidates=(b, c))
+    assert service._restore_questions(memory, ["c", "a"]) == ["问题c", "问题a"]

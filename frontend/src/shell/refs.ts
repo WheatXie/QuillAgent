@@ -30,11 +30,9 @@ export interface RefChip extends ChatRef {
   target?: RefTarget;
   /** 发问时的范围与后端判定不变，展示时另外核对当前文件树。 */
   origin?: { currentFileId: string | null; locatable: boolean };
-  /** 同文件同页共用一个分组，页码只显示一次 */
-  group?: string;
-  groupLabel?: string;
-  /** 组内第几块，从 1 开始；只有组内多于一块时才用 */
-  order?: number;
+  fileName?: string;
+  position?: string;
+  unavailableReason?: string;
 }
 
 /** 定位成功的跳转与高亮范围；缺页框或块框无效时 bbox/frame 为空，调用方仅跳页顶、不画高亮 */
@@ -59,16 +57,25 @@ function shortName(file: FileNode): string {
   return name.length > 12 ? `${name.slice(0, 12)}…` : name;
 }
 
-/** 条目在 DOM 与 React 里的稳定标识；同块不同行范围不能误合并 */
-function chipId(target: RefTarget): string {
-  return `${target.fileId}|${target.parseRevision ?? ""}|${target.blockId}|${target.page}|${target.lineStart ?? ""}|${target.lineEnd ?? ""}`;
+/** 仅作去重 Map 内部键：同修订、同页同块同行、同摘录且同可定位才合并 */
+function chipKey(target: RefTarget, locatable: boolean): string {
+  return JSON.stringify([
+    target.fileId,
+    target.parseRevision,
+    target.blockId,
+    target.page,
+    target.lineStart,
+    target.lineEnd,
+    target.snippet,
+    locatable,
+  ]);
 }
 
 function parseLineIndex(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
-function lineRangeLabel(lineStart: number | null, lineEnd: number | null): string | null {
+export function lineRangeLabel(lineStart: number | null, lineEnd: number | null): string | null {
   if (
     lineStart === null ||
     lineEnd === null ||
@@ -146,24 +153,26 @@ export function liveRef(
   ]
     .filter(Boolean)
     .join(" · ");
-  const hint = [location, target.snippet].filter(Boolean).join(" · ");
+  const disabled = !!state || !origin.locatable;
+  const hint = disabled ? location : [location, target.snippet].filter(Boolean).join(" · ");
   const place = target.paragraph ? target.paragraph + "段" : md ? "" : target.page + "页";
   const badge = [evidenceIds?.join("/"), place].filter(Boolean).join("·");
   return {
     ...chip,
     evidenceIds,
+    fileName: file?.name,
+    position,
+    unavailableReason: reason || undefined,
     location,
     badge,
     label,
-    groupLabel: label,
     hint,
-    disabled: !!state || !origin.locatable,
+    disabled,
   };
 }
 
 /**
- * 消息 refs → 回答下方的条目。
- * 同一文件同一页的块排在一起并共用页码，每个块仍各自可点；定位失败的只留一句说明。
+ * 消息 refs → 回答下方的条目，按原始顺序去重并合并同一落点的多个编号。
  * currentFileId 用于判断要不要在条目前补文件名，切了文件还能认出手里这条属于哪篇。
  */
 export function refChips(
@@ -171,29 +180,27 @@ export function refChips(
   files: readonly FileNode[],
   currentFileId: string | null,
 ): RefChip[] {
-  const groups = new Map<string, RefChip[]>();
   const seen = new Map<string, RefChip>();
   const palette = new Map<string, Ink>();
 
   for (const ref of refs) {
     const target = targetOf(ref);
     if (!target) {
-      // 定位失败的条目没有页与块，只留一个不可点的说明，不补页码
       if (ref.kind !== "evidence" || !ref.block_id) continue;
-      const key = `missing|${ref.block_id}`;
+      const key = JSON.stringify(["missing", ref.block_id]);
       if (seen.has(key)) continue;
       const id = /^E\d+$/.test(ref.block_id) ? ref.block_id + " " : "";
-      const missing = {
-        id: key,
+      seen.set(key, {
+        id: `ref-${seen.size + 1}`,
         label: id + "无法定位",
+        unavailableReason: "无法定位",
         disabled: true,
         evidenceIds: id ? [ref.block_id] : [],
-      };
-      seen.set(key, missing);
-      groups.set(key, [missing]);
+      });
       continue;
     }
-    const key = chipId(target);
+    const locatable = ref.locatable !== false;
+    const key = chipKey(target, locatable);
     const evidenceIds = [
       ...new Set(ref.evidence_ids?.map((id) => id.toUpperCase()).filter((id) => /^E\d+$/.test(id))),
     ];
@@ -208,31 +215,16 @@ export function refChips(
       for (const id of evidenceIds) palette.set(id, target.ink);
     }
 
-    const evidence = ref.evidence_ids?.join(" / ");
-    const chip: RefChip = {
+    seen.set(key, {
       evidenceIds,
-      id: key,
+      id: `ref-${seen.size + 1}`,
       label: "",
-      origin: { currentFileId, locatable: ref.locatable !== false },
+      origin: { currentFileId, locatable },
       target,
-    };
-    seen.set(key, chip);
-    const groupKey = target.paragraph
-      ? key
-      : `${target.fileId}:${target.parseRevision}:${target.page}:${evidence ?? ""}`;
-    const group = groups.get(groupKey);
-    if (group) group.push(chip);
-    else groups.set(groupKey, [chip]);
-  }
-
-  // 同页多块归到一组，页码只在组首出现一次，组内各块单独可点
-  const chips: RefChip[] = [];
-  for (const [key, group] of groups) {
-    group.forEach((chip, index) => {
-      chips.push(liveRef({ ...chip, group: key, order: index + 1 }, files));
     });
   }
-  return chips;
+
+  return [...seen.values()].map((chip) => liveRef(chip, files));
 }
 
 /** 比对用：换行、连字符写法、大小写都不该影响片段与行的对应 */

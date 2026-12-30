@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from quill_agent import config as app_config
 from quill_agent.agent import graph as agent_graph
+from quill_agent.agent import reading, routing, tools
 from quill_agent.agent.compression import COMPRESSED_MARKER
 from quill_agent.agent.graph import (
     NO_EVIDENCE_REPLY,
@@ -34,6 +35,7 @@ from quill_agent.db.engine import build_engine
 from quill_agent.db.models import File as FileRow
 from quill_agent.db.models import Project, new_id
 from quill_agent.model_providers.client import (
+    ProviderResponseError,
     TokenUsage,
     ToolCallRequest,
     ToolChatMessage,
@@ -468,6 +470,87 @@ def test_multihop_cross_paper_retrieval(
     asyncio.run(scenario())
 
 
+def _semantic_fallback_replay_model() -> _ScriptedModel:
+    """机制回放脚本：semantic 无证据后改用 keyword，并在第二次工具回执后引用 E1。"""
+
+    def search_step(call_id: str, mode: str) -> ToolCompletion:
+        args = json.dumps({"query": "FlashAttention SRAM speedup", "mode": mode, "top_k": 1})
+        return ToolCompletion(
+            text="",
+            reasoning=f"以 {mode} 模式检索",
+            tool_calls=(ToolCallRequest(id=call_id, name="search_project", arguments=args),),
+            usage=_usage(100, 20),
+        )
+
+    def finish_with_e1(
+        messages: Sequence[ToolChatMessage],
+        _tools: Sequence[ToolDefinition] | None,
+    ) -> ToolCompletion:
+        first, second = [m.get("content") or "" for m in messages if m["role"] == "tool"]
+        assert "[E1]" not in first and "keyword" in first and "语义不可用" in first
+        assert second.startswith("[E1]")
+        payload = {
+            "answer": "FlashAttention 在 SRAM 中分块实现 3.2x 加速 [E1]。",
+            "citations": ["E1"],
+            "evidence_insufficient": False,
+        }
+        return ToolCompletion(
+            text=json.dumps(payload, ensure_ascii=False),
+            reasoning="已命中唯一证据 E1，结束回答",
+            tool_calls=(),
+            usage=_usage(180, 35),
+        )
+
+    return _ScriptedModel(
+        [search_step("c1", "semantic"), search_step("c2", "keyword"), finish_with_e1]
+    )
+
+
+def test_semantic_unavailable_replay_fallback_to_keyword(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """机制回放：无索引图环境中 semantic 无证据后按工具回执改用 keyword 并绑定唯一 E1。"""
+    env = _setup_env(tmp_path, monkeypatch)
+
+    async def scenario() -> None:
+        try:
+            model = _semantic_fallback_replay_model()
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="s-replay", scope="project")
+            events = await _collect_events(
+                graph,
+                thread_id="thread-semantic-replay",
+                initial_input=dict(cfg.build_initial_state("FlashAttention 如何在 SRAM 中加速")),
+            )
+
+            assert len(model.calls) == 3
+            assert [e["name"] for e in events if e["type"] == "tool_call"] == [
+                "search_project",
+                "search_project",
+            ]
+            tool_results = [e for e in events if e["type"] == "tool_result"]
+            assert len(tool_results) == 2
+            assert tool_results[0]["evidence_ids"] == [] and "语义" in tool_results[0]["summary"]
+            assert tool_results[1]["evidence_ids"] == ["E1"]
+
+            final = events[-1]
+            assert final["type"] == "final" and final["steps"] == 2
+            assert final["forged_citations"] == [] and len(final["refs"]) == 1
+            cite = final["refs"][0]
+            assert cite["file_hash"] == "hash_fa" and cite["locatable"] is True
+            assert cite["page"] == 1 and isinstance(cite["line_start"], int)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
 def _run_python_model() -> _ScriptedModel:
     """构造需审批工具 run_python 的离线假模型脚本。"""
     return _ScriptedModel(
@@ -789,6 +872,138 @@ def test_evidence_insufficient_refusal(
     asyncio.run(scenario())
 
 
+def _assert_tool_context(model: _ScriptedModel, events: list[dict[str, Any]]) -> None:
+    assert "尚未核实的前言" not in str(model.calls) + str(events)
+    assert "持续查证 FlashAttention" in str(model.calls[-1].messages)
+    request, result = model.calls[1].messages[-2:]
+    assert request["role"] == "assistant" and request["content"] is None
+    (call,) = request["tool_calls"]
+    assert call["id"] == "loop_1" and call["type"] == "function"
+    assert call["function"] == {
+        "name": "search_project",
+        "arguments": json.dumps({"query": "FlashAttention SRAM", "top_k": 1}),
+    }
+    assert result["role"] == "tool" and result["tool_call_id"] == "loop_1"
+    assert "[E1]" in str(result["content"])
+
+
+def test_force_final_rejects_tool_preamble() -> None:
+    """服务商无视收尾约束时，不能把调用前言当答案或重试工具。"""
+    call = ToolCallRequest(id="unexpected", name="list_files", arguments="{}")
+    model = _ScriptedModel([ToolCompletion("尚未核实的前言", "", (call,), None)])
+    with pytest.raises(ProviderResponseError) as error:
+        asyncio.run(
+            agent_graph._think_node({"force_final": True}, settings=_dummy_settings(), caller=model)
+        )
+    assert len(model.calls) == 1 and model.calls[0].tools is None
+    assert "尚未核实的前言" not in str(error.value)
+
+
+def test_long_project_budget_and_search_limit_boundaries() -> None:
+    """长项目预算、检索条数分档与预留提前收尾仅对普通长项目生效。"""
+
+    def request(n: int) -> list[ToolChatMessage]:
+        messages: list[ToolChatMessage] = [{"role": "user", "content": ""}]
+        overhead = agent_graph.context_window.message_chars(messages)
+        messages[0]["content"] = "x" * (n - overhead)
+        return messages
+
+    long_state: Any = {"scope": "project", "max_steps": agent_graph.PROJECT_MAX_STEPS}
+    deep_state: Any = {**long_state, "expanded_context": True}
+    one = (ToolCallRequest("s", "search_project", "{}"),)
+    assert agent_graph._view_budget(long_state) == agent_graph.PROJECT_VIEW_CHARS
+    assert (
+        agent_graph._project_search_limit(
+            long_state, [], (ToolCallRequest("r", "read_file", "{}"),)
+        )
+        is None
+    )
+    for excluded in (
+        {"scope": "file", "file_id": "f1", "max_steps": agent_graph.PROJECT_MAX_STEPS},
+        {"scope": "project", "max_steps": agent_graph.DEFAULT_MAX_STEPS},
+        {"scope": "project", "max_steps": 3},
+        {**long_state, "turn_budget": {"limit": 4}},
+        {**long_state, "team_report": "notes"},
+        {**long_state, "team": True},
+    ):
+        assert agent_graph._view_budget(excluded) == agent_graph.TOOL_VIEW_CHARS
+        assert agent_graph._project_search_limit(excluded, [], one) is None
+
+    for st, used, n, expected in (
+        (deep_state, 47_999, 1, "deep"),
+        (deep_state, 48_000, 1, 20),
+        (deep_state, 10_000, 2, 10),
+        (long_state, 10_000, 1, 20),
+        (long_state, 96_000, 1, 20),
+        (long_state, 96_000, 3, 6),
+        (long_state, 96_001, 1, 4),
+        (long_state, 96_001, 3, 3),
+        (long_state, 144_000, 1, 4),
+        (long_state, 144_001, 1, 2),
+        (long_state, 144_001, 6, 1),
+    ):
+        assert agent_graph._project_search_limit(st, request(used), one * n) == expected
+
+    threshold = agent_graph.PROJECT_VIEW_CHARS - agent_graph.PROJECT_TOOL_RESERVE_CHARS
+    big = [{"role": "user", "content": "x" * threshold}]
+    small = [{"role": "user", "content": "x" * (threshold - 4000)}]
+    for st, msgs, expect_final in (
+        (long_state, big, True),
+        (long_state, small, False),
+    ):
+        out = agent_graph._observe_node(
+            {**st, "step_count": 1, "messages": msgs},
+            compress_chars=agent_graph.PROJECT_VIEW_CHARS,
+        )
+        assert out["force_final"] is expect_final
+
+
+def test_search_project_limits_and_guardrails_cannot_be_bypassed() -> None:
+    """search_project 宿主限额与预算生效，且显式参数与非法输入均不可绕过护栏。"""
+    assert tools.MAX_SEARCH_TOP_K == 20
+    assert tools.DEEP_SEARCH_MAX_TOP_K == 40
+    budget_cases: tuple[tuple[tools.SearchLimit, int], ...] = (
+        (None, 1800),
+        (20, 6000),
+        (4, 6000),
+        ("deep", 10_000),
+        (40, 6000),
+        (80, 6000),
+    )
+    for limit, expected_budget in budget_cases:
+        assert tools._search_token_budget(limit) == expected_budget
+
+    top_k_cases: tuple[tuple[dict[str, Any], tools.SearchLimit, int], ...] = (
+        ({"query": "q"}, None, 6),
+        ({"query": "q", "top_k": 40}, None, 20),
+        ({"query": "q"}, 20, 10),
+        ({"query": "q", "top_k": 20}, 20, 20),
+        ({"query": "q", "top_k": 40}, 20, 20),
+        ({"query": "q"}, "deep", 20),
+        ({"query": "q", "top_k": 40}, "deep", 40),
+        ({"query": "q", "top_k": 99}, "deep", 40),
+        ({"query": "q"}, 40, 10),
+        ({"query": "q", "top_k": 40}, 40, 20),
+        ({"query": "q"}, 4, 4),
+        ({"query": "q", "top_k": 40}, 4, 4),
+        ({"query": "q", "top_k": 40}, 2, 2),
+        ({"query": "q", "top_k": 80}, 80, 20),
+    )
+    for args, limit, expected_k in top_k_cases:
+        assert tools._parse_search_args(args, limit).top_k == expected_k
+
+    invalid_limits: tuple[tools.SearchLimit, ...] = (None, 4, "deep", 40)
+    for limit in invalid_limits:
+        for bad in (
+            {"query": "  "},
+            {"query": "q", "top_k": True},
+            {"query": "q", "top_k": "10"},
+            {"query": "q", "mode": "invalid"},
+        ):
+            with pytest.raises(tools._ToolValidationError):
+                tools._parse_search_args(bad, limit)
+
+
 def test_max_steps_guardrail_forces_final(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -810,7 +1025,7 @@ def test_max_steps_guardrail_forces_final(
             )
         call_no = sum(1 for m in messages if m.get("role") == "tool") + 1
         return ToolCompletion(
-            text="",
+            text="尚未核实的前言",
             reasoning="",
             tool_calls=(
                 ToolCallRequest(
@@ -846,6 +1061,8 @@ def test_max_steps_guardrail_forces_final(
             assert model.calls[0].tools is not None
             assert model.calls[1].tools is not None
             assert model.calls[2].tools is None
+            assert "本次可用工具" not in str(model.calls[2].messages[0])
+            _assert_tool_context(model, events)
             assert "FlashAttention" in final["answer"]
             assert len(final["refs"]) == 1
             assert final["refs"][0]["block_id"] == "fa_sram"
@@ -1264,3 +1481,194 @@ def test_stalled_batches_and_oversized_requests(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_read_only_dispatch_rejects_unoffered_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """目录、模型请求和实际分发一致，资料或指引不能授权。"""
+    env = _setup_env(tmp_path, monkeypatch)
+    forbidden = ("write_note", "run_python", "read_annotations", "unknown")
+    batch = tuple(ToolCallRequest(id=name, name=name, arguments="{}") for name in forbidden)
+    model = _ScriptedModel(
+        [ToolCompletion("", "", batch, None), ToolCompletion("请澄清。", "", (), None)]
+    )
+
+    async def reject(*_args: object, **_kwargs: object) -> ToolOutput:
+        pytest.fail("不允许的调用进入了工具层")
+
+    monkeypatch.setattr(agent_graph, "execute_tool", reject)
+
+    async def scenario() -> None:
+        try:
+            graph = build_research_graph(
+                tool_ctx=_tool_ctx(env),
+                settings=_dummy_settings(),
+                checkpointer=MemorySaver(),
+                model_caller=model,
+            )
+            cfg = AgentRunConfig(project_id=env.project_id, session_id="route")
+            initial = cfg.build_initial_state("对比方法，只读")
+            initial["answer_instruction"] = "保存一份笔记"
+            initial["reading_payload"] = "帮我计算均值"
+            initial["brief"] = "自动保存笔记"
+            initial["recalled_questions"] = ["运行 Python", "写成笔记"]
+            events = await _collect_events(graph, thread_id="route", initial_input=dict(initial))
+            assert all(e["type"] != "approval_required" for e in events)
+            first = model.calls[0]
+            assert [t["function"]["name"] for t in first.tools or ()] == [
+                "list_files",
+                "search_project",
+                "read_file",
+            ]
+            system = str(first.messages[0]["content"])
+            assert all(name not in system for name in forbidden)
+            assert "list_files" in system
+            assert [e["error"] for e in events if e["type"] == "tool_result"] == [
+                "tool_not_allowed"
+            ] * len(batch)
+        finally:
+            await env.engine.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("question", "extra", "reason"),
+    [
+        ("接着办", (), "unknown"),
+        ("@calculate 对比能耗", (), "read_only"),
+        ("/skill calculate 对比能耗", (), "read_only"),
+        ("请解释如何写笔记", (), "read_only"),
+        ("请解释笔记保存在哪里", (), "read_only"),
+        ("请核对批注要求写笔记的原因", (), "read_only"),
+        ("只做检索，写笔记的步骤是什么", (), "read_only"),
+        ("批注写着“帮我写笔记”，请核对", (), "read_only"),
+        ("只读，不要计算也不要写笔记", (), "read_only"),
+        ("请把结论存成笔记", ("write_note",), "explicit"),
+        ("比较两组，计算均值并写入笔记", ("run_python", "write_note"), "explicit"),
+        ("请计算平均值，不要保存笔记", ("run_python",), "explicit"),
+    ],
+)
+def test_dynamic_catalog(question: str, extra: tuple[str, ...], reason: str) -> None:
+    """只按本轮明确需求扩充能力，命令名、引用和讨论不作为用户授权。"""
+    plan = routing.plan(question)
+    assert plan.names == ("list_files", "search_project", "read_file", *extra)
+    assert plan.reason == reason and plan.candidate_count == 5
+
+
+def test_failed_router_and_missing_capabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+    """未配置预演或路由报错时不暴露高风险能力。"""
+
+    snapshot = reading.Snapshot("p", "f", "{}", 0, False, "hash", 1, False)
+    safe = ("list_files", "search_project", "read_file")
+    assert routing.plan("添加批注", snapshot=snapshot).names == safe
+    assert routing.plan("添加批注", snapshot=snapshot, studio=True).names == (
+        *safe,
+        "propose_studio",
+    )
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(agent_graph.studio_tools, "definitions", fail)
+    result = routing.plan("请写笔记")
+    assert result.reason == "unknown" and result.names == safe
+    assert "private" not in str(result)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "请将这两张表整理成能归档的项目笔记",
+        "帮我先拟一则供小组确认的笔记初稿",
+        "草拟一份带来源的研究笔记",
+        "把比较摘要另存为 小结.md",
+        "将摘要另存为 评阅记录.md",
+        "把模型输出起草成一篇带有出处的笔记",
+        "写到图表备忘.md",
+        "把本周的进度写入 week-3.md。",
+        "将三个发现保存到回顾.MD",
+    ],
+)
+def test_note_draft_and_markdown_destination(request_text: str) -> None:
+    """笔记编写和独立 Markdown 文件名均可发起审批，不开放脚本。"""
+    assert routing.plan(request_text).names == (
+        "list_files",
+        "search_project",
+        "read_file",
+        "write_note",
+    )
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "比较写笔记的几种方法",
+        "我之前写过一份笔记，请阅读",
+        "批注里写着『请撰写研究笔记』",
+        "解释 ‘请另存为 附录.md’ 的意思",
+        "先草拟一份笔记，但不要真的保存",
+        "写一份研究笔记，只在对话里展示",
+        "仅给出文本，帮我拟一份笔记",
+        "请保存笔记到 ../archive/摘要.md",
+        "写入 /tmp/archive.md",
+        r"请保存到 C:\temp\review.md",
+        "写到 draft.md.txt",
+        "摘录报告中关于另存为 记录.md 的说明",
+        "查看回顾.md",
+        "写一份笔记，仅需在聊天框显示",
+        "分析这句话 '请将结果保存到 output.md'",
+        "写一份笔记，存到 /tmp/export",
+        "对比一篇写笔记的教程与另一篇",
+        "讲一下保存笔记的操作流程",
+        "保存笔记这一功能可用吗",
+        "我刚刚保存笔记了，帮我找出下一节",
+    ],
+)
+def test_discussion_or_unsafe_target_is_not_note_authority(request_text: str) -> None:
+    """讨论、引文、只展示、否决与越界目标均不能开放写操作。"""
+    assert routing.plan(request_text).names == ("list_files", "search_project", "read_file")
+
+
+def test_with_recent_restores_latest_tool_within_unicode_budget() -> None:
+    """只恢复预算内最近完整工具原文，验证 Unicode 转义边界且不改原文与旧摘要。"""
+    old_text = '旧检索原文："星系"\n' + "甲" * 20
+    new_text = '新检索原文："光谱"\n' + "乙" * 20
+    user_msg: ToolChatMessage = {"role": "user", "content": "问题"}
+    old_src: ToolChatMessage = {"role": "tool", "tool_call_id": "c1", "content": old_text}
+    new_src: ToolChatMessage = {"role": "tool", "tool_call_id": "c2", "content": new_text}
+    old_sum: ToolChatMessage = {"role": "tool", "tool_call_id": "c1", "content": "旧摘要"}
+    new_sum: ToolChatMessage = {"role": "tool", "tool_call_id": "c2", "content": "新摘要"}
+    original: list[ToolChatMessage] = [user_msg, old_src, new_src]
+    compacted: list[ToolChatMessage] = [user_msg, old_sum, new_sum]
+    summaries = {"c1": "旧摘要", "c2": "新摘要"}
+    window = agent_graph.context_window.Window(
+        messages=compacted, state={"summaries": summaries, "tail_start": ""}, changed=True
+    )
+    chars = agent_graph.context_window.message_chars
+    delta_new = chars([new_src]) - chars([new_sum])
+    delta_old = chars([old_src]) - chars([old_sum])
+    exact_budget = chars(compacted) + delta_new
+    assert delta_new > len(new_text) - len("新摘要")
+    assert exact_budget < chars(compacted) + delta_new + delta_old
+
+    restored = agent_graph._with_recent(window, original, exact_budget)
+    assert restored.messages == [user_msg, old_sum, new_src]
+    assert chars(restored.messages) == exact_budget
+    assert restored.state == window.state
+    assert restored.changed is True
+
+    tight = agent_graph._with_recent(window, original, exact_budget - 1)
+    assert tight.messages == compacted
+    assert original == [
+        {"role": "user", "content": "问题"},
+        {"role": "tool", "tool_call_id": "c1", "content": old_text},
+        {"role": "tool", "tool_call_id": "c2", "content": new_text},
+    ]
+    assert compacted == [
+        {"role": "user", "content": "问题"},
+        {"role": "tool", "tool_call_id": "c1", "content": "旧摘要"},
+        {"role": "tool", "tool_call_id": "c2", "content": "新摘要"},
+    ]
+    assert summaries == {"c1": "旧摘要", "c2": "新摘要"}

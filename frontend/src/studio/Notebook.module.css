@@ -73,7 +73,10 @@
   display: none;
 }
 .catalog {
-  width: 240px;
+  width: min(240px, calc(100vw - 36px));
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .catalog h4 {
   margin: 6px 9px;
@@ -85,15 +88,15 @@
   line-height: 1.5;
   color: var(--text-secondary);
 }
-.catalog button {
-  width: 100%;
-}
 .catalog span {
   font-size: 12px;
   color: var(--text-muted);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 .catalog strong {
   font-size: 13px;
@@ -307,4 +310,64 @@
 .split:hover {
   background: var(--surface-hover);
   color: var(--foreground);
+}
+
+/* 定位按钮只取剩余空间，长批注在内部截断，保留右侧对话操作。 */
+.catalogRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.catalogRow > button:first-child {
+  min-width: 0;
+}
+
+.catalogPick {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.catalogPick[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+
+.chatAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.chatAction[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .catalogPick:hover,
+  .chatAction:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
 }

@@ -49,6 +49,29 @@ class ErrorCode(IntEnum):
     EXPERIMENT_CONFLICT = 40917
     EXPERIMENT_STALE = 40918
     EXPERIMENT_LIMIT = 40919
+    STEERING_CLOSED = 40941
+    STEERING_CONFLICT = 40942
+    STEERING_LIMIT = 40943
+    STREAM_LIMIT = 40944
+    RUN_SETTLING = 40945
+    CONTEXT_LOST = 40946
+    CONTEXT_FULL = 40947
+    MEMORY_CONFLICT = 40948
+    MEMORY_DISABLED = 40949
+    PARSE_JOB_CLOSED = 40950
+    STEERING_GAP = 40951
+    ARXIV_CONSENT = 40955
+    ARXIV_UNAVAILABLE = 40956
+    ARXIV_LIMIT = 40957
+    ARXIV_TIMEOUT = 40958
+    ARXIV_EXPIRED = 40959
+
+    MCP_DISABLED = 40965
+    MCP_EXPIRED = 40966
+    MCP_INVALID = 40967
+    MCP_UNAVAILABLE = 40968
+    MCP_LIMIT = 40969
+    REVIEW_SELECTION = 40970
 
     # 412 前置条件没配好
     MODEL_NOT_CONFIGURED = 41201
@@ -58,6 +81,7 @@ class ErrorCode(IntEnum):
     SETTINGS_UNREADABLE = 50001
     PROVIDER_REJECTED = 50201
     PROVIDER_UNREACHABLE = 50202
+    STEERING_UNAVAILABLE = 50341
     PROVIDER_TIMEOUT = 50401
 
     @property
@@ -72,6 +96,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.LAYER_MISSING: "找不到这份稿件或历史版本",
     ErrorCode.LAYER_INVALID: "内容格式不匹配",
     ErrorCode.LAYER_CONFLICT: "其他窗口已改动，请先保留本地改动再载入新版本",
+    ErrorCode.REVIEW_SELECTION: "请按预演编号重新选择，同组修订需要一起采纳",
     ErrorCode.PROPOSAL_EXPIRED: "这次提议已停止或过期，请重新发起",
     ErrorCode.LAYER_BUSY: "助手正在操作这篇文献，请稍后再试",
     ErrorCode.SKILLS_CONFLICT: "指引已在别处更改，请先保留修改并重新载入",
@@ -85,7 +110,28 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.EXPERIMENT_CONFLICT: "实验状态已变化，请刷新记录",
     ErrorCode.EXPERIMENT_STALE: "原文已改变，请重新选择依据并审阅方案",
     ErrorCode.EXPERIMENT_LIMIT: "实验记录已满，请先导出并删除不再需要的记录",
+    ErrorCode.STEERING_CLOSED: "本轮已无法接收追加指令，请保留文字",
+    ErrorCode.STEERING_CONFLICT: "追加指令的标识、序号或排序方式冲突，请保留文字",
+    ErrorCode.STEERING_GAP: "追加指令缺少前序，本轮已停止。待处理指令均未采用，请核对记录。",
+    ErrorCode.STEERING_LIMIT: "本轮追加指令已达上限，请保留文字",
+    ErrorCode.STREAM_LIMIT: "可续接的运行或订阅过多，请稍后重试",
+    ErrorCode.RUN_SETTLING: "回答正在提交，请等待最终结果",
+    ErrorCode.CONTEXT_LOST: "工具记录或原文定位已失效，无法核对证据。请检查文献版本并重新发起研究。",
+    ErrorCode.CONTEXT_FULL: "保留研究要求、数值和来源后仍超出上下文预算。请缩小文献范围或拆分问题。",
     ErrorCode.EXPERIMENT_OFFLINE: "离线容器未就绪，请检查 Docker 和本地镜像",
+    ErrorCode.MEMORY_CONFLICT: "约定或来源已变化，请重新载入后审阅",
+    ErrorCode.PARSE_JOB_CLOSED: "解析任务状态已改变，请刷新后重试",
+    ErrorCode.MEMORY_DISABLED: "记忆已关闭，无法新增或确认项目约定",
+    ErrorCode.ARXIV_CONSENT: "请先确认本次检索或单条导入",
+    ErrorCode.ARXIV_UNAVAILABLE: "arXiv 暂不可用，可继续使用本地资料",
+    ErrorCode.ARXIV_LIMIT: "arXiv 请求过于频繁，请稍后再试",
+    ErrorCode.ARXIV_TIMEOUT: "arXiv 检索超时，可继续使用本地资料",
+    ErrorCode.ARXIV_EXPIRED: "候选已失效，请重新检索并确认",
+    ErrorCode.MCP_DISABLED: "本机未启用此工具或未授权发现",
+    ErrorCode.MCP_EXPIRED: "授权已失效或工具已变更，请重新发现并核对",
+    ErrorCode.MCP_INVALID: "请核对工具名称和参数",
+    ErrorCode.MCP_UNAVAILABLE: "本机外部服务不可用或协议不兼容，请先核对调用状态",
+    ErrorCode.MCP_LIMIT: "外部服务超时或已达限额，请先核对调用状态",
     ErrorCode.PROJECT_MISSING: "项目不存在",
     ErrorCode.DIR_MISSING: "文件夹不存在",
     ErrorCode.FILE_MISSING: "文件不存在",
@@ -109,6 +155,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SETTINGS_UNREADABLE: "模型设置读不出来",
     ErrorCode.PROVIDER_REJECTED: "模型服务拒绝了这次请求",
     ErrorCode.PROVIDER_UNREACHABLE: "连不上模型服务",
+    ErrorCode.STEERING_UNAVAILABLE: "追加指令暂时无法保存，请保留文字",
     ErrorCode.PROVIDER_TIMEOUT: "模型服务超时",
 }
 
@@ -130,3 +177,12 @@ class ApiError(Exception):
     def message(self) -> str:
         """码对应的标准说法，各处的 detail 只补这一条具体在哪儿出的问题"""
         return MESSAGES[self.code]
+
+
+class ToolCallError(ApiError):
+    """公开的独立工具失败回执，不传递上游异常和原始详情。"""
+
+    def __init__(self, code: ErrorCode, run_id: str, duration_ms: int) -> None:
+        super().__init__(code)
+        self.run_id = run_id
+        self.duration_ms = duration_ms

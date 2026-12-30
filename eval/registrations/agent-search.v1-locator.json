@@ -1,0 +1,23 @@
+{
+  "registered": "2026-12-29T20:33:56.155359+00:00",
+  "base": "620c62f4f628c5939e57f33acdb1ddef029b58ea12e53521718498fa5ea6dd0f",
+  "status": "before retrieval, after locator preflight",
+  "affected": {
+    "008": 0,
+    "203": 1
+  },
+  "source": [
+    "EV4-P015",
+    4
+  ],
+  "offsets": [
+    566,
+    624
+  ],
+  "raw_controls": [
+    20,
+    21
+  ],
+  "strict": "For each arm, exclude entire tasks with either unmapped target from decidable paired and strict coverage denominators. Separately count unknowns including derived tasks inherited from 008. All other mapping failures halt the run.",
+  "diagnostic": "On the two specific failed targets only, after checking source and control codes, remove U+0014 and U+0015 from locator for alignment only. Require an unambiguous full span at [566,624) on page 4, as verified visually. Keep original question, paper, scoring input, lexical index and source data unchanged. Report separately as position coverage only, not as threshold or answer fidelity."
+}

@@ -10,6 +10,7 @@ from typing import Literal, TypedDict
 
 type Verdict = Literal["skip", "match", "review"]
 type _Key = tuple[str, Fraction]
+type Measurement = tuple[str, _Key]
 
 # 产品诊断预算。保留完整摘录或整次省略，不用被截短的内容宣称未找到。
 MAX_CITED = 16
@@ -112,6 +113,7 @@ _QUANTITY = re.compile(
 )
 _MARK = r"\[\s*[Ee]\d+(?:\s*[,、]\s*[Ee]\d+)*\s*\]"
 _REFERENCES = re.compile(rf"{_MARK}(?:[\s,、]*{_MARK})*")
+_WRAPPED = re.compile(rf"[（(]\s*({_REFERENCES.pattern})\s*[)）]")
 _LINK_OR_FILE = re.compile(
     r"(?<=\]\()[^()\n]*\)|(?:https?://|www\.|file://)[^\s<>\[\]()，。；！？]+"
     r"|(?<![a-z0-9_./%-])[a-z0-9_./%-]+\.[a-z]{2,8}(?![a-z0-9])",
@@ -239,16 +241,68 @@ def _observations(clause: str) -> str:
     return clause
 
 
-def _scopes(sentence: str) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """并排编号共同支持一段。多组前置或后置引文分别限定所属分句。"""
-    refs = list(_REFERENCES.finditer(sentence))
+_CONDITIONAL = re.compile(
+    r"若|假如|如果|假设|当.{1,64}时|在.{1,64}下|条件下|不能|无法|尚未|"
+    r"\b(?:if|unless|when|cannot)\b",
+    re.IGNORECASE,
+)
+_QUALIFIED = re.compile(
+    r"未|不|无|非|否|约|至少|至多|可能|预计|估计|超过|低于|高于|小于|大于|[<>≈≤≥]"
+    r"|\b(?:no|not|never|approximately|about|over|under)\b",
+    re.IGNORECASE,
+)
+# 无单位数字须有显式赋值关系，避免把年份、图号或版本号当作测量结果。
+_ASSIGNMENT = re.compile(r"(?:为|是|等于|[:=]|\bis)$", re.IGNORECASE)
+_SCALAR = re.compile(rf"(?<![A-Za-z0-9_.])({_NUMBER})\s*(轮|次|项)?$")
+
+
+def direct_measurements(text: str) -> Iterator[Measurement]:
+    """只比较明示指标紧跟单个实测值的分句，省略推算、范围、否定和条件。"""
+    for sentence in re.split(r"[;。!?\n]|\.(?!\d)", _normalize(text)):
+        for clause in re.split(r"、|,(?!\d)", _observations(sentence)):
+            if _CONDITIONAL.search(clause):
+                break
+            if not _QUALIFIED.search(clause):
+                yield from _direct_clause(clause.strip())
+
+
+def _direct_clause(clause: str) -> Iterator[Measurement]:
+    match = _QUANTITY.search(clause)
+    if match and not match["first"] and match.end() == len(clause):
+        prefix = clause[: match.start()].strip("-*:# ").rsplit(":", 1)[-1].strip()
+        label = re.sub(r"\s+", "", _ASSIGNMENT.sub("", prefix))
+        if not prefix or (label and label[-1].isalpha()):
+            for _, key in _values(clause):
+                yield label, key
+    elif not match and (scalar := _SCALAR.search(clause)):
+        prefix = clause[: scalar.start()].strip()
+        label = _ASSIGNMENT.sub("", prefix).strip()
+        if label and (scalar[2] or prefix != label):
+            yield label, (scalar[2] or "scalar", Fraction(scalar[1].replace(",", "")))
+
+
+def _groups(line: str, *, numeric: bool) -> Iterator[tuple[str, tuple[str, ...]]]:
+    refs = list(_REFERENCES.finditer(line))
     if not refs:
         return
-    prefix = not _QUANTITY.search(sentence[: refs[0].start()])
+    before = line[: refs[0].start()]
+    prefix = not _QUANTITY.search(before) if numeric else not before.strip(" \t-*#")
     cuts = [m.start() for m in refs[1:]] if prefix else [m.end() for m in refs[:-1]]
-    for start, stop, ref in zip([0, *cuts], [*cuts, len(sentence)], refs, strict=True):
+    for start, stop, ref in zip([0, *cuts], [*cuts, len(line)], refs, strict=True):
         ids = tuple(dict.fromkeys(re.findall(r"E\d+", ref[0].upper())))
-        for clause in sentence[start:stop].split(";"):
+        yield line[start:stop], ids
+
+
+def citation_groups(line: str) -> Iterator[tuple[str, tuple[str, ...]]]:
+    """同一行中，相邻编号共同支持一段，多组前置或后置引文分别限定所属分句。"""
+    for part, ids in _groups(_WRAPPED.sub(r"\1", line), numeric=False):
+        yield _REFERENCES.sub("", part).strip(" \t,，;；。."), ids
+
+
+def _scopes(sentence: str) -> Iterator[tuple[str, tuple[str, ...]]]:
+    """逐句诊断按量值决定前后置，不依赖笔记的换行。"""
+    for part, ids in _groups(sentence, numeric=True):
+        for clause in part.split(";"):
             yield _observations(clause), ids
 
 

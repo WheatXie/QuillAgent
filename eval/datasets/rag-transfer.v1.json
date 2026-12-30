@@ -1,0 +1,20 @@
+{
+  "purpose": "Exploratory evidence-location diagnostic only. No claim of model quality or production lift.",
+  "protocol": "7e78c48",
+  "pages_sha256": "8b6284bbaf32b36aa0759623219712e03a1812b4ad0a445aeb11721445d64857",
+  "questions_sha256": "045718a3f230d5853cf5a86a3ee471175e031a6bd54d2a423bcaf99a33ca9750",
+  "anchors_sha256": "fad248749f3d3f02a8d491e67892ff50aee10b4a6708a0f3f7a71bf63ad4634a",
+  "refs_sha256": "734750761b49abea48042afdb039e48670cd863080ff0bcc9c3d4e58cd7b4d2c",
+  "scope": "85 PDF, 2220 normalized pages >80 chars. D16 / H32 disjoint documents, 8 domains. Only q supplied. Each question has one verified supporting location, not necessarily the only correct one.",
+  "units": "900 Unicode characters per window inside a page, 220 overlap. Last window stops at page end. No title, no gold-derived enrichment. Rank windows using exactly the SciFact branches, no new tuning.",
+  "systems": [
+    "bm25",
+    "dense",
+    "rrf",
+    "equal_rrf",
+    "convex"
+  ],
+  "weight_source": "rag-choice.json",
+  "diagnostics": "Top 5 windows hit target paper, page, whole quote at annotated offset. Compare 450-char per-window prefix vs full 900; count lost hits, kept quote, no-new-paper redundancy, context tokens. Report both splits and H domains. Do not score abstention or answer correctness from location.",
+  "limitations": "PDF text extraction only, synthesized facts, not expert labels. Diagnostic windows differ from production segmentation. Not a second confirmatory test."
+}

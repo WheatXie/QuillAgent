@@ -1,5 +1,7 @@
 /** 后端接口封装，字段与 backend/src/quill_agent/main.py 一致；解析产物见 backend/src/quill_agent/blocks.py。 */
 
+import { buildStreamTurnUrl, buildTurnRequestPayload } from "./shell/turnRequest.ts";
+
 /** 研究项目，磁盘上对应 data/projects/<id>/ */
 export interface Project {
   id: string;
@@ -178,9 +180,42 @@ export interface PausedResearch {
 
 type HelperResult = "completed" | "failed" | "timeout" | "unverified" | "empty";
 
+export interface TeamMeter {
+  limits: {
+    calls: number;
+    tools: number;
+    input_chars: number;
+    output_tokens: number;
+    seconds: number;
+  };
+  calls: number;
+  tools: number;
+  input_chars: number;
+  tokens: number | null;
+  outputs: (number | null)[];
+  elapsed_ms: number;
+  stop?: "budget" | "timeout";
+}
+
+export function teamReceipt({ research_context: context }: Message) {
+  return context?.team && context.turn_budget
+    ? { ...context.team, turn_budget: context.turn_budget }
+    : context?.team;
+}
+
 export interface ResearchContext {
+  response_origin?: "local";
+  turn_budget?: TeamMeter;
+  candidate_id?: string;
+  agreement_ids?: string[];
   file_revision?: number;
   team?: {
+    turn_budget?: TeamMeter;
+    strategy?: "single" | "parallel" | "dependent";
+    fallback?: "simple" | "budget" | "timeout" | "steering" | "unavailable" | "stale";
+    branches?: { role: string; status: HelperResult; meter: TeamMeter }[];
+    duplicates?: number;
+    conflicts?: number[][];
     evidence_scout: HelperResult;
     claim_reviewer: HelperResult;
     registered: number;
@@ -243,6 +278,7 @@ export interface Message {
   id: string;
   session_id: string;
   role: MessageRole;
+  model_id?: string | null;
   content: string;
   refs: MessageRef[];
   research_context?: ResearchContext | null;
@@ -261,6 +297,7 @@ export interface ModelSettings {
   base_url: string;
   model: string;
   has_api_key: boolean;
+  supports_vision?: boolean;
 }
 
 /** 连接测试结果，latency_ms 是整条请求的墙钟毫秒 */
@@ -277,6 +314,7 @@ export interface ModelSettingsInput {
   base_url: string;
   model: string;
   api_key?: string;
+  supports_vision?: boolean;
 }
 
 /** 向量模型设置的读取结果，Key 只回是否已配置 */
@@ -436,15 +474,78 @@ export interface StreamDelta {
   delta: string;
 }
 
-/** 流式回合的所有事件：推理、正文、工具调用与结果、人工审批、出错或完成落库 */
+export interface ToolLocation {
+  evidence_id: string;
+  file_id: string;
+  parse_revision?: number;
+  page?: number;
+  line_start?: number;
+  line_end?: number;
+}
+
+/** 运行中纠偏回执状态：已接收待生效 / 已采用 / 本轮结束未采用 */
+export type SteeringStatus = "received" | "applied" | "unapplied";
+
+export interface SteeringInstruction {
+  client_id: string;
+  client_sequence: number;
+  content: string;
+}
+
+/** POST /runs/{run_id}/steer 返回结构 */
+export interface SteeringReceipt {
+  run_id: string;
+  sequence: number;
+  status: SteeringStatus;
+  missing_sequence?: number;
+  step: number | null;
+}
+
+/** GET /runs/{run_id}/steer 单条记录 */
+export interface SteeringHistoryItem extends SteeringReceipt {
+  client_id: string;
+  content: string;
+  received_at?: string;
+  applied_at?: string | null;
+}
+
+/** SSE type: 'steering' 实时状态事件（不含用户原文） */
+export interface SteeringEvent extends SteeringReceipt {
+  type: "steering";
+}
+
+/** SSE event: stream_invalid 续接边界失效事件（不带 id，不建议自动重试） */
+export interface StreamInvalidEvent {
+  type: "stream_invalid";
+  run_id: string;
+  reason: string;
+  status: string;
+  node: string | null;
+  message: string;
+}
+
+/** 流式回合的所有事件：追踪、正文、工具调用与结果、阶段说明、裁片回执、人工审批、运行中纠偏、失效边界、出错或完成落库 */
 export type StreamEvent =
   | TraceEvent
   | StreamDelta
+  | SteeringEvent
+  | StreamInvalidEvent
+  | {
+      type: "progress";
+      call_id: string;
+      message: string;
+    }
+  | {
+      type: "crop_response";
+    }
   | {
       type: "tool_call";
       call_id: string;
       name: string;
       arguments: Record<string, unknown>;
+      summary?: string;
+      page_start?: number;
+      page_end?: number;
     }
   | {
       type: "tool_result";
@@ -454,6 +555,7 @@ export type StreamEvent =
       summary: string;
       output?: string;
       evidence_ids?: string[];
+      locations?: ToolLocation[];
       duration_ms?: number;
       error?: string | null;
     }
@@ -464,6 +566,7 @@ export type StreamEvent =
       tool: string;
       arguments: Record<string, unknown>;
       reason: string;
+      preview?: unknown;
     }
   | {
       type: "approval_resolved";
@@ -471,6 +574,7 @@ export type StreamEvent =
       call_id: string;
       tool: string;
       approved: boolean;
+      accepted_steps?: number[];
     }
   | { type: "error"; message: string }
   | {
@@ -536,10 +640,74 @@ export async function send<T>(
   return parse<T>(response);
 }
 
+/** 未旋转原页左上归一化框 [x0, y0, x1, y1] */
+export type NormalizedBox = readonly [number, number, number, number];
+
+/** 单页临时选区，至少包含文字摘录或有效选框 */
+export interface ReaderSelectionInput {
+  page: number;
+  quote?: string;
+  box?: NormalizedBox;
+}
+
+/** 单框单轮局部读图授权：rotation 须等于 PDF 页内原生旋转角，scale 范围 0.5–3 像素/pt */
+export interface VisualConsentInput {
+  allow_once: true;
+  rotation: 0 | 90 | 180 | 270;
+  scale: number;
+}
+
+/** 客户端仅提交视口页码、来源版本、瞬时选区与已选标注 ID，不传整份图层或截图 */
+export interface ReadingContextInput {
+  source_hash?: string;
+  notes_version?: number;
+  page?: number;
+  selection?: ReaderSelectionInput;
+  visual?: VisualConsentInput;
+  selected_ids?: string[];
+}
+
+export type StudioPreviewOperation =
+  | "annotate"
+  | "draw"
+  | "illustrate"
+  | "diagram"
+  | "reply"
+  | "replace"
+  | "format"
+  | "layout"
+  | "insert_after";
+
+/** propose_studio 审批事件里的单步预演明细 */
+export interface StudioPreviewStep {
+  /** 同组首项的 0 基索引；旧后端未提供时省略，沿用整批接口 */
+  group?: number;
+  operation: StudioPreviewOperation;
+  ids: string[];
+  page: number | null;
+  before: string;
+  after: string;
+  box?: NormalizedBox | null;
+  shape?: string | null;
+  ink?: string | null;
+}
+
+/** propose_studio 审批事件里的受控业务预演载荷 */
+export interface StudioPreview {
+  proposal_id: string;
+  file_id: string;
+  kind: "notes" | "draft";
+  version: number;
+  expires_at: string;
+  steps: StudioPreviewStep[];
+}
+
 /** 流式回合请求载荷 */
 export interface StreamTurnInput {
   resume_id?: string;
   trace?: boolean;
+  resumable?: boolean;
+  activity?: boolean;
   team?: boolean;
   content: string;
   effort?: "fast" | "balanced" | "deep";
@@ -548,6 +716,8 @@ export interface StreamTurnInput {
   file_id?: string;
   scope?: ChatScope;
   mode?: ChatMode;
+  active_file_id?: string;
+  reading_context?: ReadingContextInput;
 }
 
 async function* streamTurnRequest(
@@ -555,42 +725,64 @@ async function* streamTurnRequest(
   input: StreamTurnInput,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const payloadBody: Record<string, unknown> = { content: input.content };
-  if (input.effort) payloadBody.effort = input.effort;
-  if (input.resume_id) payloadBody.resume_id = input.resume_id;
-  if (input.show_reasoning !== undefined) payloadBody.show_reasoning = input.show_reasoning;
-  if (input.model) payloadBody.model = input.model;
-  if (input.file_id) payloadBody.file_id = input.file_id;
-  if (input.scope) payloadBody.scope = input.scope;
-  if (input.mode) payloadBody.mode = input.mode;
-  if (input.team && input.mode === "agent" && !input.resume_id) payloadBody.team = true;
-
-  const path = `/api/sessions/${encodeURIComponent(sessionId)}/turns/stream`;
-  const response = await fetch(input.trace ? path + "?trace=true" : path, {
+  const response = await fetch(buildStreamTurnUrl(sessionId, input), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(payloadBody),
+    body: JSON.stringify(buildTurnRequestPayload(input)),
     signal,
   });
   if (!response.ok) throw await failureOf(response);
   if (!response.body) throw new ApiFailure("这一轮没有返回内容", null, response.status);
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    let cut = buffer.indexOf("\n\n");
-    while (cut >= 0) {
-      const chunk = buffer.slice(0, cut);
-      buffer = buffer.slice(cut + 2);
-      for (const line of chunk.split("\n")) {
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (payload) yield JSON.parse(payload) as StreamEvent;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let pendingText = "";
+  let pendingCR = false;
+  let frameData: string[] = [];
+
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      let chunk = decoder.decode(value, { stream: true });
+      if (pendingCR) {
+        pendingCR = false;
+        if (chunk.startsWith("\n")) chunk = chunk.slice(1);
       }
-      cut = buffer.indexOf("\n\n");
+      pendingText += chunk;
+      let start = 0;
+      for (let i = 0; i < pendingText.length; i += 1) {
+        const ch = pendingText[i];
+        if (ch !== "\n" && ch !== "\r") continue;
+        const line = pendingText.slice(start, i);
+        if (ch === "\r") {
+          if (i + 1 < pendingText.length) {
+            if (pendingText[i + 1] === "\n") i += 1;
+          } else {
+            pendingCR = true;
+          }
+        }
+        start = i + 1;
+
+        if (line === "") {
+          if (frameData.length > 0) {
+            const payload = frameData.join("\n").trim();
+            frameData = [];
+            if (payload) yield JSON.parse(payload) as StreamEvent;
+          }
+        } else if (line.startsWith("data:")) {
+          const val = line.slice(5);
+          frameData.push(val.startsWith(" ") ? val.slice(1) : val);
+        }
+      }
+      pendingText = pendingText.slice(start);
     }
+  } finally {
+    try {
+      decoder.decode();
+    } catch {
+      // 丢弃截断的多字节 UTF-8 与未闭合半帧
+    }
+    reader.releaseLock();
   }
 }
 
@@ -617,16 +809,21 @@ export async function* streamTurn(
   );
 }
 
-/** 提交研究 Agent 高风险工具的人工审批裁决 */
+/** 提交研究 Agent 高风险工具的人工审批裁决；拒绝时绝不发送 accepted_steps */
 export async function decideApproval(
   sessionId: string,
   approvalId: string,
   approved: boolean,
+  acceptedSteps?: number[],
 ): Promise<ApprovalDecisionResult> {
+  const payload: { approved: boolean; accepted_steps?: number[] } = { approved };
+  if (approved && acceptedSteps !== undefined) {
+    payload.accepted_steps = acceptedSteps;
+  }
   return send<ApprovalDecisionResult>(
     "POST",
     `/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(approvalId)}`,
-    { approved },
+    payload,
   );
 }
 
@@ -724,12 +921,31 @@ export const api = {
   clearRun: (sid: string, id: string) =>
     send<{ ok: boolean }>("DELETE", `/api/sessions/${sid}/runs/${id}`),
 
-  cancelRun: (sid: string, id: string, signal: AbortSignal) =>
-    send<{ ok: boolean }>("POST", `/api/sessions/${sid}/runs/${id}/cancel`, undefined, signal),
+  cancelRun: (sid: string, id: string, signal?: AbortSignal) =>
+    send<{ ok: boolean }>(
+      "POST",
+      `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(id)}/cancel`,
+      undefined,
+      signal,
+    ),
 
-  /** 发一轮对话，等模型完整回复后一次拿回两条消息 */
-  sendTurn: (sessionId: string, content: string, signal?: AbortSignal) =>
-    send<Turn>("POST", `/api/sessions/${sessionId}/turns`, { content }, signal),
+  /** 向活跃研究轮投递幂等运行中追加指令 */
+  steerRun: (sid: string, runId: string, form: SteeringInstruction, signal?: AbortSignal) =>
+    send<SteeringReceipt>(
+      "POST",
+      `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(runId)}/steer`,
+      form,
+      signal,
+    ),
+
+  /** 读取本轮持久化的纠偏记录（含 client_id、content 与真实状态） */
+  listSteering: (sid: string, runId: string, signal?: AbortSignal) =>
+    send<SteeringHistoryItem[]>(
+      "GET",
+      `/api/sessions/${encodeURIComponent(sid)}/runs/${encodeURIComponent(runId)}/steer`,
+      undefined,
+      signal,
+    ),
 
   /** 发一轮对话，按 SSE 一段段读回来。signal 一断上游也停。带 file_id 即问这篇文献，scope="project" 为跨全项目检索，mode 区分 rag / agent */
   streamTurn: streamTurnRequest,
@@ -738,13 +954,8 @@ export const api = {
   decideApproval,
 
   /** 拉上游模型列表。给了地址与 Key 就试这对，否则用已保存的 */
-  listModels: (form: { base_url?: string; api_key?: string } = {}) => {
-    const query = new URLSearchParams();
-    if (form.base_url) query.set("base_url", form.base_url);
-    if (form.api_key) query.set("api_key", form.api_key);
-    const search = query.toString();
-    return send<string[]>("GET", `/api/model-settings/models${search ? `?${search}` : ""}`);
-  },
+  listModels: (form: { base_url?: string; api_key?: string } = {}) =>
+    send<string[]>("POST", "/api/model-settings/models", form),
 
   /** 读模型设置，Key 不回传 */
   getModelSettings: (signal?: AbortSignal) =>

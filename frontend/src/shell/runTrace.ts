@@ -26,6 +26,11 @@ const kinds: Record<RunNode["kind"], string> = {
 };
 const names = new Map(
   Object.entries({
+    propose_studio: "预演 PDF 改动",
+    read_annotations: "读取文件标记",
+    reading_context: "读取阅读上下文",
+    active_file: "核对活动文件",
+    studio_preview: "生成预演",
     list_files: "查看目录",
     search_project: "检索文献",
     read_file: "精读段落",
@@ -45,6 +50,15 @@ const reasons = new Map(
     invalid_request: "请求无效",
     stream_error: "回答流中断",
     tool_error: "工具执行失败",
+    no_annotations: "暂无标记，请先圈选需要讨论的位置",
+    studio_conflict: "原件、图层或审批版本已变化，未采纳",
+    studio_invalid: "无法核对这次改动，未采纳",
+    studio_ambiguous: "目标不够明确，请指出具体页码或标记",
+    studio_unsafe: "无法安全展示全部差异，未采纳",
+    studio_failed: "未能生成预演，未采纳",
+    studio_revoked: "收到追加要求，旧预演已撤销",
+    studio_busy: "当前文件正在编辑，请稍后重试",
+    invalid_path: "请使用不含路径的笔记文件名",
     sandbox_unavailable: "离线容器未就绪，请检查 Docker 与本地镜像",
     sandbox_busy: "两项计算均在运行，稍后再试",
     invalid_input: "代码或输入数据不合要求",
@@ -52,6 +66,8 @@ const reasons = new Map(
     timeout: "计算超时",
     over_limit: "超出执行上限",
     user_rejected: "未获批准",
+    approval_revoked: "审批已撤销，未执行",
+    steering_cancelled: "因中途纠偏已撤销，未执行",
     no_change: "未产生改动",
     unverified: "未能核实依据",
     insufficient_evidence: "模型判断证据不足",
@@ -84,7 +100,7 @@ export const statusLabels: Record<RunStatus, string> = {
 
 export function explainStatus(status: RunStatus, reason: string | null) {
   const extra = reason && reasons.get(reason);
-  const label = statusLabels[status];
+  const label = Object.hasOwn(statusLabels, status) ? statusLabels[status] : "状态未知";
   return extra && extra !== label ? label + " · " + extra : label;
 }
 
@@ -177,11 +193,16 @@ function quantitySummary(check: CitationAudit["quantities"]) {
   return "逐句核对 " + checked + " 个数值，" + result + "。数值相同不能证明说法正确。";
 }
 
-export function elapsed(row: ResearchRun | RunNode, now: number | null) {
-  const start = Date.parse(row.started_at);
-  if (now !== null && row.status === "running" && Number.isFinite(start))
-    return Math.max(row.duration_ms, now - start, 0);
-  return row.duration_ms;
+export function elapsed(row: ResearchRun | RunNode, now: number | null): number | null {
+  const dur =
+    typeof row.duration_ms === "number" && Number.isFinite(row.duration_ms) && row.duration_ms >= 0
+      ? row.duration_ms
+      : null;
+  if (row.status === "running" && now !== null && Number.isFinite(now)) {
+    const start = Date.parse(row.started_at);
+    if (Number.isFinite(start)) return Math.max(dur ?? 0, now - start, 0);
+  }
+  return dur;
 }
 
 function offset(run: ResearchRun, node: RunNode) {

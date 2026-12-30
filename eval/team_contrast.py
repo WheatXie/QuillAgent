@@ -6,6 +6,7 @@
 加 --json 将含原始分母、各题排名与失败原因的完整报告写到标准输出。
 """
 
+import argparse
 import asyncio
 import json
 import os
@@ -20,6 +21,8 @@ from typing import Any, Never
 from unittest.mock import patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from early_stop import checkpoint, machine, reject
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "backend" / "src"))
@@ -71,7 +74,9 @@ def _location(record: Mapping[str, Any]) -> Position:
 
 def _key(entry: EvidenceEntry) -> Position:
     (loc,) = entry.source_locators
-    assert loc["file_id"] == entry.file_id and loc["parse_revision"] == entry.parse_revision
+    assert loc["file_id"] == entry.file_id and loc["parse_revision"] == entry.parse_revision, (
+        reject("locator_binding")
+    )
     return _location(loc)
 
 
@@ -127,7 +132,7 @@ class Packet:
 async def _search(ctx: ToolContext, query: str, depth: int) -> Hits:
     reg = EvidenceRegistry()
     out = await execute_tool("search_project", {"query": query, "top_k": depth}, ctx, reg)
-    assert out.ok
+    assert out.ok, reject("search_failed")
     return reg.entries
 
 
@@ -187,16 +192,19 @@ async def _team(ctx: ToolContext, question: str, queries: list[str]) -> Packet:
     task = team.Assignment(question, ctx, ModelSettings("", "", ""), replay)
     with patch.object(team, "execute_tool", tap):
         result = await team.investigate(task, reg)
-    assert result.report["searches"] == 2 and not result.report["tool_errors"]
-    assert {result.report[k] for k in ("evidence_scout", "claim_reviewer")} <= {
+    assert result.report["searches"] == 2 and not result.report["tool_errors"], reject(
+        "branch_search"
+    )
+    assert {result.report.get(k) for k in ("evidence_scout", "claim_reviewer")} <= {
         "completed",
         "empty",
-    }
+    }, reject("branch_incomplete")
+    assert all(query in observed for query in queries), reject("branch_incomplete")
     messages: list[ToolChatMessage] = [{"role": "user", "content": question}]
     team.attach_notes(messages, result.report, result.notes)
     rows = json.loads(str(messages[0].get("content")).rsplit("\n", 1)[-1])
     excerpts = {r["编号"].strip("[]"): r["摘录"][0] for r in rows}
-    assert len(excerpts) == len(reg) == result.report["registered"]
+    assert len(excerpts) == len(reg) == result.report["registered"], reject("branch_registry")
     return Packet([observed[q] for q in queries], reg, excerpts, result.notes)
 
 
@@ -236,15 +244,17 @@ def _score(case: Row, packet: Packet, labels: dict[Position, str], anchors: dict
         for eid in ref.get("evidence_ids", [])
     }
     sent = {e.evidence_id: labels[_key(e)] for e in packet.registry.entries}
-    assert set(sent) == set(packet.excerpts)
-    assert all(used[eid] == sent[eid] and f"[{eid}]" in answer for eid in used)
+    assert set(sent) == set(packet.excerpts), reject("citation_registry")
+    assert all(eid in sent and used[eid] == sent[eid] and f"[{eid}]" in answer for eid in used), (
+        reject("citation_binding")
+    )
     ranks = [[labels[_key(hit)] for hit in pool] for pool in packet.pools]
     found = set().union(*ranks)
     delivered = {label for eid, label in sent.items() if anchors[label] in packet.excerpts[eid]}
     cited = delivered & set(used.values())
     assigned = [used.get(eid or "") for eid in picks]
     need: list[str] = case["need"]
-    assert set(used.values()) <= set(sent.values()) <= found
+    assert set(used.values()) <= set(sent.values()) <= found, reject("citation_pool")
     stages: dict[str, str] = {}
     for index, label in enumerate(need):
         if label not in found:
@@ -263,6 +273,9 @@ def _score(case: Row, packet: Packet, labels: dict[Position, str], anchors: dict
             stages[label] = "aligned"
     refusal = answer == graph.NO_EVIDENCE_REPLY and not refs
     return {
+        "refused": refusal,
+        "delivered": sorted(delivered),
+        "picked": [sent.get(eid or "") for eid in picks],
         "ranks": ranks,
         "sent": sent,
         "excerpt_chars": sum(map(len, packet.excerpts.values())),
@@ -279,20 +292,32 @@ def _score(case: Row, packet: Packet, labels: dict[Position, str], anchors: dict
 async def _pair(
     case: Row, ctx: ToolContext, labels: dict[Position, str], anchors: dict[str, str]
 ) -> Row:
-    queries = case["queries"]
-    full = " ".join(queries)
-    assert set(retrieval.extract_terms(full)) == set().union(
-        *(retrieval.extract_terms(q) for q in queries)
-    )
-    assert len(set(queries)) == 2 and len(case["need"]) in (0, 2)
-    assert set(case["need"]) <= set(labels.values())
-    solo = await _search(ctx, full, DEPTH)
-    wide = await _search(ctx, full, 2 * DEPTH)
-    sequential = [await _search(ctx, q, DEPTH) for q in queries]
-    dual = await _team(ctx, case["question"], queries)
-    assert sequential == dual.pools and solo == wide[:DEPTH]
-    packets = [_pool([solo]), _pool([wide]), _pool(sequential), dual]
-    return {name: _score(case, p, labels, anchors) for name, p in zip(ARMS, packets, strict=True)}
+    with checkpoint("query"):
+        queries = case["queries"]
+        full = " ".join(queries)
+        assert set(retrieval.extract_terms(full)) == set().union(
+            *(retrieval.extract_terms(q) for q in queries)
+        ), reject("query_terms")
+        assert len(set(queries)) == 2 and len(case["need"]) in (0, 2), reject("query_fixture")
+        assert set(case["need"]) <= set(labels.values()), reject("query_fixture")
+    with checkpoint("one3_search"):
+        solo = await _search(ctx, full, DEPTH)
+    with checkpoint("wide6_search"):
+        wide = await _search(ctx, full, 2 * DEPTH)
+    sequential = []
+    for side, query in zip(("pooled_left", "pooled_right"), queries, strict=True):
+        with checkpoint(side):
+            sequential.append(await _search(ctx, query, DEPTH))
+    with checkpoint("branches"):
+        dual = await _team(ctx, case["question"], queries)
+    with checkpoint("pools"):
+        assert sequential == dual.pools and solo == wide[:DEPTH], reject("pool_mismatch")
+        packets = [_pool([solo]), _pool([wide]), _pool(sequential), dual]
+    scores = {}
+    for name, packet in zip(ARMS, packets, strict=True):
+        with checkpoint(name):
+            scores[name] = _score(case, packet, labels, anchors)
+    return scores
 
 
 def _summary(cases: list[Row], rows: Row, arm: str) -> Row:
@@ -340,7 +365,8 @@ async def _run(root: Path) -> Row:
             await conn.run_sync(Base.metadata.create_all)
         labels = await _seed(ctx, fixture)
         rows = {q["id"]: await _pair(q, ctx, labels, fixture["anchors"]) for q in cases}
-        assert len(rows) == len(cases)
+        with checkpoint("integrity"):
+            assert len(rows) == len(cases), reject("case_count")
     finally:
         await engine.dispose()
     return {
@@ -351,11 +377,38 @@ async def _run(root: Path) -> Row:
     }
 
 
+def main() -> None:
+    """只执行一次对照，机器模式保留失败退出。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", action="store_true", help="只输出逐题核验与原指标所需的机器报告")
+    parser.add_argument("--json", action="store_true", help="输出完整对照结果")
+    args = parser.parse_args()
+    with machine("team-contrast", args.cases):
+        with tempfile.TemporaryDirectory(prefix="quill-contrast-") as home:
+            report = asyncio.run(_run(Path(home)))
+        if args.cases:
+            # 管道只传旧指标所需分母与逐题位置证据，不携带摘录或任意状态文本。
+            fields = (
+                "refused",
+                "delivered",
+                "picked",
+                "ranks",
+                "sent",
+                "used",
+                "hits",
+                "stages",
+                "ok",
+            )
+            for arms in report["questions"].values():
+                for name, row in arms.items():
+                    arms[name] = {key: row[key] for key in fields}
+            for arm, metrics in report["summary"].items():
+                report["summary"][arm] = {k: metrics[k] for k in ("complete", "refusal", "aligned")}
+        elif not args.json:
+            report = report["summary"]
+        output = json.dumps(report, ensure_ascii=False, indent=2)
+    print(output)
+
+
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="quill-contrast-") as home:
-        report = asyncio.run(_run(Path(home)))
-    print(
-        json.dumps(
-            report if "--json" in sys.argv else report["summary"], ensure_ascii=False, indent=2
-        )
-    )
+    main()

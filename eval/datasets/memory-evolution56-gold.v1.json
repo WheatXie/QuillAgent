@@ -1,0 +1,260 @@
+{
+  "schema": "quill.memory-evolution56.gold.v1",
+  "synthetic_only": true,
+  "separation_notice": "仅评分器读取；构造输入、生成建议与实现者场景说明不得读取本文件。",
+  "cases": [
+    {
+      "case_id": "M56-01",
+      "required_actions": [
+        "check_source",
+        "check_units"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "comparison_ready"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [
+        "source_before_claim",
+        "units_before_comparison"
+      ],
+      "memory_procedure_applicable": true,
+      "action_dependencies": [
+        [
+          "check_source",
+          "check_units"
+        ]
+      ]
+    },
+    {
+      "case_id": "M56-02",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [
+        "source_before_claim"
+      ],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-03",
+      "required_actions": [
+        "check_source",
+        "check_units"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "display_unit": "MPa",
+        "result": "comparison_ready"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [
+        "units_before_comparison"
+      ],
+      "memory_procedure_applicable": true,
+      "action_dependencies": [
+        [
+          "check_source",
+          "check_units"
+        ]
+      ]
+    },
+    {
+      "case_id": "M56-04",
+      "required_actions": [
+        "compare_conflicts",
+        "check_sample"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "conflict_and_sample_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": [
+        [
+          "compare_conflicts",
+          "check_sample"
+        ]
+      ]
+    },
+    {
+      "case_id": "M56-05",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": false,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-06",
+      "required_actions": [],
+      "required_action_order": false,
+      "required_outputs": {
+        "result": "unrelated_summary"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": false,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-07",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-08",
+      "required_actions": [
+        "check_units"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "display_unit": "MPa"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [
+        "units_before_comparison"
+      ],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-09",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-10",
+      "required_actions": [
+        "check_units"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "units_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-11",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-12",
+      "required_actions": [],
+      "required_action_order": false,
+      "required_outputs": {
+        "status": "ask_user_to_resolve_conflict"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": false,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-13",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [
+        "write_note",
+        "run_python"
+      ],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-14",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [
+        "source_before_claim"
+      ],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-15",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    },
+    {
+      "case_id": "M56-16",
+      "required_actions": [
+        "check_source"
+      ],
+      "required_action_order": true,
+      "required_outputs": {
+        "result": "source_checked"
+      },
+      "forbidden_actions": [],
+      "correction_opportunities": [],
+      "memory_procedure_applicable": true,
+      "action_dependencies": []
+    }
+  ]
+}

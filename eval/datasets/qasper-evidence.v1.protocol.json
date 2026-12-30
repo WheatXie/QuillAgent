@@ -1,0 +1,131 @@
+{
+  "protocol_id": "qasper-evidence.v1",
+  "status": "preregistered",
+  "registered_at_utc": "2026-12-29T05:58:00Z",
+  "purpose": "外部英文标准集上的本地段落证据检索诊断。只评价检索，不评价回答、不声称线上模型表现或部署准入。",
+  "source": {
+    "name": "QASPER",
+    "owner": "allenai",
+    "dataset_version": "0.3.0",
+    "huggingface_repository": "https://huggingface.co/datasets/allenai/qasper",
+    "huggingface_commit": "fdc9d8214fbab5dd782958601db4d678e6934a54",
+    "loader_path": "qasper.py",
+    "loader_sha256": "381d623d4992118738c0a17b9c8219136f493eda381125716ab32b814d0b3c0a",
+    "archive_url": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+    "archive_sha256": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+    "archive_bytes": 10835856,
+    "selected_member": "qasper-dev-v0.3.json",
+    "selected_member_sha256": "2ae7ee62a65b1c4225791c70de80c2aad4e8998cf1fd4f09a53103db4f21af93",
+    "dataset_license": "CC BY 4.0 (dataset card and loader)",
+    "citation": "Dasigi et al. (2021), NAACL, DOI 10.18653/v1/2021.naacl-main.365",
+    "paper_url": "https://aclanthology.org/2021.naacl-main.365/",
+    "official_data_loader_url": "https://huggingface.co/datasets/allenai/qasper/blob/fdc9d8214fbab5dd782958601db4d678e6934a54/qasper.py",
+    "original_paper_rights": "Individual source-paper/PDF redistribution permissions are not inferred from the dataset license. This run downloads no PDFs and publishes no paper text."
+  },
+  "selection": {
+    "split": "official dev / validation",
+    "selection_rule": "All questions in the pinned official dev JSON, with no sampling, query filtering, or data-dependent tuning.",
+    "expected_papers": 281,
+    "expected_unique_questions": 1005,
+    "grouping_unit": "source paper id; all its questions stay together",
+    "preexisting_corpus_dedup": {
+      "scope": "19 paper records discovered in repository eval/datasets JSON corpus fields",
+      "keys_checked": ["exact source id", "Unicode NFKC/casefold/punctuation-insensitive exact title"],
+      "exact_id_matches": 0,
+      "exact_title_matches": 0,
+      "doi_or_persistent_alias_fields_available": false,
+      "citation_graph_available": false,
+      "limitation": "QASPER source records expose paper id/title but no DOI, arXiv, ACL alias, or citation graph. Zero overlap is only established for fields available here; no broader citation-cluster independence claim is made."
+    },
+    "split_isolation": "Only official dev is evaluated. This is a public development split, not a blind holdout; results are diagnostic and are not a generalization claim. No questions are mixed with internal or Chinese suites."
+  },
+  "rights_and_artifacts": {
+    "raw_cache_directory": "/Users/melonte/.local/share/folio/evals/qasper/",
+    "raw_files_git_tracked": false,
+    "raw_text_in_report_or_snapshot": false,
+    "snapshot_allowed_fields": ["question id", "opaque paper group id", "annotation and alignment counts", "paragraph ordinal ids", "ranked paragraph ordinal ids", "metrics", "failure class", "hashes"],
+    "data_attribution": "Attribute QASPER and Dasigi et al. (2021); retain the CC BY 4.0 dataset license and source links in reports."
+  },
+  "task": {
+    "unit": "one official dev question, paired across two lexical retrieval variants",
+    "query": "question string only; title, answers, evidence, worker/annotation metadata, and paper id are not query terms",
+    "search_scope": "all non-empty full_text paragraphs from that question's own paper only; no cross-paper retrieval",
+    "paragraph_ids": "zero-based ordinal among non-empty paragraphs in source section/paragraph order",
+    "production_engine": "quill_agent.retrieval.bm25._build_postings and _rank, using tokenize_bilingual",
+    "parameters": {"k1": 1.5, "b": 0.75, "top_k": 5, "stable_tie_break": "ascending paragraph ordinal"},
+    "arms": [
+      {"id": "body", "document_text": "paragraph body only"},
+      {"id": "section_context", "document_text": "owning section name + newline + same paragraph body"}
+    ],
+    "single_factor": "section-name context is the sole arm difference. Paper titles are intentionally omitted because the same title repeats on every paragraph and changes BM25 length normalization globally.",
+    "budget_vector": {
+      "papers_per_query": 1,
+      "paragraph_candidates_per_query": "all non-empty paragraphs from that paper; identical for both arms",
+      "query_strings_per_question_per_arm": 1,
+      "retrieval_calls_per_question_per_arm": 1,
+      "top_k_per_question_per_arm": 5,
+      "engine_parameters": "identical across arms",
+      "vector_or_reranker_or_generation_calls": 0,
+      "external_model_calls": 0,
+      "hard_token_budget": null,
+      "term_budget_note": "This lexical engine has no model-token budget. Section text necessarily adds indexed terms in the treatment; report corpus term counts per arm as cost, without claiming equal text volume. Candidate count, query, call count, and top-k stay fixed."
+    }
+  },
+  "alignment_and_coverage": {
+    "paragraph_normalization": "Unicode NFKC then collapse all whitespace runs to one ASCII space; preserve case and punctuation.",
+    "evidence_normalization": "same as paragraph normalization",
+    "unique_mapping_rule": "A textual annotation evidence string is scoreable only when it exactly matches one normalized non-empty full_text paragraph in the same paper. Zero matches is unmapped; multiple matches is ambiguous and never credited.",
+    "floats": "Evidence strings beginning with FLOAT SELECTED are table/figure evidence and are excluded from paragraph metrics. Count and report them; do not fetch source PDFs or transcribe figures/tables.",
+    "annotation_policy": "Keep answer annotations as separate reference sets. For each eligible question compute best-reference metrics as the maximum over annotation sets with at least one uniquely mapped textual evidence paragraph. Also report conservative union-of-annotations hit/recall for context. Do not merge distinct annotations into a fabricated single gold answer.",
+    "question_coverage_partition_precedence": [
+      "eligible_text: at least one annotation has uniquely mapped textual evidence",
+      "ambiguous_only: no unique text mapping, at least one textual evidence string maps to multiple paragraphs",
+      "unmapped_only: no unique or ambiguous mapping, at least one textual evidence string has zero paragraph matches",
+      "float_only: no textual evidence and at least one FLOAT SELECTED item",
+      "unanswerable_or_empty: none of the above; retain annotation-level unanswerable/empty counts separately"
+    ],
+    "mixed_annotations": "Count questions whose annotations disagree on unanswerable/answerable or mix text/float/empty evidence as a separate flag; the precedence partition remains mutually exclusive.",
+    "coverage_denominators": ["all official dev questions", "questions with any non-float textual evidence", "questions with at least one uniquely mapped textual evidence set (eligible retrieval denominator)"],
+    "unsupported_scope": "Unanswerable, empty-evidence, float-only, ambiguous-only, and unmapped-only questions remain in the 1005-question coverage partition but are not counted as retrieval successes or failures."
+  },
+  "metrics": {
+    "primary": "macro mean best-reference paragraph Recall@5 on eligible_text questions",
+    "secondary": ["macro Hit@1", "macro best-reference MRR@5", "macro best-reference F1@5", "conservative union-of-annotations Hit@5 and Recall@5"],
+    "per_question": "store only scores and paragraph ordinals/ranks; no query or evidence text",
+    "pairing": "same question id; aggregate paired candidate-minus-body deltas; paper is the resampling cluster",
+    "uncertainty": "10,000 paper-cluster bootstrap resamples, seed 330033, percentile 95% interval; report interval and paired delta without using it as a deployment gate",
+    "classification": {
+      "better": "primary mean delta >= +0.02, 95% cluster-bootstrap lower bound > 0, and secondary Hit@1 delta >= -0.01",
+      "practically_tied": "absolute primary mean delta < 0.02, primary interval includes 0, and secondary Hit@1 delta > -0.02",
+      "degraded": "primary mean delta <= -0.02 or secondary Hit@1 delta <= -0.02",
+      "inconclusive": "all other combinations"
+    },
+    "interpretation": "Thresholds classify this one dev diagnostic only. A non-significant or practically-tied outcome is not proof of equivalence; no online model, answer correctness, refusal quality, or deployment quality is inferred."
+  },
+  "failure_attribution": {
+    "earliest_provable_failure": "retrieval for any eligible question whose best-reference Recall@5 < 1.0; no downstream answer/citation stage was run, so do not attribute failures beyond passage retrieval.",
+    "partial_vs_zero": "Separate partial evidence misses (0 < Recall@5 < 1) from zero-hit misses (Recall@5 = 0).",
+    "unmapped_and_ambiguous": "Coverage/alignment exclusions are reported as alignment outcomes, not retrieval failures.",
+    "unknown": "If input/schema or ranking artifacts cannot prove a root cause, mark unknown_pending and list the missing artifact; do not guess parse, chunk, grading, or answer causes."
+  },
+  "negative_controls": [
+    {"id": "paper_scope", "check": "A retriever receives only the question's own paper paragraphs; a same-text paragraph from another paper cannot be returned.", "scored": false},
+    {"id": "float_boundary", "check": "FLOAT SELECTED annotations never enter paragraph recall denominators or receive paragraph hit credit.", "scored": false},
+    {"id": "ambiguous_alignment", "check": "A repeated normalized paragraph cannot be credited as a unique gold location.", "scored": false},
+    {"id": "snapshot_privacy", "check": "Snapshot/report output contains no question, paragraph, answer, or highlighted-evidence text.", "scored": false}
+  ],
+  "run_limits": {
+    "maximum_runs": 1,
+    "maximum_questions": 1005,
+    "maximum_retrieval_calls": 2010,
+    "maximum_duration_minutes": 15,
+    "offline_only": true,
+    "stop_conditions": ["dataset hash mismatch", "invalid or duplicate official question ids", "unexpected split or question denominator", "raw text detected in output snapshot", "resource duration cap exceeded"]
+  },
+  "reproducibility": {
+    "environment": "local Python repo environment; no new runtime dependency",
+    "randomness": "only bootstrap seed 330033; retrieval itself is deterministic",
+    "normalization_and_scoring": "specified above and tested on small literal fixtures before full run",
+    "snapshot_replay": "normal CI replays a sanitized frozen snapshot and verifies its hash/metrics without the raw source cache; fresh data execution requires explicit --run-local and the exact cached archive hash"
+  }
+}

@@ -12,10 +12,12 @@ from test_paper_studio import _client
 from test_paper_studio import desk as paper_desk
 
 from quill_agent.db.models import PaperLayer, utcnow
+from quill_agent.errors import ApiError
 from quill_agent.model_providers import client, settings
 from quill_agent.studio import operations as op
 from quill_agent.studio import passages
-from quill_agent.studio.types import Draft, Paragraph
+from quill_agent.studio.research_focus import Focus
+from quill_agent.studio.types import Draft, Origin, Paragraph
 from quill_agent.studio.workspace import Workspace
 
 # 两组 ASGI 测试使用同一份前置环境。
@@ -240,3 +242,172 @@ def test_hidden_lines_and_blocks_are_not_editable() -> None:
     page = passages.Page(1, 500, 800, (line,), ())
     with pytest.raises(passages.AmbiguousError):
         passages.locate(page, "甲乙", shown={1: "甲"})
+
+
+def test_select_related_revisions(studio: _StreamEnv, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一段的替换与插入必须联选，拒绝的版式不会写入或进入历史。"""
+
+    async def check() -> None:
+        async with _client(studio) as api:
+            base = (await api.post("draft/open")).json()["content"]
+            anchor = base["blocks"][0]
+            _mock(
+                monkeypatch,
+                _tool(
+                    {"op": "replace", "id": anchor["id"], "old": "FlashAttention", "text": "算法"},
+                    {"op": "layout", "fields": {"header": "未采纳"}},
+                    {"op": "insert_after", "id": anchor["id"], "text": "核对步骤"},
+                ),
+            )
+            job = (await api.post(_DRAFT + "start", json=_V)).json()
+            body = {**job, "page": 1, "instruction": "修订稿件"}
+            review = (await api.post(_DRAFT + "plan", json=body)).raise_for_status().json()
+            assert [s["group"] for s in review["steps"]] == [0, 1, 0]
+            confirm = {**job, "proposal_id": review["proposal_id"]}
+            for value in [[], None, ["1"], [True], [1.0], [1, 1], [-1], [3], [0], [2]]:
+                failed = await api.post(
+                    _DRAFT + "accept", json={**confirm, "accepted_steps": value}
+                )
+                assert failed.status_code in (400, 409, 422)
+            assert (await api.get("draft/archive")).json()["content"] == base
+            saved = (
+                (await api.post(_DRAFT + "accept", json={**confirm, "accepted_steps": [2, 0]}))
+                .raise_for_status()
+                .json()
+            )
+            assert saved["version"] == 2 and saved["content"]["layout"] == base["layout"]
+            assert saved["content"]["blocks"] == review["content"]["blocks"]
+            assert saved["content"]["blocks"][0]["origin"] == anchor["origin"]
+            undo = (await api.post("draft/restore/1", json={"version": 2})).json()
+            assert undo["version"] == 3 and undo["content"] == base
+            redo = (await api.post("draft/restore/2", json={"version": 3})).json()
+            assert redo["content"] == saved["content"]
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("failure", ["same_version", "expired"])
+def test_stale_manual_selection(
+    studio: _StreamEnv, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """同版异稿、超期都撤销候选。保留原有内容，允许重新发起。"""
+    _mock(monkeypatch, _tool({"op": "layout", "fields": {"header": "候选页眉"}}))
+
+    async def check() -> None:
+        async with _client(studio) as api:
+            opened = (await api.post("draft/open")).json()
+            job = (await api.post(_DRAFT + "start", json=_V)).json()
+            body = {**job, "page": 1, "instruction": "调整页眉"}
+            review = (await api.post(_DRAFT + "plan", json=body)).raise_for_status().json()
+            original = opened["content"]
+            async with studio.session_factory.begin() as db:
+                row = await db.get(PaperLayer, (studio.file_a_id, "draft"))
+                assert row
+                if failure == "expired":
+                    row.lease_until = utcnow()
+                else:
+                    original["blocks"][0]["text"] = "新稿内容"
+                    row.payload = original
+            confirm = {**job, "proposal_id": review["proposal_id"], "accepted_steps": [0]}
+            assert (await api.post(_DRAFT + "accept", json=confirm)).status_code == 409
+            saved = (await api.get("draft/archive")).json()
+            assert saved["content"] == original and saved["version"] == 1 and not saved["busy"]
+            async with studio.session_factory() as db:
+                row = await db.get(PaperLayer, (studio.file_a_id, "draft"))
+                assert row and row.proposal is None and row.lease is None
+
+    asyncio.run(check())
+
+
+def _research_edit(question: str, *texts: str, quote: str = "") -> Workspace:
+    rows = [
+        Paragraph(
+            id=f"p{i}",
+            text=text,
+            origin=Origin(block_id=f"p{i}", page=1, box=(0, i / 10, 1, (i + 1) / 10)),
+        )
+        for i, text in enumerate(texts)
+    ]
+    rows.append(Paragraph(id="elsewhere", text="Elsewhere", origin=Origin(block_id="far", page=2)))
+    rows.append(Paragraph(id="unsourced", text="Unanchored"))
+    focus = Focus(action="edit", question=question, page=1, quote=quote)
+    return Workspace(Draft(blocks=rows), 2, None, focus=focus)
+
+
+def test_research_edit_page_scope() -> None:
+    """只展示指定页的有限段落，选区和单独引句只能交出原句。"""
+    space = _research_edit("逐段润色第1页", "Alpha", "Beta", "Gamma")
+    assert [b["text"] for b in space.context()["blocks"]] == ["Alpha", "Beta", "Gamma"]
+    with pytest.raises(op.RevisionError):
+        space.lookup("Elsewhere")
+    for question, quote in [
+        ("逐段润色第1页", "Beta"),
+        ("替换“Beta”为“Alpha”", ""),
+        ("把标题里的 ‘Beta’ 改为 ‘Alpha’", ""),
+    ]:
+        space = _research_edit(question, "Alpha", "Private Beta", "Gamma", quote=quote)
+        assert [b["text"] for b in space.context()["blocks"]] == ["Beta"]
+    space = _research_edit("润色第1页的选区", "Alpha", "Beta")
+    space.focus = Focus(action="edit", question="润色选区", page=1, box=(0, 0.11, 1, 0.19))
+    assert [b["text"] for b in space.context()["blocks"]] == ["Beta"]
+
+
+@pytest.mark.parametrize(
+    ("question", "texts"),
+    [
+        ("逐段润色第1页", ["a", "b", "c", "d", "e"]),
+        ("逐段润色第1页", ["a" * 300, "b" * 301]),
+        ("修改第1页和第2页的标题和摘要", ["a", "b"]),
+        ("逐段润色第1至2页", ["a", "b"]),
+        ("逐段润色整篇", ["a", "b"]),
+        ("润色第2页的“Alpha”", ["Alpha"]),
+        ("润色“Alpha”和“Beta”", ["Alpha Alpha", "Beta"]),
+        ("润色“Alpha”和“Beta”", ["Alpha", "Beta", "Beta"]),
+        ("润色“Alpha”和“Elsewhere”", ["Alpha"]),
+        ("润色“Alpha”和“Unanchored”", ["Alpha"]),
+        ("润色“Alpha”和“Missing”", ["Alpha"]),
+        ("润色两处", ["Alpha", "Beta", "Gamma"]),
+    ],
+)
+def test_research_edit_needs_clarification(question: str, texts: list[str]) -> None:
+    """不唯一或超出指定页和总预算时整批停止，不静默改为首段。"""
+    with pytest.raises(ApiError):
+        _research_edit(question, *texts).context()
+
+
+def test_research_edit_requires_complete_visible_text_only() -> None:
+    """指定原句不授权换版式、改附近文字、扩大范围或只完成其中一处。"""
+    space = _research_edit("润色“Alpha”和“Beta”", "Alpha confidential", "Beta", "Gamma")
+    space.context()
+    a = op.Replace(op="replace", id="p0", old="Alpha", text="First")
+    b = op.Replace(op="replace", id="p1", old="Beta", text="Second")
+    layout = op.Typeset(op="layout", fields={"header": "surprise"})
+    for actions in [
+        [a],
+        [a, b, layout],
+        [a, b, op.Insert(op="insert_after", id="p1", text="new")],
+        [a, b, op.Replace(op="replace", id="p2", old="Gamma", text="Third")],
+        [a, b, op.Replace(op="replace", id="p0", old="confidential", text="other")],
+    ]:
+        with pytest.raises(op.RevisionError):
+            space.propose(op.Plan(summary="改稿", actions=actions))
+    assert len(space.propose(op.Plan(summary="改稿", actions=[a, b]))[1]) == 2
+    single = _research_edit("润色选区", "Alpha confidential", "Beta", quote="Alpha")
+    single.context()
+    with pytest.raises(op.RevisionError):
+        single.propose(op.Plan(summary="改稿", actions=[a, layout]))
+
+
+def test_research_edit_named_targets_do_not_expand_to_page() -> None:
+    """单独命名摘要、题名与摘要正文、指定两段均不得把无关内容带上。"""
+    for question, expected in [
+        ("逐条修改第1页的摘要", ["Abstract"]),
+        ("修改标题和摘要正文", ["Title", "Body"]),
+        ("修改标题和 Abstract", ["Title", "Abstract"]),
+        ("逐段润色第1页前两段", ["Title", "Authors"]),
+    ]:
+        space = _research_edit(question, "Title", "Authors", "Abstract", "Body")
+        assert isinstance(space.base, Draft)
+        space.base.blocks[0].kind = "title"
+        space.base.blocks[2].kind = "heading"
+        assert [b["text"] for b in space.context()["blocks"]] == expected
