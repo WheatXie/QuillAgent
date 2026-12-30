@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from quill_agent import config as app_config
 from quill_agent.agent import graph as agent_graph
-from quill_agent.agent import reading, routing
+from quill_agent.agent import reading, routing, tools
 from quill_agent.agent.compression import COMPRESSED_MARKER
 from quill_agent.agent.graph import (
     NO_EVIDENCE_REPLY,
@@ -897,6 +897,105 @@ def test_force_final_rejects_tool_preamble() -> None:
         )
     assert len(model.calls) == 1 and model.calls[0].tools is None
     assert "尚未核实的前言" not in str(error.value)
+
+
+def test_long_project_budget_and_search_limit_boundaries() -> None:
+    """长项目预算、检索条数分档与预留提前收尾仅对普通长项目生效。"""
+
+    def request(n: int) -> list[ToolChatMessage]:
+        messages: list[ToolChatMessage] = [{"role": "user", "content": ""}]
+        overhead = agent_graph.context_window.message_chars(messages)
+        messages[0]["content"] = "x" * (n - overhead)
+        return messages
+
+    long_state: Any = {"scope": "project", "max_steps": agent_graph.PROJECT_MAX_STEPS}
+    deep_state: Any = {**long_state, "expanded_context": True}
+    one = (ToolCallRequest("s", "search_project", "{}"),)
+    assert agent_graph._view_budget(long_state) == agent_graph.PROJECT_VIEW_CHARS
+    assert (
+        agent_graph._project_search_limit(
+            long_state, [], (ToolCallRequest("r", "read_file", "{}"),)
+        )
+        is None
+    )
+    for excluded in (
+        {"scope": "file", "file_id": "f1", "max_steps": agent_graph.PROJECT_MAX_STEPS},
+        {"scope": "project", "max_steps": agent_graph.DEFAULT_MAX_STEPS},
+        {"scope": "project", "max_steps": 3},
+        {**long_state, "turn_budget": {"limit": 4}},
+        {**long_state, "team_report": "notes"},
+        {**long_state, "team": True},
+    ):
+        assert agent_graph._view_budget(excluded) == agent_graph.TOOL_VIEW_CHARS
+        assert agent_graph._project_search_limit(excluded, [], one) is None
+
+    for st, used, n, expected in (
+        (deep_state, 47_999, 1, 40),
+        (deep_state, 48_000, 1, 20),
+        (deep_state, 10_000, 2, 10),
+        (long_state, 10_000, 1, 20),
+        (long_state, 96_000, 1, 20),
+        (long_state, 96_000, 3, 6),
+        (long_state, 96_001, 1, 4),
+        (long_state, 96_001, 3, 3),
+        (long_state, 144_000, 1, 4),
+        (long_state, 144_001, 1, 2),
+        (long_state, 144_001, 6, 1),
+    ):
+        assert agent_graph._project_search_limit(st, request(used), one * n) == expected
+
+    threshold = agent_graph.PROJECT_VIEW_CHARS - agent_graph.PROJECT_TOOL_RESERVE_CHARS
+    big = [{"role": "user", "content": "x" * threshold}]
+    small = [{"role": "user", "content": "x" * (threshold - 4000)}]
+    for st, msgs, expect_final in (
+        (long_state, big, True),
+        (long_state, small, False),
+    ):
+        out = agent_graph._observe_node(
+            {**st, "step_count": 1, "messages": msgs},
+            compress_chars=agent_graph.PROJECT_VIEW_CHARS,
+        )
+        assert out["force_final"] is expect_final
+
+
+def test_search_project_limits_and_guardrails_cannot_be_bypassed() -> None:
+    """search_project 宿主限额与预算生效，且显式参数与非法输入均不可绕过护栏。"""
+    assert tools.MAX_SEARCH_TOP_K == 20
+    assert tools.DEEP_SEARCH_MAX_TOP_K == 40
+    for limit, expected_budget in (
+        (None, 1800),
+        (20, 6000),
+        (4, 6000),
+        (40, 10_000),
+        (80, 6000),
+    ):
+        assert tools._search_token_budget(limit) == expected_budget
+
+    for args, limit, expected_k in (
+        ({"query": "q"}, None, 6),
+        ({"query": "q", "top_k": 40}, None, 20),
+        ({"query": "q"}, 20, 10),
+        ({"query": "q", "top_k": 20}, 20, 20),
+        ({"query": "q", "top_k": 40}, 20, 20),
+        ({"query": "q"}, 40, 20),
+        ({"query": "q", "top_k": 40}, 40, 40),
+        ({"query": "q", "top_k": 99}, 40, 40),
+        ({"query": "q"}, 4, 4),
+        ({"query": "q", "top_k": 40}, 4, 4),
+        ({"query": "q", "top_k": 40}, 2, 2),
+        ({"query": "q", "top_k": 80}, 80, 40),
+    ):
+        assert tools._parse_search_args(args, limit).top_k == expected_k
+
+    for limit in (None, 4, 40):
+        for bad in (
+            {"query": "  "},
+            {"query": "q", "top_k": True},
+            {"query": "q", "top_k": "10"},
+            {"query": "q", "mode": "invalid"},
+        ):
+            with pytest.raises(tools._ToolValidationError):
+                tools._parse_search_args(bad, limit)
 
 
 def test_max_steps_guardrail_forces_final(

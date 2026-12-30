@@ -45,6 +45,8 @@ from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
 from quill_agent.agent.reading import asks_about_marks
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
+    DEEP_SEARCH_MAX_TOP_K,
+    MAX_SEARCH_TOP_K,
     NOTE_WRITE_FAILURES,
     READ_ONLY_TOOLS,
     EvidenceRegistry,
@@ -58,6 +60,7 @@ from quill_agent.model_providers.client import (
     ProviderResponseError,
     TokenUsage,
     ToolCallPayload,
+    ToolCallRequest,
     ToolChatMessage,
     ToolCompletion,
     ToolDefinition,
@@ -69,6 +72,9 @@ NO_EVIDENCE_REPLY = "文献证据不足，无法回答。"
 UNVERIFIED_REPLY = "无法核实答案来源。"
 
 DEFAULT_MAX_STEPS = 6
+PROJECT_MAX_STEPS = 30
+PROJECT_VIEW_CHARS = 192_000
+PROJECT_TOOL_RESERVE_CHARS = 24_000
 MAX_BATCH = 6
 MAX_IDENTICAL_BATCHES = 3
 MAX_HISTORY_MESSAGES = 10
@@ -157,6 +163,7 @@ class AgentState(TypedDict, total=False):
     evidence_registry: dict[str, Any]
     tool_trace: list[dict[str, Any]]
     step_count: int
+    project_search_limit: int | None
     max_steps: int
     tool_context_compress_chars: int
     force_final: bool
@@ -721,6 +728,40 @@ def _prepare_context_node(state: AgentState) -> AgentState:
     }
 
 
+def _is_long_project(state: Mapping[str, Any]) -> bool:
+    return (
+        state.get("scope") == "project"
+        and int(state.get("max_steps") or DEFAULT_MAX_STEPS) > DEFAULT_MAX_STEPS
+        and not state.get("turn_budget")
+        and not state.get("team_report")
+        and not state.get("team_policy")
+        and not state.get("team")
+    )
+
+
+def _view_budget(state: Mapping[str, Any]) -> int:
+    return PROJECT_VIEW_CHARS if _is_long_project(state) else TOOL_VIEW_CHARS
+
+
+def _project_search_limit(
+    state: AgentState, messages: Sequence[ToolChatMessage], tool_calls: Sequence[ToolCallRequest]
+) -> int | None:
+    """只调整接下来的搜索，保留已经交给模型的证据和编号。"""
+    count = sum(call.name == "search_project" for call in tool_calls)
+    if not count or not _is_long_project(state):
+        return None
+    used_chars = context_window.message_chars(messages)
+    budget = PROJECT_VIEW_CHARS
+    if state.get("expanded_context") and count == 1 and used_chars * 4 < budget:
+        return DEEP_SEARCH_MAX_TOP_K
+    cap = (
+        MAX_SEARCH_TOP_K // count
+        if used_chars * 2 <= budget
+        else min(4 if used_chars * 4 <= budget * 3 else 2, 10 // count)
+    )
+    return max(1, cap)
+
+
 def _project(
     state: AgentState,
     messages: list[ToolChatMessage],
@@ -736,6 +777,7 @@ def _project(
         },
         previous=state.get("window"),
         trigger_chars=trigger,
+        budget=_view_budget(state),
         expanded=bool(state.get("expanded_context")),
         only_file_id=state.get("file_id") if state.get("scope") == "file" else None,
         queries=_search_queries(messages),
@@ -764,14 +806,15 @@ def _model_view(
         )
     for text in instructions:
         call_messages.append({"role": "user", "content": text})
-    window = _project(state, call_messages, TOOL_VIEW_CHARS, instructions)
+    budget = _view_budget(state)
+    window = _project(state, call_messages, budget, instructions)
     if not state.get("step_count") or window.state["summaries"]:
         return window
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     marked = mark_anchors(compact_duplicates(window.messages, registry), registry)
     return (
         replace(window, messages=marked)
-        if context_window.message_chars(marked) <= TOOL_VIEW_CHARS
+        if context_window.message_chars(marked) <= budget
         else window
     )
 
@@ -888,7 +931,10 @@ async def _decide(
             if meter
             else await invoke(settings, window.messages, tools=route.definitions or None)
         )
-        updates["usage"] = _merge_usage(updates.get("usage", state.get("usage")), result.usage)
+        updates.update(
+            usage=_merge_usage(updates.get("usage", state.get("usage")), result.usage),
+            project_search_limit=_project_search_limit(state, window.messages, result.tool_calls),
+        )
         return result
 
     while True:
@@ -1286,10 +1332,17 @@ def _tool_usage(state: AgentState, tool_trace: list[dict[str, Any]], started: fl
     return extra
 
 
+def _scoped_tools(state: AgentState, ctx: ToolContext) -> ToolContext:
+    if state.get("scope") == "file":
+        return replace(ctx, only_file_id=state.get("file_id"))
+    if (limit := state.get("project_search_limit")) and _is_long_project(state):
+        return replace(ctx, project_search_limit=limit)
+    return ctx
+
+
 async def _run_tools_node(state: AgentState, *, tool_ctx: ToolContext) -> AgentState:
     """节点 4：执行已放行的工具调用、记录轨迹并同步更新 EvidenceRegistry。"""
-    if state.get("scope") == "file":
-        tool_ctx = replace(tool_ctx, only_file_id=state.get("file_id"))
+    tool_ctx = _scoped_tools(state, tool_ctx)
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
     messages = list(state.get("messages", []))
     tool_trace = list(state.get("tool_trace", []))
@@ -1374,6 +1427,11 @@ def _observe_node(state: AgentState, *, compress_chars: int) -> AgentState:
     force_final = (
         bool(state.get("force_final", False))
         or (step_count >= max_steps)
+        or (
+            _is_long_project(state)
+            and context_window.message_chars(window.messages)
+            >= PROJECT_VIEW_CHARS - PROJECT_TOOL_RESERVE_CHARS
+        )
         or repeats >= MAX_IDENTICAL_BATCHES
     )
 

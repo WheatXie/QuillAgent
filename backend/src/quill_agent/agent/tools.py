@@ -54,6 +54,11 @@ MAX_OUTLINE_HEADINGS = 30
 DEFAULT_SEARCH_TOP_K = 6
 MAX_SEARCH_TOP_K = 20
 SEARCH_TOKEN_BUDGET = 1800
+PROJECT_SEARCH_DEFAULT_TOP_K = 10
+PROJECT_SEARCH_TOKEN_BUDGET = 6000
+DEEP_SEARCH_MAX_TOP_K = 40
+DEEP_SEARCH_DEFAULT_TOP_K = 20
+DEEP_SEARCH_TOKEN_BUDGET = 10_000
 SEARCH_TEXT_LIMIT = 2400
 DEFAULT_READ_END_PAGE = 2
 MAX_NOTE_BYTES = 64 * 1024
@@ -92,6 +97,7 @@ class ToolContext:
     retriever_factory: Callable[[], Retriever] | None = None
     sandbox_mode: SandboxMode = "docker"
     only_file_id: str | None = None
+    project_search_limit: int | None = None
     reading: Snapshot | None = None
 
     def resolve_derived_dir(self) -> Path:
@@ -465,9 +471,11 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
                     "top_k": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": MAX_SEARCH_TOP_K,
-                        "default": DEFAULT_SEARCH_TOP_K,
-                        "description": "最多返回的证据条数，默认 6",
+                        "maximum": DEEP_SEARCH_MAX_TOP_K,
+                        "description": (
+                            "最多返回的证据条数：单篇或协作默认 6，全项目默认 10，深度研究起始单次默认 20；"
+                            "证据不足且深度研究余量充足时可显式申请至多 40 条，受剩余空间与同批检索数约束"
+                        ),
                     },
                 },
                 "required": ["query"],
@@ -703,7 +711,7 @@ async def _run_index_search(ctx: ToolContext, spec: _SearchQuery) -> SearchResul
         query=spec.query,
         file_ids=spec.file_ids,
         mode=spec.mode,
-        token_budget=SEARCH_TOKEN_BUDGET,
+        token_budget=_search_token_budget(ctx.project_search_limit),
     )
     async with ctx.session_factory() as db:
         try:
@@ -845,13 +853,35 @@ def _parse_file_ids_arg(raw: object) -> tuple[str, ...] | None:
     return tuple(ids)
 
 
-def _parse_search_args(args: Mapping[str, Any]) -> _SearchQuery:
+def _search_token_budget(limit: int | None) -> int:
+    if limit is None:
+        return SEARCH_TOKEN_BUDGET
+    if limit == DEEP_SEARCH_MAX_TOP_K:
+        return DEEP_SEARCH_TOKEN_BUDGET
+    return PROJECT_SEARCH_TOKEN_BUDGET
+
+
+def _search_top_k_bounds(limit: int | None) -> tuple[int, int]:
+    if limit is None:
+        return DEFAULT_SEARCH_TOP_K, MAX_SEARCH_TOP_K
+    default = (
+        DEEP_SEARCH_DEFAULT_TOP_K
+        if limit == DEEP_SEARCH_MAX_TOP_K
+        else PROJECT_SEARCH_DEFAULT_TOP_K
+    )
+    return default, min(DEEP_SEARCH_MAX_TOP_K, limit)
+
+
+def _parse_search_args(
+    args: Mapping[str, Any], project_search_limit: int | None = None
+) -> _SearchQuery:
     """校验 search_project 参数并打包为 _SearchQuery。"""
     raw_query = args.get("query")
     if not isinstance(raw_query, str) or not raw_query.strip():
         raise _ToolValidationError("参数 query 不能为空。")
     file_ids = _parse_file_ids_arg(args.get("file_ids"))
-    raw_top_k = args.get("top_k", DEFAULT_SEARCH_TOP_K)
+    default_top_k, max_top_k = _search_top_k_bounds(project_search_limit)
+    raw_top_k = args.get("top_k", default_top_k)
     if isinstance(raw_top_k, bool) or not isinstance(raw_top_k, int):
         raise _ToolValidationError("参数 top_k 必须是整数。")
     raw_mode = args.get("mode", "hybrid")
@@ -860,7 +890,7 @@ def _parse_search_args(args: Mapping[str, Any]) -> _SearchQuery:
     return _SearchQuery(
         query=raw_query.strip(),
         file_ids=file_ids,
-        top_k=max(1, min(MAX_SEARCH_TOP_K, raw_top_k)),
+        top_k=max(1, min(max_top_k, raw_top_k)),
         mode=_SEARCH_MODES[raw_mode],
     )
 
@@ -871,7 +901,7 @@ async def _tool_search_project(
     registry: EvidenceRegistry,
 ) -> ToolOutput:
     """在当前项目内执行混合检索（无索引时平滑回退 blocks.json）并登记 [E*] 证据。"""
-    spec = _parse_search_args(args)
+    spec = _parse_search_args(args, ctx.project_search_limit)
     if ctx.only_file_id is not None and spec.file_ids is None:
         spec = replace(spec, file_ids=(ctx.only_file_id,))
     active_files = await _load_active_files(ctx)

@@ -29,7 +29,9 @@ from quill_agent.agent import (
 )
 from quill_agent.agent.coverage import supplement
 from quill_agent.agent.graph import (
+    DEFAULT_MAX_STEPS,
     NO_EVIDENCE_REPLY,
+    PROJECT_MAX_STEPS,
     UNVERIFIED_REPLY,
     AgentRunConfig,
     AgentState,
@@ -1577,16 +1579,22 @@ async def _prepare_agent_run(
     user_refs: list[schemas.MessageRef] = (
         [{"kind": "file", "file_id": scoped_file_id}] if scoped_file_id else []
     )
+    team_enabled = bool(restored.get("team")) if choice.resume_id else choice.team
     cfg = AgentRunConfig(
         project_id=project_id,
         session_id=session_id,
         scope=qa_scope,
         file_id=scoped_file_id,
         file_name=paper.name if paper else None,
+        max_steps=(
+            PROJECT_MAX_STEPS
+            if qa_scope == "project" and not dynamic and not team_enabled
+            else DEFAULT_MAX_STEPS
+        ),
     )
     initial = cfg.build_initial_state(content, memory.messages())
     # 接续遵循原研究的选择，客户端不能临时扩大委派范围。
-    initial["team"] = bool(restored.get("team")) if choice.resume_id else choice.team
+    initial["team"] = team_enabled
     if dynamic and not (choice.snapshot and choice.snapshot.visual):
         initial["team_policy"] = "dynamic"
     initial.update(
