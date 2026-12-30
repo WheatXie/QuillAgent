@@ -550,7 +550,6 @@
 
   function buildNodeSearchText(node) {
     var parts = [
-      node.id,
       resolveNodeTitle(node),
       topicLabel(node.topic),
       node.problem,
@@ -590,6 +589,7 @@
         }
       }
     }
+    parts.push(node.id);
     return parts.filter(function (x) { return x !== null && x !== undefined && String(x).trim() !== ""; }).join(" ");
   }
 
