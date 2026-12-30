@@ -1623,3 +1623,46 @@ def test_note_draft_and_markdown_destination(request_text: str) -> None:
 def test_discussion_or_unsafe_target_is_not_note_authority(request_text: str) -> None:
     """讨论、引文、只展示、否决与越界目标均不能开放写操作。"""
     assert routing.plan(request_text).names == ("list_files", "search_project", "read_file")
+
+
+def test_with_recent_restores_latest_tool_within_unicode_budget() -> None:
+    """只恢复预算内最近完整工具原文，验证 Unicode 转义边界且不改原文与旧摘要。"""
+    old_text = '旧检索原文："星系"\n' + "甲" * 20
+    new_text = '新检索原文："光谱"\n' + "乙" * 20
+    user_msg: ToolChatMessage = {"role": "user", "content": "问题"}
+    old_src: ToolChatMessage = {"role": "tool", "tool_call_id": "c1", "content": old_text}
+    new_src: ToolChatMessage = {"role": "tool", "tool_call_id": "c2", "content": new_text}
+    old_sum: ToolChatMessage = {"role": "tool", "tool_call_id": "c1", "content": "旧摘要"}
+    new_sum: ToolChatMessage = {"role": "tool", "tool_call_id": "c2", "content": "新摘要"}
+    original: list[ToolChatMessage] = [user_msg, old_src, new_src]
+    compacted: list[ToolChatMessage] = [user_msg, old_sum, new_sum]
+    summaries = {"c1": "旧摘要", "c2": "新摘要"}
+    window = agent_graph.context_window.Window(
+        messages=compacted, state={"summaries": summaries, "tail_start": ""}, changed=True
+    )
+    chars = agent_graph.context_window.message_chars
+    delta_new = chars([new_src]) - chars([new_sum])
+    delta_old = chars([old_src]) - chars([old_sum])
+    exact_budget = chars(compacted) + delta_new
+    assert delta_new > len(new_text) - len("新摘要")
+    assert exact_budget < chars(compacted) + delta_new + delta_old
+
+    restored = agent_graph._with_recent(window, original, exact_budget)
+    assert restored.messages == [user_msg, old_sum, new_src]
+    assert chars(restored.messages) == exact_budget
+    assert restored.state == window.state
+    assert restored.changed is True
+
+    tight = agent_graph._with_recent(window, original, exact_budget - 1)
+    assert tight.messages == compacted
+    assert original == [
+        {"role": "user", "content": "问题"},
+        {"role": "tool", "tool_call_id": "c1", "content": old_text},
+        {"role": "tool", "tool_call_id": "c2", "content": new_text},
+    ]
+    assert compacted == [
+        {"role": "user", "content": "问题"},
+        {"role": "tool", "tool_call_id": "c1", "content": "旧摘要"},
+        {"role": "tool", "tool_call_id": "c2", "content": "新摘要"},
+    ]
+    assert summaries == {"c1": "旧摘要", "c2": "新摘要"}

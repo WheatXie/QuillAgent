@@ -785,6 +785,29 @@ def _project(
     )
 
 
+def _with_recent(
+    window: context_window.Window, original: Sequence[ToolChatMessage], budget: int
+) -> context_window.Window:
+    """在剩余容量内从新到旧还原已折叠工具原文，放不下即停。"""
+    summaries, chars = window.state["summaries"], context_window.message_chars
+    room = min(TOOL_VIEW_CHARS, budget - chars(window.messages))
+    if not summaries or room <= 0 or len(window.messages) != len(original):
+        return window
+    restored, updated = list(window.messages), False
+    for idx in range(len(restored) - 1, -1, -1):
+        msg, src = restored[idx], original[idx]
+        cid = msg.get("tool_call_id")
+        if msg["role"] != "tool" or not cid or cid not in summaries:
+            continue
+        if src["role"] != "tool" or src.get("tool_call_id") != cid or msg == src:
+            continue
+        delta = chars([src]) - chars([msg])
+        if delta > room:
+            break
+        restored[idx], room, updated = src, room - delta, True
+    return replace(window, messages=restored) if updated else window
+
+
 def _model_view(
     state: AgentState, instructions: Sequence[str] = (), catalog: str = ""
 ) -> context_window.Window:
@@ -808,6 +831,8 @@ def _model_view(
         call_messages.append({"role": "user", "content": text})
     budget = _view_budget(state)
     window = _project(state, call_messages, budget, instructions)
+    if window.state["summaries"] and _is_long_project(state) and not instructions:
+        return _with_recent(window, call_messages, budget)
     if not state.get("step_count") or window.state["summaries"]:
         return window
     registry = EvidenceRegistry.from_dict(state.get("evidence_registry"))
