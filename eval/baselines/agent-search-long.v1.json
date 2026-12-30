@@ -1,0 +1,1704 @@
+{
+  "schema": 1,
+  "code": "12efe09",
+  "dataset_sha256": "3391ba441ea0416546a03be95d13babcfb2ec877fdb84b8cf3d324dea32b4efb",
+  "registration_sha256": "e754703ecb0bfe77770a9b42ba2a55ad8646e28a6990b9ff61906f9a90031355",
+  "source": "industry.v1 P061-P072",
+  "purpose": "offline evidence coverage; fixed file-scoped subqueries, no generated answer or judgement; cases share locations",
+  "pages": 509,
+  "windows": 2715,
+  "normalized_chars": 1754646,
+  "targets": 62,
+  "distinct_spans": 43,
+  "queries": 53,
+  "mode": "E5-small + BM25, no rerank, temporary SQLite",
+  "matrix": [
+    {
+      "tokens": 1800,
+      "top_k": 6,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 11,
+        "targets": 62,
+        "hits": 33,
+        "chars": 301148,
+        "est": 71346,
+        "calls": 53,
+        "peak": 6003
+      },
+      "cross": {
+        "n": 17,
+        "full": 5,
+        "targets": 49,
+        "hits": 22,
+        "chars": 236355,
+        "est": 55238,
+        "calls": 42,
+        "peak": 6003
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 64793,
+        "est": 16108,
+        "calls": 11,
+        "peak": 5999
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 2,
+        "targets": 13,
+        "hits": 7,
+        "chars": 72744,
+        "est": 17108,
+        "calls": 13,
+        "peak": 6003
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 2,
+        "chars": 62217,
+        "est": 14471,
+        "calls": 11,
+        "peak": 6003
+      },
+      "paired_full_vs_old": {
+        "gain": 0,
+        "same": 24,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 1800,
+      "top_k": 10,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 12,
+        "targets": 62,
+        "hits": 34,
+        "chars": 431710,
+        "est": 101855,
+        "calls": 53,
+        "peak": 8997
+      },
+      "cross": {
+        "n": 17,
+        "full": 6,
+        "targets": 49,
+        "hits": 23,
+        "chars": 344841,
+        "est": 80513,
+        "calls": 42,
+        "peak": 8997
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 86869,
+        "est": 21342,
+        "calls": 11,
+        "peak": 8818
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 8,
+        "chars": 105773,
+        "est": 24790,
+        "calls": 13,
+        "peak": 8997
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 2,
+        "chars": 91017,
+        "est": 21226,
+        "calls": 11,
+        "peak": 8902
+      },
+      "paired_full_vs_old": {
+        "gain": 1,
+        "same": 23,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 3000,
+      "top_k": 10,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 12,
+        "targets": 62,
+        "hits": 35,
+        "chars": 501673,
+        "est": 118565,
+        "calls": 53,
+        "peak": 9996
+      },
+      "cross": {
+        "n": 17,
+        "full": 6,
+        "targets": 49,
+        "hits": 24,
+        "chars": 395060,
+        "est": 92309,
+        "calls": 42,
+        "peak": 9996
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 106613,
+        "est": 26256,
+        "calls": 11,
+        "peak": 9988
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 8,
+        "chars": 120780,
+        "est": 28252,
+        "calls": 13,
+        "peak": 9820
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 3,
+        "chars": 104572,
+        "est": 24523,
+        "calls": 11,
+        "peak": 9984
+      },
+      "paired_full_vs_old": {
+        "gain": 1,
+        "same": 23,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 6000,
+      "top_k": 10,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 12,
+        "targets": 62,
+        "hits": 35,
+        "chars": 501673,
+        "est": 118565,
+        "calls": 53,
+        "peak": 9996
+      },
+      "cross": {
+        "n": 17,
+        "full": 6,
+        "targets": 49,
+        "hits": 24,
+        "chars": 395060,
+        "est": 92309,
+        "calls": 42,
+        "peak": 9996
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 106613,
+        "est": 26256,
+        "calls": 11,
+        "peak": 9988
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 8,
+        "chars": 120780,
+        "est": 28252,
+        "calls": 13,
+        "peak": 9820
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 3,
+        "chars": 104572,
+        "est": 24523,
+        "calls": 11,
+        "peak": 9984
+      },
+      "paired_full_vs_old": {
+        "gain": 1,
+        "same": 23,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 6000,
+      "top_k": 6,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 11,
+        "targets": 62,
+        "hits": 33,
+        "chars": 301148,
+        "est": 71346,
+        "calls": 53,
+        "peak": 6003
+      },
+      "cross": {
+        "n": 17,
+        "full": 5,
+        "targets": 49,
+        "hits": 22,
+        "chars": 236355,
+        "est": 55238,
+        "calls": 42,
+        "peak": 6003
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 64793,
+        "est": 16108,
+        "calls": 11,
+        "peak": 5999
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 2,
+        "targets": 13,
+        "hits": 7,
+        "chars": 72744,
+        "est": 17108,
+        "calls": 13,
+        "peak": 6003
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 2,
+        "chars": 62217,
+        "est": 14471,
+        "calls": 11,
+        "peak": 6003
+      },
+      "paired_full_vs_old": {
+        "gain": 0,
+        "same": 24,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 6000,
+      "top_k": 20,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 17,
+        "targets": 62,
+        "hits": 43,
+        "chars": 999386,
+        "est": 236827,
+        "calls": 53,
+        "peak": 19968
+      },
+      "cross": {
+        "n": 17,
+        "full": 11,
+        "targets": 49,
+        "hits": 32,
+        "chars": 786908,
+        "est": 185109,
+        "calls": 42,
+        "peak": 19917
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 212478,
+        "est": 51718,
+        "calls": 11,
+        "peak": 19968
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 9,
+        "chars": 239087,
+        "est": 56367,
+        "calls": 13,
+        "peak": 19509
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 4,
+        "chars": 207937,
+        "est": 48798,
+        "calls": 11,
+        "peak": 19756
+      },
+      "paired_full_vs_old": {
+        "gain": 6,
+        "same": 18,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 3000,
+      "top_k": 30,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 15,
+        "targets": 62,
+        "hits": 40,
+        "chars": 723677,
+        "est": 170968,
+        "calls": 53,
+        "peak": 14898
+      },
+      "cross": {
+        "n": 17,
+        "full": 9,
+        "targets": 49,
+        "hits": 29,
+        "chars": 577060,
+        "est": 135193,
+        "calls": 42,
+        "peak": 14898
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 146617,
+        "est": 35775,
+        "calls": 11,
+        "peak": 14447
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 8,
+        "chars": 176806,
+        "est": 41580,
+        "calls": 13,
+        "peak": 14898
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 4,
+        "chars": 151329,
+        "est": 35498,
+        "calls": 11,
+        "peak": 14895
+      },
+      "paired_full_vs_old": {
+        "gain": 4,
+        "same": 20,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 6000,
+      "top_k": 30,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 17,
+        "targets": 62,
+        "hits": 45,
+        "chars": 1433384,
+        "est": 340882,
+        "calls": 53,
+        "peak": 29486
+      },
+      "cross": {
+        "n": 17,
+        "full": 11,
+        "targets": 49,
+        "hits": 34,
+        "chars": 1141484,
+        "est": 269558,
+        "calls": 42,
+        "peak": 29486
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 291900,
+        "est": 71324,
+        "calls": 11,
+        "peak": 28888
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 9,
+        "chars": 349851,
+        "est": 83140,
+        "calls": 13,
+        "peak": 28850
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 6,
+        "chars": 301093,
+        "est": 70822,
+        "calls": 11,
+        "peak": 28885
+      },
+      "paired_full_vs_old": {
+        "gain": 6,
+        "same": 18,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 10000,
+      "top_k": 30,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 17,
+        "targets": 62,
+        "hits": 45,
+        "chars": 1489764,
+        "est": 355416,
+        "calls": 53,
+        "peak": 29881
+      },
+      "cross": {
+        "n": 17,
+        "full": 11,
+        "targets": 49,
+        "hits": 34,
+        "chars": 1175014,
+        "est": 278061,
+        "calls": 42,
+        "peak": 29711
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 314750,
+        "est": 77355,
+        "calls": 11,
+        "peak": 29881
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 9,
+        "chars": 360294,
+        "est": 85899,
+        "calls": 13,
+        "peak": 29503
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 6,
+        "chars": 310437,
+        "est": 73183,
+        "calls": 11,
+        "peak": 29711
+      },
+      "paired_full_vs_old": {
+        "gain": 6,
+        "same": 18,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 15000,
+      "top_k": 30,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 17,
+        "targets": 62,
+        "hits": 45,
+        "chars": 1489764,
+        "est": 355416,
+        "calls": 53,
+        "peak": 29881
+      },
+      "cross": {
+        "n": 17,
+        "full": 11,
+        "targets": 49,
+        "hits": 34,
+        "chars": 1175014,
+        "est": 278061,
+        "calls": 42,
+        "peak": 29711
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 314750,
+        "est": 77355,
+        "calls": 11,
+        "peak": 29881
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 9,
+        "chars": 360294,
+        "est": 85899,
+        "calls": 13,
+        "peak": 29503
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 6,
+        "chars": 310437,
+        "est": 73183,
+        "calls": 11,
+        "peak": 29711
+      },
+      "paired_full_vs_old": {
+        "gain": 6,
+        "same": 18,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 6000,
+      "top_k": 40,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 17,
+        "targets": 62,
+        "hits": 45,
+        "chars": 1445138,
+        "est": 343578,
+        "calls": 53,
+        "peak": 30012
+      },
+      "cross": {
+        "n": 17,
+        "full": 11,
+        "targets": 49,
+        "hits": 34,
+        "chars": 1150806,
+        "est": 271662,
+        "calls": 42,
+        "peak": 30012
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 294332,
+        "est": 71916,
+        "calls": 11,
+        "peak": 29250
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 9,
+        "chars": 352295,
+        "est": 83672,
+        "calls": 13,
+        "peak": 28850
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 6,
+        "chars": 302857,
+        "est": 71239,
+        "calls": 11,
+        "peak": 28885
+      },
+      "paired_full_vs_old": {
+        "gain": 6,
+        "same": 18,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 10000,
+      "top_k": 40,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 20,
+        "targets": 62,
+        "hits": 52,
+        "chars": 1978983,
+        "est": 475084,
+        "calls": 53,
+        "peak": 39658
+      },
+      "cross": {
+        "n": 17,
+        "full": 13,
+        "targets": 49,
+        "hits": 39,
+        "chars": 1561898,
+        "est": 372696,
+        "calls": 42,
+        "peak": 39658
+      },
+      "single": {
+        "n": 7,
+        "full": 7,
+        "targets": 13,
+        "hits": 13,
+        "chars": 417085,
+        "est": 102388,
+        "calls": 11,
+        "peak": 39410
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 5,
+        "targets": 13,
+        "hits": 12,
+        "chars": 479004,
+        "est": 115199,
+        "calls": 13,
+        "peak": 39494
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 8,
+        "chars": 411200,
+        "est": 97506,
+        "calls": 11,
+        "peak": 39119
+      },
+      "paired_full_vs_old": {
+        "gain": 9,
+        "same": 15,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 15000,
+      "top_k": 40,
+      "output_chars": null,
+      "total": {
+        "n": 24,
+        "full": 20,
+        "targets": 62,
+        "hits": 52,
+        "chars": 1978983,
+        "est": 475084,
+        "calls": 53,
+        "peak": 39658
+      },
+      "cross": {
+        "n": 17,
+        "full": 13,
+        "targets": 49,
+        "hits": 39,
+        "chars": 1561898,
+        "est": 372696,
+        "calls": 42,
+        "peak": 39658
+      },
+      "single": {
+        "n": 7,
+        "full": 7,
+        "targets": 13,
+        "hits": 13,
+        "chars": 417085,
+        "est": 102388,
+        "calls": 11,
+        "peak": 39410
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 5,
+        "targets": 13,
+        "hits": 12,
+        "chars": 479004,
+        "est": 115199,
+        "calls": 13,
+        "peak": 39494
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 8,
+        "chars": 411200,
+        "est": 97506,
+        "calls": 11,
+        "peak": 39119
+      },
+      "paired_full_vs_old": {
+        "gain": 9,
+        "same": 15,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 15000,
+      "top_k": 40,
+      "output_chars": 12000,
+      "total": {
+        "n": 24,
+        "full": 14,
+        "targets": 62,
+        "hits": 39,
+        "chars": 616392,
+        "est": 145869,
+        "calls": 53,
+        "peak": 11994
+      },
+      "cross": {
+        "n": 17,
+        "full": 8,
+        "targets": 49,
+        "hits": 28,
+        "chars": 487738,
+        "est": 114347,
+        "calls": 42,
+        "peak": 11994
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 128654,
+        "est": 31522,
+        "calls": 11,
+        "peak": 11983
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 8,
+        "chars": 150423,
+        "est": 35299,
+        "calls": 13,
+        "peak": 11859
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 4,
+        "chars": 127786,
+        "est": 30049,
+        "calls": 11,
+        "peak": 11980
+      },
+      "paired_full_vs_old": {
+        "gain": 3,
+        "same": 21,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 15000,
+      "top_k": 40,
+      "output_chars": 24000,
+      "total": {
+        "n": 24,
+        "full": 17,
+        "targets": 62,
+        "hits": 44,
+        "chars": 1252912,
+        "est": 297843,
+        "calls": 53,
+        "peak": 23998
+      },
+      "cross": {
+        "n": 17,
+        "full": 11,
+        "targets": 49,
+        "hits": 33,
+        "chars": 993323,
+        "est": 234457,
+        "calls": 42,
+        "peak": 23998
+      },
+      "single": {
+        "n": 7,
+        "full": 6,
+        "targets": 13,
+        "hits": 11,
+        "chars": 259589,
+        "est": 63386,
+        "calls": 11,
+        "peak": 23960
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 3,
+        "targets": 13,
+        "hits": 9,
+        "chars": 307247,
+        "est": 72923,
+        "calls": 13,
+        "peak": 23992
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 5,
+        "chars": 260124,
+        "est": 61125,
+        "calls": 11,
+        "peak": 23998
+      },
+      "paired_full_vs_old": {
+        "gain": 6,
+        "same": 18,
+        "loss": 0
+      }
+    },
+    {
+      "tokens": 15000,
+      "top_k": 40,
+      "output_chars": 36000,
+      "total": {
+        "n": 24,
+        "full": 20,
+        "targets": 62,
+        "hits": 50,
+        "chars": 1878047,
+        "est": 450841,
+        "calls": 53,
+        "peak": 35989
+      },
+      "cross": {
+        "n": 17,
+        "full": 13,
+        "targets": 49,
+        "hits": 37,
+        "chars": 1490365,
+        "est": 355646,
+        "calls": 42,
+        "peak": 35989
+      },
+      "single": {
+        "n": 7,
+        "full": 7,
+        "targets": 13,
+        "hits": 13,
+        "chars": 387682,
+        "est": 95195,
+        "calls": 11,
+        "peak": 35870
+      },
+      "insufficient": {
+        "n": 6,
+        "full": 5,
+        "targets": 13,
+        "hits": 12,
+        "chars": 462788,
+        "est": 111286,
+        "calls": 13,
+        "peak": 35975
+      },
+      "matrix": {
+        "n": 2,
+        "full": 0,
+        "targets": 16,
+        "hits": 6,
+        "chars": 390621,
+        "est": 92731,
+        "calls": 11,
+        "peak": 35979
+      },
+      "paired_full_vs_old": {
+        "gain": 9,
+        "same": 15,
+        "loss": 0
+      }
+    }
+  ],
+  "per_case": [
+    {
+      "id": "L01",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 3,
+      "old": 3,
+      "balanced": 3,
+      "deep": 3,
+      "wide": 3,
+      "categories": {}
+    },
+    {
+      "id": "L02",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 2,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {}
+    },
+    {
+      "id": "L03",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 1,
+      "balanced": 1,
+      "deep": 2,
+      "wide": 2,
+      "categories": {
+        "by_k20": 1
+      }
+    },
+    {
+      "id": "L04",
+      "kind": "insufficient",
+      "group": "cross",
+      "targets": 2,
+      "old": 1,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {
+        "by_k10": 1
+      }
+    },
+    {
+      "id": "L05",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 1,
+      "balanced": 1,
+      "deep": 2,
+      "wide": 2,
+      "categories": {
+        "by_k20": 1
+      }
+    },
+    {
+      "id": "L06",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 0,
+      "balanced": 0,
+      "deep": 2,
+      "wide": 2,
+      "categories": {
+        "by_k20": 2
+      }
+    },
+    {
+      "id": "L07",
+      "kind": "matrix",
+      "group": "cross",
+      "targets": 9,
+      "old": 2,
+      "balanced": 3,
+      "deep": 3,
+      "wide": 7,
+      "categories": {
+        "by_k10": 1,
+        "by_k40": 2,
+        "outside_wide_results": 2,
+        "by_k40_and_higher_token_limit": 2
+      }
+    },
+    {
+      "id": "L08",
+      "kind": "insufficient",
+      "group": "cross",
+      "targets": 2,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 2,
+      "categories": {
+        "by_k40_and_higher_token_limit": 1
+      }
+    },
+    {
+      "id": "L09",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 1,
+      "balanced": 1,
+      "deep": 2,
+      "wide": 2,
+      "categories": {
+        "by_k20": 1
+      }
+    },
+    {
+      "id": "L10",
+      "kind": "insufficient",
+      "group": "cross",
+      "targets": 2,
+      "old": 0,
+      "balanced": 0,
+      "deep": 1,
+      "wide": 2,
+      "categories": {
+        "by_k40_and_higher_token_limit": 1,
+        "by_k20": 1
+      }
+    },
+    {
+      "id": "L11",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 2,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {}
+    },
+    {
+      "id": "L12",
+      "kind": "insufficient",
+      "group": "cross",
+      "targets": 3,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 2,
+      "categories": {
+        "outside_wide_results": 1,
+        "by_k40_and_higher_token_limit": 1
+      }
+    },
+    {
+      "id": "D01",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 3,
+      "old": 2,
+      "balanced": 2,
+      "deep": 3,
+      "wide": 3,
+      "categories": {
+        "by_k20": 1
+      }
+    },
+    {
+      "id": "D02",
+      "kind": "compare",
+      "group": "cross",
+      "targets": 2,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 1,
+      "categories": {
+        "outside_wide_results": 1
+      }
+    },
+    {
+      "id": "D03",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 2,
+      "old": 2,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {}
+    },
+    {
+      "id": "D04",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 1,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 1,
+      "categories": {}
+    },
+    {
+      "id": "D05",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 3,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 3,
+      "categories": {
+        "by_k40_and_higher_token_limit": 2
+      }
+    },
+    {
+      "id": "D06",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 3,
+      "old": 3,
+      "balanced": 3,
+      "deep": 3,
+      "wide": 3,
+      "categories": {}
+    },
+    {
+      "id": "D07",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 1,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 1,
+      "categories": {}
+    },
+    {
+      "id": "D08",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 2,
+      "old": 2,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {}
+    },
+    {
+      "id": "D09",
+      "kind": "insufficient",
+      "group": "cross",
+      "targets": 2,
+      "old": 2,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {}
+    },
+    {
+      "id": "D10",
+      "kind": "compare",
+      "group": "solo",
+      "targets": 1,
+      "old": 1,
+      "balanced": 1,
+      "deep": 1,
+      "wide": 1,
+      "categories": {}
+    },
+    {
+      "id": "D11",
+      "kind": "matrix",
+      "group": "cross",
+      "targets": 7,
+      "old": 0,
+      "balanced": 0,
+      "deep": 1,
+      "wide": 1,
+      "categories": {
+        "outside_wide_results": 6,
+        "by_k20": 1
+      }
+    },
+    {
+      "id": "D12",
+      "kind": "insufficient",
+      "group": "cross",
+      "targets": 2,
+      "old": 2,
+      "balanced": 2,
+      "deep": 2,
+      "wide": 2,
+      "categories": {}
+    }
+  ],
+  "misses": [
+    {
+      "id": "L03",
+      "target": 2,
+      "paper": "P071",
+      "page": 1,
+      "category": "by_k20"
+    },
+    {
+      "id": "L04",
+      "target": 1,
+      "paper": "P071",
+      "page": 1,
+      "category": "by_k10"
+    },
+    {
+      "id": "L05",
+      "target": 2,
+      "paper": "P071",
+      "page": 1,
+      "category": "by_k20"
+    },
+    {
+      "id": "L06",
+      "target": 1,
+      "paper": "P063",
+      "page": 2,
+      "category": "by_k20"
+    },
+    {
+      "id": "L06",
+      "target": 2,
+      "paper": "P069",
+      "page": 3,
+      "category": "by_k20"
+    },
+    {
+      "id": "L07",
+      "target": 1,
+      "paper": "P063",
+      "page": 1,
+      "category": "by_k10"
+    },
+    {
+      "id": "L07",
+      "target": 2,
+      "paper": "P064",
+      "page": 1,
+      "category": "by_k40"
+    },
+    {
+      "id": "L07",
+      "target": 3,
+      "paper": "P064",
+      "page": 1,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "L07",
+      "target": 4,
+      "paper": "P065",
+      "page": 1,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "L07",
+      "target": 5,
+      "paper": "P065",
+      "page": 1,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "L07",
+      "target": 6,
+      "paper": "P069",
+      "page": 3,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "L07",
+      "target": 8,
+      "paper": "P070",
+      "page": 3,
+      "category": "by_k40"
+    },
+    {
+      "id": "L08",
+      "target": 1,
+      "paper": "P064",
+      "page": 1,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "L09",
+      "target": 2,
+      "paper": "P071",
+      "page": 1,
+      "category": "by_k20"
+    },
+    {
+      "id": "L10",
+      "target": 1,
+      "paper": "P069",
+      "page": 2,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "L10",
+      "target": 2,
+      "paper": "P064",
+      "page": 1,
+      "category": "by_k20"
+    },
+    {
+      "id": "L12",
+      "target": 2,
+      "paper": "P065",
+      "page": 1,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "L12",
+      "target": 3,
+      "paper": "P070",
+      "page": 3,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "D01",
+      "target": 3,
+      "paper": "P069",
+      "page": 3,
+      "category": "by_k20"
+    },
+    {
+      "id": "D02",
+      "target": 1,
+      "paper": "P066",
+      "page": 90,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "D05",
+      "target": 2,
+      "paper": "P062",
+      "page": 20,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "D05",
+      "target": 3,
+      "paper": "P062",
+      "page": 20,
+      "category": "by_k40_and_higher_token_limit"
+    },
+    {
+      "id": "D11",
+      "target": 1,
+      "paper": "P066",
+      "page": 90,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "D11",
+      "target": 2,
+      "paper": "P068",
+      "page": 5,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "D11",
+      "target": 3,
+      "paper": "P069",
+      "page": 3,
+      "category": "by_k20"
+    },
+    {
+      "id": "D11",
+      "target": 4,
+      "paper": "P067",
+      "page": 4,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "D11",
+      "target": 5,
+      "paper": "P067",
+      "page": 16,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "D11",
+      "target": 6,
+      "paper": "P072",
+      "page": 7,
+      "category": "outside_wide_results"
+    },
+    {
+      "id": "D11",
+      "target": 7,
+      "paper": "P072",
+      "page": 5,
+      "category": "outside_wide_results"
+    }
+  ],
+  "modes": [
+    {
+      "arms": [
+        [
+          "hybrid",
+          10
+        ]
+      ],
+      "n": 24,
+      "complete": 12,
+      "hits": 35,
+      "calls": 53,
+      "est": 108876,
+      "unique": 524,
+      "matrix": {
+        "L07": 3,
+        "D11": 0
+      }
+    },
+    {
+      "arms": [
+        [
+          "hybrid",
+          20
+        ]
+      ],
+      "n": 24,
+      "complete": 17,
+      "hits": 43,
+      "calls": 53,
+      "est": 217979,
+      "unique": 1034,
+      "matrix": {
+        "L07": 3,
+        "D11": 1
+      }
+    },
+    {
+      "arms": [
+        [
+          "hybrid",
+          40
+        ]
+      ],
+      "n": 24,
+      "complete": 20,
+      "hits": 52,
+      "calls": 53,
+      "est": 437944,
+      "unique": 2061,
+      "matrix": {
+        "L07": 7,
+        "D11": 1
+      }
+    },
+    {
+      "arms": [
+        [
+          "keyword",
+          20
+        ]
+      ],
+      "n": 24,
+      "complete": 14,
+      "hits": 42,
+      "calls": 53,
+      "est": 216051,
+      "unique": 1035,
+      "matrix": {
+        "L07": 3,
+        "D11": 3
+      }
+    },
+    {
+      "arms": [
+        [
+          "semantic",
+          20
+        ]
+      ],
+      "n": 24,
+      "complete": 14,
+      "hits": 40,
+      "calls": 53,
+      "est": 217622,
+      "unique": 1036,
+      "matrix": {
+        "L07": 3,
+        "D11": 1
+      }
+    },
+    {
+      "arms": [
+        [
+          "keyword",
+          10
+        ],
+        [
+          "semantic",
+          10
+        ]
+      ],
+      "n": 24,
+      "complete": 14,
+      "hits": 40,
+      "calls": 106,
+      "est": 216532,
+      "unique": 854,
+      "matrix": {
+        "L07": 4,
+        "D11": 1
+      }
+    },
+    {
+      "arms": [
+        [
+          "hybrid",
+          10
+        ],
+        [
+          "keyword",
+          10
+        ]
+      ],
+      "n": 24,
+      "complete": 13,
+      "hits": 38,
+      "calls": 106,
+      "est": 216899,
+      "unique": 783,
+      "matrix": {
+        "L07": 3,
+        "D11": 1
+      }
+    },
+    {
+      "arms": [
+        [
+          "hybrid",
+          10
+        ],
+        [
+          "semantic",
+          10
+        ]
+      ],
+      "n": 24,
+      "complete": 13,
+      "hits": 37,
+      "calls": 106,
+      "est": 217385,
+      "unique": 681,
+      "matrix": {
+        "L07": 4,
+        "D11": 0
+      }
+    },
+    {
+      "arms": [
+        [
+          "keyword",
+          20
+        ],
+        [
+          "semantic",
+          20
+        ]
+      ],
+      "n": 24,
+      "complete": 18,
+      "hits": 48,
+      "calls": 106,
+      "est": 433673,
+      "unique": 1641,
+      "matrix": {
+        "L07": 5,
+        "D11": 3
+      }
+    },
+    {
+      "arms": [
+        [
+          "hybrid",
+          20
+        ],
+        [
+          "keyword",
+          20
+        ]
+      ],
+      "n": 24,
+      "complete": 17,
+      "hits": 46,
+      "calls": 106,
+      "est": 434030,
+      "unique": 1467,
+      "matrix": {
+        "L07": 4,
+        "D11": 3
+      }
+    },
+    {
+      "arms": [
+        [
+          "hybrid",
+          20
+        ],
+        [
+          "semantic",
+          20
+        ]
+      ],
+      "n": 24,
+      "complete": 18,
+      "hits": 45,
+      "calls": 106,
+      "est": 435601,
+      "unique": 1318,
+      "matrix": {
+        "L07": 4,
+        "D11": 1
+      }
+    }
+  ]
+}
