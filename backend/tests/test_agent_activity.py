@@ -84,6 +84,59 @@ def _project(events: list[Event], *, activity: bool = True) -> list[Event]:
     return asyncio.run(collect())
 
 
+@pytest.mark.parametrize(
+    ("name", "route", "action"),
+    [
+        *[
+            ("search_project", r, r)
+            for r in (
+                "关键词检索",
+                "语义检索",
+                "混合检索",
+                "公式直达",
+                "原文块关键词",
+                "公式直达+混合检索",
+                "公式直达+关键词检索",
+                "公式直达+原文块关键词",
+            )
+        ],
+        ("search_project", "SECRET_ROUTE", None),
+        ("search_project", "语义不可用", None),
+        ("search_project", ["关键词检索"], None),
+        ("search_project", None, None),
+        ("read_file", "关键词检索", None),
+    ],
+)
+def test_search_route_projection(name: str, route: object, action: str | None) -> None:
+    """仅成功检索的白名单路径进入摘要，编号保留且不泄漏原始字段。"""
+    base: Event = {
+        "call_id": "SECRET_CALL",
+        "name": name,
+        "search_route": route,
+        "arguments": {"query": "SECRET_QUERY"},
+    }
+    events = _project(
+        [
+            {**base, "type": "tool_call"},
+            {
+                **base,
+                "type": "tool_result",
+                "ok": True,
+                "evidence_ids": ["E1", "E2"],
+                "summary": "SECRET_SUMMARY",
+                "output": "SECRET_OUTPUT",
+            },
+        ]
+    )
+    call = next(e for e in events if e["type"] == "tool_call")
+    out = next(e for e in events if e["type"] == "tool_result")
+    assert out["evidence_ids"] == ["E1", "E2"]
+    assert all("SECRET" not in str(e) and "search_route" not in e for e in events)
+    generic = "检索文献，定位候选证据" if name == "search_project" else "阅读文献片段，核对原文"
+    assert call["summary"] == f"进行中：{generic}"
+    assert out["summary"] == f"已完成：{action or generic}，共 2 条（E1、E2）"
+
+
 def test_verified_search_then_read() -> None:
     """重复检索不打断正文，只有最后一次有效计数参与下一次说明。"""
     search = {"name": "search_project", "call_id": "PRIVATE"}
@@ -182,6 +235,7 @@ def test_untrusted_intermediate_text() -> None:
         ("forbidden_file", "范围"),
         ("invalid_arguments", "参数"),
         ("stale_revision", "版本"),
+        ("semantic_unavailable", "语义检索"),
     ],
 )
 def test_failed_tool_has_no_success_progress(code: str, reason: str) -> None:

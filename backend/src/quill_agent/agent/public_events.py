@@ -28,6 +28,7 @@ _FAILURES = {
     **studio_tools.ERRORS,
     "no_annotations": "暂无标记，请先圈选需要讨论的位置",
     "studio_conflict": "原件或标记已变化，请重新载入",
+    "semantic_unavailable": "语义检索暂不可用，可改用关键词检索",
     **NOTE_WRITE_FAILURES,
     "invalid_path": "请使用不含路径的笔记文件名",
     "user_rejected": "用户已拒绝，未执行",
@@ -138,12 +139,39 @@ def _locations(raw: object, ids: list[str]) -> list[Event]:
     return locations
 
 
+_SEARCH_ROUTES = frozenset(
+    {
+        "关键词检索",
+        "语义检索",
+        "混合检索",
+        "公式直达",
+        "原文块关键词",
+        "公式直达+混合检索",
+        "公式直达+关键词检索",
+        "公式直达+原文块关键词",
+    }
+)
+
+
+def _tool_action(event: Event, name: str) -> str:
+    route = event.get("search_route")
+    if (
+        event["type"] == "tool_result"
+        and event.get("ok") is True
+        and name == "search_project"
+        and type(route) is str
+        and route in _SEARCH_ROUTES
+    ):
+        return route
+    return _ACTIONS.get(name, "核验工具请求")
+
+
 def _tool(event: Event, call_id: str) -> Event:
     name = str(event.get("name"))
     if name not in _ACTIONS:
         name = "unknown"
     base = {"type": event["type"], "call_id": call_id, "name": name}
-    action = _ACTIONS.get(name, "核验工具请求")
+    action = _tool_action(event, name)
     if event["type"] == "tool_call":
         return {**base, "arguments": {}, "summary": f"进行中：{action}"}
     ok = event.get("ok") is True and name in _ACTIONS

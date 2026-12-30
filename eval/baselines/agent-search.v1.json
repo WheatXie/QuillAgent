@@ -1,0 +1,254 @@
+{
+  "format": "agent-search.v1",
+  "split": "dev",
+  "intent": "diagnostic_only",
+  "independent": false,
+  "scoring": "exact_location_coverage_not_answer_correctness",
+  "retriever": "SQLite+E5-small-no-reranker",
+  "counts": {
+    "papers": 12,
+    "pages": 228,
+    "windows": 1246,
+    "physical_calls": 163,
+    "logical_calls": 232,
+    "observations": 168
+  },
+  "sources": {
+    "registration": "620c62f4f628c5939e57f33acdb1ddef029b58ea12e53521718498fa5ea6dd0f",
+    "amendment": "ae9d7c4c311bb36f1d40ffff184b8960ce6c8f78cc112fc530e05da8e1291f7c",
+    "matrix": "02d2dc1aefcf7c666a7d37ca4583aa4917093d2583556e3a312c6a4463e33be6",
+    "runner": "67f8765a64b7f446db185cf2aad9c592c42c988492f52ab3ac42355f1965c7d4"
+  },
+  "version": "e1f9afd",
+  "columns": ["n", "all_papers", "complete", "coverage", "targets", "calls", "count", "tokens", "missing_document", "wrong_passage", "delivery_budget"],
+  "groups": {
+    "single": {
+      "strict_unknown": ["008"],
+      "strict": {
+        "zh-H": [15, 13, 3, 5, 23, 15, 90, 15495, 2, 16, 0],
+        "en-H": [15, 15, 5, 8, 23, 15, 90, 16680, 0, 15, 0],
+        "split-H": [15, 15, 5, 8, 23, 15, 90, 16680, 0, 15, 0],
+        "split-K": [15, 15, 5, 8, 23, 15, 90, 16901, 0, 15, 0],
+        "split-S": [15, 15, 6, 8, 23, 15, 90, 16497, 0, 15, 0],
+        "split-plan": [15, 15, 4, 7, 23, 15, 90, 16652, 0, 16, 0]
+      },
+      "position_diagnostic_only": {
+        "zh-H": [16, 13, 3, 5, 25, 16, 96, 16247, 4, 16, 0],
+        "en-H": [16, 16, 6, 10, 25, 16, 96, 17706, 0, 15, 0],
+        "split-H": [16, 16, 6, 10, 25, 16, 96, 17706, 0, 15, 0],
+        "split-K": [16, 16, 6, 10, 25, 16, 96, 17957, 0, 15, 0],
+        "split-S": [16, 16, 7, 10, 25, 16, 96, 17523, 0, 15, 0],
+        "split-plan": [16, 16, 5, 9, 25, 16, 96, 17678, 0, 16, 0]
+      },
+      "strict_complete_pairs": {
+        "split-H--split-plan": {
+          "win": [],
+          "both": ["007", "010", "011", "012"],
+          "neither": ["001", "002", "003", "004", "005", "006", "009", "101", "102", "103"],
+          "loss": ["104"]
+        },
+        "zh-H--en-H": {
+          "win": ["007", "012"],
+          "both": ["010", "011", "104"],
+          "neither": ["001", "002", "003", "004", "005", "006", "009", "101", "102", "103"],
+          "loss": []
+        },
+        "en-H--split-H": {
+          "win": [],
+          "both": ["007", "010", "011", "012", "104"],
+          "neither": ["001", "002", "003", "004", "005", "006", "009", "101", "102", "103"],
+          "loss": []
+        },
+        "zh-H--split-H": {
+          "win": ["007", "012"],
+          "both": ["010", "011", "104"],
+          "neither": ["001", "002", "003", "004", "005", "006", "009", "101", "102", "103"],
+          "loss": []
+        },
+        "split-H--split-K": {
+          "win": ["002", "102"],
+          "both": ["007", "010", "012"],
+          "neither": ["001", "003", "004", "005", "006", "009", "101", "103"],
+          "loss": ["011", "104"]
+        },
+        "split-H--split-S": {
+          "win": ["004"],
+          "both": ["007", "010", "011", "012", "104"],
+          "neither": ["001", "002", "003", "005", "006", "009", "101", "102", "103"],
+          "loss": []
+        }
+      }
+    },
+    "original": {
+      "strict_unknown": ["203"],
+      "strict": {
+        "zh-H": [3, 1, 0, 0, 7, 3, 18, 2753, 2, 5, 0],
+        "en-H": [3, 1, 0, 1, 7, 3, 18, 3127, 2, 4, 0],
+        "split-H": [3, 3, 0, 1, 7, 6, 16, 2867, 0, 6, 0],
+        "split-K": [3, 2, 0, 1, 7, 6, 15, 2694, 2, 4, 0],
+        "split-S": [3, 3, 0, 1, 7, 6, 17, 2892, 0, 6, 0],
+        "split-plan": [3, 3, 0, 1, 7, 6, 17, 2894, 0, 6, 0]
+      },
+      "position_diagnostic_only": {
+        "zh-H": [4, 1, 0, 0, 9, 4, 24, 3906, 3, 6, 0],
+        "en-H": [4, 1, 0, 2, 9, 4, 24, 4257, 3, 4, 0],
+        "split-H": [4, 4, 0, 2, 9, 8, 22, 3856, 0, 7, 0],
+        "split-K": [4, 3, 0, 2, 9, 8, 21, 3782, 2, 5, 0],
+        "split-S": [4, 4, 0, 2, 9, 8, 23, 3948, 0, 7, 0],
+        "split-plan": [4, 4, 0, 2, 9, 8, 23, 3995, 0, 7, 0]
+      },
+      "strict_complete_pairs": {
+        "split-H--split-plan": {
+          "win": [],
+          "both": [],
+          "neither": ["201", "202", "204"],
+          "loss": []
+        },
+        "zh-H--en-H": {
+          "win": [],
+          "both": [],
+          "neither": ["201", "202", "204"],
+          "loss": []
+        },
+        "en-H--split-H": {
+          "win": [],
+          "both": [],
+          "neither": ["201", "202", "204"],
+          "loss": []
+        },
+        "zh-H--split-H": {
+          "win": [],
+          "both": [],
+          "neither": ["201", "202", "204"],
+          "loss": []
+        },
+        "split-H--split-K": {
+          "win": [],
+          "both": [],
+          "neither": ["201", "202", "204"],
+          "loss": []
+        },
+        "split-H--split-S": {
+          "win": [],
+          "both": [],
+          "neither": ["201", "202", "204"],
+          "loss": []
+        }
+      }
+    },
+    "pairs": {
+      "strict_unknown": ["X02"],
+      "strict": {
+        "zh-H": [3, 0, 0, 1, 8, 3, 18, 3436, 4, 3, 0],
+        "en-H": [3, 2, 1, 2, 8, 3, 18, 3347, 1, 5, 0],
+        "split-H": [3, 3, 1, 2, 8, 6, 18, 3308, 0, 6, 0],
+        "split-K": [3, 3, 0, 3, 8, 6, 18, 3495, 0, 5, 0],
+        "split-S": [3, 3, 1, 3, 8, 6, 18, 3444, 0, 5, 0],
+        "split-plan": [3, 3, 0, 1, 8, 6, 18, 3480, 0, 7, 0]
+      },
+      "position_diagnostic_only": {
+        "zh-H": [4, 0, 0, 1, 13, 4, 24, 4581, 6, 6, 0],
+        "en-H": [4, 2, 1, 2, 13, 4, 24, 4443, 3, 8, 0],
+        "split-H": [4, 4, 1, 5, 13, 8, 24, 4398, 0, 8, 0],
+        "split-K": [4, 4, 0, 5, 13, 8, 24, 4570, 0, 8, 0],
+        "split-S": [4, 4, 1, 4, 13, 8, 24, 4597, 0, 9, 0],
+        "split-plan": [4, 4, 0, 3, 13, 8, 24, 4655, 0, 10, 0]
+      },
+      "strict_complete_pairs": {
+        "split-H--split-plan": {
+          "win": [],
+          "both": [],
+          "neither": ["X01", "X03"],
+          "loss": ["X04"]
+        },
+        "zh-H--en-H": {
+          "win": ["X04"],
+          "both": [],
+          "neither": ["X01", "X03"],
+          "loss": []
+        },
+        "en-H--split-H": {
+          "win": [],
+          "both": ["X04"],
+          "neither": ["X01", "X03"],
+          "loss": []
+        },
+        "zh-H--split-H": {
+          "win": ["X04"],
+          "both": [],
+          "neither": ["X01", "X03"],
+          "loss": []
+        },
+        "split-H--split-K": {
+          "win": [],
+          "both": [],
+          "neither": ["X01", "X03"],
+          "loss": ["X04"]
+        },
+        "split-H--split-S": {
+          "win": [],
+          "both": ["X04"],
+          "neither": ["X01", "X03"],
+          "loss": []
+        }
+      }
+    },
+    "triples": {
+      "strict_unknown": ["X06", "X08"],
+      "strict": {
+        "zh-H": [2, 0, 0, 0, 8, 2, 12, 2278, 4, 4, 0],
+        "en-H": [2, 0, 0, 0, 8, 2, 12, 2297, 4, 4, 0],
+        "split-H": [2, 2, 0, 1, 8, 6, 12, 2242, 0, 7, 0],
+        "split-K": [2, 2, 0, 1, 8, 6, 12, 2181, 0, 7, 0],
+        "split-S": [2, 2, 0, 0, 8, 6, 12, 2213, 0, 8, 0],
+        "split-plan": [2, 2, 0, 0, 8, 6, 12, 2223, 0, 8, 0]
+      },
+      "position_diagnostic_only": {
+        "zh-H": [4, 0, 0, 1, 18, 4, 24, 4417, 8, 9, 0],
+        "en-H": [4, 1, 0, 2, 18, 4, 24, 4392, 8, 8, 0],
+        "split-H": [4, 4, 0, 3, 18, 12, 24, 4373, 0, 15, 0],
+        "split-K": [4, 4, 0, 4, 18, 12, 24, 4376, 0, 14, 0],
+        "split-S": [4, 4, 0, 3, 18, 12, 24, 4268, 0, 15, 0],
+        "split-plan": [4, 4, 0, 3, 18, 12, 24, 4430, 0, 15, 0]
+      },
+      "strict_complete_pairs": {
+        "split-H--split-plan": {
+          "win": [],
+          "both": [],
+          "neither": ["X05", "X07"],
+          "loss": []
+        },
+        "zh-H--en-H": {
+          "win": [],
+          "both": [],
+          "neither": ["X05", "X07"],
+          "loss": []
+        },
+        "en-H--split-H": {
+          "win": [],
+          "both": [],
+          "neither": ["X05", "X07"],
+          "loss": []
+        },
+        "zh-H--split-H": {
+          "win": [],
+          "both": [],
+          "neither": ["X05", "X07"],
+          "loss": []
+        },
+        "split-H--split-K": {
+          "win": [],
+          "both": [],
+          "neither": ["X05", "X07"],
+          "loss": []
+        },
+        "split-H--split-S": {
+          "win": [],
+          "both": [],
+          "neither": ["X05", "X07"],
+          "loss": []
+        }
+      }
+    }
+  }
+}

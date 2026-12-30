@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -40,20 +40,26 @@ from quill_agent.db.engine import SessionFactory
 from quill_agent.db.models import File as FileRow
 from quill_agent.errors import ApiError
 from quill_agent.markdown_source import is_markdown, paragraph_label
-from quill_agent.model_providers.client import ToolDefinition
+from quill_agent.model_providers.client import ProviderError, ToolDefinition
 from quill_agent.parse import load_blocks
 from quill_agent.reading_doc import ReadingDoc, SourceLocator, build_reading_doc
 from quill_agent.retrieval.hybrid import PgHybridRetriever, has_searchable_chunks
-from quill_agent.retrieval.protocol import Retriever, SearchRequest
+from quill_agent.retrieval.protocol import RetrievalMode, Retriever, SearchRequest, SearchResult
 
 READ_ONLY_TOOLS: frozenset[str] = frozenset({"list_files", "search_project", "read_file"})
 APPROVAL_REQUIRED_TOOLS: frozenset[str] = frozenset({"run_python", "write_note"})
 
 SNIPPET_LIMIT = 160
 MAX_OUTLINE_HEADINGS = 30
+SearchLimit = int | Literal["deep"] | None
 DEFAULT_SEARCH_TOP_K = 6
 MAX_SEARCH_TOP_K = 20
 SEARCH_TOKEN_BUDGET = 1800
+PROJECT_SEARCH_DEFAULT_TOP_K = 10
+PROJECT_SEARCH_TOKEN_BUDGET = 6000
+DEEP_SEARCH_MAX_TOP_K = 40
+DEEP_SEARCH_DEFAULT_TOP_K = 20
+DEEP_SEARCH_TOKEN_BUDGET = 10_000
 SEARCH_TEXT_LIMIT = 2400
 DEFAULT_READ_END_PAGE = 2
 MAX_NOTE_BYTES = 64 * 1024
@@ -92,6 +98,7 @@ class ToolContext:
     retriever_factory: Callable[[], Retriever] | None = None
     sandbox_mode: SandboxMode = "docker"
     only_file_id: str | None = None
+    project_search_limit: SearchLimit = None
     reading: Snapshot | None = None
 
     def resolve_derived_dir(self) -> Path:
@@ -118,6 +125,7 @@ class ToolOutput:
     evidence_ids: tuple[str, ...] = ()
     error: str | None = None
     file_count: int | None = None
+    search_route: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +149,13 @@ class _FallbackHit:
     candidate: retrieval.Candidate
 
 
+_SEARCH_MODES: dict[str, RetrievalMode] = {
+    "hybrid": "rrf_rerank",
+    "keyword": "bm25",
+    "semantic": "vector",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class _SearchQuery:
     """校验通过后的项目检索参数包。"""
@@ -148,6 +163,37 @@ class _SearchQuery:
     query: str
     file_ids: tuple[str, ...] | None
     top_k: int
+    mode: RetrievalMode = "rrf_rerank"
+
+
+def _with_search_route(out: ToolOutput, route: str) -> ToolOutput:
+    return replace(out, search_route=route)
+
+
+def _format_search_route(out: ToolOutput) -> ToolOutput:
+    if not out.search_route:
+        return out
+    tag = f"（{out.search_route} · {len(out.evidence_ids)} 条候选）"
+    head, sep, tail = out.content.partition("\n")
+    content = f"{head}{tag}{sep}{tail}" if out.content else tag
+    return replace(out, content=content)
+
+
+def _semantic_unavailable() -> ToolOutput:
+    msg = (
+        "语义检索本路未返回可用候选，不代表项目文献中不存在相关内容；"
+        "请改用 keyword 检索或用 read_file 核查原文。"
+    )
+    return _with_search_route(
+        ToolOutput(ok=False, content=msg, error="semantic_unavailable"),
+        "语义不可用",
+    )
+
+
+def _resolve_index_route(mode: RetrievalMode, result: SearchResult) -> str:
+    if mode in {"bm25", "vector"}:
+        return "语义检索" if mode == "vector" else "关键词检索"
+    return "混合检索" if any(c.vector_rank is not None for c in result.candidates) else "关键词检索"
 
 
 class _ToolValidationError(ValueError):
@@ -401,13 +447,23 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
         "function": {
             "name": "search_project",
             "description": (
-                "在当前项目（或指定 file_ids 子集）内执行混合检索，返回带防伪编号 [E*] 的"
-                "精确证据片段，所有引用结论必须基于这些 [E*] 编号。"
+                "在当前项目（或指定 file_ids 子集）内检索带防伪编号 [E*] 的候选片段；"
+                "按 mode 选择检索路径，核实原句改用 read_file。"
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "description": "检索问题或关键词"},
+                    "mode": {
+                        "type": "string",
+                        "enum": list(_SEARCH_MODES),
+                        "default": "hybrid",
+                        "description": (
+                            "hybrid 混合检索（默认）；"
+                            "keyword 词项相关性排序（适合术语/型号，非子串）；"
+                            "semantic 向量语义检索（适合同义改述/跨语种）"
+                        ),
+                    },
                     "file_ids": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -416,9 +472,11 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
                     "top_k": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": MAX_SEARCH_TOP_K,
-                        "default": DEFAULT_SEARCH_TOP_K,
-                        "description": "最多返回的证据条数，默认 6",
+                        "maximum": DEEP_SEARCH_MAX_TOP_K,
+                        "description": (
+                            "最多返回的证据条数：单篇或协作默认 6，全项目默认 10，深度研究起始单次默认 20；"
+                            "证据不足且深度研究余量充足时可显式申请至多 40 条，受剩余空间与同批检索数约束"
+                        ),
                     },
                 },
                 "required": ["query"],
@@ -647,33 +705,51 @@ def _block_locator(block: Block, *, doc: BlocksDoc, file_hash: str) -> SourceLoc
     }
 
 
+async def _run_index_search(ctx: ToolContext, spec: _SearchQuery) -> SearchResult | None:
+    """按模式查询 chunks 索引，退出会话前始终回滚。"""
+    request = SearchRequest(
+        project_id=ctx.project_id,
+        query=spec.query,
+        file_ids=spec.file_ids,
+        mode=spec.mode,
+        token_budget=_search_token_budget(ctx.project_search_limit),
+    )
+    async with ctx.session_factory() as db:
+        try:
+            if not await has_searchable_chunks(db, ctx.project_id, spec.file_ids):
+                return None
+            try:
+                result = await ctx.build_retriever().search(db, request)
+            except ProviderError:
+                if spec.mode != "vector":
+                    raise
+                return None
+            if spec.mode == "vector":
+                return result if result.mode_used == "vector" else None
+            return await supplement(db, request, result, ctx.resolve_derived_dir())
+        finally:
+            await db.rollback()
+
+
 async def _search_via_hybrid(
     ctx: ToolContext,
     spec: _SearchQuery,
     file_map: dict[str, _FileMeta],
     registry: EvidenceRegistry,
 ) -> ToolOutput | None:
-    """优先走 PgHybridRetriever；若项目尚无 chunks 索引则返回 None 以触发平滑回退。"""
-    retriever = ctx.build_retriever()
-    async with ctx.session_factory() as db:
-        has_chunks = await has_searchable_chunks(db, ctx.project_id, spec.file_ids)
-        if not has_chunks:
-            await db.rollback()
-            return None
-        request = SearchRequest(
-            project_id=ctx.project_id,
-            query=spec.query,
-            file_ids=spec.file_ids,
-            mode="rrf_rerank",
-            token_budget=SEARCH_TOKEN_BUDGET,
-        )
-        result = await retriever.search(db, request)
-        result = await supplement(db, request, result, ctx.resolve_derived_dir())
-        await db.rollback()
+    """按模式查询 chunks 索引；非语义模式无索引时返回 None 以触发回退。"""
+    result = await _run_index_search(ctx, spec)
+    if result is None:
+        return _semantic_unavailable() if spec.mode == "vector" else None
 
     hits = [hit for hit in result.hits if hit.file_id in file_map][: spec.top_k]
     if not hits:
-        return ToolOutput(ok=True, content="未在当前项目文献中检索到相关证据。")
+        if spec.mode == "vector":
+            return _semantic_unavailable()
+        return _with_search_route(
+            ToolOutput(ok=True, content="未在当前项目文献中检索到相关候选。"),
+            _resolve_index_route(spec.mode, result),
+        )
 
     sections: list[str] = []
     evidence_ids: list[str] = []
@@ -689,7 +765,10 @@ async def _search_via_hybrid(
         evidence_ids.append(entry.evidence_id)
         body = " ".join(hit.context_text.split())[:SEARCH_TEXT_LIMIT]
         sections.append(_format_evidence_block(entry, body))
-    return ToolOutput(ok=True, content="\n\n".join(sections), evidence_ids=tuple(evidence_ids))
+    return _with_search_route(
+        ToolOutput(ok=True, content="\n\n".join(sections), evidence_ids=tuple(evidence_ids)),
+        _resolve_index_route(spec.mode, result),
+    )
 
 
 async def _search_via_blocks_fallback(
@@ -775,19 +854,42 @@ def _parse_file_ids_arg(raw: object) -> tuple[str, ...] | None:
     return tuple(ids)
 
 
-def _parse_search_args(args: Mapping[str, Any]) -> _SearchQuery:
+def _search_token_budget(limit: SearchLimit) -> int:
+    if limit is None:
+        return SEARCH_TOKEN_BUDGET
+    if limit == "deep":
+        return DEEP_SEARCH_TOKEN_BUDGET
+    return PROJECT_SEARCH_TOKEN_BUDGET
+
+
+def _search_top_k_bounds(limit: SearchLimit) -> tuple[int, int]:
+    if limit is None:
+        return DEFAULT_SEARCH_TOP_K, MAX_SEARCH_TOP_K
+    if limit == "deep":
+        return DEEP_SEARCH_DEFAULT_TOP_K, DEEP_SEARCH_MAX_TOP_K
+    return PROJECT_SEARCH_DEFAULT_TOP_K, max(1, min(MAX_SEARCH_TOP_K, limit))
+
+
+def _parse_search_args(
+    args: Mapping[str, Any], project_search_limit: SearchLimit = None
+) -> _SearchQuery:
     """校验 search_project 参数并打包为 _SearchQuery。"""
     raw_query = args.get("query")
     if not isinstance(raw_query, str) or not raw_query.strip():
         raise _ToolValidationError("参数 query 不能为空。")
     file_ids = _parse_file_ids_arg(args.get("file_ids"))
-    raw_top_k = args.get("top_k", DEFAULT_SEARCH_TOP_K)
+    default_top_k, max_top_k = _search_top_k_bounds(project_search_limit)
+    raw_top_k = args.get("top_k", default_top_k)
     if isinstance(raw_top_k, bool) or not isinstance(raw_top_k, int):
         raise _ToolValidationError("参数 top_k 必须是整数。")
+    raw_mode = args.get("mode", "hybrid")
+    if not isinstance(raw_mode, str) or raw_mode not in _SEARCH_MODES:
+        raise _ToolValidationError("参数 mode 仅支持 hybrid、keyword 或 semantic。")
     return _SearchQuery(
         query=raw_query.strip(),
         file_ids=file_ids,
-        top_k=max(1, min(MAX_SEARCH_TOP_K, raw_top_k)),
+        top_k=max(1, min(max_top_k, raw_top_k)),
+        mode=_SEARCH_MODES[raw_mode],
     )
 
 
@@ -797,7 +899,7 @@ async def _tool_search_project(
     registry: EvidenceRegistry,
 ) -> ToolOutput:
     """在当前项目内执行混合检索（无索引时平滑回退 blocks.json）并登记 [E*] 证据。"""
-    spec = _parse_search_args(args)
+    spec = _parse_search_args(args, ctx.project_search_limit)
     if ctx.only_file_id is not None and spec.file_ids is None:
         spec = replace(spec, file_ids=(ctx.only_file_id,))
     active_files = await _load_active_files(ctx)
@@ -817,7 +919,7 @@ async def _tool_search_project(
     if not target_files:
         return ToolOutput(ok=True, content="当前项目暂无可检索文献。")
 
-    return await _rank_with_formula(ctx, spec, target_files, registry)
+    return _format_search_route(await _rank_with_formula(ctx, spec, target_files, registry))
 
 
 async def _rank_with_formula(
@@ -826,23 +928,30 @@ async def _rank_with_formula(
     target_files: Sequence[_FileMeta],
     registry: EvidenceRegistry,
 ) -> ToolOutput:
-    direct = await _exact_formula(ctx, spec, target_files, registry)
-    if direct:
-        if spec.top_k == 1:
-            return direct
-        spec = replace(spec, top_k=spec.top_k - 1)
-    hybrid_out = await _search_via_hybrid(
-        ctx, spec, {meta.file_id: meta for meta in target_files}, registry
+    file_map = {meta.file_id: meta for meta in target_files}
+    direct = (
+        await _exact_formula(ctx, spec, target_files, registry)
+        if spec.mode == "rrf_rerank"
+        else None
     )
-    result = hybrid_out or await _search_via_blocks_fallback(ctx, spec, target_files, registry)
+    if direct and spec.top_k == 1:
+        return _with_search_route(direct, "公式直达")
+    query_spec = replace(spec, top_k=spec.top_k - 1) if direct else spec
+    result = await _search_via_hybrid(ctx, query_spec, file_map, registry) or _with_search_route(
+        await _search_via_blocks_fallback(ctx, query_spec, target_files, registry),
+        "原文块关键词",
+    )
     if direct is None:
         return result
     if not result.evidence_ids:
-        return direct
-    return ToolOutput(
-        ok=True,
-        content=f"{direct.content}\n\n{result.content}",
-        evidence_ids=direct.evidence_ids + result.evidence_ids,
+        return _with_search_route(direct, "公式直达")
+    return _with_search_route(
+        ToolOutput(
+            ok=True,
+            content=f"{direct.content}\n\n{result.content}",
+            evidence_ids=direct.evidence_ids + result.evidence_ids,
+        ),
+        f"公式直达+{result.search_route}",
     )
 
 

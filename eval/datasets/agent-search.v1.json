@@ -1,0 +1,366 @@
+{
+  "version": "agent-search.v1",
+  "base": "ebc20a2",
+  "digests": {
+    "dev": "4767f656484921799b9cbf584c7da69a4f5db7f441fabeb597a7e92ba48b9cf5",
+    "papers": "3e8f9479515f6d1c6b95b2f6a8bbcf619d1cfee19ac27806778f4d786d2a0869"
+  },
+  "protocol": "An independent development diagnostic. Use 12 official local PDF sources linked from the 24 questions in eval/datasets/evidence-v4/dev.jsonl only. Whole dev corpus for every query, never filter by ground-truth files. Old evaluation 09 stays immutable. Only 20 answerable original items for primary retrieval results (4 cross-paper + 16 one-paper). Additional panel = 8 non-independent recombinations of previously existing questions (4 two-paper + 4 three-paper, only distinct document groups). Abstentions judged in separate negative scenarios. Per-paper 900/680-character page windows from the existing long_evidence09_protocol, local verified E5-small ONNX vector, no external model and no reranker. Match an evidence location iff a returned window of the correct source and page contains the annotated quote interval in full. Partial and complete scores use separate denominators. Analyze by group: 16 single+numeric, 4 original cross, 4 derived pairs, 4 derived triples. Data-dependent or ambiguous prompts, unresolvable intervals, repeated sources and losses must be noted. This is a diagnostic on development data with official gold locators and a fixed route plan created solely from question text, not a production-gain or autonomous-decision claim.\nArms: zh-H = hybrid original, en-H = hybrid with English formulations joined, split-H = hybrid by subquestion, split-K = BM25 by subquestion, split-S = vector by subquestion, split-plan = per-subquestion mode selected by independent question-only plan. k = 6 for a whole query, 6 divided equally among 1/2/3 subquestions; at most 6 total candidates; no refill for duplicates. Same 1800 estimated token cap per delivered answer (sum after dedup, skip excess, interleave per-part ranks), each tool's built-in token limit still active. Same search budget for mode-only comparisons, extra requests counted for decomposition. Primary paired contrast split-plan vs split-H, plus language, splitting, pure route and end-to-end contrasts. Count exact window coverage of all targets, partial span coverage, distinct source coverage, matched wins/ties/losses, route strings and calls; use no quantitative significance or general claims. No index changes or production API changes for evaluation. Reuse tests for cross-project, missing embeddings, and online model behavior on separate sanitized synthetic samples.",
+  "input": "question-only proposed queries reviewed for cross-item carryover before retrieval. Four subqueries narrowed to visible terms. Combinations repeat exact component questions. Diagnostic only.",
+  "mix": {
+    "X01": [
+      "101",
+      "102"
+    ],
+    "X02": [
+      "103",
+      "008"
+    ],
+    "X03": [
+      "009",
+      "011"
+    ],
+    "X04": [
+      "104",
+      "012"
+    ],
+    "X05": [
+      "001",
+      "002",
+      "003"
+    ],
+    "X06": [
+      "007",
+      "008",
+      "009"
+    ],
+    "X07": [
+      "011",
+      "012",
+      "009"
+    ],
+    "X08": [
+      "008",
+      "009",
+      "104"
+    ]
+  },
+  "plans": {
+    "001": {
+      "question": "论文沿着东沙岛海草床调查珊瑚生长时，跟踪了哪三类海水环境变量？",
+      "parts": [
+        {
+          "query": "Dongsha Island seagrass bed coral growth study, seawater environmental variables tracked along the survey",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "002": {
+      "question": "在全文结果段的站点尺度模型中，哪种沉积颗粒相对丰度显著预测对应的活体底栖覆盖？",
+      "parts": [
+        {
+          "query": "site-scale model sediment grain-size relative abundance predicting corresponding live benthic cover",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "003": {
+      "question": "作者用哪两种互补示踪分析研究珊瑚礁鱼类的营养分区？",
+      "parts": [
+        {
+          "query": "complementary tracer analyses used to study trophic partitioning among coral reef fishes",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "004": {
+      "question": "Pieris 占优势的林下环境中，哪类共生真菌相对减少，而腐生真菌如何变化？",
+      "parts": [
+        {
+          "query": "Pieris-dominated forest understory shifts in relative abundance of symbiotic fungi and saprotrophic fungi",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "005": {
+      "question": "研究用什么方法扰动土壤微生物群落？",
+      "parts": [
+        {
+          "query": "method used to perturb the soil microbial community in the study",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "006": {
+      "question": "哪两种菌剂与堆肥组合使草莓土壤细菌多样性明显上升？",
+      "parts": [
+        {
+          "query": "strawberry soil bacterial diversity increase microbial inoculants combined with compost",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "007": {
+      "question": "研究把完成多少次 Quitline 咨询作为“保留在咨询中”的定义门槛？",
+      "parts": [
+        {
+          "query": "Quitline retention operational definition threshold number of completed counseling calls",
+          "mode": "keyword"
+        }
+      ]
+    },
+    "008": {
+      "question": "这项研究如何定义抑郁缓解，并在哪些随访节点评估？",
+      "parts": [
+        {
+          "query": "study operational definition of depression remission and follow-up assessment time points",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "009": {
+      "question": "该横断面分析把压力性生活事件回顾到何时，并以哪个时点的抑郁严重程度为结果？",
+      "parts": [
+        {
+          "query": "cross-sectional analysis retrospective period for stressful life events and time point of depression severity outcome",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "010": {
+      "question": "组间和时间上的总战术行为数量是否有显著差异？",
+      "parts": [
+        {
+          "query": "total number of tactical behaviors differences between groups and over time statistical significance",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "011": {
+      "question": "与健康组相比，抑郁组和抑郁合并 IGD 组在哪三项认知行为指标上更差？",
+      "parts": [
+        {
+          "query": "cognitive behavioral measures worse in depression and depression with IGD groups compared with healthy controls",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "012": {
+      "question": "作者用哪个简版量表评估孤独感？",
+      "parts": [
+        {
+          "query": "brief scale used to assess loneliness",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "101": {
+      "question": "剔除质量不佳骨骼芯后，纳入生长率比较的 massive Porites 骨骼芯有多少个、采自几个采样点？",
+      "parts": [
+        {
+          "query": "massive Porites coral skeletal cores included in growth-rate comparison after excluding poor-quality cores, number of cores and sampling sites",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "102": {
+      "question": "研究调查了多少处珊瑚礁，水深范围是多少？",
+      "parts": [
+        {
+          "query": "number of coral reefs surveyed and surveyed water-depth range",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "103": {
+      "question": "越南 Quitline 分析纳入多少名吸烟者、多少家门诊，AAR 最多提供多少次咨询？",
+      "parts": [
+        {
+          "query": "Vietnam Quitline analysis number of smokers and clinics, maximum number of counseling sessions offered by AAR",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "104": {
+      "question": "香港学校调查总共纳入多少名中学生？",
+      "parts": [
+        {
+          "query": "total number of secondary school students included in the Hong Kong school survey",
+          "mode": "keyword"
+        }
+      ]
+    },
+    "201": {
+      "question": "請分別說明兩篇珊瑚礁研究觀察的核心过程及主要比较结果：一篇测海水梯度与珊瑚生长，另一篇测沉积物与生物侵蚀。",
+      "parts": [
+        {
+          "query": "seawater gradient and coral growth in the coral reef study, process and main comparative results",
+          "mode": "hybrid"
+        },
+        {
+          "query": "sediment characteristics and bioerosion in coral reef study, study process and main comparison results",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "202": {
+      "question": "比较这两篇土壤微生物研究：一篇观察 Pieris 占优势林下的微生物变化，另一篇用什么方法扰动土壤、研究哪些作物？",
+      "parts": [
+        {
+          "query": "microbial changes in forest understory dominated by Pieris",
+          "mode": "hybrid"
+        },
+        {
+          "query": "method used to perturb soil microbial communities and crops studied in the soil microbiome study",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "203": {
+      "question": "两项研究对核心结果的操作性定义分别是什么？请对照 Quitline 保留与抑郁缓解。",
+      "parts": [
+        {
+          "query": "Quitline retention operational definition",
+          "mode": "keyword"
+        },
+        {
+          "query": "operational definition of depression remission",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "204": {
+      "question": "这两篇心理与行为研究分别用了什么设计、研究了什么人群？",
+      "parts": [
+        {
+          "query": "study design and population in the first psychological or behavioral study referred to in the question",
+          "mode": "semantic"
+        },
+        {
+          "query": "study design and population in the second psychological or behavioral study referred to in the question",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X01": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）剔除质量不佳骨骼芯后，纳入生长率比较的 massive Porites 骨骼芯有多少个、采自几个采样点？ （2）研究调查了多少处珊瑚礁，水深范围是多少？",
+      "parts": [
+        {
+          "query": "massive Porites coral skeletal cores included in growth-rate comparison after excluding poor-quality cores, number of cores and sampling sites",
+          "mode": "hybrid"
+        },
+        {
+          "query": "number of coral reefs surveyed and surveyed water-depth range",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X02": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）越南 Quitline 分析纳入多少名吸烟者、多少家门诊，AAR 最多提供多少次咨询？ （2）这项研究如何定义抑郁缓解，并在哪些随访节点评估？",
+      "parts": [
+        {
+          "query": "Vietnam Quitline analysis number of smokers and clinics, maximum number of counseling sessions offered by AAR",
+          "mode": "hybrid"
+        },
+        {
+          "query": "study operational definition of depression remission and follow-up assessment time points",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X03": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）该横断面分析把压力性生活事件回顾到何时，并以哪个时点的抑郁严重程度为结果？ （2）与健康组相比，抑郁组和抑郁合并 IGD 组在哪三项认知行为指标上更差？",
+      "parts": [
+        {
+          "query": "cross-sectional analysis retrospective period for stressful life events and time point of depression severity outcome",
+          "mode": "semantic"
+        },
+        {
+          "query": "cognitive behavioral measures worse in depression and depression with IGD groups compared with healthy controls",
+          "mode": "hybrid"
+        }
+      ]
+    },
+    "X04": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）香港学校调查总共纳入多少名中学生？ （2）作者用哪个简版量表评估孤独感？",
+      "parts": [
+        {
+          "query": "total number of secondary school students included in the Hong Kong school survey",
+          "mode": "keyword"
+        },
+        {
+          "query": "brief scale used to assess loneliness",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X05": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）论文沿着东沙岛海草床调查珊瑚生长时，跟踪了哪三类海水环境变量？ （2）在全文结果段的站点尺度模型中，哪种沉积颗粒相对丰度显著预测对应的活体底栖覆盖？ （3）作者用哪两种互补示踪分析研究珊瑚礁鱼类的营养分区？",
+      "parts": [
+        {
+          "query": "Dongsha Island seagrass bed coral growth study, seawater environmental variables tracked along the survey",
+          "mode": "hybrid"
+        },
+        {
+          "query": "site-scale model sediment grain-size relative abundance predicting corresponding live benthic cover",
+          "mode": "hybrid"
+        },
+        {
+          "query": "complementary tracer analyses used to study trophic partitioning among coral reef fishes",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X06": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）研究把完成多少次 Quitline 咨询作为“保留在咨询中”的定义门槛？ （2）这项研究如何定义抑郁缓解，并在哪些随访节点评估？ （3）该横断面分析把压力性生活事件回顾到何时，并以哪个时点的抑郁严重程度为结果？",
+      "parts": [
+        {
+          "query": "Quitline retention operational definition threshold number of completed counseling calls",
+          "mode": "keyword"
+        },
+        {
+          "query": "study operational definition of depression remission and follow-up assessment time points",
+          "mode": "semantic"
+        },
+        {
+          "query": "cross-sectional analysis retrospective period for stressful life events and time point of depression severity outcome",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X07": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）与健康组相比，抑郁组和抑郁合并 IGD 组在哪三项认知行为指标上更差？ （2）作者用哪个简版量表评估孤独感？ （3）该横断面分析把压力性生活事件回顾到何时，并以哪个时点的抑郁严重程度为结果？",
+      "parts": [
+        {
+          "query": "cognitive behavioral measures worse in depression and depression with IGD groups compared with healthy controls",
+          "mode": "hybrid"
+        },
+        {
+          "query": "brief scale used to assess loneliness",
+          "mode": "semantic"
+        },
+        {
+          "query": "cross-sectional analysis retrospective period for stressful life events and time point of depression severity outcome",
+          "mode": "semantic"
+        }
+      ]
+    },
+    "X08": {
+      "question": "请逐篇核对下列问题，把每项依据对应到原文。（1）这项研究如何定义抑郁缓解，并在哪些随访节点评估？ （2）该横断面分析把压力性生活事件回顾到何时，并以哪个时点的抑郁严重程度为结果？ （3）香港学校调查总共纳入多少名中学生？",
+      "parts": [
+        {
+          "query": "study operational definition of depression remission and follow-up assessment time points",
+          "mode": "semantic"
+        },
+        {
+          "query": "cross-sectional analysis retrospective period for stressful life events and time point of depression severity outcome",
+          "mode": "semantic"
+        },
+        {
+          "query": "total number of secondary school students included in the Hong Kong school survey",
+          "mode": "keyword"
+        }
+      ]
+    }
+  }
+}

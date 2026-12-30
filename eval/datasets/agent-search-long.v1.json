@@ -1,0 +1,441 @@
+{
+  "schema": 1,
+  "papers": "industry.v1.json",
+  "extraction": "PyMuPDF get_text('text', sort=True) per page, collapse whitespace with ' '.join(text.split()), Unicode offsets [start,end), one-based PDF pages",
+  "window": {
+    "width": 900,
+    "stride": 680
+  },
+  "sources": [
+    {
+      "id": "P061",
+      "pages": 24,
+      "normalized_chars": 129949,
+      "pdf_sha256": "6058618da99f3c79470fe2df6422bbc643b7b99a7ceb1b83b808bbefb49e84bb"
+    },
+    {
+      "id": "P062",
+      "pages": 51,
+      "normalized_chars": 209987,
+      "pdf_sha256": "1beef18325f258cfd2eba2931b6adaecc4d63718bd9950bc6e2c356a68e8fd61"
+    },
+    {
+      "id": "P063",
+      "pages": 29,
+      "normalized_chars": 146083,
+      "pdf_sha256": "29fc2af556a8cec661c1ab3bf91a419f53b90011be1f946e4c4cfea43b588cf1"
+    },
+    {
+      "id": "P064",
+      "pages": 9,
+      "normalized_chars": 43673,
+      "pdf_sha256": "1d0ccb6c35fa4f76d1f774f965fe629f7d33694ce7108dd5a13b6b2c77de9b2b"
+    },
+    {
+      "id": "P065",
+      "pages": 23,
+      "normalized_chars": 107614,
+      "pdf_sha256": "83b47e7b4f0ca9a15e9828a4a1ed6f8451c6cac424dcce0aba211e7ce8ed937e"
+    },
+    {
+      "id": "P066",
+      "pages": 134,
+      "normalized_chars": 351412,
+      "pdf_sha256": "924bceaac79536ea1373fd1e11a027fcfa146d15a51673637e95e1eb67f7af35"
+    },
+    {
+      "id": "P067",
+      "pages": 27,
+      "normalized_chars": 137922,
+      "pdf_sha256": "3c35124a1c4f792c8c4a6ce88462c3d64ce8e128d51b7899811739ae8489190d"
+    },
+    {
+      "id": "P068",
+      "pages": 106,
+      "normalized_chars": 202883,
+      "pdf_sha256": "d701b8ac7df8a30909e0a708d6f21e9e22e111735ee6eda57ddce8dace6160cb"
+    },
+    {
+      "id": "P069",
+      "pages": 37,
+      "normalized_chars": 112062,
+      "pdf_sha256": "c8307f64a654542e47d6381789244a09be3f08c18a3ac77e1e2207c65c7c9137"
+    },
+    {
+      "id": "P070",
+      "pages": 16,
+      "normalized_chars": 76783,
+      "pdf_sha256": "f289a5e70c5029d0f1209e2dcd250c0294cb68d0dfd088ae0dd1360d7e634423"
+    },
+    {
+      "id": "P071",
+      "pages": 13,
+      "normalized_chars": 51892,
+      "pdf_sha256": "434c355a69b62c8b33755381bcf5d217984ed8e5356a0608d5299b0c46cf4bdc"
+    },
+    {
+      "id": "P072",
+      "pages": 40,
+      "normalized_chars": 184386,
+      "pdf_sha256": "542cc686562f91083496bdd34915f591b5a1d12529116ae70ca5533a33c153ae"
+    }
+  ],
+  "questions": [
+    {
+      "id": "L01",
+      "question": "对照 P065 与 P070：P065 在低质量矮星样本中如何描述半径谷随轨道分离/辐照通量的变化？P070 对宿主星质量给出什么模型预测方向？这两种趋势为何不是同一斜率的重复测量？",
+      "parts": [
+        {
+          "paper": "P065",
+          "query": "How does the radius valley vary with orbital separation or incident flux in the low-mass-star sample?"
+        },
+        {
+          "paper": "P070",
+          "query": "What shift in the radius valley is predicted around more massive host stars?"
+        }
+      ]
+    },
+    {
+      "id": "L02",
+      "question": "P065 与 P070 对半径谷的解释各依赖什么物理机制与前提？请区分二者可共同支持的结论与尚未被唯一判定的形成路径。",
+      "parts": [
+        {
+          "paper": "P065",
+          "query": "What mechanisms are discussed, and what limits are stated on identifying the dominant pathway?"
+        },
+        {
+          "paper": "P070",
+          "query": "Which mass-loss mechanism is isolated, and what comparison is made against observations?"
+        }
+      ]
+    },
+    {
+      "id": "L03",
+      "question": "比较 P064 与 P071 的质量半径推断：一个采用何种预测框架，另一个如何构造样本并划分行星群？指出可回答问题及不能互换的适用范围。",
+      "parts": [
+        {
+          "paper": "P064",
+          "query": "What algorithm and input observables are used to estimate radii?"
+        },
+        {
+          "paper": "P071",
+          "query": "What sample limits and population separation rule are used?"
+        }
+      ]
+    },
+    {
+      "id": "L04",
+      "question": "P071 提到岩质与富挥发物群在过渡区重叠。结合 P064 的预测任务，说明仅凭一个预测半径是否足以把个体确定归入某群；还需核对哪些证据？",
+      "parts": [
+        {
+          "paper": "P071",
+          "query": "How do the rocky and volatile-rich populations overlap, and what boundary is used?"
+        },
+        {
+          "paper": "P064",
+          "query": "What is predicted by the random-forest method, and what validation is reported?"
+        }
+      ]
+    },
+    {
+      "id": "L05",
+      "question": "把 P063 的 TOI-178 系统与 P071 的群体质量半径关系并读：前者报告哪些系统级结构/差异，后者的群体划分基于什么量？个案能否直接外推为总体规律？",
+      "parts": [
+        {
+          "paper": "P063",
+          "query": "What architecture and planet-to-planet variation are reported for TOI-178?"
+        },
+        {
+          "paper": "P071",
+          "query": "What population-level result and sample definition are reported?"
+        }
+      ]
+    },
+    {
+      "id": "L06",
+      "question": "P063 与 P069 都涉及 CHEOPS。分别核对 P063 中该卫星在具体系统里的观测作用，以及 P069 对任务目标/性能的规定；指出实际案例与设计要求不能等同之处。",
+      "parts": [
+        {
+          "paper": "P063",
+          "query": "How was CHEOPS used in the TOI-178 observation strategy?"
+        },
+        {
+          "paper": "P069",
+          "query": "What is CHEOPS designed to measure, and what precision or target conditions are specified?"
+        }
+      ]
+    },
+    {
+      "id": "L07",
+      "question": "请用 P063、P064、P065、P069、P070、P071 建证据矩阵：每篇列研究对象/样本、关键观测量或方法、核心结论和一个推断边界；再归纳哪些证据可互相约束，哪些因定义不同不能合并。",
+      "parts": [
+        {
+          "paper": "P063",
+          "query": "What system and architecture are studied?"
+        },
+        {
+          "paper": "P064",
+          "query": "What prediction method and target quantity are studied?"
+        },
+        {
+          "paper": "P065",
+          "query": "What population and occurrence-rate feature are studied?"
+        },
+        {
+          "paper": "P069",
+          "query": "What mission purpose and performance requirements are described?"
+        },
+        {
+          "paper": "P070",
+          "query": "What physical mechanism and host-star dependency are modeled?"
+        },
+        {
+          "paper": "P071",
+          "query": "What catalog limits and population relations are derived?"
+        }
+      ]
+    },
+    {
+      "id": "L08",
+      "question": "P064 与 P071 的数据/方法口径不同。若合并成“统一质量半径标尺”，还缺哪些核对步骤？现有证据是否足以直接合并，说明理由。",
+      "parts": [
+        {
+          "paper": "P064",
+          "query": "What training data and method are used for radius estimation?"
+        },
+        {
+          "paper": "P071",
+          "query": "What archive date, measurement-quality cuts, and classification definition are used?"
+        }
+      ]
+    },
+    {
+      "id": "L09",
+      "question": "比较 P065 与 P071 对半径谷/岩质转变的表述：分别依据什么统计量或样本描述，结论层级有何不同？避免把发生率谷与个体组成分类混为一谈。",
+      "parts": [
+        {
+          "paper": "P065",
+          "query": "How is the radius valley measured in the occurrence-rate analysis?"
+        },
+        {
+          "paper": "P071",
+          "query": "How are rocky and volatile-rich populations distinguished?"
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "question": "P069 的 CHEOPS 性能目标与 P064 的半径预测工作能否拼成“CHEOPS 已验证该预测器”的证据链？核对各自报告的任务/方法、观测对象和验证内容。",
+      "parts": [
+        {
+          "paper": "P069",
+          "query": "What mission-level observing capability and target regime are specified?"
+        },
+        {
+          "paper": "P064",
+          "query": "What model validation and error comparison are reported?"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "question": "比较 P065 与 P070 对半径谷随恒星质量变化的方向。交叉核对样本、观测统计与模型设定，说明二者方向是否一致，以及为何仍须分开保留。",
+      "parts": [
+        {
+          "paper": "P065",
+          "query": "How does the radius valley shift with stellar mass in the low-mass dwarf-star sample?"
+        },
+        {
+          "paper": "P070",
+          "query": "What radius-valley shift is predicted for more massive host stars, and under what model assumptions?"
+        }
+      ]
+    },
+    {
+      "id": "L12",
+      "question": "P063 的共振链、P065 的发生率半径谷、P070 的核心驱动逃逸模型分别处于何种证据层级？能否共同推出某颗 TOI-178 行星必然经历特定大气逃逸历史？材料不足时明确拒绝。",
+      "parts": [
+        {
+          "paper": "P063",
+          "query": "What orbital architecture is inferred for the individual system?"
+        },
+        {
+          "paper": "P065",
+          "query": "What population-level result is derived, and what remains uncertain?"
+        },
+        {
+          "paper": "P070",
+          "query": "What mechanism is modeled, and what scope or assumptions are stated?"
+        }
+      ]
+    },
+    {
+      "id": "D01",
+      "question": "对照 P066 与 P069 的测光/探测性能：PLATO表中各目标样本的星等和预期精度是什么？CHEOPS针对不同恒星类型、星等和积分时长分别规定什么精度/探测目标？区分任务样本预期与具体性能条件。",
+      "parts": [
+        {
+          "paper": "P066",
+          "query": "What observing sample, magnitude limits, and expected performance are specified?"
+        },
+        {
+          "paper": "P069",
+          "query": "What precision and transit-detection conditions are specified for the different stellar types and magnitudes?"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "question": "P066 与 P069 的仪器设计描述口径不同。分别查明 P066 表中的任务总视场及按相机组列出的视场、P069 的载荷构成，解释为何不能把一台光度计的口径当作任务总视场。",
+      "parts": [
+        {
+          "paper": "P066",
+          "query": "What total field of view and camera-group field-of-view breakdown are listed?"
+        },
+        {
+          "paper": "P069",
+          "query": "What does the payload consist of?"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "question": "对照 P068 第 1 表训练类与后文合并类的样本数：以 BE|GCAS|SDOR|WR 为例，训练集与最终纳入类别的数量分别是多少？说明一个是训练源计数，一个是分类结果计数。",
+      "parts": [
+        {
+          "paper": "P068",
+          "query": "What training-source count is listed for the eruptive-variable class group?"
+        },
+        {
+          "paper": "P068",
+          "query": "How many classified variables are included in the corresponding merged class group?"
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "question": "P068 对超新星候选体指出采样不足。核对其 G 波段干净观测次数与观测时间跨度的均值，并与括号中的全体基准对应；不要把均值解释为每个源的固定观测次数。",
+      "parts": [
+        {
+          "paper": "P068",
+          "query": "What average clean G-band observation count and time interval are reported for supernova candidates?"
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "question": "P062 用 Kepler 场恒星分布拟合停转后恢复自转减速时间。写出质量依赖的拟合形式、系数及指数，说明这是文中提出/拟合的边界关系，不是对每颗星的直接计时。",
+      "parts": [
+        {
+          "paper": "P062",
+          "query": "What fitted resumption-time relation and coefficients are given?"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "question": "P067 表 1 中 Gaia DR2 与 EDR3 的 PMa 检测分组有多少源、各占多少？再核对 P067 对 61 Cyg 轨道速度的 DR2/EDR3估计，说明“信噪改善”与特定双星速度解的单位不可混为一项。",
+      "parts": [
+        {
+          "paper": "P067",
+          "query": "How many sources fall in each DR2/EDR3 PMa significance group?"
+        },
+        {
+          "paper": "P067",
+          "query": "What orbital velocity norm and uncertainty are reported for 61 Cyg under each release?"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "question": "P067 的 61 Cyg AB 重心自行估计比较了两类基线。分别报 DR2、EDR3 分量自行加权均值的两个分量，并与 Hipparcos 到 Gaia 位置差法区分。",
+      "parts": [
+        {
+          "paper": "P067",
+          "query": "What two component proper-motion values are obtained from Gaia DR2 and EDR3 weighted means?"
+        },
+        {
+          "paper": "P067",
+          "query": "What proper-motion values are obtained from the position-difference methods?"
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "question": "P072 的 ToO 快速响应设计同时涉及指向机动和断联缓存。列出触发后开始观测的时间、角速度条件与缓存连续观测时长；说明这些约束针对应急流程，不是巡天曝光深度。",
+      "parts": [
+        {
+          "paper": "P072",
+          "query": "What slew rate and alert-to-observation delay are specified for ToO response?"
+        },
+        {
+          "paper": "P072",
+          "query": "How many days of nominal exposures can the onboard recorder store?"
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "question": "比较 P072 与 P069 的背景光约束：P072 单次 300 秒曝光的噪声预算列出哪些背景项及数值单位；P069 则如何说明杂散光变化会控制噪声？判断两组数值能否直接相加或比较大小。",
+      "parts": [
+        {
+          "paper": "P072",
+          "query": "What variance components are listed for a single nominal exposure?"
+        },
+        {
+          "paper": "P069",
+          "query": "How does stray-light variation affect the estimated noise budget?"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "question": "P061 附录讨论未定义候选体时，用投影半长轴截断筛选样本。核对 300 au 截断后剩余候选数及其占原候选总数的比例，并说明该比例受特定目标与筛选流程限制。",
+      "parts": [
+        {
+          "paper": "P061",
+          "query": "How many undefined candidates remain after the semimajor-axis cutoff, and what fraction is that?"
+        }
+      ]
+    },
+    {
+      "id": "D11",
+      "question": "用 P066、P068、P069、P067、P072 做五篇证据矩阵：每篇列对象/数据产品、一个有原文支持的量化条件或样本数字、证据性质（任务预期、测量样本、分类目录、天体个案或噪声模型），再指出最容易被误并的两组指标。",
+      "parts": [
+        {
+          "paper": "P066",
+          "query": "What target sample sizes and magnitude constraints are specified?"
+        },
+        {
+          "paper": "P068",
+          "query": "What class counts or sampling limits are reported?"
+        },
+        {
+          "paper": "P069",
+          "query": "What photometric precision conditions are specified?"
+        },
+        {
+          "paper": "P067",
+          "query": "What Gaia sample counts or binary measurements are reported?"
+        },
+        {
+          "paper": "P072",
+          "query": "What exposure or rapid-response conditions are specified?"
+        }
+      ]
+    },
+    {
+      "id": "D12",
+      "question": "P066 的样本性能表与 P072 的极限星等估计能否比较成“哪个任务更灵敏”？核对表中各自的目标类型、曝光/测光误差定义和任务条件；若共同基准缺失，明确拒绝排序。",
+      "parts": [
+        {
+          "paper": "P066",
+          "query": "What target population and performance metric are tabulated?"
+        },
+        {
+          "paper": "P072",
+          "query": "How is limiting magnitude calculated and under what exposure condition?"
+        }
+      ]
+    }
+  ]
+}
