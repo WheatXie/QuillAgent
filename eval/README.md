@@ -133,7 +133,7 @@ python3 eval/industry_score.py
 - **过程**　聊天服务出现 502 和 503，改由批处理的 Gemini Neon 读取项目实际检索片段。首步固定搜索，允许再搜索一次，每次最多 4 条。实际运行研究图、只读工具和引用核验。Helium 出题，另开 Helium 会话复核可答题。作答时每组最多 24 道，评审同模型家族，存在共同偏差和组内信息干扰。没有独立人审，也无法从批处理日志推断线上费用、延迟和自主决策成功率。
 - **结果**　三条含向量路线在 112 道可答题的前三篇里均找全目标，关键词为 106 道。按篇去重后再截取前三名。可答题同时要求结论完整、实际引用支持主张、编号有效和引用论文集合一致，108/112 通过。资料不足要求明确拒答且没有引用，16/16 通过。Q022 和 X013b 共用一处有歧义的时间表达，仍保留原判。去掉这两题为 108/110。测的是摘要问答，不能代替长文自由工具选择或整体产品正确率。
 
-本地完整报告位于 `study/benchmarks/industry-v1/index.html`。原始材料、全文和网页不纳入版本控制。
+本轮完整行业报告已并入本机合订版阅读入口，直接打开 `study/index.html#legacy-industry` 即可浏览。原始材料、全文与生成网页均留在本机，未纳入版本控制。
 
 ## 历史解析评测脚本（Stage 0，保持原命令兼容）
 
@@ -190,11 +190,11 @@ backend/.venv/bin/python eval/judge_check.py eval/baselines/judge-forward.v1.jso
 
 只看引用编号是否有效或是否拒答的朴素规则，在依据维度判对 7/12，误放 5 题。这条规则是专门设置的对照，不代表旧产品。GLM-5.3-Flash 按正序、逆序各读一批，两项各 12/12，Cohen κ 均为 1，24 个判断未翻转。两次均关闭 SDK 自动重试，实际耗时 28.409 和 32.725 秒，分别返回 2180 和 2524 tokens。总量 4704 仅属于 GLM 校准。样本简单，标签由出题方预设，不能外推为专家一致率。顺序检查参考 [MT-Bench 的裁判偏差分析](https://arxiv.org/abs/2306.05685)。
 
-本机阅读版位于 `study/benchmarks/agent-v2/index.html`，从 `study/guide/index.html` 首章或第 24 章也能打开。网页和原始过程材料留在本机。版本库只存脚本、题集、计数与脱敏记录。
+本机阅读版已统一迁入合订版入口 `study/index.html#legacy-agent`，此前分散的导读页面已合并到该位置。网页与原始过程材料保留在本机，仓库仅跟踪脚本、题集、计数与脱敏记录。
 
 ## 检索融合与 PDF 证据定位
 
-先读[中文图解与 16 个模块的评测目录](../study/benchmarks/rag-v3/index.html)。下载 HTML 在本机打开即可使用交互图表。附录包含[主流评测依据与适用范围](../study/benchmarks/rag-v3/methodology/research.md)、[全文逐题得失](../study/benchmarks/rag-v3/transfer/failures.md)和[历史跨篇题双评](../study/benchmarks/rag-v3/claims/report.md)。用 `python3 -B study/benchmarks/rag-v3/source/build.py` 从本版归档生成讲义。它展示本轮实验，后续 QA 分数仍以各次运行目录为准。
+本轮中文图解与 16 个模块的评测目录已迁入合订版入口 `study/index.html#legacy-rag`。相关附录包括[主流评测依据与适用范围](../study/benchmarks/rag-v3/methodology/research.md)、[全文逐题得失](../study/benchmarks/rag-v3/transfer/failures.md)和[历史跨篇题双评](../study/benchmarks/rag-v3/claims/report.md)。执行 `python3 -B study/benchmarks/rag-v3/source/build.py` 仅会从当前归档重新生成单独的历史报告，不会构建合订版学习册，后续问答分数仍以各次运行目录为准。
 
 只想复算两组实验时，运行 `./scripts/qa run --eval rag-scifact --eval rag-transfer --max-tokens 0`。若还改动了评分代码，可将评测测试一起运行。
 
@@ -261,3 +261,29 @@ backend/.venv/bin/python -S eval/qasper_evidence.py
 ### 结果与局限
 
 `888` 题纳入计分，`117` 题按分组优先级归入三个互斥排除类别（4 未映射文本、35 图表引用、78 无答案或空证据，并非该类绝对没有其他证据）。`body` 与 `section_context` 的 `best-reference` 均值 `Recall@5`（平均找回比例）为 `0.500571` 对 `0.513970`（`+0.013399`，95% 区间 `[0.001106, 0.025980]`），不同于“完整找齐”（任意一个可用参考证据组的全部段落均进前 5：`394/888` 对 `408/888`）；主指标未达预登记 `+2` 个百分点门槛，判定 `inconclusive`。首跑因 `skipped` 行含 `latency_ms` 校验失败，修复后仅去该字段复测，两次记录均保留。本评测仅反映外部英文公开开发集词法检索（非盲测），不涉及向量、重排、生成或回答正确性；自建中文题另算。
+
+## 离线复算短文与长论文的证据覆盖
+
+在仓库根目录运行下列命令。先激活项目 Python 环境，确认已安装 PyMuPDF 以及本地编码依赖 `numpy`、`onnxruntime`、`tokenizers`。本地 E5 向量编码模型目录 `E5_DIR` 需包含 `model_quantized.onnx` 和 `tokenizer.json`，负责把文本转为向量以便比对相似度。缺少本地 PDF 素材时只能查阅已登记基线。运行前将下列变量设为本地路径，`NEW_SHORT_JSON` 与 `NEW_LONG_JSON` 分别指向两个尚不存在的输出文件。
+
+```bash
+PYTHONPATH=.:backend/src python -m eval.agent_search "$EVIDENCE_LIBRARY" "$E5_DIR" "$NEW_SHORT_JSON"
+PYTHONPATH=.:backend/src python -m eval.agent_search_long "$ASTRONOMY_LIBRARY" "$E5_DIR" "$NEW_LONG_JSON"
+```
+
+`EVIDENCE_LIBRARY` 对应 `study/benchmarks/evidence-v4/library` 中的 12 篇开发 PDF，`ASTRONOMY_LIBRARY` 对应 `study/benchmarks/industry-v1/library/astronomy` 下平放的 12 份以 `P061` 至 `P072` 开头的 PDF。两套评测都使用真实 `SQLite`（轻量本地数据库）索引与本机 E5，不接入重排模型（对初筛结果再次打分的模型）。
+
+短集题面与基线位于 `eval/datasets/agent-search.v1.json` 与 `eval/baselines/agent-search.v1.json`，共 28 题（16 道单篇、4 道原生跨篇、复用双篇与三篇各 4 题）、6 个方案、168 行记录。排除受同一定位问题及其复用影响的 5 题后，严格口径剩 23 题。离线合问与拆问对照里，严格可判的 8 道跨篇题经固定拆问混搜虽能找齐论文，但目标证据全齐只有 1 题，未测自主分流作答。归因时需要区分未找齐论文与论文命中但证据未落窗两类失败。
+
+长文集选用另外一批天文学论文，共设 24 题，不与短集相加，对应 `eval/datasets/agent-search-long.v1.json`、`eval/registrations/agent-search-long.v1.json` 与 `eval/baselines/agent-search-long.v1.json`。53 个子查询预先知道论文范围，属于固定子查询对照，不同于生产 Agent 按缺口动态改写和追问。判定以整处页内标注落在单个返回窗口为准，全部目标命中才算证据找齐，62 个逐题位置去重后为 43 处。命令行输出的 312 行布尔命中向量与返回条数仅核对到前 13 档，字符整段截断、11 组策略比较与合成长任务由离线回放脚本另行计算。
+
+| 每条子查询估算 token | 候选数 | 证据位置命中 | 整题证据齐全 | 跨篇整题齐全 |
+| --- | --- | --- | --- | --- |
+| 1800 | 6 条 | 33/62 | 11/24 | 5/17 |
+| 6000 | 10 条 | 35/62 | 12/24 | 6/17 |
+| 6000 | 20 条 | 43/62 | 17/24 | 11/17 |
+| 10000 | 40 条 | 52/62 | 20/24 | 13/17 |
+
+扩至每条子查询估算 15000 token 与 40 条候选后没有任何新增命中。仍有 10 处证据未命中，两道多篇矩阵题都没能找齐。
+
+原文回填策略存在明确取舍，需分开查看末轮可见与累计可见。在 29 次串行长清单场景中，末轮可见由 0/33 升至 12/33，累计可见由 14/33 降至 12/33。在 24 次场景中，末轮可见由 10/29 升至 18/29，累计可见维持在 18/29。以上命令与对照全部属于离线检索评测，与真实模型作答质量、推理能力及调用费用完全分开，仓库也不包含全部论文素材。
