@@ -66,6 +66,25 @@
   font-variant-numeric: tabular-nums;
 }
 #legacy-industry [data-result="fail"] summary { color: var(--warning); }
+@media screen {
+  [data-study-article] .legacy-dup-title {
+    position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+#legacy-industry > header > span { display: block; font: 0.82em/1.5 var(--mono); color: var(--muted); }
+#legacy-industry > header + div {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px;
+  margin-block: 1.25em 1.5em; padding-block: 14px; border-block: 1px solid var(--line);
+}
+#legacy-industry > header + div > div { font-size: 0.88em; line-height: 1.45; }
+#legacy-industry > header + div > div > b {
+  display: block; margin: 0.25em 0 0.2em;
+  font: 600 1.25em/1.25 var(--mono); font-variant-numeric: tabular-nums;
+}
+#legacy-industry > header + div > div > small { display: block; font-size: 0.9em; color: var(--muted); }
+@media (max-width: 720px) { #legacy-industry > header + div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { #legacy-industry > header + div { grid-template-columns: 1fr; } }
 
 @media (max-width: 520px) {
   .legacy-bar { grid-template-columns: 1fr auto; gap: 2px; }

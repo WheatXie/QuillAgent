@@ -15,7 +15,7 @@ else:
     import study_projections
     import study_runtime
 
-DIGEST = "cd441c6a5f51944937200ff9a2fd1789c3b6e9c6b1381b981b4afc24d3058d22"
+DIGEST = "1047a5bc34cdb4a832a0a518703fbb705aca241a044dd4e45ed897d07da60530"
 
 # 保留旧脚本和定向测试的投影入口。新登记可直接引用所属模块的函数。
 Record = study_projections.Record
@@ -401,6 +401,33 @@ def _runtime_observation(  # noqa: PLR0913, PLR0917
     )
 
 
+def _reviewed_counts(arms: str, fields: str) -> Callable[..., Record]:
+    _check(isinstance(arms, str) and isinstance(fields, str))
+    arm_names, field_names = tuple(arms.split()), tuple(fields.split())
+    arm_set, field_set = set(arm_names), set(field_names)
+    _check(len(arm_set) == len(arm_names) > 0 and len(field_set) == len(field_names) > 0)
+
+    def project(review: Record, *sources: Record, hashes: Record) -> Record:
+        _check(isinstance(hashes, dict) and bool(sources) and len(hashes) == len(sources) + 1)
+        _check(all(bool(s) for s in sources))
+        items = list(hashes.items())
+        _check(all(isinstance(k, str) and k and isinstance(v, str) and v for k, v in items))
+        _check(items[0][0].endswith("/readings.json"))
+        _check(isinstance(review, dict) and set(review) == {"sources", "counts"})
+        _check(isinstance(review["sources"], dict) and review["sources"] == dict(items[1:]))
+        raw = review["counts"]
+        _check(isinstance(raw, dict) and set(raw) == arm_set)
+        counts: Record = {}
+        for arm in arm_names:
+            row = raw[arm]
+            _check(isinstance(row, dict) and set(row) == field_set)
+            _check(all(type(row[f]) is int and row[f] >= 0 for f in field_names))
+            counts[arm] = {f: row[f] for f in field_names}
+        return counts
+
+    return project
+
+
 EXPERIMENTS = {
     "parent64-1c8b21e": Experiment(
         "parent-budget",
@@ -512,7 +539,7 @@ def display(key: str, proof: Record) -> Record:
     )
 
 
-# 待章节验收后与对应快照一并加入 EXPERIMENTS。
+# 同批发布的观测保留独立目录，供投影和逐项核对使用。
 OBSERVATIONS = {
     "team175-05e4a94": Experiment(
         "team-arm-expectations",
@@ -1577,4 +1604,181 @@ OBSERVATIONS = {
         ),
         day="2026-12-30",
     ),
+    "search257-e1f9afd": Experiment(
+        "agentic-search",
+        "retrieval",
+        "#257",
+        "preregistered_paired",
+        "local_execution",
+        "strict_window",
+        (
+            "search257-e1f9afd/readings.json",
+            "search257-e1f9afd/matrix.json",
+            "search257-e1f9afd/scope.json",
+            "search257-e1f9afd/summary.json",
+        ),
+        _reviewed_counts(
+            "original_en-H original_split-H original_split-plan original_zh-H pairs_en-H pairs_split-H pairs_split-plan pairs_zh-H single_en-H single_split-H single_split-plan single_zh-H triples_en-H triples_split-H triples_split-plan triples_zh-H",
+            "all_papers calls complete coverage n targets",
+        ),
+        _table(
+            "四套检索方案在各组题上的严格命中统计",
+            "表中仅列示原问混搜、改写合问、拆问混搜与拆问预选四组方案，可判题数为各单元格的分母。位置不明的题目已从统计中排除，复用组合不视作独立样本，结果仅来自离线受控环境且不包含重排或作答环节。",
+            (
+                {
+                    "original_zh-H": "原生跨篇 · 原问混合",
+                    "original_en-H": "原生跨篇 · 英文合问",
+                    "original_split-H": "原生跨篇 · 分问混合",
+                    "original_split-plan": "原生跨篇 · 分问预选",
+                    "pairs_zh-H": "组合双篇 · 原问混合",
+                    "pairs_en-H": "组合双篇 · 英文合问",
+                    "pairs_split-H": "组合双篇 · 分问混合",
+                    "pairs_split-plan": "组合双篇 · 分问预选",
+                    "triples_zh-H": "组合三篇 · 原问混合",
+                    "triples_en-H": "组合三篇 · 英文合问",
+                    "triples_split-H": "组合三篇 · 分问混合",
+                    "triples_split-plan": "组合三篇 · 分问预选",
+                    "single_zh-H": "单篇 · 原问混合",
+                    "single_en-H": "单篇 · 英文合问",
+                    "single_split-H": "单篇 · 分问混合",
+                    "single_split-plan": "单篇 · 分问预选",
+                },
+                "文献齐全 {all_papers}/{n}，证据齐全 {complete}/{n}",
+                "命中指定段落 {coverage}/{targets}，计划检索 {calls} 次",
+            ),
+        ),
+        day="2026-12-30",
+    ),
+    "search258-36556d9": Experiment(
+        "search-action",
+        "retrieval",
+        "#258",
+        "paired_online_synthetic_observation",
+        "online_api",
+        "next_action",
+        (
+            "search258-36556d9/readings.json",
+            "search258-36556d9/ID-A.json",
+            "search258-36556d9/ID-B.json",
+            "search258-36556d9/MEANING-A.json",
+            "search258-36556d9/MEANING-B.json",
+            "search258-36556d9/STOP-A.json",
+            "search258-36556d9/STOP-B.json",
+            "search258-36556d9/registration.json",
+            "search269-36556d9/ID-C.json",
+            "search269-36556d9/MEANING-C.json",
+            "search269-36556d9/STOP-C.json",
+            "search269-36556d9/registration.json",
+            "search270-36556d9/ID-D.json",
+            "search270-36556d9/MEANING-D.json",
+            "search270-36556d9/STOP-D.json",
+            "search270-36556d9/prompt.json",
+            "search270-36556d9/registration.json",
+        ),
+        _reviewed_counts("A B C D", "calls executed explicit first recovered returned stop tokens"),
+        _table(
+            "四版工具在单步缺口试验中的行动与消耗",
+            "依次列出规定动作内补齐题数、返回首位、立即作答、所提动作数及总消耗。四版共用同一批合成题且每格仅测一次，未执行的超预算动作未计作返回零条，不计算总通过率。",
+            (
+                {"A": "原工具", "B": "开放选路", "C": "强制填模式", "D": "提示词调整"},
+                "补齐 {recovered}/2，排在首位 {first}/{executed}，直接作答 {stop}/1",
+                "补搜执行 {executed} 次，取回 {returned} 段。三题共提出 {calls} 个动作，消耗 {tokens} token。",
+            ),
+        ),
+        day="2026-12-30",
+    ),
+    "advice222-9a22e15": Experiment(
+        "procedure-live",
+        "memory",
+        "#222",
+        "paired_online_synthetic_observation",
+        "online_api",
+        "memory_exact_pair",
+        (
+            "advice222-9a22e15/readings.json",
+            "advice222-9a22e15/T1-A.json",
+            "advice222-9a22e15/frozen.json",
+            "advice222-9a22e15/registration.json",
+            "advice222-9a22e15/self_check.json",
+        ),
+        _reviewed_counts("A B C", "requested scheduled scored timeout unstarted"),
+        _table(
+            "三组记忆对照试验的计划与执行状态统计",
+            "只列计划、已发、超时、未发与可判数量。首格超时触发停止且无状态码或用量反馈，余下五格均未启动，本轮没有任何可计分答复，不据此判断能力变化或启用记忆。",
+            (
+                {"A": "无记忆", "B": "项目偏好", "C": "偏好与步骤建议"},
+                "已发 {requested}/{scheduled}，超时 {timeout}，未发 {unstarted}",
+                "可评分 {scored} 项，缺测保留为空。",
+            ),
+        ),
+        day="2026-12-30",
+    ),
+    "budget283-12efe09": Experiment(
+        "long-project-budget",
+        "retrieval",
+        "#108",
+        "registered_local_observation",
+        "local_execution",
+        "strict_window",
+        (
+            "budget283-12efe09/readings.json",
+            "budget283-12efe09/matrix283.json",
+            "budget283-12efe09/routes288.json",
+        ),
+        _reviewed_counts("balanced default old wide", "cross cross_n est full hits n targets"),
+        _table(
+            "四档独立子查询的检索预算与覆盖对照",
+            "展示固定探索开发集上逐子查询独立重置预算后的目标命中、整题找齐与估算输入开销，观察对象是跨篇与整体检索覆盖，不可当作盲测结果或模型回答正确率。",
+            (
+                {
+                    "old": "原有 · 1,800 / 6 条",
+                    "default": "常规默认 · 6,000 / 10 条",
+                    "balanced": "常规上限 · 6,000 / 20 条",
+                    "wide": "深度上限 · 10,000 / 40 条",
+                },
+                "找齐 {full}/{n} 题，跨篇 {cross}/{cross_n} 题",
+                "命中 {hits}/{targets} 处。共回传约 {est:,} 词元（含编号与来源）。",
+            ),
+        ),
+        day="2026-12-30",
+    ),
+    "budget291-23cfcc3": Experiment(
+        "research-context",
+        "runtime",
+        "#109",
+        "registered_local_observation",
+        "local_execution",
+        "paired_window_visibility",
+        (
+            "budget291-23cfcc3/readings.json",
+            "budget283-12efe09/graph-pre.json",
+            "budget287-3151b0a/graph-post.json",
+            "budget291-23cfcc3/graph291.json",
+        ),
+        _reviewed_counts(
+            "core_after core_before detail_after detail_before short_after short_before",
+            "executed last peak planned targets visible",
+        ),
+        _table(
+            "三条固定清单在原文回填前后的峰值与可见变化",
+            "展示离线固定脚本清单在扩大上下文上限后加入副本原文回填前后的容量峰值、累计可见与末次连续可见目标，仅反映证据留存与收窄权衡，不可当作在线模型容量或回答正确率。",
+            (
+                {
+                    "short_before": "两次检索 · 只压缩",
+                    "short_after": "两次检索 · 回填原文",
+                    "core_before": "跨篇清单 · 只压缩",
+                    "core_after": "跨篇清单 · 回填原文",
+                    "detail_before": "远页清单 · 只压缩",
+                    "detail_after": "远页清单 · 回填原文",
+                },
+                "全程见过 {visible}/{targets} 处，末轮保留 {last}/{targets} 处",
+                "已执行 {executed}/{planned} 次。请求峰值为 {peak:,} 个序列化字符。",
+            ),
+        ),
+        day="2026-12-30",
+    ),
 }
+
+if EXPERIMENTS.keys() & OBSERVATIONS.keys():
+    raise ValueError("binding")
+EXPERIMENTS.update(OBSERVATIONS)

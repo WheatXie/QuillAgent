@@ -308,6 +308,25 @@ def test_chinese_questions_without_spacing_are_heading_only() -> None:
     assert rows[-1]["reasons"] == ["heading", "question", "filter", "mixed"]
 
 
+def test_heading_edits_reject_questions_but_body_and_quiz_allow_them() -> None:
+    """原稿疑问标题只入队，替换时区分标题、正文与折叠题。"""
+    pages = {
+        "guide": '<article id="m01"><h1>为什么分块</h1><h2>甲</h2><h3>乙</h3><h4>丙</h4>'
+        "<p>原文？</p><details><summary>自测？</summary></details></article>"
+    }
+    _, ledger = archive.project(pages)
+    rows = ledger["edits"]
+    assert rows[0]["question"] and len(rows) == 6
+    for row in rows:
+        edit = {k: row[k] for k in ("article", "anchor", "seq")} | {"text": "需要分块吗"}
+        if row["tag"].startswith("h"):
+            with pytest.raises(ValueError, match="edit"):
+                archive.project(pages, edits=[edit])
+        else:
+            html, _ = archive.project(pages, edits=[edit])
+            assert "需要分块吗" in html
+
+
 def test_reject_stale_misbound_or_non_text_edits() -> None:
     """旧版本、重复绑定、标记注入、路径、错篇和不可编辑的结构统一拒绝。"""
     pages = {"guide": '<article id="m01"><h1>甲</h1><p>记录</p><h2><code>OCR</code></h2></article>'}

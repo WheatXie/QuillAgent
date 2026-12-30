@@ -1,4 +1,4 @@
-"""待挂载实验的来源绑定和计数白名单。"""
+"""已登记实验的来源绑定和计数白名单。"""
 
 import hashlib
 import json
@@ -138,10 +138,9 @@ def test_catalog_append(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     key = "tools95-fbb5b85-b3d77cc"
     exp = OBSERVATIONS[key]
     old = history.snapshot()
-    old.pop(key, None)
+    old.pop(key)
     monkeypatch.setattr(history, "snapshot", old.copy)
     monkeypatch.setattr(history, "ROOT", tmp_path)
-    monkeypatch.setitem(history.EXPERIMENTS, key, exp)
     paths = [tmp_path / "eval/runs" / exp.batch / name for name in exp.files]
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -198,14 +197,12 @@ def test_runtime_observation_catalog_is_fixed_to_nine_experiments() -> None:
 
 
 def test_catalog_node_bindings_are_unique() -> None:
-    """Candidate nodes do not collide with experiment or static history bindings."""
-    experiment_nodes = {experiment.node for experiment in EXPERIMENTS.values()}
-    observed_nodes = [experiment.node for experiment in OBSERVATIONS.values()]
-    binding_nodes = set(history.BINDINGS)
-    assert len(experiment_nodes) == len(EXPERIMENTS)
-    assert len(observed_nodes) == len(set(observed_nodes))
-    assert experiment_nodes <= binding_nodes
-    assert binding_nodes.isdisjoint(observed_nodes)
+    """每条观测均已登记，且对应唯一的节点和证据。"""
+    bindings = {exp.node: key for key, exp in EXPERIMENTS.items()}
+    assert len(bindings) == len(EXPERIMENTS)
+    assert bindings.items() <= history.BINDINGS.items()
+    assert set(history.BINDINGS.values()) == history.snapshot().keys() | {None}
+    assert all(EXPERIMENTS[key] is exp for key, exp in OBSERVATIONS.items())
     assert OBSERVATIONS["runtime98-21aae93"].node == "steering-rollback"
     assert OBSERVATIONS["steering98-b3d77cc"].node == "steering-delivery"
 
@@ -773,7 +770,8 @@ def test_parse_recovery179_keeps_text_scan_and_zero_location_denominators_separa
     """Retain strict hits and page counts by registered V/R sample suffix."""
     key = "parse179-2c498cd"
     exp = OBSERVATIONS[key]
-    assert key not in EXPERIMENTS and exp.files == (
+    assert EXPERIMENTS[key] is exp
+    assert exp.files == (
         "parse179-2c498cd/fast.json",
         "parse179-2c498cd/mineru.json",
     )

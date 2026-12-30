@@ -27,7 +27,25 @@
     preregistered_paired: "预登记配对对照",
     synthetic_regression: "合成回归测试",
     archive_audit: "历史报告核验",
-    preregistered_pilot: "预登记小样本试点"
+    preregistered_pilot: "预登记小样本试点",
+    synthetic_mechanism_observation: "合成任务机制观察",
+    partial_online_field_observation: "不完整在线配对记录",
+    paired_parse: "同批文档配对解析记录",
+    paired_parse_recovery: "本地解析恢复配对记录",
+    synthetic_replay: "合成事件离线回放",
+    stub_review: "模拟替身摘要复核",
+    paired_selection: "本地同题集合对照",
+    reviewed_runtime_observation: "已审运行记录",
+    routing_diagnostic: "工具路由的小范围诊断",
+    paired_steering: "追加指令配对对照",
+    static_replay_observation: "静态小样本离线回放观察",
+    synthetic_protocol_observation: "合成续接协议观察",
+    paired_synthetic_projection_observation: "合成历史配对投影观察",
+    paired_online_synthetic_observation: "真实模型合成请求配对观察",
+    sandbox_diagnostic_observation: "沙箱停机诊断",
+    mechanism_observation: "运行机制记录",
+    pure_function_observation: "纯函数边界验证观察",
+    registered_local_observation: "预登记的本地对照观察"
   };
 
   var EXEC_LABELS = {
@@ -37,7 +55,15 @@
     strict_window: "严格预算内的证据留存",
     synthetic_asgi: "本地模拟模型与真实服务接口",
     marker_and_state: "标记与最终状态核对",
-    isolated_cli: "隔离命令行模型"
+    isolated_cli: "隔离命令行模型",
+    provider_recorded_online: "服务商记录的在线模型调用",
+    local_http_sse_synthetic_model_sqlite: "本机 HTTP、SSE 与 SQLite 模拟环境",
+    synthetic_loopback: "本机回环替身执行",
+    local_synthetic_diagnostic: "本地合成小范围诊断执行",
+    local_synthetic_http_sse: "本机合成 HTTP 与 SSE 流程",
+    local_graph_preprocessing: "本地图状态预处理执行",
+    local_synthetic_execution: "本地纯函数合成数据执行",
+    online_api: "在线外部接口单次查询"
   };
 
   var GRADING_LABELS = {
@@ -48,7 +74,39 @@
     synthetic_asgi: "本地模拟模型与真实服务接口",
     marker_and_state: "标记与最终状态核对",
     isolated_cli: "隔离命令行模型",
-    local_execution: "本地执行"
+    local_execution: "本地执行",
+    conditional_per_arm_registered_expectations: "按组核对预登记条件",
+    tool_preamble_reinjection: "工具前导与追踪校验",
+    recorded_field_pass: "已记录预设字段通过判定",
+    checkpoint_counts_and_mechanism_boundaries: "检查点计数与机制边界核对",
+    segment_match: "解析片段匹配核对",
+    strict_segment_and_page_counts: "严格片段与内容页分项计数",
+    exact_set: "集合精确匹配",
+    review_summary: "审阅摘要字段核对",
+    reviewed_status: "分组评审状态统计",
+    plan_membership: "计划工具包含判定",
+    protocol: "协议层规则与回退建议评审",
+    static_prompt_assessment: "静态提示材料盲式评估",
+    received_and_applied_order: "接收与实际采用次序核对",
+    fixed_anchor_visibility: "固定锚点内容可见性核对",
+    tool_choice_and_reported_usage: "工具选择与服务端报告用量核对",
+    error_and_output_budget: "异常终态与输出预算分项核对",
+    marked_reads_and_display_gate: "标记读取与展示拦截核对",
+    shape_binding_and_approval_gate: "形状绑定与审批拦截核对",
+    boundary_and_anchor_indices: "切分边界与锚点位置核对",
+    append_scope_and_preview_counts: "追加范围收窄与预演计数",
+    catalog_receipts_and_readonly_selection: "目录回执与只读选择分项核对",
+    writes_replay_and_read_scope: "写入重放与读取范围分项计数",
+    selected_edit_and_version: "逐条修改采纳与版本核对",
+    source_receipt: "外部候选来源回执核对",
+    sdk_checks_by_mode: "按会话模式核对 SDK 检查项",
+    source_content_hash_pairs: "来源内容指纹配对核对",
+    qualification_and_revision: "生效资格与修订记录核对",
+    row_categories: "解析差异分类",
+    missing_image_stop: "缺镜像停机校验",
+    paired_window_visibility: "配对窗口内标记可见性核对",
+    next_action: "单步后续动作选择判定",
+    memory_exact_pair: "对象与数值成对匹配"
   };
 
   var INTENT_LABELS = {
@@ -2598,13 +2656,14 @@
       if (!art || !art.el) continue;
       if (art.el.querySelector(":scope > .print-article-header")) continue;
 
-      var existingH1 = art.el.querySelector("h1");
-      var sameTitleH1 = existingH1 && normalizeText(existingH1.textContent) === normalizeText(art.title);
+      var firstHeading = art.el.querySelector("h1, h2");
+      var sameTitleHeading = firstHeading && normalizeText(firstHeading.textContent) === normalizeText(art.title);
+      if (sameTitleHeading) firstHeading.classList.add("legacy-dup-title");
 
       var headerChildren = [
         el("p", { className: "print-article-meta", text: "归档专题 · " + art.group })
       ];
-      if (!sameTitleH1) {
+      if (!sameTitleHeading) {
         headerChildren.push(el("h2", { className: "print-article-title", text: art.title }));
       }
       var headerBox = el("div", { className: "print-article-header", "aria-hidden": "true" }, headerChildren);
