@@ -45,11 +45,11 @@ from quill_agent.agent.reading import INSTRUCTION as READING_INSTRUCTION
 from quill_agent.agent.reading import asks_about_marks
 from quill_agent.agent.tools import (
     APPROVAL_REQUIRED_TOOLS,
-    DEEP_SEARCH_MAX_TOP_K,
     MAX_SEARCH_TOP_K,
     NOTE_WRITE_FAILURES,
     READ_ONLY_TOOLS,
     EvidenceRegistry,
+    SearchLimit,
     ToolContext,
     ToolOutput,
     execute_tool,
@@ -163,7 +163,7 @@ class AgentState(TypedDict, total=False):
     evidence_registry: dict[str, Any]
     tool_trace: list[dict[str, Any]]
     step_count: int
-    project_search_limit: int | None
+    project_search_limit: SearchLimit
     max_steps: int
     tool_context_compress_chars: int
     force_final: bool
@@ -745,7 +745,7 @@ def _view_budget(state: Mapping[str, Any]) -> int:
 
 def _project_search_limit(
     state: AgentState, messages: Sequence[ToolChatMessage], tool_calls: Sequence[ToolCallRequest]
-) -> int | None:
+) -> SearchLimit:
     """只调整接下来的搜索，保留已经交给模型的证据和编号。"""
     count = sum(call.name == "search_project" for call in tool_calls)
     if not count or not _is_long_project(state):
@@ -753,7 +753,7 @@ def _project_search_limit(
     used_chars = context_window.message_chars(messages)
     budget = PROJECT_VIEW_CHARS
     if state.get("expanded_context") and count == 1 and used_chars * 4 < budget:
-        return DEEP_SEARCH_MAX_TOP_K
+        return "deep"
     cap = (
         MAX_SEARCH_TOP_K // count
         if used_chars * 2 <= budget

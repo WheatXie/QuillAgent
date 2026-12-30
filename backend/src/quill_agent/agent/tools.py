@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -51,6 +51,7 @@ APPROVAL_REQUIRED_TOOLS: frozenset[str] = frozenset({"run_python", "write_note"}
 
 SNIPPET_LIMIT = 160
 MAX_OUTLINE_HEADINGS = 30
+SearchLimit = int | Literal["deep"] | None
 DEFAULT_SEARCH_TOP_K = 6
 MAX_SEARCH_TOP_K = 20
 SEARCH_TOKEN_BUDGET = 1800
@@ -97,7 +98,7 @@ class ToolContext:
     retriever_factory: Callable[[], Retriever] | None = None
     sandbox_mode: SandboxMode = "docker"
     only_file_id: str | None = None
-    project_search_limit: int | None = None
+    project_search_limit: SearchLimit = None
     reading: Snapshot | None = None
 
     def resolve_derived_dir(self) -> Path:
@@ -853,27 +854,24 @@ def _parse_file_ids_arg(raw: object) -> tuple[str, ...] | None:
     return tuple(ids)
 
 
-def _search_token_budget(limit: int | None) -> int:
+def _search_token_budget(limit: SearchLimit) -> int:
     if limit is None:
         return SEARCH_TOKEN_BUDGET
-    if limit == DEEP_SEARCH_MAX_TOP_K:
+    if limit == "deep":
         return DEEP_SEARCH_TOKEN_BUDGET
     return PROJECT_SEARCH_TOKEN_BUDGET
 
 
-def _search_top_k_bounds(limit: int | None) -> tuple[int, int]:
+def _search_top_k_bounds(limit: SearchLimit) -> tuple[int, int]:
     if limit is None:
         return DEFAULT_SEARCH_TOP_K, MAX_SEARCH_TOP_K
-    default = (
-        DEEP_SEARCH_DEFAULT_TOP_K
-        if limit == DEEP_SEARCH_MAX_TOP_K
-        else PROJECT_SEARCH_DEFAULT_TOP_K
-    )
-    return default, min(DEEP_SEARCH_MAX_TOP_K, limit)
+    if limit == "deep":
+        return DEEP_SEARCH_DEFAULT_TOP_K, DEEP_SEARCH_MAX_TOP_K
+    return PROJECT_SEARCH_DEFAULT_TOP_K, max(1, min(MAX_SEARCH_TOP_K, limit))
 
 
 def _parse_search_args(
-    args: Mapping[str, Any], project_search_limit: int | None = None
+    args: Mapping[str, Any], project_search_limit: SearchLimit = None
 ) -> _SearchQuery:
     """校验 search_project 参数并打包为 _SearchQuery。"""
     raw_query = args.get("query")

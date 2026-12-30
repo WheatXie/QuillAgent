@@ -930,7 +930,7 @@ def test_long_project_budget_and_search_limit_boundaries() -> None:
         assert agent_graph._project_search_limit(excluded, [], one) is None
 
     for st, used, n, expected in (
-        (deep_state, 47_999, 1, 40),
+        (deep_state, 47_999, 1, "deep"),
         (deep_state, 48_000, 1, 20),
         (deep_state, 10_000, 2, 10),
         (long_state, 10_000, 1, 20),
@@ -962,32 +962,38 @@ def test_search_project_limits_and_guardrails_cannot_be_bypassed() -> None:
     """search_project 宿主限额与预算生效，且显式参数与非法输入均不可绕过护栏。"""
     assert tools.MAX_SEARCH_TOP_K == 20
     assert tools.DEEP_SEARCH_MAX_TOP_K == 40
-    for limit, expected_budget in (
+    budget_cases: tuple[tuple[tools.SearchLimit, int], ...] = (
         (None, 1800),
         (20, 6000),
         (4, 6000),
-        (40, 10_000),
+        ("deep", 10_000),
+        (40, 6000),
         (80, 6000),
-    ):
+    )
+    for limit, expected_budget in budget_cases:
         assert tools._search_token_budget(limit) == expected_budget
 
-    for args, limit, expected_k in (
+    top_k_cases: tuple[tuple[dict[str, Any], tools.SearchLimit, int], ...] = (
         ({"query": "q"}, None, 6),
         ({"query": "q", "top_k": 40}, None, 20),
         ({"query": "q"}, 20, 10),
         ({"query": "q", "top_k": 20}, 20, 20),
         ({"query": "q", "top_k": 40}, 20, 20),
-        ({"query": "q"}, 40, 20),
-        ({"query": "q", "top_k": 40}, 40, 40),
-        ({"query": "q", "top_k": 99}, 40, 40),
+        ({"query": "q"}, "deep", 20),
+        ({"query": "q", "top_k": 40}, "deep", 40),
+        ({"query": "q", "top_k": 99}, "deep", 40),
+        ({"query": "q"}, 40, 10),
+        ({"query": "q", "top_k": 40}, 40, 20),
         ({"query": "q"}, 4, 4),
         ({"query": "q", "top_k": 40}, 4, 4),
         ({"query": "q", "top_k": 40}, 2, 2),
-        ({"query": "q", "top_k": 80}, 80, 40),
-    ):
+        ({"query": "q", "top_k": 80}, 80, 20),
+    )
+    for args, limit, expected_k in top_k_cases:
         assert tools._parse_search_args(args, limit).top_k == expected_k
 
-    for limit in (None, 4, 40):
+    invalid_limits: tuple[tools.SearchLimit, ...] = (None, 4, "deep", 40)
+    for limit in invalid_limits:
         for bad in (
             {"query": "  "},
             {"query": "q", "top_k": True},
