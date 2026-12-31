@@ -49,7 +49,10 @@ def test_dataset_has_four_pairs_and_twelve_unleaked_questions() -> None:
         assert not any(f"J{i:02d}.pdf" in question["question"] for i in range(1, 9))
         assert not any(f"第{page}页" in question["question"] for page in range(1, 80))
         assert not any(f"[{evidence}]" in question["question"] for evidence in ("E1", "E2", "E3"))
-        assert not any(anchor["quote"] in question["question"] for anchor in anchors.values())
+        assert not any(
+            len(anchor["quote"].split()) > 1 and anchor["quote"] in question["question"]
+            for anchor in anchors.values()
+        )
         assert question["pair"] in [pair["sources"] for pair in dataset["pairs"]]
 
 

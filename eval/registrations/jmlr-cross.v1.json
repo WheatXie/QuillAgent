@@ -173,31 +173,31 @@
       "id": "a29",
       "source": "J06",
       "page": 3,
-      "quote": "27"
+      "quote": "VMAS"
     },
     {
       "id": "a30",
       "source": "J06",
       "page": 3,
-      "quote": "15"
+      "quote": "SMACv2"
     },
     {
       "id": "a31",
       "source": "J06",
       "page": 3,
-      "quote": "8"
+      "quote": "MPE"
     },
     {
       "id": "a32",
       "source": "J06",
       "page": 3,
-      "quote": "SISL (Gupta et al., 2017)"
+      "quote": "SISL"
     },
     {
       "id": "a33",
       "source": "J06",
       "page": 3,
-      "quote": "49"
+      "quote": "MeltingPot"
     },
     {
       "id": "a34",
@@ -294,6 +294,42 @@
       "source": "J08",
       "page": 14,
       "quote": "cumulative calibration errors (ECCEs)"
+    },
+    {
+      "id": "a50",
+      "source": "J03",
+      "page": 10,
+      "quote": "They do not shrink to zero with more runs"
+    },
+    {
+      "id": "a51",
+      "source": "J06",
+      "page": 3,
+      "quote": "27"
+    },
+    {
+      "id": "a52",
+      "source": "J06",
+      "page": 3,
+      "quote": "15"
+    },
+    {
+      "id": "a53",
+      "source": "J06",
+      "page": 3,
+      "quote": "8"
+    },
+    {
+      "id": "a54",
+      "source": "J06",
+      "page": 3,
+      "quote": "2"
+    },
+    {
+      "id": "a55",
+      "source": "J06",
+      "page": 3,
+      "quote": "49"
     }
   ],
   "questions": [
@@ -447,9 +483,15 @@
             "a20",
             "a21"
           ]
+        },
+        {
+          "claim": "J03 指出容忍区间随运行次数增加而趋近真实区间，但其宽度不会缩至零；这是分布区间宽度性质，与 J04 估计复制概率减经验复制概率的绝对差不是同一统计量。",
+          "anchor_ids": [
+            "a50"
+          ]
         }
       ],
-      "criteria": "四舍五入容差 ±0.00002；必须按估计减经验取绝对值，并保留两行对应关系。"
+      "criteria": "四舍五入容差 ±0.00002；必须按估计减经验取绝对值并保留两行对应关系；同时指出 J03 是分布覆盖区间宽度而 J04 是概率估计误差差值，不可混作同一指标。"
     },
     {
       "id": "JQ06",
@@ -536,7 +578,12 @@
             "a30",
             "a31",
             "a32",
-            "a33"
+            "a33",
+            "a51",
+            "a52",
+            "a53",
+            "a54",
+            "a55"
           ]
         },
         {
