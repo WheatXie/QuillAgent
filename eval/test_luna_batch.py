@@ -393,3 +393,204 @@ def test_runner_timeout_is_halted(tmp_path: Path, monkeypatch):
     result = luna_batch.run_one("astro-L01-30", tmp_path, slow)
     assert result["halt"] is True
     assert json.loads((tmp_path / "astro-L01-30.json").read_text())["status"] == "exception"
+
+
+def test_precheck_projection_is_strict_and_counts_explicit_empty_citations():
+    """Keep strict JSON parsing and explicit zero distinct from missing fields."""
+    assert luna_batch._precheck_signal(
+        '{"answer":"fixture","evidence_insufficient":false,"citations":[]}'
+    ) == {"evidence_insufficient": False, "citation_count": 0, "parseable": True}
+    assert luna_batch._precheck_signal('{"answer":"fixture"}') == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": True,
+    }
+    assert luna_batch._precheck_signal('{"answer":"x","answer":"y"}') == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": False,
+    }
+    assert luna_batch._precheck_signal(None) == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": None,
+    }
+    assert luna_batch._precheck_signal('{"citations":["E1",7]}') == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": True,
+    }
+    assert luna_batch._clean_precheck(
+        {
+            "evidence_insufficient": "true",
+            "citation_count": -1,
+            "parseable": "/private/path",
+            "raw": "secret",
+        }
+    ) == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": None,
+    }
+
+
+def test_deep_json_signal_failure_does_not_change_completion():
+    """A deeply nested public payload remains transparent to graph consumption."""
+    completion = SimpleNamespace(text="[" * 2000 + "0" + "]" * 2000, tool_calls=())
+
+    class Adapter:
+        async def __call__(self, *_args: object, **_kwargs: object) -> object:
+            return completion
+
+    observer = luna_batch._SignalAdapter(Adapter())
+    returned = asyncio.run(observer(None, [], tools=None))
+    assert returned is completion
+    assert observer.signal == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": False,
+    }
+
+
+def test_precheck_is_separate_from_terminal(tmp_path: Path, monkeypatch):
+    """Capture the model projection before the graph replaces its visible answer."""
+
+    class Adapter:
+        def __init__(self, replies):
+            self.replies = list(replies)
+            self.records = good_call()
+
+        async def __call__(self, *_args: object, **_kwargs: object) -> object:
+            reply = self.replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    async def fake_paper(_suite, _task, _root, _assets, _work, adapter):
+        await adapter(None, [], tools=None)
+        return {
+            "status": "complete",
+            "answer": "文献证据不足，无法回答。",
+            "refs": [{"evidence_ids": ["E-final"]}],
+            "trace": [],
+        }
+
+    monkeypatch.setattr(luna_batch, "suites", lambda _root: {"JMLR": ["JQ01-s1"]})
+    monkeypatch.setitem(
+        sys.modules,
+        "eval.luna_papers",
+        SimpleNamespace(run_paper_trial=fake_paper),
+    )
+    adapter = Adapter(
+        [SimpleNamespace(text='{"evidence_insufficient":false,"citations":[]}', tool_calls=())]
+    )
+    runner = luna_batch._default_runner(tmp_path, tmp_path, tmp_path, adapter)
+    assert runner.adapter is adapter
+    result = luna_batch.run_one("JQ01-s1", tmp_path / "saved", runner, root=tmp_path)
+    saved = json.loads((tmp_path / "saved/JQ01-s1.json").read_text())["result"]
+    assert result["halt"] is False
+    assert saved["precheck"] == {
+        "evidence_insufficient": False,
+        "citation_count": 0,
+        "parseable": True,
+    }
+    assert saved["terminal_state"] == "no_evidence"
+    assert saved["refs"][0]["evidence_ids"] == ["E-final"]
+
+
+def test_tool_final_call_clears_precheck_across_tasks(tmp_path: Path, monkeypatch):
+    """A tool-ending task cannot reuse either an earlier call or prior task signal."""
+
+    class Adapter:
+        def __init__(self):
+            self.replies = [
+                SimpleNamespace(
+                    text='{"evidence_insufficient":true,"citations":["E1"]}',
+                    tool_calls=(),
+                ),
+                SimpleNamespace(
+                    text='{"evidence_insufficient":false,"citations":[]}',
+                    tool_calls=(),
+                ),
+                SimpleNamespace(text='{"evidence_insufficient":true}', tool_calls=(object(),)),
+            ]
+            self.records = good_call()
+
+        async def __call__(self, *_args: object, **_kwargs: object) -> object:
+            return self.replies.pop(0)
+
+    async def fake_paper(_suite, task, _root, _assets, _work, adapter):
+        await adapter(None, [], tools=None)
+        if task == "JQ02-s1":
+            await adapter(None, [], tools=None)
+        return {
+            "status": "complete",
+            "answer": "fixture final" if task == "JQ01-s1" else "",
+            "refs": [],
+            "trace": [],
+        }
+
+    monkeypatch.setattr(
+        luna_batch,
+        "suites",
+        lambda _root: {"JMLR": ["JQ01-s1", "JQ02-s1"]},
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "eval.luna_papers",
+        SimpleNamespace(run_paper_trial=fake_paper),
+    )
+    adapter = Adapter()
+    runner = luna_batch._default_runner(tmp_path, tmp_path, tmp_path, adapter)
+    out = tmp_path / "saved"
+    first = luna_batch.run_one("JQ01-s1", out, runner, root=tmp_path, clock=lambda: 100)
+    second = luna_batch.run_one("JQ02-s1", out, runner, root=tmp_path, clock=lambda: 161)
+    one = json.loads((out / "JQ01-s1.json").read_text())["result"]
+    two = json.loads((out / "JQ02-s1.json").read_text())["result"]
+    assert first["halt"] is False and one["precheck"]["evidence_insufficient"] is True
+    assert second["halt"] is True
+    assert two["precheck"] == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": None,
+    }
+    assert two["terminal_state"] == "missing"
+
+
+def test_failed_final_adapter_call_clears_earlier_signal(tmp_path: Path, monkeypatch):
+    """A failed final callback leaves only unknown signals in the persisted row."""
+
+    class Adapter:
+        records = good_call()
+
+        async def __call__(self, *_args: object, **_kwargs: object) -> object:
+            if not hasattr(self, "called"):
+                self.called = True
+                return SimpleNamespace(
+                    text='{"evidence_insufficient":true,"citations":[]}', tool_calls=()
+                )
+            raise RuntimeError("private payload")
+
+    async def fake_paper(_suite, _task, _root, _assets, _work, adapter):
+        await adapter(None, [], tools=None)
+        await adapter(None, [], tools=None)
+        return {"status": "complete", "answer": "unreachable"}
+
+    monkeypatch.setattr(luna_batch, "suites", lambda _root: {"JMLR": ["JQ01-s1"]})
+    monkeypatch.setitem(
+        sys.modules,
+        "eval.luna_papers",
+        SimpleNamespace(run_paper_trial=fake_paper),
+    )
+    adapter = Adapter()
+    runner = luna_batch._default_runner(tmp_path, tmp_path, tmp_path, adapter)
+    result = luna_batch.run_one("JQ01-s1", tmp_path / "saved", runner, root=tmp_path)
+    saved = json.loads((tmp_path / "saved/JQ01-s1.json").read_text())
+    assert result["halt"] is True
+    assert saved["result"]["precheck"] == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": None,
+    }
+    assert saved["result"]["terminal_state"] == "missing"
+    assert "private payload" not in json.dumps(saved)
