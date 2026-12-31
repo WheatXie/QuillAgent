@@ -111,10 +111,14 @@ class LunaResponses:
             raise ProviderError("Luna connection failed; adapter disabled") from None
         except ProviderError as exc:
             if record.get("status") == "started":
+                if "http_status" in record:
+                    self._disabled = "invalid_response"
                 record.update(status="error", error_type=type(exc).__name__)
                 record["elapsed_ms"] = _elapsed(started)
             raise
         except Exception:  # noqa: BLE001 - sanitize unknown upstream decoding failures
+            if "http_status" in record:
+                self._disabled = "invalid_response"
             record.update(status="error", error_type="ProviderResponseError")
             record["elapsed_ms"] = _elapsed(started)
             raise ProviderResponseError("Luna returned an invalid response") from None
