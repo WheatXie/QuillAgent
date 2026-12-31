@@ -288,7 +288,7 @@ def run_one(
             clean_result["trace"] = (
                 clean_trace(answer.get("trace")) if isinstance(answer, dict) else []
             )
-            if clean_result.get("status") != "complete" or not (
+            if clean_result.get("status") not in ("complete", "partial") or not (
                 isinstance(clean_result.get("answer"), str) and clean_result["answer"].strip()
             ):
                 failure = "invalid_response"

@@ -206,7 +206,7 @@ def test_empty_and_partial_answers_halt(tmp_path: Path):
     """Treat missing final text and partial trials as incomplete attempts."""
     for label, result in (
         ("empty", {"status": "complete", "answer": "  "}),
-        ("partial", {"status": "partial", "answer": "unfinished"}),
+        ("partial", {"status": "partial", "answer": ""}),
     ):
         output = tmp_path / label
         assert (
@@ -215,6 +215,19 @@ def test_empty_and_partial_answers_halt(tmp_path: Path):
             ]
             is True
         )
+
+
+def test_nonempty_partial_with_completed_provider_is_scorable(tmp_path: Path):
+    """Allow a recoverable partial graph result with usable final answer text."""
+    runner = FakeRunner(
+        result={"status": "partial", "answer": "usable final answer", "insufficient": False},
+        records=good_call(),
+    )
+    result = luna_batch.run_one("H01-s1", tmp_path, runner)
+    saved = json.loads((tmp_path / "H01-s1.json").read_text())["result"]
+    assert result["halt"] is False
+    assert saved["status"] == "partial"
+    assert saved["answer"] == "usable final answer"
 
 
 def test_cooldown_and_halted_ledger_block_next_task(tmp_path: Path):
