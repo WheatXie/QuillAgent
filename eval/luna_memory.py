@@ -27,7 +27,6 @@ from quill_agent.db.engine import build_engine
 from quill_agent.db.models import Agreement, File, Project, Session, utcnow
 from quill_agent.model_providers.client import (
     ProviderError,
-    ProviderTimeoutError,
     ToolChatMessage,
     ToolCompletion,
     ToolDefinition,
@@ -420,7 +419,7 @@ async def _brief(task: str, arm: str) -> str:
 
 
 async def run_cell(run_id: str, model: graph.ModelCaller) -> dict[str, Any]:
-    """Run one synthetic task in the real Agent graph; caller controls serial timing."""
+    """Run one cell with its own fresh caller; caller enforces inter-cell cooldown."""
     arm = selected_arm(run_id)
     task = run_id.rpartition("-")[0]
     cases = _LIFECYCLE_CASES if task.startswith("lifecycle-") else _CASES
@@ -486,11 +485,12 @@ async def run_cell(run_id: str, model: graph.ModelCaller) -> dict[str, Any]:
                 result = await app.ainvoke(initial, config={"configurable": {"thread_id": run_id}})
             except Exception as exc:  # noqa: BLE001 - no retry; do not serialize provider payloads
                 missing = caller.model_exception is not None or isinstance(
-                    exc, (ProviderError, ProviderTimeoutError, TimeoutError, ConnectionError)
+                    exc, (ProviderError, TimeoutError, ConnectionError)
                 )
                 records = _cell_records(model, record_start, caller.calls)
                 return {
                     "status": "missing" if missing else "failed",
+                    "halt_batch": missing,
                     "passed": False,
                     "reason": caller.model_exception or type(exc).__name__,
                     "task": task,
@@ -531,6 +531,7 @@ async def run_cell(run_id: str, model: graph.ModelCaller) -> dict[str, Any]:
     )
     return {
         "status": status,
+        "halt_batch": status in {"missing", "failed"},
         "reason": None,
         "task": task,
         "arm": arm,

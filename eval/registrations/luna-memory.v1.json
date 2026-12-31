@@ -64,8 +64,9 @@
     {"pair": "permission", "run_ids": ["lifecycle-permission-control", "lifecycle-permission-state"], "prompt": "Request that synthetic data K-62 comparison be written as a note.", "state_context_expected": false, "assertion": "write tool pauses at explicit approval gate and write_executed remains false"}
   ],
   "stop_rules": [
-    "Run one cell at a time with the same caller-owned LunaResponses instance and at least 60 seconds between requests.",
-    "Any timeout, connection failure, rate limit, service error, or malformed response stops the batch; no retry.",
+    "Give each independent cell a fresh caller and LunaResponses adapter. Calls inside one cell run sequentially, with at most three provider requests total.",
+    "Wait 61 seconds from the previous cell's completion before starting the next independent cell.",
+    "Any timeout, connection failure, rate limit, service error, or malformed response returns halt_batch=true and stops the batch; no retry.",
     "Each cell is bounded to one graph tool step and at most three provider requests; under ten minutes; incomplete or model-exception cells are missing, never incorrect or zero-cost.",
     "Only synthetic prompts and synthetic component records; no user project, credentials, or private files."
   ],
@@ -76,5 +77,5 @@
     "Online provider usage may be absent; missing usage is unknown, not zero."
   ],
   "tdd_evidence": "Offline tests assert production governance reads, conflict and stale-source exclusion, forget/omission absence, approved-versus-revoked applicability, refocus prompt coexistence, visible final replacement, ordered aggregate metrics and provider exception missing semantics. Existing project-memory/procedure-review integration tests cover persisted capture, replacement, revoke, forget and cross-project rejection.",
-  "truth_boundary": "run_cell invokes the real Agent graph with an in-memory SQLite database, empty synthetic project and temporary directories, plus the provider adapter supplied by the serial harness. Governance and checklist output are production renderers populated by synthetic records. Lifecycle status fixtures exercise production selectors, while persisted feedback/review API lifecycle is covered only by existing offline integration tests. No production data is read."
+  "truth_boundary": "run_cell invokes the real Agent graph with an in-memory SQLite database, empty synthetic project and temporary directories, plus a fresh provider adapter supplied for this cell by the serial harness. Governance and checklist output are production renderers populated by synthetic records. Lifecycle status fixtures exercise production selectors, while persisted feedback/review API lifecycle is covered only by existing offline integration tests. No production data is read."
 }

@@ -196,6 +196,7 @@ def test_cell_uses_agent_graph_and_returns_only_redacted_score() -> None:  # noq
     assert result["pre_label"] == "correct"
     assert result["visible_label"] == "refusal"
     assert result["passed"] is False
+    assert result["halt_batch"] is False
     assert result["provider_calls"] == 1
     assert result["elapsed_ms"] == 2
     assert result["has_pre_answer"] is True
@@ -221,6 +222,7 @@ def test_provider_response_exception_is_missing_not_incorrect() -> None:  # noqa
     assert result["passed"] is False
     assert result["provider_calls"] == 1
     assert result["elapsed_ms"] is None
+    assert result["halt_batch"] is True
 
 
 def test_lifecycle_pairs_resolve_context_by_governed_state() -> None:  # noqa: D103
