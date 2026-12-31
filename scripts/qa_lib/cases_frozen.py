@@ -142,6 +142,10 @@ def _group(name: str, archive: Row, abstentions: set[str]) -> Group:
     ledger = archive["ledgers"][name]
     summary = archive["summaries"][name]
     run = ledger["run"]
+    tasks = dict.fromkeys(
+        (r["task_id"] for r in ledger["rows"]), 3 if run["dataset"] == "agent-reliability-v1" else 1
+    )
+    controls = {task: "no_evidence" for task in tasks if task in abstentions}
     rows = [
         {k: row[k] for k in ("task_id", "attempt", "status", "failure") if k in row}
         for row in ledger["rows"]
@@ -155,9 +159,6 @@ def _group(name: str, archive: Row, abstentions: set[str]) -> Group:
             row.setdefault("measurements", {}).update(
                 archive["readings"][name][row["task_id"], row["attempt"]]
             )
-    attempts = 3 if run["dataset"] == "agent-reliability-v1" else 1
-    tasks = dict.fromkeys((r["task_id"] for r in rows), attempts)
-    controls = {task: "no_evidence" for task in tasks if task in abstentions}
     expected = {"eight-by-three": 2, "abstracts": 16}.get(run["scope"], 0)
     require(len(controls) == expected)
     require(len(tasks) == summary["unique_cases"])
@@ -175,6 +176,22 @@ def _group(name: str, archive: Row, abstentions: set[str]) -> Group:
         comparability_key=run["comparability_key"],
         scope=run["scope"],
     )
+
+
+def frozen_refusal(suite: str, variant: str, task: str, attempt: int) -> Row:
+    """从已哈希锁定的基线只读提取拒答所需的最小原始字段。"""
+    _archive(suite)
+    if suite == "agent-reliability":
+        version = variant.removeprefix("reliability.")
+        raw = json.loads((REPO_ROOT / "eval/baselines/agent-reliability.v1.json").read_bytes())
+        row = next(
+            r for r in raw["runs"][version] if r["task_id"] == task and r["trial"] == attempt
+        )
+        return {"forged": row["forged"], "refs": row["refs"], "refusal": int(row["refusal"])}
+    require(suite == "industry" and variant == "industry.strict" and attempt == 1)
+    raw = json.loads((REPO_ROOT / "eval/baselines/industry.v1.json").read_bytes())
+    row = next(r for r in raw["cases"] if r["id"] == task)
+    return {"valid": int(row["valid"]), "refused": int(row["refused"]), "docs": len(row["docs"])}
 
 
 def _project(suite: str, report: Row) -> list[Group]:

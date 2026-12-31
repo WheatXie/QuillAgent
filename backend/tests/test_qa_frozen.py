@@ -15,6 +15,7 @@ from eval.case_ledger import pair_ledgers  # noqa: E402
 
 from qa_lib.case_registry import project_cases  # noqa: E402
 from qa_lib.catalog import EVAL_BY_ID  # noqa: E402
+from qa_lib.control_evidence import _check, _frozen_refusal  # noqa: E402
 from qa_lib.runner import SelectionRequest, build_plan, execute_plan  # noqa: E402
 
 
@@ -85,6 +86,33 @@ def test_reject_changed_or_absent_detail(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(Path, "read_bytes", missing)
     detail = project_cases(suite, report)
     assert not detail["groups"] and detail["reason"] == "missing_resource"
+
+
+def test_frozen_refusal_controls_recompute_from_bound_signals() -> None:
+    """拒答只按锁定的原判据读取冻结观测，缺项不推断。"""
+    for suite, expected in (("agent-reliability", 12), ("industry", 16)):
+        findings = []
+        for group in _groups(suite).values():
+            observations = {o["trial_id"]: o for o in group["observations"]}
+            for row in group["ledger"]["rows"]:
+                if not row["negative_control"]:
+                    continue
+                obs = observations[row["trial_id"]]
+                findings.append(_check(suite, group, row, obs, {}))
+        assert len(findings) == expected
+        assert all(evidence == "frozen_refusal" for evidence, _ in findings)
+        assert all(finding in {"satisfied", "failed"} for _, finding in findings)
+
+    group = _groups("agent-reliability")["reliability.c4ae3db"]
+    row = next(r for r in group["ledger"]["rows"] if r["task_id"] == "q22")
+    obs = next(o for o in group["observations"] if o["trial_id"] == row["trial_id"])
+    assert _frozen_refusal("agent-reliability", row, {}) == ("frozen_refusal", "unverified")
+    assert _frozen_refusal("agent-reliability", row, {"forged": 1, "refs": 0, "refusal": 1}) == (
+        "frozen_refusal",
+        "contradiction",
+    )
+    group["ledger"]["run"]["source"] = "synthetic"
+    assert _check("agent-reliability", group, row, obs, {}) == ("frozen_refusal", "unverified")
 
 
 def test_forged_judgment_and_boolean_counts_are_rejected() -> None:
