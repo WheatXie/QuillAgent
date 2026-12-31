@@ -2,18 +2,20 @@
 
 import asyncio
 import json
+import shutil
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 
 import pytest
+from eval.markdown_grep import rg_search
 from fastapi import UploadFile
 from sqlalchemy import select
 from test_agent_hybrid_qa import CHUNK_ID_RE, USAGE, _offline_retriever, _setup_env, _TestEnv
 
 from quill_agent import main, schemas
 from quill_agent.agent import service
-from quill_agent.agent.tools import EvidenceRegistry, ToolContext, execute_tool
+from quill_agent.agent.tools import EvidenceRegistry, ToolContext, ToolOutput, execute_tool
 from quill_agent.blocks import Block, BlocksDoc
 from quill_agent.db.models import File
 from quill_agent.errors import ApiError, ErrorCode
@@ -264,3 +266,63 @@ def test_invalid_reparse_never_exposes_previous_markdown(
             await env.engine.dispose()
 
     asyncio.run(scenario())
+
+
+async def _assert_read_snapshot(
+    ctx: ToolContext,
+    file_id: str,
+    tokens: tuple[str, str],
+    revision: int,
+    *,
+    allow_stale: bool = False,
+) -> None:
+    present, absent = tokens
+    reg = EvidenceRegistry()
+    args = {"file_id": file_id, "contains": "青岚标尺"}
+    out: ToolOutput = await execute_tool("read_file", args, ctx, reg)
+    assert absent not in out.content
+    if not out.ok:
+        assert allow_stale and out.error == "stale_revision"
+        assert not out.evidence_ids and not reg.entries
+        return
+    assert present in out.content
+    refs, invalid = reg.resolve_citations(list(out.evidence_ids))
+    assert not invalid and refs and all(r["parse_revision"] == revision for r in refs)
+
+
+async def _run_markdown_snapshot_scenario(env: _TestEnv) -> None:
+    try:
+        fid = (await _upload(env))["file_id"]
+        async with env.session_factory() as db:
+            await main.move_or_rename_file(fid, schemas.PatchFile(name="新名.md"), db)
+            path = Path((await main.file_raw(fid, db)).path)
+        assert path.suffix == ".md"
+        ctx = ToolContext(
+            env.project_id,
+            env.session_factory,
+            env.derived_dir,
+            retriever_factory=_offline_retriever,
+            only_file_id=fid,
+        )
+        await _assert_read_snapshot(ctx, fid, ("240 米", "384 米"), 1)
+        updated = "# 南坡观测点\n\n青岚标尺 384 米\nR17-4\n"
+        await asyncio.to_thread(path.write_text, updated, encoding="utf-8")
+        hits = await asyncio.to_thread(rg_search, path.parent, "青岚标尺 384 米", [path], 5)
+        assert hits == [{"path": path.name, "line": 3, "text": "青岚标尺 384 米"}]
+        assert await asyncio.to_thread(rg_search, path.parent, "384 米 R17-4", [path], 5) == []
+        await _assert_read_snapshot(ctx, fid, ("240 米", "384 米"), 1, allow_stale=True)
+        async with env.session_factory() as db:
+            assert (await main.reparse_file(fid, db))["parse_revision"] == 2
+        await _drain()
+        await _assert_read_snapshot(ctx, fid, ("384 米", "240 米"), 2)
+    finally:
+        await _drain()
+        await env.engine.dispose()
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="未安装 ripgrep (rg)")
+def test_markdown_literal_snapshot_and_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """验证外部覆写 Markdown 后 rg 即时可见新行，精读在重解析前不串值并在重解析后刷新版号。"""
+    asyncio.run(_run_markdown_snapshot_scenario(_isolated(tmp_path, monkeypatch)))
