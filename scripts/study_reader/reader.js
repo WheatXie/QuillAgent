@@ -49,6 +49,8 @@
   };
 
   var EXEC_LABELS = {
+    live_model_on_synthetic: "真实模型在合成数据上执行",
+    live_model_on_public: "真实模型在公开数据上执行",
     frozen_replay: "冻结归档回放",
     local_execution: "本地执行",
     mixed_suites: "多套件混合来源",
@@ -67,6 +69,10 @@
   };
 
   var GRADING_LABELS = {
+    deterministic_rules: "确定性规则判定",
+    structured_findings: "逐条核对冻结记录",
+    reference_agreement: "与预标逐项核对",
+    blind_model_pair: "两个模型独立匿名评审",
     interval_containment: "半开区间包含判定",
     coordinate_rule: "坐标规则判定",
     control_review: "负控逐项审查",
