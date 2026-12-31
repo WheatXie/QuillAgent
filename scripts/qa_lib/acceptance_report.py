@@ -4,6 +4,7 @@ from collections import Counter
 
 from qa_lib.attribution import Row, require
 from qa_lib.catalog import EVAL_BY_ID
+from qa_lib.control_evidence import comparison_source
 from qa_lib.metric_registry import REGISTRY
 
 
@@ -195,17 +196,11 @@ def failure_attribution(details: dict[str, Row]) -> Row:
     counts: dict[tuple[str, str, str, str], Counter[str]] = {}
     total = 0
     for suite, detail in details.items():
-        for group in detail.get("groups", []):
+        groups = detail.get("groups") or ([detail] if "ledger" in detail else [])
+        for group in groups:
             run = group["ledger"]["run"]
             source = run["source"]
-            comparison = (
-                "historical"
-                if source == "frozen_replay" or suite == "memory-paired"
-                else "alternative"
-                if (suite.startswith("memory-") and run["variant"] != "memory")
-                or suite == "team-contrast"
-                else "current"
-            )
+            comparison = comparison_source(suite, run)
             for row in group["ledger"]["rows"]:
                 failure = row.get("failure")
                 if not failure or failure.get("category") != "UNKNOWN_PENDING":
@@ -229,9 +224,7 @@ def failure_attribution(details: dict[str, Row]) -> Row:
                 "earliest_stage": stage,
                 "unknown_items": {
                     key.removeprefix("unknown_items:"): value
-                    for key, value in sorted(
-                        counts[(suite, comparison, source, stage)].items()
-                    )
+                    for key, value in sorted(counts[(suite, comparison, source, stage)].items())
                     if key.startswith("unknown_items:")
                 },
                 "trials": counts[(suite, comparison, source, stage)]["trials"],

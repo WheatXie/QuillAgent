@@ -305,6 +305,7 @@ def test_control_diagnostic_keeps_comparison_and_source_separate() -> None:
 
 def test_failure_attribution_reports_unknown_by_suite_source_and_stage() -> None:
     """待核阶段按来源统计，并明确它只是台账标签。"""
+
     def group(source: str, task: str, stage: str) -> dict:
         return {
             "ledger": {
@@ -356,6 +357,18 @@ def test_failure_attribution_reports_unknown_by_suite_source_and_stage() -> None
             },
         ],
     }
+    direct = group("local_execution", "q3", "ledger")
+    assert failure_attribution({"fixture-suite": direct})["by_suite_source_stage"] == [
+        {
+            "suite": "fixture-suite",
+            "comparison": "current",
+            "source": "local_execution",
+            "earliest_stage": "ledger",
+            "unknown_items": {"grading": 1},
+            "trials": 1,
+        }
+    ]
+    assert failure_attribution({"preview": {"status": "not_run"}})["total"] == 0
 
 
 def test_text(subset: Path, capsys: pytest.CaptureFixture[str]) -> None:
