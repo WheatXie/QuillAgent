@@ -78,9 +78,17 @@ def test_render_preserves_states_values_and_sources(sample: tuple[dict, dict[str
     assert rows[1]["parents"] == ["plan"] and rows[1]["path"] == "records/seen.md"
     md = files["records/seen.md"]
     assert all(
-        s in md for s in ("0 — 零次", "0 ms", "eval/a.json", "sha256:" + "b" * 64, "## 结论边界")
+        s in md
+        for s in (
+            "0 — 零次",
+            "0 ms",
+            "eval/a.json",
+            "sha256:" + "b" * 64,
+            "## 结论边界",
+            "**主题**",
+        )
     )
-    assert "无实测；不能按 0 分或成功计" in files["records/plan.md"]
+    assert "未实测，结果未知" in files["records/plan.md"]
     assert "<html" not in "".join(files.values()).lower()
 
 
@@ -96,6 +104,10 @@ def test_build_check_is_exclusive_and_detects_drift(
         memory.build_dir(target, expected)
     path = target / "records/seen.md"
     saved = path.read_text()
+    path.write_bytes(saved.replace("\n", "\r\n").encode())
+    with pytest.raises(ValueError):
+        memory.check_dir(target, expected)
+    path.write_text(saved)
     path.write_text(saved + "changed\n")
     with pytest.raises(ValueError):
         memory.check_dir(target, expected)

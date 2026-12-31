@@ -23,7 +23,50 @@ SECTIONS = (
 )
 
 
-def render(payload: dict[str, Any], titles: dict[str, str]) -> dict[str, str]:  # noqa: C901, PLR0912, PLR0915
+def _append_refs(lines: list[str], proof: dict[str, Any]) -> None:
+    """Append safe repository-relative evidence references."""
+    if proof["refs"]:
+        lines.extend(["", "### 引用", ""])
+        for ref, digest in proof["refs"].items():
+            path = PurePosixPath(ref)
+            if (
+                path.is_absolute()
+                or ".." in path.parts
+                or "\\" in ref
+                or ref.startswith("/")
+                or ":" in ref.split("/", 1)[0]
+            ):
+                raise ValueError("unsafe source path")
+            lines.append(f"- `{ref}` (`sha256:{digest}`)")
+
+
+def _append_evidence(
+    lines: list[str],
+    node: dict[str, Any],
+    proof: dict[str, Any] | None,
+    view: dict[str, Any] | None,
+) -> None:
+    """Append the retained status and registered evidence details."""
+    if node["status"] == "not_run":
+        lines.extend(["", "## 证据", "", "- 未实测，结果未知"])
+    elif proof is not None and view is not None:
+        lines.extend(["", "## 证据", "", f"- **key** `{node['evidence']}`"])
+        for key in ("date", "version", "kind", "execution_source", "grading_source", "intent"):
+            if proof.get(key) is not None:
+                lines.append(f"- **{key}** `{proof[key]}`")
+        lines.append(f"- **tags** {', '.join(f'`{tag}`' for tag in proof['tags'])}")
+        lines.extend([f"- **label** {view['label']}", f"- **scope** {view['scope']}"])
+        for section, heading in (("readings", "读数"), ("series", "序列")):
+            if view.get(section):
+                lines.extend(["", f"### {heading}", ""])
+                for item in view[section]:
+                    unit = f" {item['unit']}" if item.get("unit") is not None else ""
+                    note = f" — {item['note']}" if item.get("note") else ""
+                    lines.append(f"- {item['label']}: {item['value']}{unit}{note}")
+        _append_refs(lines, proof)
+
+
+def render(payload: dict[str, Any], titles: dict[str, str]) -> dict[str, str]:
     """Render registered nodes to deterministic Markdown records and JSONL catalog."""
     files: dict[str, str] = {}
     catalog = []
@@ -39,11 +82,11 @@ def render(payload: dict[str, Any], titles: dict[str, str]) -> dict[str, str]:  
         lines = [
             f"# {title}",
             "",
-            f"- id: `{ident}`",
-            f"- 日期: {node['date']}",
-            f"- 主题: `{node['topic']}`",
-            f"- 状态: `{status}`",
-            f"- 上游父节点: {', '.join(f'`{parent}`' for parent in parents) if parents else '无'}",
+            f"- **id** `{ident}`",
+            f"- **日期** {node['date']}",
+            f"- **主题** `{node['topic']}`",
+            f"- **状态** `{status}`",
+            f"- **上游父节点** {', '.join(f'`{parent}`' for parent in parents) if parents else '无'}",
         ]
         for field, heading in SECTIONS:
             value = node.get(field)
@@ -51,35 +94,7 @@ def render(payload: dict[str, Any], titles: dict[str, str]) -> dict[str, str]:  
                 lines.extend(["", f"## {heading}", "", *(f"- {item}" for item in value)])
             elif field != "options" and isinstance(value, str) and value.strip():
                 lines.extend(["", f"## {heading}", "", value])
-        if status == "not_run":
-            lines.extend(["", "## 证据", "", "- 无实测；不能按 0 分或成功计"])
-        elif proof is not None and view is not None:
-            lines.extend(["", "## 证据", "", f"- key: `{node['evidence']}`"])
-            for key in ("date", "version", "kind", "execution_source", "grading_source", "intent"):
-                if proof.get(key) is not None:
-                    lines.append(f"- {key}: `{proof[key]}`")
-            lines.append(f"- tags: {', '.join(f'`{tag}`' for tag in proof['tags'])}")
-            lines.extend([f"- label: {view['label']}", f"- scope: {view['scope']}"])
-            for section, heading in (("readings", "读数"), ("series", "序列")):
-                if view.get(section):
-                    lines.extend(["", f"### {heading}", ""])
-                    for item in view[section]:
-                        unit = f" {item['unit']}" if item.get("unit") is not None else ""
-                        note = f" — {item['note']}" if item.get("note") else ""
-                        lines.append(f"- {item['label']}: {item['value']}{unit}{note}")
-            if proof["refs"]:
-                lines.extend(["", "### 引用", ""])
-                for ref, digest in proof["refs"].items():
-                    path = PurePosixPath(ref)
-                    if (
-                        path.is_absolute()
-                        or ".." in path.parts
-                        or "\\" in ref
-                        or ref.startswith("/")
-                        or ":" in ref.split("/", 1)[0]
-                    ):
-                        raise ValueError("unsafe source path")
-                    lines.append(f"- `{ref}` (`sha256:{digest}`)")
+        _append_evidence(lines, node, proof, view)
         files[f"records/{ident}.md"] = "\n".join(lines) + "\n"
         catalog.append(
             {
@@ -117,7 +132,7 @@ def check_dir(target: Path, expected: dict[str, str]) -> None:
     if found != set(expected) or found_dirs != expected_dirs:
         raise ValueError("output file set mismatch")
     for rel, content in expected.items():
-        if (target / rel).read_text(encoding="utf-8") != content:
+        if (target / rel).read_bytes() != content.encode("utf-8"):
             raise ValueError("output content mismatch")
 
 
