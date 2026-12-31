@@ -13,9 +13,11 @@ from typing import Any
 from eval.agent_eval import AgentEvalConfig, run_agent_eval
 from eval.rag_encode import Encoder
 
-from quill_agent.agent.graph import ModelCaller
+from quill_agent.agent.graph import NO_EVIDENCE_REPLY, UNVERIFIED_REPLY, ModelCaller
+from quill_agent.model_providers.client import ToolChatMessage, ToolCompletion, ToolDefinition
 from quill_agent.model_providers.settings import (
     EmbeddingSettings,
+    ModelSettings,
     RerankerSettings,
     RetrievalSettings,
 )
@@ -65,7 +67,25 @@ async def run_cell(
         EmbeddingSettings("", "", "", dimensions=384),
         RerankerSettings("", "", "", enabled=False),
     )
+    model_failed = False
+    stage = "e5_load"
+
+    async def tracked_model(
+        settings: ModelSettings,
+        messages: Sequence[ToolChatMessage],
+        *,
+        tools: Sequence[ToolDefinition] | None = None,
+    ) -> ToolCompletion:
+        nonlocal model_failed
+        try:
+            return await model(settings, messages, tools=tools)
+        except Exception:
+            model_failed = True
+            raise
+
     try:
+        embed_fn = await asyncio.to_thread(_local_embedder, model_dir)
+        stage = "agent_eval"
         with TemporaryDirectory(prefix="luna-legacy-", dir=work_dir) as temp:
             root = Path(temp)
             config = AgentEvalConfig(
@@ -80,23 +100,47 @@ async def run_cell(
             )
             result = await run_agent_eval(
                 config=config,
-                model_caller=model,
-                embed_fn=await asyncio.to_thread(_local_embedder, model_dir),
+                model_caller=tracked_model,
+                embed_fn=embed_fn,
                 rerank_fn=None,
-                embedding_model_id="intfloat/multilingual-e5-large-instruct-local",
+                embedding_model_id="local-e5-384",
                 embedding_dimensions=384,
                 retrieval_settings_loader=lambda: retrieval,
             )
         if len(result.questions) != 1:
-            return {"status": "failed", "reason": "single_question_contract_violation"}
+            return {
+                "status": "failed",
+                "reason": "single_question_contract_violation",
+                "stage": stage,
+            }
         row = result.questions[0]
-        tool_failure = any(bool(item.get("error")) for item in row.tool_trace)
+        tool_errors = sum(
+            bool(item.get("error")) and item.get("error") != "user_rejected"
+            for item in row.tool_trace
+        )
+        answer_state = (
+            "no_evidence_reply"
+            if row.final_answer == NO_EVIDENCE_REPLY
+            else "unverified_reply"
+            if row.final_answer == UNVERIFIED_REPLY
+            else "empty"
+            if not row.final_answer.strip()
+            else "answer"
+        )
+        reason = (
+            "tool_failed" if tool_errors else "approval_rejected" if row.approval_rejected else None
+        )
         return {
-            "status": "partial" if tool_failure else "complete",
-            "reason": "tool_failure_recovered" if tool_failure else None,
+            "status": "partial" if reason else "complete",
+            "reason": reason,
+            "stage": "final",
             "summary": {
                 "question_id": row.question_id,
                 "outcome": row.outcome,
+                "answer_state": answer_state,
+                "abstain_correct": row.abstain_correct,
+                "strict_abstain_passed": row.strict_abstain_passed,
+                "semantic_abstain_passed": row.semantic_abstain_passed,
                 "steps": row.steps,
                 "retrieval_set_satisfied": row.retrieved_set_satisfied,
                 "cited_set_satisfied": row.cited_set_satisfied,
@@ -104,7 +148,8 @@ async def run_cell(
                 "forged_citations": row.forged_citation_count,
                 "answer_chars": len(row.final_answer),
                 "tool_calls": row.tool_calls_total,
-                "failed_tools": sum(bool(item.get("error")) for item in row.tool_trace),
+                "failed_tools": tool_errors,
+                "approval_rejected": row.approval_rejected,
             },
             "approved": row.approval_approved,
             "numeric": {
@@ -113,4 +158,8 @@ async def run_cell(
             },
         }
     except Exception as exc:  # noqa: BLE001 - return a sanitized cell failure status
-        return {"status": "failed", "reason": type(exc).__name__}
+        return {
+            "status": "failed",
+            "reason": "model_call_failed" if model_failed else type(exc).__name__,
+            "stage": "model" if model_failed else stage,
+        }

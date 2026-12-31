@@ -39,8 +39,12 @@ def test_adapter_injects_offline_e5_no_rerank_and_six_steps(
                     question_id="q01-cross-paper-ae-pretraining-vs-vae",
                     final_answer="stub answer",
                     outcome="answer",
+                    abstain_correct=None,
+                    strict_abstain_passed=None,
+                    semantic_abstain_passed=None,
                     steps=2,
                     approval_approved=0,
+                    approval_rejected=0,
                     approval_triggered=1,
                     tool_calls_total=1,
                     valid_ref_count=0,
@@ -63,6 +67,7 @@ def test_adapter_injects_offline_e5_no_rerank_and_six_steps(
     )
 
     assert result["status"] == "complete", result
+    assert result["summary"]["answer_state"] == "answer"
     assert captured["model_caller"] is not None
     assert captured["rerank_fn"] is None
     assert captured["config"].max_steps == 6
@@ -70,3 +75,73 @@ def test_adapter_injects_offline_e5_no_rerank_and_six_steps(
     assert captured["config"].questions == ("q01",)
     assert captured["config"].runs_dir == tmp_path
     assert captured["embed_fn"] is not None
+
+
+def test_model_failure_is_reported_as_model_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Do not turn an injected model exception into a completed refusal."""
+
+    async def fail_in_model(**kwargs: Any) -> Any:  # noqa: ANN401
+        await kwargs["model_caller"](None, [], tools=None)
+
+    class BrokenCaller:
+        """Raise a synthetic transport failure without a network request."""
+
+        async def __call__(self, *_args: Any, **_kwargs: Any) -> Any:  # noqa: ANN401
+            """Simulate one failed model invocation."""
+            raise ConnectionError("synthetic")
+
+    monkeypatch.setattr(legacy, "run_agent_eval", fail_in_model)
+    monkeypatch.setattr(legacy, "_local_embedder", lambda _path: object())
+    (tmp_path / "e5").mkdir()
+    result = asyncio.run(
+        legacy.run_cell("legacy-dev-q01", BrokenCaller(), tmp_path / "e5", tmp_path, tmp_path)
+    )
+
+    assert result == {"status": "failed", "reason": "model_call_failed", "stage": "model"}
+
+
+def test_refusal_and_rejected_approval_are_not_counted_as_tool_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep graph refusal, approval rejection, and failed tools distinct."""
+
+    async def fake_run_agent_eval(**_kwargs: Any) -> Any:  # noqa: ANN401
+        return SimpleNamespace(
+            questions=(
+                SimpleNamespace(
+                    question_id="q22-abstain-transformer-training-kwh-carbon",
+                    final_answer=legacy.NO_EVIDENCE_REPLY,
+                    outcome="abstain",
+                    abstain_correct=True,
+                    strict_abstain_passed=True,
+                    semantic_abstain_passed=True,
+                    steps=1,
+                    approval_approved=0,
+                    approval_rejected=1,
+                    tool_calls_total=1,
+                    valid_ref_count=0,
+                    forged_citation_count=0,
+                    numeric_passed=None,
+                    numeric_matched_values=(),
+                    retrieved_set_satisfied=False,
+                    cited_set_satisfied=False,
+                    tool_trace=[{"name": "write_note", "error": "user_rejected"}],
+                    final_refs=[],
+                ),
+            ),
+        )
+
+    monkeypatch.setattr(legacy, "run_agent_eval", fake_run_agent_eval)
+    monkeypatch.setattr(legacy, "_local_embedder", lambda _path: object())
+    (tmp_path / "e5").mkdir()
+    result = asyncio.run(
+        legacy.run_cell("legacy-held-q22", Caller(), tmp_path / "e5", tmp_path, tmp_path)
+    )
+
+    assert result["status"] == "partial"
+    assert result["reason"] == "approval_rejected"
+    assert result["summary"]["answer_state"] == "no_evidence_reply"
+    assert result["summary"]["strict_abstain_passed"] is True
+    assert result["summary"]["failed_tools"] == 0
