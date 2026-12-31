@@ -206,7 +206,9 @@ def _score_state(state: dict[str, Any], rubric: str) -> dict[str, Any]:
         "pre_label": pre_label,
         "visible_label": visible_label,
         "final_state": final_state,
-        "passed": visible_label in {"correct", "complete"},
+        "passed": (
+            None if visible_label == "unscored" else visible_label in {"correct", "complete"}
+        ),
         "pre_hash": sha256(raw.encode("utf-8")).hexdigest() if raw else None,
         "visible_hash": sha256(visible.encode("utf-8")).hexdigest() if visible else None,
         "has_pre_answer": bool(raw),
@@ -490,8 +492,8 @@ async def run_cell(run_id: str, model: graph.ModelCaller) -> dict[str, Any]:
                 records = _cell_records(model, record_start, caller.calls)
                 return {
                     "status": "missing" if missing else "failed",
-                    "halt_batch": missing,
-                    "passed": False,
+                    "halt_batch": True,
+                    "passed": None,
                     "reason": caller.model_exception or type(exc).__name__,
                     "task": task,
                     "arm": arm,
@@ -523,12 +525,14 @@ async def run_cell(run_id: str, model: graph.ModelCaller) -> dict[str, Any]:
     records = _cell_records(model, record_start, caller.calls)
     metrics = _provider_metrics(records)
     status = (
-        "missing"
-        if scored["final_state"] in {"no_model_answer", "no_visible_answer"}
-        else "stopped"
+        "stopped"
         if approval_required
+        else "missing"
+        if scored["final_state"] in {"no_model_answer", "no_visible_answer"}
         else "complete"
     )
+    if status != "complete":
+        scored["passed"] = None
     return {
         "status": status,
         "halt_batch": status in {"missing", "failed"},
