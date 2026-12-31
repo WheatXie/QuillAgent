@@ -124,8 +124,11 @@ def test_luna_projection_is_allowlisted_and_preserves_missing() -> None:
         "scope": "只描述本次离线练习。",
         "fields": ("planned", "completed", "passed"),
         "relations": (("passed", "<=", "completed"), ("completed", "<=", "planned")),
-        "readings": (("完成 / 计划", ("completed", "planned"), "按次计"), ("通过", "passed", "题")),
-        "series": (("通过题数", "passed", "题"),),
+        "readings": [
+            {"label": "完成 / 计划", "fields": ["completed", "planned"], "note": "按次计"},
+            {"label": "通过", "fields": ["passed"], "note": "题"},
+        ],
+        "series": [{"label": "通过题数", "field": "passed", "unit": "题"}],
     }
     report = {
         "schema": "luna-study.v1",
@@ -146,6 +149,28 @@ def test_luna_projection_is_allowlisted_and_preserves_missing() -> None:
     )
     assert filled["readings"][0]["value"] == "2 / 3"
     assert filled["series"] == [{"label": "通过题数", "value": 1, "unit": "题"}]
+    budget_spec = {
+        **spec,
+        "fields": ("passed", "budget_denominator"),
+        "relations": (),
+        "readings": [
+            {
+                "label": "开发题",
+                "fields": ["passed"],
+                "note": "找齐题数",
+                "budget_tokens": 1500,
+                "denominator": "budget_denominator",
+            }
+        ],
+        "series": [],
+    }
+    budget_report = report | {"values": {"passed": 1, "budget_denominator": None}}
+    budget_view = study_luna.render(budget_spec, study_luna.project(budget_spec, budget_report))
+    assert budget_view["readings"][0] == {
+        "label": "开发题 · 1500 token",
+        "value": "1",
+        "note": "预算 1500 token。分母未测。找齐题数",
+    }
     for bad in (
         report | {"values": report["values"] | {"extra": 1}},
         report | {"values": {"planned": True, "completed": 1, "passed": 1}},

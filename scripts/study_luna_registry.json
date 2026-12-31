@@ -11,9 +11,7 @@
       "grading": "deterministic_rules",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-state-receipts.json"
-      ],
+      "files": ["reader/eval-state-receipts.json"],
       "fields": [
         "faults_detected",
         "faults_total",
@@ -38,103 +36,25 @@
       "label": "本地工具路由状态核验",
       "scope": "本地用模拟模型调用真实工具路由。套件执行成功后，还要检查结果是否满足验收条件。",
       "readings": [
-        {
-          "label": "修复前",
-          "fields": [
-            "quality_8a12bb8_suite_execution_passed",
-            "quality_8a12bb8_suite_execution_total"
-          ],
-          "note": "解析器曾拒收一套有效结果"
-        },
-        {
-          "label": "修复后",
-          "fields": [
-            "quality_2fb64a8_suite_execution_passed",
-            "quality_2fb64a8_suite_execution_total"
-          ],
-          "note": "修复解析后重测，仍需另过质量门禁"
-        },
-        {
-          "label": "状态",
-          "fields": [
-            "status_passed",
-            "status_total"
-          ],
-          "note": "核对工具回执里的完成结果"
-        },
-        {
-          "label": "轨迹",
-          "fields": [
-            "trace_passed",
-            "trace_total"
-          ],
-          "note": "核对每一步工具调用的先后顺序"
-        },
-        {
-          "label": "终态",
-          "fields": [
-            "terminal_passed",
-            "terminal_total"
-          ],
-          "note": "核对收尾时留下的最终结果是否一致"
-        },
-        {
-          "label": "故障检出",
-          "fields": [
-            "faults_detected",
-            "faults_total"
-          ],
-          "note": "预设异常有没有被拦下，越高越好"
-        }
+        {"label": "修复前","fields": ["quality_8a12bb8_suite_execution_passed","quality_8a12bb8_suite_execution_total"],"note": "解析器曾拒收一套有效结果"},
+        {"label": "修复后","fields": ["quality_2fb64a8_suite_execution_passed","quality_2fb64a8_suite_execution_total"],"note": "修复解析后重测，仍需另过质量门禁"},
+        {"label": "状态","fields": ["status_passed","status_total"],"note": "核对工具回执里的完成结果"},
+        {"label": "轨迹","fields": ["trace_passed","trace_total"],"note": "核对每一步工具调用的先后顺序"},
+        {"label": "终态","fields": ["terminal_passed","terminal_total"],"note": "核对收尾时留下的最终结果是否一致"},
+        {"label": "故障检出","fields": ["faults_detected","faults_total"],"note": "预设异常有没有被拦下，越高越好"}
       ],
       "series": [
-        {
-          "label": "状态",
-          "field": "status_passed",
-          "unit": "条"
-        },
-        {
-          "label": "轨迹",
-          "field": "trace_passed",
-          "unit": "条"
-        },
-        {
-          "label": "终态",
-          "field": "terminal_passed",
-          "unit": "条"
-        }
+        {"label": "状态","field": "status_passed","unit": "条"},
+        {"label": "轨迹","field": "trace_passed","unit": "条"},
+        {"label": "终态","field": "terminal_passed","unit": "条"}
       ],
       "relations": [
-        [
-          "quality_8a12bb8_suite_execution_passed",
-          "<=",
-          "quality_8a12bb8_suite_execution_total"
-        ],
-        [
-          "quality_2fb64a8_suite_execution_passed",
-          "<=",
-          "quality_2fb64a8_suite_execution_total"
-        ],
-        [
-          "status_passed",
-          "<=",
-          "status_total"
-        ],
-        [
-          "trace_passed",
-          "<=",
-          "trace_total"
-        ],
-        [
-          "terminal_passed",
-          "<=",
-          "terminal_total"
-        ],
-        [
-          "faults_detected",
-          "<=",
-          "faults_total"
-        ]
+        ["quality_8a12bb8_suite_execution_passed","<=","quality_8a12bb8_suite_execution_total"],
+        ["quality_2fb64a8_suite_execution_passed","<=","quality_2fb64a8_suite_execution_total"],
+        ["status_passed","<=","status_total"],
+        ["trace_passed","<=","trace_total"],
+        ["terminal_passed","<=","terminal_total"],
+        ["faults_detected","<=","faults_total"]
       ]
     },
     {
@@ -147,9 +67,7 @@
       "grading": "structured_findings",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-frozen-control.json"
-      ],
+      "files": ["reader/eval-frozen-control.json"],
       "fields": [
         "alternative_conforming",
         "alternative_excluded",
@@ -183,126 +101,30 @@
       "label": "冻结历史与对照核验",
       "scope": "仅核验冻结历史、当前对照与备选记录。分开记录刻意故障检出与产品失误，不把历史漏返当作当前回归。",
       "readings": [
-        {
-          "label": "历史未核验",
-          "fields": [
-            "original_reported_unreviewed",
-            "current_reported_unreviewed"
-          ],
-          "note": "左为修前，右为修后，看拒答漏验变化"
-        },
-        {
-          "label": "当前符合",
-          "fields": [
-            "current_conforming",
-            "current_total"
-          ],
-          "note": "当前对照里符合预期的记录"
-        },
-        {
-          "label": "当前故障检出",
-          "fields": [
-            "current_detected"
-          ],
-          "note": "识别出刻意注入的故障，符合预期"
-        },
-        {
-          "label": "备选失败",
-          "fields": [
-            "alternative_failed",
-            "alternative_total"
-          ],
-          "note": "指核验未过，未必等于程序运行报错"
-        },
-        {
-          "label": "历史失败",
-          "fields": [
-            "historical_failed",
-            "historical_total"
-          ],
-          "note": "冻结旧记录按当前标准重验后未过"
-        },
-        {
-          "label": "历史缺测",
-          "fields": [
-            "historical_missing"
-          ],
-          "note": "原始记录中缺少可核验的返回值"
-        }
+        {"label": "历史未核验","fields": ["original_reported_unreviewed","current_reported_unreviewed"],"note": "左为修前，右为修后，看拒答漏验变化"},
+        {"label": "当前符合","fields": ["current_conforming","current_total"],"note": "当前对照里符合预期的记录"},
+        {"label": "当前故障检出","fields": ["current_detected"],"note": "识别出刻意注入的故障，符合预期"},
+        {"label": "备选失败","fields": ["alternative_failed","alternative_total"],"note": "指核验未过，未必等于程序运行报错"},
+        {"label": "历史失败","fields": ["historical_failed","historical_total"],"note": "冻结旧记录按当前标准重验后未过"},
+        {"label": "历史缺测","fields": ["historical_missing"],"note": "原始记录中缺少可核验的返回值"}
       ],
       "series": [
-        {
-          "label": "修前未核",
-          "field": "original_reported_unreviewed",
-          "unit": "条"
-        },
-        {
-          "label": "修后未核",
-          "field": "current_reported_unreviewed",
-          "unit": "条"
-        }
+        {"label": "修前未核","field": "original_reported_unreviewed","unit": "条"},
+        {"label": "修后未核","field": "current_reported_unreviewed","unit": "条"}
       ],
       "relations": [
-        [
-          "original_reported_unreviewed",
-          "<=",
-          "overall_total_before"
-        ],
-        [
-          "current_reported_unreviewed",
-          "<=",
-          "overall_total_after"
-        ],
-        [
-          "current_conforming",
-          "<=",
-          "current_total"
-        ],
-        [
-          "current_detected",
-          "<=",
-          "current_total"
-        ],
-        [
-          "current_excluded",
-          "<=",
-          "current_total"
-        ],
-        [
-          "current_failed",
-          "<=",
-          "current_total"
-        ],
-        [
-          "historical_conforming",
-          "<=",
-          "historical_total"
-        ],
-        [
-          "historical_failed",
-          "<=",
-          "historical_total"
-        ],
-        [
-          "historical_missing",
-          "<=",
-          "historical_total"
-        ],
-        [
-          "alternative_conforming",
-          "<=",
-          "alternative_total"
-        ],
-        [
-          "alternative_failed",
-          "<=",
-          "alternative_total"
-        ],
-        [
-          "alternative_excluded",
-          "<=",
-          "alternative_total"
-        ]
+        ["original_reported_unreviewed","<=","overall_total_before"],
+        ["current_reported_unreviewed","<=","overall_total_after"],
+        ["current_conforming","<=","current_total"],
+        ["current_detected","<=","current_total"],
+        ["current_excluded","<=","current_total"],
+        ["current_failed","<=","current_total"],
+        ["historical_conforming","<=","historical_total"],
+        ["historical_failed","<=","historical_total"],
+        ["historical_missing","<=","historical_total"],
+        ["alternative_conforming","<=","alternative_total"],
+        ["alternative_failed","<=","alternative_total"],
+        ["alternative_excluded","<=","alternative_total"]
       ]
     },
     {
@@ -315,9 +137,7 @@
       "grading": "deterministic_rules",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-window-drops.json"
-      ],
+      "files": ["reader/eval-window-drops.json"],
       "fields": [
         "default_complete",
         "default_total",
@@ -336,88 +156,22 @@
       "label": "筛选片段与控制窗口大小",
       "scope": "旧开发题与 QASPER 分开统计，前者按可答题计，后者按有效题计。耗时只测建窗 CPU，不含预计算长度。",
       "readings": [
-        {
-          "label": "旧开发默认",
-          "fields": [
-            "default_complete",
-            "default_total"
-          ],
-          "note": "父块缩短后反而丢了原表"
-        },
-        {
-          "label": "旧开发长父块",
-          "fields": [
-            "historical_complete",
-            "historical_total"
-          ],
-          "note": "沿用较长父块的历史配置"
-        },
-        {
-          "label": "QASPER 即停",
-          "fields": [
-            "stop_full",
-            "qasper_eligible"
-          ],
-          "note": "遇到放不下的片段就停止"
-        },
-        {
-          "label": "QASPER 跳过",
-          "fields": [
-            "skip_full",
-            "qasper_eligible"
-          ],
-          "note": "绕过超限项继续向后补齐窗口"
-        },
-        {
-          "label": "新增与丢失",
-          "fields": [
-            "gains",
-            "losses"
-          ],
-          "note": "左为新找齐，右为反向丢失，本批无反向"
-        },
-        {
-          "label": "建窗 CPU 耗时",
-          "fields": [
-            "median_b_stop_us",
-            "median_c_skip_us"
-          ],
-          "note": "左即停右跳过，微秒中位值，不含预计算"
-        }
+        {"label": "旧开发默认","fields": ["default_complete","default_total"],"note": "父块缩短后反而丢了原表"},
+        {"label": "旧开发长父块","fields": ["historical_complete","historical_total"],"note": "沿用较长父块的历史配置"},
+        {"label": "QASPER 即停","fields": ["stop_full","qasper_eligible"],"note": "遇到放不下的片段就停止"},
+        {"label": "QASPER 跳过","fields": ["skip_full","qasper_eligible"],"note": "绕过超限项继续向后补齐窗口"},
+        {"label": "新增与丢失","fields": ["gains","losses"],"note": "左为新找齐，右为反向丢失，本批无反向"},
+        {"label": "建窗 CPU 耗时","fields": ["median_b_stop_us","median_c_skip_us"],"note": "左即停右跳过，微秒中位值，不含预计算"}
       ],
       "series": [
-        {
-          "label": "遇阻即停",
-          "field": "stop_full",
-          "unit": "题"
-        },
-        {
-          "label": "跳过再找",
-          "field": "skip_full",
-          "unit": "题"
-        }
+        {"label": "遇阻即停","field": "stop_full","unit": "题"},
+        {"label": "跳过再找","field": "skip_full","unit": "题"}
       ],
       "relations": [
-        [
-          "default_complete",
-          "<=",
-          "default_total"
-        ],
-        [
-          "historical_complete",
-          "<=",
-          "historical_total"
-        ],
-        [
-          "stop_full",
-          "<=",
-          "qasper_eligible"
-        ],
-        [
-          "skip_full",
-          "<=",
-          "qasper_eligible"
-        ]
+        ["default_complete","<=","default_total"],
+        ["historical_complete","<=","historical_total"],
+        ["stop_full","<=","qasper_eligible"],
+        ["skip_full","<=","qasper_eligible"]
       ]
     },
     {
@@ -430,9 +184,7 @@
       "grading": "reference_agreement",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-judge-conditions.json"
-      ],
+      "files": ["reader/eval-judge-conditions.json"],
       "fields": [
         "astra_new_binary_agreements",
         "astra_new_binary_denominator",
@@ -481,195 +233,43 @@
       "label": "合成引用的评审分歧",
       "scope": "合成样本由模型预标，调换顺序不增加独立样本。下表只统计可判断的位置，图中比较两名模型评审的误放次数。",
       "readings": [
-        {
-          "label": "Luna 旧规则",
-          "fields": [
-            "luna_old_reason_matches",
-            "luna_old_reason_denominator"
-          ],
-          "note": "按结论和理由都符合预标计分"
-        },
-        {
-          "label": "Luna 新规则",
-          "fields": [
-            "luna_new_reason_matches",
-            "luna_new_reason_denominator"
-          ],
-          "note": "放行判断符合预标，错因仍有分歧"
-        },
-        {
-          "label": "Astra 旧规则",
-          "fields": [
-            "astra_old_reason_matches",
-            "astra_old_reason_denominator"
-          ],
-          "note": "部分缺少关键条件的引用被判通过"
-        },
-        {
-          "label": "Astra 新规则",
-          "fields": [
-            "astra_new_reason_matches",
-            "astra_new_reason_denominator"
-          ],
-          "note": "结论与理由都和预标相符"
-        },
-        {
-          "label": "旧规则双模型",
-          "fields": [
-            "inter_model_old_binary_agreements",
-            "inter_model_old_binary_denominator"
-          ],
-          "note": "两者最终放行或拦截一致，未计理由差异"
-        },
-        {
-          "label": "新规则双模型",
-          "fields": [
-            "inter_model_new_binary_agreements",
-            "inter_model_new_binary_denominator"
-          ],
-          "note": "二分结论已一致，但仍可能分错原因"
-        },
-        {
-          "label": "真人评审人数",
-          "fields": [
-            "human_count"
-          ],
-          "note": "本轮仅衡量模型之间的一致性"
-        }
+        {"label": "Luna 旧规则","fields": ["luna_old_reason_matches","luna_old_reason_denominator"],"note": "按结论和理由都符合预标计分"},
+        {"label": "Luna 新规则","fields": ["luna_new_reason_matches","luna_new_reason_denominator"],"note": "放行判断符合预标，错因仍有分歧"},
+        {"label": "Astra 旧规则","fields": ["astra_old_reason_matches","astra_old_reason_denominator"],"note": "部分缺少关键条件的引用被判通过"},
+        {"label": "Astra 新规则","fields": ["astra_new_reason_matches","astra_new_reason_denominator"],"note": "结论与理由都和预标相符"},
+        {"label": "旧规则双模型","fields": ["inter_model_old_binary_agreements","inter_model_old_binary_denominator"],"note": "两者最终放行或拦截一致，未计理由差异"},
+        {"label": "新规则双模型","fields": ["inter_model_new_binary_agreements","inter_model_new_binary_denominator"],"note": "二分结论已一致，但仍可能分错原因"},
+        {"label": "真人评审人数","fields": ["human_count"],"note": "本轮仅衡量模型之间的一致性"}
       ],
       "series": [
-        {
-          "label": "Luna旧",
-          "field": "luna_old_false_accepts",
-          "unit": "次"
-        },
-        {
-          "label": "Luna新",
-          "field": "luna_new_false_accepts",
-          "unit": "次"
-        },
-        {
-          "label": "Astra旧",
-          "field": "astra_old_false_accepts",
-          "unit": "次"
-        },
-        {
-          "label": "Astra新",
-          "field": "astra_new_false_accepts",
-          "unit": "次"
-        }
+        {"label": "Luna旧","field": "luna_old_false_accepts","unit": "次"},
+        {"label": "Luna新","field": "luna_new_false_accepts","unit": "次"},
+        {"label": "Astra旧","field": "astra_old_false_accepts","unit": "次"},
+        {"label": "Astra新","field": "astra_new_false_accepts","unit": "次"}
       ],
       "relations": [
-        [
-          "luna_old_reason_matches",
-          "<=",
-          "luna_old_reason_denominator"
-        ],
-        [
-          "luna_new_reason_matches",
-          "<=",
-          "luna_new_reason_denominator"
-        ],
-        [
-          "astra_old_reason_matches",
-          "<=",
-          "astra_old_reason_denominator"
-        ],
-        [
-          "astra_new_reason_matches",
-          "<=",
-          "astra_new_reason_denominator"
-        ],
-        [
-          "luna_old_false_accepts",
-          "<=",
-          "luna_old_reason_denominator"
-        ],
-        [
-          "luna_old_false_rejects",
-          "<=",
-          "luna_old_reason_denominator"
-        ],
-        [
-          "luna_new_false_accepts",
-          "<=",
-          "luna_new_reason_denominator"
-        ],
-        [
-          "luna_new_false_rejects",
-          "<=",
-          "luna_new_reason_denominator"
-        ],
-        [
-          "astra_old_false_accepts",
-          "<=",
-          "astra_old_reason_denominator"
-        ],
-        [
-          "astra_old_false_rejects",
-          "<=",
-          "astra_old_reason_denominator"
-        ],
-        [
-          "astra_new_false_accepts",
-          "<=",
-          "astra_new_reason_denominator"
-        ],
-        [
-          "astra_new_false_rejects",
-          "<=",
-          "astra_new_reason_denominator"
-        ],
-        [
-          "luna_old_binary_agreements",
-          "<=",
-          "luna_old_binary_denominator"
-        ],
-        [
-          "luna_new_binary_agreements",
-          "<=",
-          "luna_new_binary_denominator"
-        ],
-        [
-          "astra_old_binary_agreements",
-          "<=",
-          "astra_old_binary_denominator"
-        ],
-        [
-          "astra_new_binary_agreements",
-          "<=",
-          "astra_new_binary_denominator"
-        ],
-        [
-          "inter_model_old_binary_agreements",
-          "<=",
-          "inter_model_old_binary_denominator"
-        ],
-        [
-          "inter_model_new_binary_agreements",
-          "<=",
-          "inter_model_new_binary_denominator"
-        ],
-        [
-          "luna_old_unknown_preserved",
-          "<=",
-          "luna_old_unknown_total"
-        ],
-        [
-          "luna_new_unknown_preserved",
-          "<=",
-          "luna_new_unknown_total"
-        ],
-        [
-          "astra_old_unknown_preserved",
-          "<=",
-          "astra_old_unknown_total"
-        ],
-        [
-          "astra_new_unknown_preserved",
-          "<=",
-          "astra_new_unknown_total"
-        ]
+        ["luna_old_reason_matches","<=","luna_old_reason_denominator"],
+        ["luna_new_reason_matches","<=","luna_new_reason_denominator"],
+        ["astra_old_reason_matches","<=","astra_old_reason_denominator"],
+        ["astra_new_reason_matches","<=","astra_new_reason_denominator"],
+        ["luna_old_false_accepts","<=","luna_old_reason_denominator"],
+        ["luna_old_false_rejects","<=","luna_old_reason_denominator"],
+        ["luna_new_false_accepts","<=","luna_new_reason_denominator"],
+        ["luna_new_false_rejects","<=","luna_new_reason_denominator"],
+        ["astra_old_false_accepts","<=","astra_old_reason_denominator"],
+        ["astra_old_false_rejects","<=","astra_old_reason_denominator"],
+        ["astra_new_false_accepts","<=","astra_new_reason_denominator"],
+        ["astra_new_false_rejects","<=","astra_new_reason_denominator"],
+        ["luna_old_binary_agreements","<=","luna_old_binary_denominator"],
+        ["luna_new_binary_agreements","<=","luna_new_binary_denominator"],
+        ["astra_old_binary_agreements","<=","astra_old_binary_denominator"],
+        ["astra_new_binary_agreements","<=","astra_new_binary_denominator"],
+        ["inter_model_old_binary_agreements","<=","inter_model_old_binary_denominator"],
+        ["inter_model_new_binary_agreements","<=","inter_model_new_binary_denominator"],
+        ["luna_old_unknown_preserved","<=","luna_old_unknown_total"],
+        ["luna_new_unknown_preserved","<=","luna_new_unknown_total"],
+        ["astra_old_unknown_preserved","<=","astra_old_unknown_total"],
+        ["astra_new_unknown_preserved","<=","astra_new_unknown_total"]
       ]
     },
     {
@@ -682,9 +282,7 @@
       "grading": "deterministic_rules",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-synthetic-trials.json"
-      ],
+      "files": ["reader/eval-synthetic-trials.json"],
       "fields": [
         "all3_passed",
         "all3_total",
@@ -707,97 +305,24 @@
       "label": "合成题多轮重复运行",
       "scope": "合成题在新项目里沿用原规则多轮重复，仅含一道拒答题，不能据此推断真实文档表现。",
       "readings": [
-        {
-          "label": "目标页齐备",
-          "fields": [
-            "targeted_pages_covered",
-            "targeted_pages_total"
-          ],
-          "note": "只算可答题运行，页齐不保证事实匹配"
-        },
-        {
-          "label": "运行达标",
-          "fields": [
-            "strict_passed",
-            "strict_total"
-          ],
-          "note": "分母是全部运行，含拒答题"
-        },
-        {
-          "label": "首轮通过",
-          "fields": [
-            "first_passed",
-            "first_total"
-          ],
-          "note": "按题算，只看首次试跑就达标的题目"
-        },
-        {
-          "label": "至少一轮过",
-          "fields": [
-            "any3_passed",
-            "any3_total"
-          ],
-          "note": "按题算，重跑后偶发也能过关的题目"
-        },
-        {
-          "label": "轮轮通过",
-          "fields": [
-            "all3_passed",
-            "all3_total"
-          ],
-          "note": "按题算，每次重跑都稳定达标的题目"
-        },
-        {
-          "label": "模型请求量",
-          "fields": [
-            "provider_calls"
-          ],
-          "note": "整批重复实验累计发出的调用请求"
-        }
+        {"label": "目标页齐备","fields": ["targeted_pages_covered","targeted_pages_total"],"note": "只算可答题运行，页齐不保证事实匹配"},
+        {"label": "运行达标","fields": ["strict_passed","strict_total"],"note": "分母是全部运行，含拒答题"},
+        {"label": "首轮通过","fields": ["first_passed","first_total"],"note": "按题算，只看首次试跑就达标的题目"},
+        {"label": "至少一轮过","fields": ["any3_passed","any3_total"],"note": "按题算，重跑后偶发也能过关的题目"},
+        {"label": "轮轮通过","fields": ["all3_passed","all3_total"],"note": "按题算，每次重跑都稳定达标的题目"},
+        {"label": "模型请求量","fields": ["provider_calls"],"note": "整批重复实验累计发出的调用请求"}
       ],
       "series": [
-        {
-          "label": "首轮通过",
-          "field": "first_passed",
-          "unit": "题"
-        },
-        {
-          "label": "至少一轮",
-          "field": "any3_passed",
-          "unit": "题"
-        },
-        {
-          "label": "轮轮通过",
-          "field": "all3_passed",
-          "unit": "题"
-        }
+        {"label": "首轮通过","field": "first_passed","unit": "题"},
+        {"label": "至少一轮","field": "any3_passed","unit": "题"},
+        {"label": "轮轮通过","field": "all3_passed","unit": "题"}
       ],
       "relations": [
-        [
-          "targeted_pages_covered",
-          "<=",
-          "targeted_pages_total"
-        ],
-        [
-          "strict_passed",
-          "<=",
-          "strict_total"
-        ],
-        [
-          "first_passed",
-          "<=",
-          "first_total"
-        ],
-        [
-          "any3_passed",
-          "<=",
-          "any3_total"
-        ],
-        [
-          "all3_passed",
-          "<=",
-          "all3_total"
-        ]
+        ["targeted_pages_covered","<=","targeted_pages_total"],
+        ["strict_passed","<=","strict_total"],
+        ["first_passed","<=","first_total"],
+        ["any3_passed","<=","any3_total"],
+        ["all3_passed","<=","all3_total"]
       ]
     },
     {
@@ -810,9 +335,7 @@
       "grading": "deterministic_rules",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-claim-binding.json"
-      ],
+      "files": ["reader/eval-claim-binding.json"],
       "fields": [
         "c1_baseline_fn",
         "c1_baseline_fp",
@@ -869,136 +392,31 @@
       "label": "引文切句规则回放评分",
       "scope": "仅回放评分，未重跑模型。开发例与新例分开核算，图中只比较开发反例的误放次数。",
       "readings": [
-        {
-          "label": "旧答案 · 原规则",
-          "fields": [
-            "c4_h_original_passed",
-            "c4_h_total"
-          ],
-          "note": "按现行规则重评旧回答，作对比基线"
-        },
-        {
-          "label": "旧答案 · 切句",
-          "fields": [
-            "c4_h_candidate_passed",
-            "c4_h_total"
-          ],
-          "note": "换用候选规则重评同一批旧回答"
-        },
-        {
-          "label": "转判方向",
-          "fields": [
-            "c4_h_shadow_increase",
-            "c4_h_shadow_decrease"
-          ],
-          "note": "左为新增通过，右为原本通过却被误拒"
-        },
-        {
-          "label": "新例正例 · 原规则",
-          "fields": [
-            "fresh_c4_baseline_tp",
-            "fresh_c4_baseline_positive_denominator"
-          ],
-          "note": "正确放行合规表述，不混入开发例"
-        },
-        {
-          "label": "新例正例 · 切句",
-          "fields": [
-            "fresh_c4_shadow_tp",
-            "fresh_c4_shadow_positive_denominator"
-          ],
-          "note": "候选会误拒共用单位的合规表述"
-        },
-        {
-          "label": "新例反例 · 原规则",
-          "fields": [
-            "fresh_c4_baseline_fp",
-            "fresh_c4_baseline_negative_denominator"
-          ],
-          "note": "原规则也放过了不合格的回答"
-        },
-        {
-          "label": "新例反例 · 切句",
-          "fields": [
-            "fresh_c4_shadow_fp",
-            "fresh_c4_shadow_negative_denominator"
-          ],
-          "note": "开发例表现好，但新例仍放过约数"
-        }
+        {"label": "旧答案 · 原规则","fields": ["c4_h_original_passed","c4_h_total"],"note": "按现行规则重评旧回答，作对比基线"},
+        {"label": "旧答案 · 切句","fields": ["c4_h_candidate_passed","c4_h_total"],"note": "换用候选规则重评同一批旧回答"},
+        {"label": "转判方向","fields": ["c4_h_shadow_increase","c4_h_shadow_decrease"],"note": "左为新增通过，右为原本通过却被误拒"},
+        {"label": "新例正例 · 原规则","fields": ["fresh_c4_baseline_tp","fresh_c4_baseline_positive_denominator"],"note": "正确放行合规表述，不混入开发例"},
+        {"label": "新例正例 · 切句","fields": ["fresh_c4_shadow_tp","fresh_c4_shadow_positive_denominator"],"note": "候选会误拒共用单位的合规表述"},
+        {"label": "新例反例 · 原规则","fields": ["fresh_c4_baseline_fp","fresh_c4_baseline_negative_denominator"],"note": "原规则也放过了不合格的回答"},
+        {"label": "新例反例 · 切句","fields": ["fresh_c4_shadow_fp","fresh_c4_shadow_negative_denominator"],"note": "开发例表现好，但新例仍放过约数"}
       ],
       "series": [
-        {
-          "label": "原规则",
-          "field": "c1_baseline_fp",
-          "unit": "次"
-        },
-        {
-          "label": "整行合并",
-          "field": "c1_shadow_fp",
-          "unit": "次"
-        },
-        {
-          "label": "独立切句",
-          "field": "c4_shadow_fp",
-          "unit": "次"
-        }
+        {"label": "原规则","field": "c1_baseline_fp","unit": "次"},
+        {"label": "整行合并","field": "c1_shadow_fp","unit": "次"},
+        {"label": "独立切句","field": "c4_shadow_fp","unit": "次"}
       ],
       "relations": [
-        [
-          "c4_h_original_passed",
-          "<=",
-          "c4_h_total"
-        ],
-        [
-          "c4_h_candidate_passed",
-          "<=",
-          "c4_h_total"
-        ],
-        [
-          "c4_h_shadow_increase",
-          "<=",
-          "c4_h_total"
-        ],
-        [
-          "c4_h_shadow_decrease",
-          "<=",
-          "c4_h_total"
-        ],
-        [
-          "c1_baseline_fp",
-          "<=",
-          "c1_baseline_negative_denominator"
-        ],
-        [
-          "c1_shadow_fp",
-          "<=",
-          "c1_shadow_negative_denominator"
-        ],
-        [
-          "c4_shadow_fp",
-          "<=",
-          "c4_shadow_negative_denominator"
-        ],
-        [
-          "fresh_c4_baseline_tp",
-          "<=",
-          "fresh_c4_baseline_positive_denominator"
-        ],
-        [
-          "fresh_c4_shadow_tp",
-          "<=",
-          "fresh_c4_shadow_positive_denominator"
-        ],
-        [
-          "fresh_c4_baseline_fp",
-          "<=",
-          "fresh_c4_baseline_negative_denominator"
-        ],
-        [
-          "fresh_c4_shadow_fp",
-          "<=",
-          "fresh_c4_shadow_negative_denominator"
-        ]
+        ["c4_h_original_passed","<=","c4_h_total"],
+        ["c4_h_candidate_passed","<=","c4_h_total"],
+        ["c4_h_shadow_increase","<=","c4_h_total"],
+        ["c4_h_shadow_decrease","<=","c4_h_total"],
+        ["c1_baseline_fp","<=","c1_baseline_negative_denominator"],
+        ["c1_shadow_fp","<=","c1_shadow_negative_denominator"],
+        ["c4_shadow_fp","<=","c4_shadow_negative_denominator"],
+        ["fresh_c4_baseline_tp","<=","fresh_c4_baseline_positive_denominator"],
+        ["fresh_c4_shadow_tp","<=","fresh_c4_shadow_positive_denominator"],
+        ["fresh_c4_baseline_fp","<=","fresh_c4_baseline_negative_denominator"],
+        ["fresh_c4_shadow_fp","<=","fresh_c4_shadow_negative_denominator"]
       ]
     },
     {
@@ -1011,9 +429,7 @@
       "grading": "deterministic_rules",
       "day": "2027-01-01",
       "batch": "folio-20261231",
-      "files": [
-        "reader/eval-hybrid-rerank.json"
-      ],
+      "files": ["reader/eval-hybrid-rerank.json"],
       "fields": [
         "dev_10000_answer_total",
         "dev_10000_rerank_found",
@@ -1037,140 +453,30 @@
       "label": "混合检索重排前后对照",
       "scope": "父子块切分下对比 RRF（排名融合）与重排后的找齐题数。各行左为重排前，右为重排后，图中只比较旧题的小预算结果。",
       "readings": [
-        {
-          "label": "开发题 · 小预算",
-          "fields": [
-            "dev_1500_rrf_found",
-            "dev_1500_rerank_found"
-          ],
-          "note": "预算最紧的一档，开启重排后有所改善",
-          "budget_tokens": 1500,
-          "denominator": "dev_1500_answer_total"
-        },
-        {
-          "label": "开发题 · 普通项目",
-          "fields": [
-            "dev_6000_rrf_found",
-            "dev_6000_rerank_found"
-          ],
-          "note": "常规预算下重排前后结果持平",
-          "budget_tokens": 6000,
-          "denominator": "dev_6000_answer_total"
-        },
-        {
-          "label": "开发题 · 深度",
-          "fields": [
-            "dev_10000_rrf_found",
-            "dev_10000_rerank_found"
-          ],
-          "note": "宽裕预算下重排前后结果持平",
-          "budget_tokens": 10000,
-          "denominator": "dev_10000_answer_total"
-        },
-        {
-          "label": "旧题 · 小预算",
-          "fields": [
-            "known_1500_rrf_found",
-            "known_1500_rerank_found"
-          ],
-          "note": "已见旧题的紧预算档，重排后出现回退",
-          "budget_tokens": 1500,
-          "denominator": "known_1500_answer_total"
-        },
-        {
-          "label": "旧题 · 普通项目",
-          "fields": [
-            "known_6000_rrf_found",
-            "known_6000_rerank_found"
-          ],
-          "note": "已见旧题的常规预算档，重排后也回退",
-          "budget_tokens": 6000,
-          "denominator": "known_6000_answer_total"
-        },
-        {
-          "label": "旧题 · 深度",
-          "fields": [
-            "known_10000_rrf_found",
-            "known_10000_rerank_found"
-          ],
-          "note": "已见旧题的宽裕预算档，重排前后持平",
-          "budget_tokens": 10000,
-          "denominator": "known_10000_answer_total"
-        }
+        {"label": "开发题 · 小预算","fields": ["dev_1500_rrf_found","dev_1500_rerank_found"],"note": "预算最紧的一档，开启重排后有所改善","budget_tokens": 1500,"denominator": "dev_1500_answer_total"},
+        {"label": "开发题 · 普通项目","fields": ["dev_6000_rrf_found","dev_6000_rerank_found"],"note": "常规预算下重排前后结果持平","budget_tokens": 6000,"denominator": "dev_6000_answer_total"},
+        {"label": "开发题 · 深度","fields": ["dev_10000_rrf_found","dev_10000_rerank_found"],"note": "宽裕预算下重排前后结果持平","budget_tokens": 10000,"denominator": "dev_10000_answer_total"},
+        {"label": "旧题 · 小预算","fields": ["known_1500_rrf_found","known_1500_rerank_found"],"note": "已见旧题的紧预算档，重排后出现回退","budget_tokens": 1500,"denominator": "known_1500_answer_total"},
+        {"label": "旧题 · 普通项目","fields": ["known_6000_rrf_found","known_6000_rerank_found"],"note": "已见旧题的常规预算档，重排后也回退","budget_tokens": 6000,"denominator": "known_6000_answer_total"},
+        {"label": "旧题 · 深度","fields": ["known_10000_rrf_found","known_10000_rerank_found"],"note": "已见旧题的宽裕预算档，重排前后持平","budget_tokens": 10000,"denominator": "known_10000_answer_total"}
       ],
       "series": [
-        {
-          "label": "原始融合",
-          "field": "known_1500_rrf_found",
-          "unit": "题"
-        },
-        {
-          "label": "重排后",
-          "field": "known_1500_rerank_found",
-          "unit": "题"
-        }
+        {"label": "原始融合","field": "known_1500_rrf_found","unit": "题"},
+        {"label": "重排后","field": "known_1500_rerank_found","unit": "题"}
       ],
       "relations": [
-        [
-          "dev_1500_rrf_found",
-          "<=",
-          "dev_1500_answer_total"
-        ],
-        [
-          "dev_1500_rerank_found",
-          "<=",
-          "dev_1500_answer_total"
-        ],
-        [
-          "dev_6000_rrf_found",
-          "<=",
-          "dev_6000_answer_total"
-        ],
-        [
-          "dev_6000_rerank_found",
-          "<=",
-          "dev_6000_answer_total"
-        ],
-        [
-          "dev_10000_rrf_found",
-          "<=",
-          "dev_10000_answer_total"
-        ],
-        [
-          "dev_10000_rerank_found",
-          "<=",
-          "dev_10000_answer_total"
-        ],
-        [
-          "known_1500_rrf_found",
-          "<=",
-          "known_1500_answer_total"
-        ],
-        [
-          "known_1500_rerank_found",
-          "<=",
-          "known_1500_answer_total"
-        ],
-        [
-          "known_6000_rrf_found",
-          "<=",
-          "known_6000_answer_total"
-        ],
-        [
-          "known_6000_rerank_found",
-          "<=",
-          "known_6000_answer_total"
-        ],
-        [
-          "known_10000_rrf_found",
-          "<=",
-          "known_10000_answer_total"
-        ],
-        [
-          "known_10000_rerank_found",
-          "<=",
-          "known_10000_answer_total"
-        ]
+        ["dev_1500_rrf_found","<=","dev_1500_answer_total"],
+        ["dev_1500_rerank_found","<=","dev_1500_answer_total"],
+        ["dev_6000_rrf_found","<=","dev_6000_answer_total"],
+        ["dev_6000_rerank_found","<=","dev_6000_answer_total"],
+        ["dev_10000_rrf_found","<=","dev_10000_answer_total"],
+        ["dev_10000_rerank_found","<=","dev_10000_answer_total"],
+        ["known_1500_rrf_found","<=","known_1500_answer_total"],
+        ["known_1500_rerank_found","<=","known_1500_answer_total"],
+        ["known_6000_rrf_found","<=","known_6000_answer_total"],
+        ["known_6000_rerank_found","<=","known_6000_answer_total"],
+        ["known_10000_rrf_found","<=","known_10000_answer_total"],
+        ["known_10000_rerank_found","<=","known_10000_answer_total"]
       ]
     }
   ]

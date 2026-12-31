@@ -63,26 +63,24 @@ def render(spec: Record, result: Record) -> Record:
     values = result["values"]
     readings = []
     for row in spec["readings"]:
-        label, fields, note = (
-            (row["label"], row["fields"], row["note"]) if isinstance(row, dict) else row
-        )
-        selected = (fields,) if isinstance(fields, str) else fields
+        fields = row["fields"]
         value = (
             "未测"
-            if any(values[field] is None for field in selected)
-            else " / ".join(str(values[f]) for f in selected)
+            if any(values[field] is None for field in fields)
+            else " / ".join(str(values[field]) for field in fields)
         )
-        if isinstance(row, dict) and "budget_tokens" in row:
+        label, note = row["label"], row["note"]
+        if "budget_tokens" in row:
             label = f"{label} · {row['budget_tokens']} token"
-            note = f"分母 {values[row['denominator']]} 题；{note}"
+            denominator = values[row["denominator"]]
+            count = f"分母 {denominator} 题" if denominator is not None else "分母未测"
+            note = f"预算 {row['budget_tokens']} token。{count}。{note}"
         readings.append({"label": label, "value": value, "note": note})
-    series = []
-    for row in spec["series"]:
-        label, field, unit = (
-            (row["label"], row["field"], row["unit"]) if isinstance(row, dict) else row
-        )
-        if values[field] is not None:
-            series.append({"label": label, "value": values[field], "unit": unit})
+    series = [
+        {"label": row["label"], "value": values[row["field"]], "unit": row["unit"]}
+        for row in spec["series"]
+        if values[row["field"]] is not None
+    ]
     return {"label": spec["label"], "scope": spec["scope"], "readings": readings, "series": series}
 
 
