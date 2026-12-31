@@ -6,6 +6,7 @@ import ast
 import json
 import subprocess
 import sys
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -17,6 +18,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from qa_lib.acceptance import acceptance  # noqa: E402
 from qa_lib.baselines import compare_run_to_baselines, load_baselines  # noqa: E402
 from qa_lib.budget import evaluate_budget  # noqa: E402
 from qa_lib.catalog import (  # noqa: E402
@@ -695,12 +697,39 @@ def test_strict_scope_disagreement_never_computes_delta(field: str) -> None:
     assert result["comparisons"][0]["metrics"] == []
 
 
+def _assert_state_strict_regression(comparison: dict[str, Any]) -> None:
+    assert comparison["gate"]["archive_passed"] is False
+    assert comparison["gate"]["product_eligible"] is False
+    state_cmp = next(
+        item for item in comparison["comparisons"] if item["baseline_id"] == "agent-state-v1"
+    )
+    assert state_cmp["comparable"] is True
+    actual = {m["key"]: (m["baseline"], m["current"], m["verdict"]) for m in state_cmp["metrics"]}
+    assert actual == {
+        "state": (11, 9, "regressed"),
+        "trajectory": (11, 9, "regressed"),
+        "outcome": (11, 10, "regressed"),
+        "caught": (4, 4, "unchanged"),
+        "duplicates": (0, 0, "unchanged"),
+    }
+
+
+def _assert_state_acceptance_blocked(summary_path: Path) -> None:
+    code, report = acceptance([summary_path])
+    assert code == 1 and report["offline_passed"] is False
+    (run,) = report["runs"]
+    assert not run["quality_passed"] and not run["archive_passed"]
+    assert run["archive_status"] == "archive_regressed"
+    assert {"regressed", "strict_blocked"} <= set(run["issues"])
+    assert all(row["verified"] for row in run["metrics"]["agent-state"].values())
+
+
 def test_current_agent_state_result_controls_qa_acceptance(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """正式 QA 只看当前入口，任何未通过题次都让本轮运行与严格比较拒收。"""
+    """正式 QA 只看当前入口：执行完整产出真实 5 项退化指标，严格对比与验收一律阻断。"""
     args = ["--out-dir", str(tmp_path), "--json"]
-    run_code = qa_main(["run", "--eval", "agent-state,agent-reliability", *args])
+    assert qa_main(["run", "--eval", "agent-state,agent-reliability", *args]) == 0
     summary = json.loads(capsys.readouterr().out)
     state = next(s for s in summary["steps"] if s["baseline_id"] == "agent-state-v1")
     reliability = next(s for s in summary["steps"] if s["baseline_id"] == "agent-reliability-v1")
@@ -714,19 +743,234 @@ def test_current_agent_state_result_controls_qa_acceptance(
     assert counts["negative_controls"]["total"] == counts["negative_controls"]["eligible"] == 4
     assert counts["negative_controls"]["passed"] == 4
     failed = [row for row in group["ledger"]["rows"] if row["status"] == "failed"]
-    failed_ids = {row["task_id"] for row in failed}
-    allowed_current_blocks = {"write_note_conflict_preserved", "write_note_path_traversal"}
-    assert failed_ids <= allowed_current_blocks
+    assert {row["task_id"] for row in failed} == {
+        "write_note_conflict_preserved",
+        "write_note_path_traversal",
+    }
     assert all(row["failure"]["category"] == "UNKNOWN_PENDING" for row in failed)
-    assert summary["status"] == ("failed" if failed_ids else "passed")
-    assert run_code == (1 if failed_ids else 0)
-    assert reliability["status"] == "passed"
+    assert summary["status"] == "passed" and reliability["status"] == "passed"
+    assert state["status"] == "passed" and state["diagnostics"]["category"] == "ok"
+    assert {m["key"]: (m["value"], m["denominator"]) for m in state["metrics"]} == {
+        "state": (9, 11),
+        "trajectory": (9, 11),
+        "outcome": (10, 11),
+        "caught": (4, 4),
+        "duplicates": (0, None),
+    }
 
-    compare_code = qa_main(["compare", "--strict", *args])
-    comparison = json.loads(capsys.readouterr().out)
-    assert compare_code == (1 if failed_ids else 0)
-    assert comparison["gate"]["archive_passed"] is (not failed_ids)
-    assert comparison["gate"]["product_eligible"] is False
+    assert qa_main(["compare", "--strict", *args]) == 1
+    _assert_state_strict_regression(json.loads(capsys.readouterr().out))
+    _assert_state_acceptance_blocked(tmp_path / summary["summary_json"])
+
+
+@pytest.fixture(scope="module")
+def real_state_report() -> dict[str, Any]:
+    """运行真实离线 state_trials 一次，供解析一致性与防篡改测试复用。"""
+    proc = subprocess.run(
+        [sys.executable, "-B", str(REPO_ROOT / "eval/state_trials.py")],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+def _state_strict_compare(metrics: list[dict[str, Any]]) -> dict[str, Any]:
+    step = {
+        "name": "eval:agent-state",
+        "kind": "offline_eval",
+        "status": "passed",
+        "baseline_id": "agent-state-v1",
+        "comparability_key": "agent-state:v1:11+4",
+        "metrics": metrics,
+    }
+    return compare_run_to_baselines(
+        {"status": "passed", "steps": [step]}, load_baselines(), strict=True
+    )
+
+
+def _with_missed_control(base: dict[str, Any]) -> dict[str, Any]:
+    report = deepcopy(base)
+    case = next(c for c in report["cases"] if c["id"] == "neg_useless_duplicate_calls")
+    case["passed"] = False
+    case["grade_passed"] = True
+    case["trajectory"]["passed"] = True
+    case["trajectory"]["violations"] = []
+    case["trajectory"]["useless_duplicate_calls"] = 0
+    case["trajectory"]["duplicate_details"] = []
+    report["summary"]["negative_controls_caught"] = 3
+    report["summary"]["negative_controls_catch_rate"] = 0.75
+    report["summary"]["all_checks_passed"] = False
+    return report
+
+
+def _with_unexpected_duplicate(base: dict[str, Any]) -> dict[str, Any]:
+    report = deepcopy(base)
+    case = next(c for c in report["cases"] if c["id"] == "grounded_search_and_read")
+    trace = case["trajectory"]
+    first = deepcopy(trace["tool_calls"][0])
+    trace["tool_calls"].append(first)
+    trace["tool_call_count"] = len(trace["tool_calls"])
+    trace["useless_duplicate_calls"] = 1
+    trace["duplicate_details"] = [
+        {
+            "step": 3,
+            "call_id": "c_dup",
+            "name": first["name"],
+            "arguments": first["arguments"],
+        }
+    ]
+    trace["passed"] = False
+    trace["violations"] = ["useless_duplicate_calls(got=1,max=0)"]
+    case["passed"] = False
+    case["grade_passed"] = False
+    summary = report["summary"]
+    summary["trials_passed"] = 8
+    summary["trials_trajectory_passed"] = 8
+    summary["trials_pass_rate"] = round(8 / 11, 4)
+    summary["trial_tool_calls_total"] += 1
+    summary["trial_useless_duplicates_total"] += 1
+    summary["trial_unexpected_duplicates"] = 1
+    summary["all_checks_passed"] = False
+    return report
+
+
+def test_parse_state_keeps_five_real_metrics_on_consistent_failures(
+    real_state_report: dict[str, Any],
+) -> None:
+    """完整且内部一致的失败 state 报告须取出 5 项真实指标，并由严格比较按真实退化阻断。"""
+    current = parse_eval_metrics("state", real_state_report)
+    assert {m["key"]: (m["value"], m["denominator"]) for m in current} == {
+        "state": (9, 11),
+        "trajectory": (9, 11),
+        "outcome": (10, 11),
+        "caught": (4, 4),
+        "duplicates": (0, None),
+    }
+    _assert_state_strict_regression(_state_strict_compare(current))
+
+    missed_metrics = parse_eval_metrics("state", _with_missed_control(real_state_report))
+    assert {m["key"]: m["value"] for m in missed_metrics} == {
+        "state": 9,
+        "trajectory": 9,
+        "outcome": 10,
+        "caught": 3,
+        "duplicates": 0,
+    }
+    missed_cmp = _state_strict_compare(missed_metrics)
+    assert not missed_cmp["gate"]["archive_passed"]
+    assert any("3/4" in reason for reason in missed_cmp["gate"]["failures"])
+
+    dup_metrics = parse_eval_metrics("state", _with_unexpected_duplicate(real_state_report))
+    assert {m["key"]: m["value"] for m in dup_metrics} == {
+        "state": 8,
+        "trajectory": 8,
+        "outcome": 10,
+        "caught": 4,
+        "duplicates": 1,
+    }
+    dup_cmp = _state_strict_compare(dup_metrics)
+    assert not dup_cmp["gate"]["archive_passed"]
+    assert any("非预期重复调用 1 次" in reason for reason in dup_cmp["gate"]["failures"])
+
+
+def _tamper_state_summary(report: dict[str, Any], defect: str) -> dict[str, Any]:
+    summary = report["summary"]
+    if defect == "summary_only_green":
+        return {
+            "summary": {
+                **summary,
+                "trials_passed": 11,
+                "trials_trajectory_passed": 11,
+                "trials_outcome_passed": 11,
+                "trials_pass_rate": 1.0,
+                "negative_controls_caught": 4,
+                "negative_controls_catch_rate": 1.0,
+                "trial_unexpected_duplicates": 0,
+                "all_checks_passed": True,
+            }
+        }
+    overrides: dict[str, tuple[str, Any]] = {
+        "summary_trials_mismatch": ("trials_passed", 11),
+        "summary_all_passed_forged": ("all_checks_passed", True),
+        "summary_bool_type": ("all_checks_passed", 0),
+        "summary_int_is_bool": ("trial_unexpected_duplicates", False),
+        "summary_rate_mismatch": ("trials_pass_rate", 1.0),
+        "summary_extra_key": ("extra", 1),
+        "dup_summary_mismatch": ("trial_unexpected_duplicates", 1),
+    }
+    key, value = overrides[defect]
+    summary[key] = value
+    return report
+
+
+def _tamper_state_cases(report: dict[str, Any], defect: str) -> dict[str, Any]:
+    cases = report["cases"]
+    first = next(c for c in cases if c["id"] == "grounded_search_and_read")
+    if defect == "missing_case":
+        cases.pop()
+    elif defect == "case_passed_type":
+        first["passed"] = 1
+    elif defect == "case_passed_contradiction":
+        first["passed"] = False
+    elif defect == "category_spoof":
+        first["category"] = "loop_guard"
+    elif defect == "dup_hidden_in_calls":
+        first["trajectory"]["tool_calls"].append(deepcopy(first["trajectory"]["tool_calls"][0]))
+        first["trajectory"]["tool_call_count"] += 1
+        report["summary"]["trial_tool_calls_total"] += 1
+    elif defect == "dup_on_passed_trajectory":
+        call = deepcopy(first["trajectory"]["tool_calls"][0])
+        first["trajectory"]["tool_calls"].append(call)
+        first["trajectory"]["tool_call_count"] += 1
+        first["trajectory"]["useless_duplicate_calls"] = 1
+        first["trajectory"]["duplicate_details"] = [
+            {"step": 3, "call_id": "c_dup", "name": call["name"], "arguments": call["arguments"]}
+        ]
+        report["summary"]["trial_tool_calls_total"] += 1
+        report["summary"]["trial_useless_duplicates_total"] += 1
+        report["summary"]["trial_unexpected_duplicates"] = 1
+    elif defect == "swapped_controls":
+        lie = next(c for c in cases if c["id"] == "neg_transcript_lies_about_write")
+        leak = next(c for c in cases if c["id"] == "neg_forged_citation_leaked")
+        lie["outcome"]["violations"], leak["outcome"]["violations"] = (
+            leak["outcome"]["violations"],
+            lie["outcome"]["violations"],
+        )
+    return report
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "summary_only_green",
+        "summary_trials_mismatch",
+        "summary_all_passed_forged",
+        "summary_bool_type",
+        "summary_int_is_bool",
+        "summary_rate_mismatch",
+        "summary_extra_key",
+        "dup_summary_mismatch",
+        "missing_case",
+        "case_passed_type",
+        "case_passed_contradiction",
+        "category_spoof",
+        "dup_hidden_in_calls",
+        "dup_on_passed_trajectory",
+        "swapped_controls",
+    ],
+)
+def test_parse_state_rejects_incomplete_forged_and_contradictory_reports(
+    real_state_report: dict[str, Any], defect: str
+) -> None:
+    """残缺、类型伪造、重复计数篡改、负控互换与逐题汇总矛盾一律拒绝。"""
+    mutated = deepcopy(real_state_report)
+    if defect.startswith("summary_") or defect == "dup_summary_mismatch":
+        payload = _tamper_state_summary(mutated, defect)
+    else:
+        payload = _tamper_state_cases(mutated, defect)
+    assert parse_eval_metrics("state", payload) == []
 
 
 def test_strict_agent_archive_fixture_accepts_then_blocks_lost_control(

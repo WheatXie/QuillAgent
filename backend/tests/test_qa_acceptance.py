@@ -28,7 +28,7 @@ _GIT = {"commit": "a" * 12, "branch": None, "dirty": False}
 
 @pytest.fixture(scope="module")
 def subset(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """两套合成任务中只有状态套件失败，仍保留完整证据。"""
+    """两套合成任务中状态套件存在真实退化，仍完整产出逐题与指标证据。"""
     plan = build_plan(SelectionRequest(evals=("agent-state", "research-goal")))
     with patch("qa_lib.runner._git_metadata", return_value=_GIT):
         code, summary = execute_plan(plan, out_root=tmp_path_factory.mktemp("subset"))
@@ -53,14 +53,31 @@ def _invoke(capsys: pytest.CaptureFixture[str], *paths: Path, code: int = 1) -> 
 
 
 def test_subset(subset: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """状态套件失败时，归档与候选均应拒收。"""
+    """状态套件真实退化时，执行完整但归档与总质量必须拒收。"""
     before = {p: p.read_bytes() for p in subset.parent.rglob("*") if p.is_file()}
     report = _invoke(capsys, subset)
     assert len(report["modules"]) == 21 and not report["offline_passed"]
     assert {"#09", "#35", "#64", "#72"} <= report["out_of_scope"].keys()
     (run,) = report["runs"]
-    assert not run["archive_passed"] and not run["candidate"]["candidate_passed"]
-    assert {"strict_blocked", "candidate_blocked"} <= set(run["issues"])
+    assert not run["archive_passed"] and run["archive_status"] == "archive_regressed"
+    assert run["candidate"]["candidate_passed"]
+    assert {"regressed", "strict_blocked"} <= set(run["issues"])
+    state_metrics = run["metrics"]["agent-state"]
+    assert all(row["verified"] for row in state_metrics.values())
+    assert {key: row["verdict"] for key, row in state_metrics.items()} == {
+        "state": "regressed",
+        "trajectory": "regressed",
+        "outcome": "regressed",
+        "caught": "unchanged",
+        "duplicates": "unchanged",
+    }
+    assert {key: row["current"] for key, row in state_metrics.items()} == {
+        "state": 9,
+        "trajectory": 9,
+        "outcome": 10,
+        "caught": 4,
+        "duplicates": 0,
+    }
     assert not any(
         run[k]
         for k in ("execution_complete", "coverage_complete", "quality_passed", "product_eligible")
