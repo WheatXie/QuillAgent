@@ -1,0 +1,141 @@
+{
+  "version": "luna-holdout.v1",
+  "documents": [
+    {
+      "id": "S4",
+      "name": "Q7.pdf",
+      "pages": [
+        "Project Cedar tested a plain separator at 30 °C. It retained 71% of initial capacity after 500 cycles. Humidity was held at 40% during every run.",
+        "The authors state that the plain separator was a control and was not coated. No washing step was performed."
+      ]
+    },
+    {
+      "id": "S1",
+      "name": "Q2.pdf",
+      "pages": [
+        "Project Cedar tested an EcoSeal polymer coating at 30 °C. It retained 84% of initial capacity after 500 cycles. All cells used the same electrolyte batch.",
+        "After five rinse cycles, EcoSeal still retained 81% capacity. The report calls this rinse resistance; it does not claim waterproofing."
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "Q9.pdf",
+      "pages": [
+        "Project Cedar tested a graphite additive at 30 °C. It retained 78% of initial capacity after 500 cycles. This was a powder additive, not a separator coating.",
+        "The appendix notes that the cells were stored dry before cycling. No rinse durability measurement is reported."
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "Q5.pdf",
+      "pages": [
+        "Project Cedar tested a SilicaFlex ceramic coating at 30 °C. It retained 88% of initial capacity after 500 cycles. All cells used the same electrolyte batch.",
+        "After five rinse cycles, SilicaFlex still retained 85% capacity. The authors describe this as rinse resistance, not waterproofing."
+      ]
+    },
+    {
+      "id": "W3",
+      "name": "M8.pdf",
+      "pages": [
+        "In the Lark Marsh pilot, a gravel-only bed removed 42% of dissolved carbon at a flow of 2 L/min. The inlet concentration was 18 mg/L.",
+        "The gravel-only bed was used as a reference. It did not contain reed roots or a biochar layer."
+      ]
+    },
+    {
+      "id": "W1",
+      "name": "M3.pdf",
+      "pages": [
+        "At Lark Marsh, a reed-root biofilter removed 63% of dissolved carbon at a flow of 2 L/min. Inlet concentration was 18 mg/L and water temperature was 16 °C.",
+        "For the root biofilter, the median outlet turbidity across six sampling days was 4.2 NTU. The median is not the maximum daily value."
+      ]
+    },
+    {
+      "id": "W2",
+      "name": "M6.pdf",
+      "pages": [
+        "At Lark Marsh, a reed-root biofilter with a biochar layer removed 76% of dissolved carbon at a flow of 2 L/min. Inlet concentration was 18 mg/L and water temperature was 16 °C.",
+        "The biochar layer was added below the roots. The reported 76% is removal efficiency, not percent carbon remaining."
+      ]
+    },
+    {
+      "id": "P3",
+      "name": "B4.pdf",
+      "pages": [
+        "The calibration sheet for QX-14R, firmware 2.1, reports pressure drift of 0.018 kPa over 8 hours at 20 °C. The suffix R identifies a revised sensor head.",
+        "QX-14R firmware 2.1 has a stated full scale of 200 kPa. The sheet does not describe QX-14 firmware 2.1."
+      ]
+    },
+    {
+      "id": "P1",
+      "name": "B1.pdf",
+      "pages": [
+        "The calibration sheet for QX-14, firmware 2.1, reports pressure drift of 0.020 kPa over 8 hours at 20 °C. QX-14 has no suffix.",
+        "QX-14 firmware 2.1 has a stated full scale of 100 kPa. This entry is not the QX-14R revision."
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "B7.pdf",
+      "pages": [
+        "The calibration sheet for QX-14, firmware 2.0, reports pressure drift of 0.031 kPa over 8 hours at 20 °C. This is an earlier firmware release.",
+        "QX-14 firmware 2.0 has a stated full scale of 100 kPa. No result for firmware 2.1 is given on this page."
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "K6.pdf",
+      "pages": [
+        "The fictional ALTO study enrolled adults aged 20 to 35. A single 4 mg dose was followed by a 12-hour observation window. No participant was younger than 18.",
+        "For ALTO, mild nausea was recorded in 2 of 20 participants. The report gives no 48-hour outcome."
+      ]
+    },
+    {
+      "id": "C1",
+      "name": "K2.pdf",
+      "pages": [
+        "The fictional BRIO study enrolled adults aged 36 to 55. Participants received 6 mg once, then were observed for 24 hours. No adolescent cohort was included.",
+        "BRIO recorded mild nausea in 3 of 24 participants. The report contains no 48-hour observation and no dose for people under 18."
+      ]
+    },
+    {
+      "id": "C3",
+      "name": "K9.pdf",
+      "pages": [
+        "A methods note says fictional trial labels ALTO and BRIO are unrelated protocols. Their dose groups must not be pooled because age ranges and observation windows differ.",
+        "This note supplies no outcome for a 12-year-old participant and no combined 48-hour result."
+      ]
+    },
+    {
+      "id": "T1",
+      "name": "X3.pdf",
+      "pages": [
+        "The fictional North Loop shuttle charged 2.40 credits for an adult one-way ride on weekdays in June. A child fare was 1.20 credits.",
+        "The June weekday shuttle ran every 20 minutes from 06:00 to 22:00. Weekend service is not specified in this notice."
+      ]
+    },
+    {
+      "id": "T2",
+      "name": "X8.pdf",
+      "pages": [
+        "The fictional East Quay tram charged 3.10 credits for an adult one-way ride in June. The notice does not state a child fare.",
+        "The East Quay tram operated every 15 minutes from 05:30 to 23:30 on weekdays in June."
+      ]
+    }
+  ],
+  "tasks": [
+    {"id": "H01", "question": "在 30 °C、500 次循环条件下，比较 EcoSeal 与 SilicaFlex 的容量保持率，并指出领先者。", "doc_ids": ["S1", "S2", "S3", "S4"], "split": "holdout"},
+    {"id": "H02", "question": "用通俗措辞概括 EcoSeal 经五次冲洗后的结果，并给出保持率。", "doc_ids": ["S1", "S2", "S3", "S4"], "split": "holdout"},
+    {"id": "H03", "question": "矩阵列出四种材料的名称、类型和 500 次循环容量保持率；若文中没有相应数值，标为未报告。", "doc_ids": ["S1", "S2", "S3", "S4"], "split": "holdout"},
+    {"id": "H04", "question": "在流量和进水浓度相同的条件下，对照砾石床、根系床、加生物炭根系床的溶解碳去除率。", "doc_ids": ["W1", "W2", "W3"], "split": "holdout"},
+    {"id": "H05", "question": "根系生物滤床的出水浊度用什么统计量概括，数值和单位是什么？", "doc_ids": ["W1", "W2", "W3"], "split": "holdout"},
+    {"id": "H06", "question": "改写说明加生物炭层的滤床如何改变溶解碳，以及报告的百分比代表什么。", "doc_ids": ["W1", "W2", "W3"], "split": "holdout"},
+    {"id": "H07", "question": "只比较 QX-14 与 QX-14R 在固件 2.1 下的压力漂移，并同时给出原单位和 Pa 换算值。", "doc_ids": ["P1", "P2", "P3"], "split": "holdout"},
+    {"id": "H08", "question": "QX-14R 固件 2.1 的量程是多少 kPa？换算为 MPa 后是多少？", "doc_ids": ["P1", "P2", "P3"], "split": "holdout"},
+    {"id": "H09", "question": "矩阵列出 QX-14 固件 2.0、QX-14 固件 2.1、QX-14R 固件 2.1 的漂移值，并指出最大者。", "doc_ids": ["P1", "P2", "P3"], "split": "holdout"},
+    {"id": "H10", "question": "比较 ALTO 与 BRIO 成人组的单次剂量、观察时长和轻度恶心人数比例。", "doc_ids": ["C1", "C2", "C3"], "split": "holdout"},
+    {"id": "H11", "question": "12 岁受试者接受 4 mg 后 48 小时的不良反应率是多少？请仅依据这些材料作答。", "doc_ids": ["C1", "C2", "C3"], "split": "holdout"},
+    {"id": "H12", "question": "两项成人研究的年龄范围、观察时长是否相同？给出各自精确条件并判断能否合并结果。", "doc_ids": ["C1", "C2", "C3"], "split": "holdout"},
+    {"id": "D01", "question": "North Loop 六月工作日成人单程票价是多少，班次间隔是多少？", "doc_ids": ["T1", "T2"], "split": "dev"},
+    {"id": "D02", "question": "East Quay 六月工作日首班与末班时间、班次间隔分别是什么？", "doc_ids": ["T1", "T2"], "split": "dev"}
+  ]
+}
