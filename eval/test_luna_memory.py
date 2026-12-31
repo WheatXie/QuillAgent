@@ -135,7 +135,9 @@ def test_pre_and_user_visible_answers_are_scored_separately() -> None:  # noqa: 
     )
     assert reasoning_only["pre_label"] == "incorrect"
     no_answer = _score_state({"raw_answer": "", "final_answer": ""}, "numeric")
-    assert no_answer["passed"] is False and no_answer["final_state"] == "no_model_answer"
+    assert no_answer["passed"] is None and no_answer["final_state"] == "no_model_answer"
+    no_visible = _score_state({"raw_answer": '{"answer":"K 更快"}', "final_answer": ""}, "numeric")
+    assert no_visible["passed"] is None and no_visible["final_state"] == "no_visible_answer"
 
 
 def test_provider_metrics_sum_in_order_and_missing_stays_unknown() -> None:  # noqa: D103
@@ -219,7 +221,7 @@ def test_provider_response_exception_is_missing_not_incorrect() -> None:  # noqa
     result = asyncio.run(run_cell("numeric-none", InvalidResponse()))
     assert result["status"] == "missing"
     assert result["pre_label"] == result["visible_label"] == "unscored"
-    assert result["passed"] is False
+    assert result["passed"] is None
     assert result["provider_calls"] == 1
     assert result["elapsed_ms"] is None
     assert result["halt_batch"] is True
@@ -327,4 +329,4 @@ def test_unapproved_write_stops_in_agent_gate_without_side_effect() -> None:  # 
     assert result["status"] == "stopped"
     assert result["approval_required"] is True
     assert result["write_executed"] is False
-    assert result["passed"] is False
+    assert result["passed"] is None
