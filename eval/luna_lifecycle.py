@@ -192,10 +192,22 @@ async def _prepare(  # noqa: PLR0911
     raise ValueError("unknown_run_id")
 
 
-async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dict[str, Any]:
+async def run_cell(
+    run_id: str,
+    model: ModelCaller,
+    work_dir: str | Path,
+    *,
+    provider_call_cap: int | None = 4,
+) -> dict[str, Any]:
     """Run one isolated API lifecycle and one caller-owned final research turn."""
     if run_id not in RUN_IDS:
         raise ValueError("unknown_run_id")
+    if provider_call_cap is not None and (
+        isinstance(provider_call_cap, bool)
+        or not isinstance(provider_call_cap, int)
+        or provider_call_cap < 1
+    ):
+        raise ValueError("invalid_provider_call_cap")
     state = run_id.removeprefix("lifecycle-")
     root = Path(work_dir).resolve()  # noqa: ASYNC240
     root.mkdir(parents=True, exist_ok=True)
@@ -205,6 +217,7 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
     patch.setattr(db_engine, "SessionFactory", env.session_factory)
 
     calls = 0
+    budget_exceeded = False
     first_prompt: list[dict[str, Any]] | None = None
     observed_event_types: list[str] = []
     events: list[dict[str, Any]] = []
@@ -215,14 +228,15 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
         *,
         tools: Sequence[ToolDefinition] | None = None,
     ) -> ToolCompletion:
-        nonlocal calls, first_prompt
-        calls += 1
-        if calls > 4:
+        nonlocal calls, budget_exceeded, first_prompt
+        if provider_call_cap is not None and calls >= provider_call_cap:
+            budget_exceeded = True
             raise RuntimeError("request_budget_exceeded")
         safe_messages = cast(list[ToolChatMessage], _redact_paths(copy.deepcopy(list(messages))))
         if first_prompt is None:
             first_prompt = safe_messages
         safe_tools = [tool for tool in tools or () if tool["function"]["name"] in _READ_ONLY_TOOLS]
+        calls += 1
         return await model(settings, safe_messages, tools=safe_tools or None)
 
     def build(tool_ctx: ToolContext, settings: ModelSettings) -> ResearchGraph:
@@ -265,6 +279,8 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     raise RuntimeError("api_request_failed")
                 events = fixtures._parse_sse_text(response.text)
                 observed_event_types = [str(event.get("type", "?")) for event in events]
+                if budget_exceeded:
+                    raise RuntimeError("request_budget_exceeded")
                 done = next(
                     (event for event in reversed(events) if event.get("type") == "done"), None
                 )
@@ -332,7 +348,9 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     "reason": None,
                 }
             except Exception as exc:  # noqa: BLE001 - one attempt; serialize no provider payload
-                if isinstance(exc, ProviderError):
+                if budget_exceeded:
+                    reason = "request_budget_exceeded"
+                elif isinstance(exc, ProviderError):
                     reason = "ProviderError"
                 elif isinstance(exc, httpx.HTTPError):
                     reason = "HTTPError"
