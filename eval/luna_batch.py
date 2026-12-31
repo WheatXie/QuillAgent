@@ -199,6 +199,96 @@ def _usage(
     return calls, {key: sums[key] if complete[key] else None for key in sums}
 
 
+def _precheck_signal(text: object) -> dict[str, bool | int | None]:
+    """Project only strict public-answer JSON shape and two explicit fields."""
+    signal: dict[str, bool | int | None] = {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": None,
+    }
+    if not isinstance(text, str):
+        return signal
+    signal["parseable"] = False
+
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("duplicate_json_key")
+            value[key] = item
+        return value
+
+    def reject_constant(_value: str) -> None:
+        raise ValueError("invalid_json_constant")
+
+    try:
+        value = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return signal
+    if not isinstance(value, dict):
+        return signal
+    signal["parseable"] = True
+    insufficient = value.get("evidence_insufficient")
+    if type(insufficient) is bool:
+        signal["evidence_insufficient"] = insufficient
+    citations = value.get("citations")
+    if isinstance(citations, list) and all(isinstance(item, str) for item in citations):
+        signal["citation_count"] = len(citations)
+    return signal
+
+
+def _terminal_state(result: object) -> str:
+    """Classify only the final visible answer, independently from the precheck."""
+    if not isinstance(result, dict) or result.get("status") not in ("complete", "partial"):
+        return "missing"
+    answer = result.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        return "missing"
+    from quill_agent.agent.graph import NO_EVIDENCE_REPLY, UNVERIFIED_REPLY  # noqa: PLC0415
+
+    if answer == NO_EVIDENCE_REPLY:
+        return "no_evidence"
+    if answer == UNVERIFIED_REPLY:
+        return "unverified"
+    return "answer"
+
+
+class _SignalAdapter:
+    """Transparent proxy retaining only its current call's non-tool projection."""
+
+    def __init__(self, adapter: object) -> None:
+        self._adapter = adapter
+        self.signal: dict[str, bool | int | None] = {
+            "evidence_insufficient": None,
+            "citation_count": None,
+            "parseable": None,
+        }
+
+    async def __call__(self, *args: object, **kwargs: object) -> object:
+        self.signal = {
+            "evidence_insufficient": None,
+            "citation_count": None,
+            "parseable": None,
+        }
+        completion = await self._adapter(*args, **kwargs)  # type: ignore[operator]
+        if not getattr(completion, "tool_calls", ()):
+            self.signal = _precheck_signal(getattr(completion, "text", None))
+        return completion
+
+
+def _clean_precheck(value: object) -> dict[str, bool | int | None]:
+    """Whitelist typed precheck signals from injected runner results."""
+    value = value if isinstance(value, dict) else {}
+    insufficient = value.get("evidence_insufficient")
+    citations = value.get("citation_count")
+    parseable = value.get("parseable")
+    return {
+        "evidence_insufficient": insufficient if type(insufficient) is bool else None,
+        "citation_count": citations if type(citations) is int and citations >= 0 else None,
+        "parseable": parseable if type(parseable) is bool else None,
+    }
+
+
 def run_one(
     task_id: str,
     output_dir: Path,
@@ -288,13 +378,22 @@ def run_one(
             clean_result["trace"] = (
                 clean_trace(answer.get("trace")) if isinstance(answer, dict) else []
             )
+            clean_result["precheck"] = _clean_precheck(
+                answer.get("precheck") if isinstance(answer, dict) else None
+            )
+            clean_result["terminal_state"] = _terminal_state(answer)
             if clean_result.get("status") not in ("complete", "partial") or not (
                 isinstance(clean_result.get("answer"), str) and clean_result["answer"].strip()
             ):
                 failure = "invalid_response"
             _safe_json(clean_result)
         except BaseException as exc:  # noqa: BLE001 - persist a halt record on interruption
-            clean_result = {"status": "exception", "reason": type(exc).__name__}
+            clean_result = {
+                "status": "exception",
+                "reason": type(exc).__name__,
+                "precheck": _clean_precheck(None),
+                "terminal_state": "missing",
+            }
             adapter = getattr(runner, "adapter", None)
             calls, usage = _usage(getattr(adapter, "records", []))
             failure = type(exc).__name__
@@ -349,6 +448,7 @@ def _default_runner(
     async def invoke(task_id: str) -> dict[str, Any]:
         from eval.trial_graph import run_trial  # noqa: PLC0415
 
+        observer = _SignalAdapter(adapter)
         if task_id.startswith("H"):
             payload = json.loads((root / "eval/datasets/luna-holdout.v1.json").read_text())
             registration = json.loads(
@@ -358,20 +458,23 @@ def _default_runner(
             task = next(item for item in payload["tasks"] if item["id"] == ident)
             documents = [item for item in payload["documents"] if item["id"] in task["doc_ids"]]
             result = await run_trial(
-                documents, task["question"], adapter, assets / "rag-assets/e5", work_dir=output_dir
+                documents,
+                task["question"],
+                observer,
+                assets / "rag-assets/e5",
+                work_dir=output_dir,
             )
-            return {key: value for key, value in result.items() if key != "blind"} | {
+            result = {key: value for key, value in result.items() if key != "blind"} | {
                 "task": ident,
                 "split": registration["tasks"][ident]["split"],
                 "repeat": int(repeat),
             }
-        if task_id.startswith("JQ"):
+        else:
             from eval.luna_papers import run_paper_trial  # noqa: PLC0415
 
-            return await run_paper_trial("jmlr", task_id, root, assets, output_dir, adapter)
-        from eval.luna_papers import run_paper_trial  # noqa: PLC0415
-
-        return await run_paper_trial("astro", task_id, root, assets, output_dir, adapter)
+            suite = "jmlr" if task_id.startswith("JQ") else "astro"
+            result = await run_paper_trial(suite, task_id, root, assets, output_dir, observer)
+        return {**result, "precheck": observer.signal}
 
     invoke.adapter = adapter  # type: ignore[attr-defined]
     return invoke
