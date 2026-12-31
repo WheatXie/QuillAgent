@@ -8,6 +8,32 @@
 - 收到限流、熔断或连接失败就停止当前批次。记录返回状态、时间与建议等待期，不保存密钥或账号信息。按服务提示冷却，恢复后只先做一个小样本。禁止轮换模型或账号连续重试。
 - Gemini 明确提示额度耗尽时等待四小时。未完成的轮次标为缺失，不得作为错误回答或零成本样本计分。
 
+## 多步检索实机评测
+
+评测清单固定在 `eval/registrations/luna-batch.v1.json`，三组合计 112 次运行，对应 48 道不同的题。
+
+| 分组 | 题数 | 运行方法 | 任务量 |
+| --- | ---: | --- | ---: |
+| H（合成留出） | 12 | 每题运行 3 次 | 36 |
+| JMLR（8 篇公开论文，每题比较 2 篇） | 12 | 每题运行 3 次 | 36 |
+| astro（已见天文开发题） | 24 | 每题 1 次，其中 8 题另测 2 种步数上限 | 40 |
+
+在仓库根目录使用 `backend/.venv` 的 Python 环境执行只读预览，列出评测清单并核验固定输入哈希，全程零远端请求，不验证本地模型或论文 PDF。
+
+```bash
+backend/.venv/bin/python -B -m eval.luna_batch
+```
+
+实机前需备齐本地 E5 与编码环境、后端依赖、支持 `gpt-6-luna` 和 `high` 推理强度的本地 Responses 服务（`127.0.0.1:8787`），并在进程环境中提供 `FOLIO_EVAL_MODEL_KEY`。`FOLIO_EVAL_ASSETS` 指向资源根目录（默认 `~/.local/share/folio/evals`），其下需有 `rag-assets/e5` 与 `jmlr31`。天文学 PDF 位于 `study/benchmarks/industry-v1/library/astronomy`。以下为首项实机命令，复核时逐项串行执行。
+
+```bash
+backend/.venv/bin/python -B -m eval.luna_batch H01-s1 --live
+```
+
+同批共用同一 `--output` 目录（默认 `eval/runs/luna-batch`），每次仅启动一个新任务，从前一项结束到下一项开始至少间隔 61 秒，遇到故障立即停止。缺测单独保留，无法确定的用量和费用留空。历次结果仅作对照，与新运行分开记录。
+
+`precheck` 只看末轮响应，末轮为工具调用或异常时记为未知，记录能否解析、证据不足声明与引用数，其中显式 `false`、空列表 `[]` 与缺失未知各自区分。`terminal_state` 只分类最终输出，取值为 `answer`、`no_evidence`、`unverified` 与 `missing`。引用定位、语义正确与重复稳定性分别统计。匿名交叉评审由模型独立打分，校准没有真人参与，客观引用位置另由脚本核对。
+
 ## 快速上手（实际可运行示例）
 
 ```bash
