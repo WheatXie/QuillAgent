@@ -101,7 +101,7 @@
       "label": "冻结历史与对照核验",
       "scope": "仅核验冻结历史、当前对照与备选记录。分开记录刻意故障检出与产品失误，不把历史漏返当作当前回归。",
       "readings": [
-        {"label": "历史未核验","fields": ["original_reported_unreviewed","current_reported_unreviewed"],"note": "左为修前，右为修后，看拒答漏验变化"},
+        {"label": "历史未核验","format": "change","fields": ["original_reported_unreviewed","current_reported_unreviewed"],"note": "左为修前，右为修后，看拒答漏验变化"},
         {"label": "当前符合","fields": ["current_conforming","current_total"],"note": "当前对照里符合预期的记录"},
         {"label": "当前故障检出","fields": ["current_detected"],"note": "识别出刻意注入的故障，符合预期"},
         {"label": "备选失败","fields": ["alternative_failed","alternative_total"],"note": "指核验未过，未必等于程序运行报错"},
@@ -160,8 +160,8 @@
         {"label": "旧开发长父块","fields": ["historical_complete","historical_total"],"note": "沿用较长父块的历史配置"},
         {"label": "QASPER 即停","fields": ["stop_full","qasper_eligible"],"note": "遇到放不下的片段就停止"},
         {"label": "QASPER 跳过","fields": ["skip_full","qasper_eligible"],"note": "绕过超限项继续向后补齐窗口"},
-        {"label": "新增与丢失","fields": ["gains","losses"],"note": "左为新找齐，右为反向丢失，本批无反向"},
-        {"label": "建窗 CPU 耗时","fields": ["median_b_stop_us","median_c_skip_us"],"note": "左即停右跳过，微秒中位值，不含预计算"}
+        {"label": "新增与丢失","format": "swing","fields": ["gains","losses"],"note": "左为新找齐，右为反向丢失，本批无反向"},
+        {"label": "建窗 CPU 耗时","format": "change","fields": ["median_b_cached_us","median_c_cached_us"],"note": "左即停右跳过，微秒中位值，不含预计算"}
       ],
       "series": [
         {"label": "遇阻即停","field": "stop_full","unit": "题"},
@@ -394,7 +394,7 @@
       "readings": [
         {"label": "旧答案 · 原规则","fields": ["c4_h_original_passed","c4_h_total"],"note": "按现行规则重评旧回答，作对比基线"},
         {"label": "旧答案 · 切句","fields": ["c4_h_candidate_passed","c4_h_total"],"note": "换用候选规则重评同一批旧回答"},
-        {"label": "转判方向","fields": ["c4_h_shadow_increase","c4_h_shadow_decrease"],"note": "左为新增通过，右为原本通过却被误拒"},
+        {"label": "转判方向","format": "swing","fields": ["c4_h_shadow_increase","c4_h_shadow_decrease"],"note": "左为新增通过，右为原本通过却被误拒"},
         {"label": "新例正例 · 原规则","fields": ["fresh_c4_baseline_tp","fresh_c4_baseline_positive_denominator"],"note": "正确放行合规表述，不混入开发例"},
         {"label": "新例正例 · 切句","fields": ["fresh_c4_shadow_tp","fresh_c4_shadow_positive_denominator"],"note": "候选会误拒共用单位的合规表述"},
         {"label": "新例反例 · 原规则","fields": ["fresh_c4_baseline_fp","fresh_c4_baseline_negative_denominator"],"note": "原规则也放过了不合格的回答"},
@@ -453,12 +453,12 @@
       "label": "混合检索重排前后对照",
       "scope": "父子块切分下对比 RRF（排名融合）与重排后的找齐题数。各行左为重排前，右为重排后，图中只比较旧题的小预算结果。",
       "readings": [
-        {"label": "开发题 · 小预算","fields": ["dev_1500_rrf_found","dev_1500_rerank_found"],"note": "预算最紧的一档，开启重排后有所改善","budget_tokens": 1500,"denominator": "dev_1500_answer_total"},
-        {"label": "开发题 · 普通项目","fields": ["dev_6000_rrf_found","dev_6000_rerank_found"],"note": "常规预算下重排前后结果持平","budget_tokens": 6000,"denominator": "dev_6000_answer_total"},
-        {"label": "开发题 · 深度","fields": ["dev_10000_rrf_found","dev_10000_rerank_found"],"note": "宽裕预算下重排前后结果持平","budget_tokens": 10000,"denominator": "dev_10000_answer_total"},
-        {"label": "旧题 · 小预算","fields": ["known_1500_rrf_found","known_1500_rerank_found"],"note": "已见旧题的紧预算档，重排后出现回退","budget_tokens": 1500,"denominator": "known_1500_answer_total"},
-        {"label": "旧题 · 普通项目","fields": ["known_6000_rrf_found","known_6000_rerank_found"],"note": "已见旧题的常规预算档，重排后也回退","budget_tokens": 6000,"denominator": "known_6000_answer_total"},
-        {"label": "旧题 · 深度","fields": ["known_10000_rrf_found","known_10000_rerank_found"],"note": "已见旧题的宽裕预算档，重排前后持平","budget_tokens": 10000,"denominator": "known_10000_answer_total"}
+        {"label": "开发题 · 小预算","format": "change","fields": ["dev_1500_rrf_found","dev_1500_rerank_found"],"note": "预算最紧的一档，开启重排后有所改善","budget_tokens": 1500,"denominator": "dev_1500_answer_total"},
+        {"label": "开发题 · 普通项目","format": "change","fields": ["dev_6000_rrf_found","dev_6000_rerank_found"],"note": "常规预算下重排前后结果持平","budget_tokens": 6000,"denominator": "dev_6000_answer_total"},
+        {"label": "开发题 · 深度","format": "change","fields": ["dev_10000_rrf_found","dev_10000_rerank_found"],"note": "宽裕预算下重排前后结果持平","budget_tokens": 10000,"denominator": "dev_10000_answer_total"},
+        {"label": "旧题 · 小预算","format": "change","fields": ["known_1500_rrf_found","known_1500_rerank_found"],"note": "已见旧题的紧预算档，重排后出现回退","budget_tokens": 1500,"denominator": "known_1500_answer_total"},
+        {"label": "旧题 · 普通项目","format": "change","fields": ["known_6000_rrf_found","known_6000_rerank_found"],"note": "已见旧题的常规预算档，重排后也回退","budget_tokens": 6000,"denominator": "known_6000_answer_total"},
+        {"label": "旧题 · 深度","format": "change","fields": ["known_10000_rrf_found","known_10000_rerank_found"],"note": "已见旧题的宽裕预算档，重排前后持平","budget_tokens": 10000,"denominator": "known_10000_answer_total"}
       ],
       "series": [
         {"label": "原始融合","field": "known_1500_rrf_found","unit": "题"},

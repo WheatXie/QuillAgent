@@ -64,11 +64,20 @@ def render(spec: Record, result: Record) -> Record:
     readings = []
     for row in spec["readings"]:
         fields = row["fields"]
-        value = (
-            "未测"
-            if any(values[field] is None for field in fields)
-            else " / ".join(str(values[field]) for field in fields)
-        )
+        fmt = row.get("format", "ratio")
+        if fmt not in ("ratio", "change", "swing"):
+            raise ValueError("format")
+        raw_values = [values[field] for field in fields]
+        if any(item is None for item in raw_values):
+            value = "未测"
+        elif fmt == "ratio":
+            value = " / ".join(str(item) for item in raw_values)
+        elif fmt == "change":
+            value = " → ".join(str(item) for item in raw_values)
+        else:
+            if len(raw_values) != 2:
+                raise ValueError("swing_arity")
+            value = f"新增 {raw_values[0]} · 丢失 {raw_values[1]}"
         label, note = row["label"], row["note"]
         if "budget_tokens" in row:
             label = f"{label} · {row['budget_tokens']} token"
