@@ -143,9 +143,6 @@ async def run_paper_trial(  # noqa: PLR0917
         embed_fn=embed,
     )
     result.pop("blind", None)
-    from eval.luna_batch import clean_refs  # noqa: PLC0415
-
-    result["refs"] = clean_refs(result.get("refs"))
     result.update(
         task=ident,
         split="fresh_public_paper" if suite == "jmlr" else "seen_development",

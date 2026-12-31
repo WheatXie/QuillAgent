@@ -18,7 +18,9 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK_RE = re.compile(r"(?:H\d{2}-s[123]|JQ\d{2}-s[123]|astro-[LD]\d{2}-(?:6|12|30))\Z")
@@ -38,7 +40,10 @@ def suites(root: Path = ROOT) -> dict[str, list[str]]:
     for relative, expected in batch["pinned"].items():
         if _sha(root / relative) != expected:
             raise ValueError("pinned_input_mismatch")
-    if _sha(root / "eval/luna_responses.py") != batch["original_adapter_sha256"]:
+    if _sha(root / "eval/luna_responses.py") not in {
+        batch["original_adapter_sha256"],
+        batch["guarded_adapter_sha256"],
+    }:
         raise ValueError("adapter_mismatch")
     orders = batch["registered_order"]
     if set(orders) != {"H", "JMLR", "astro"} or any(
@@ -97,6 +102,61 @@ def clean_refs(refs: object) -> list[dict[str, Any]]:
         for ref in refs
         if isinstance(ref, dict)
     ]
+
+
+def clean_trace(trace: object) -> list[dict[str, Any]]:
+    """Keep action metadata and locator IDs; discard arbitrary tool arguments."""
+    if not isinstance(trace, list):
+        return []
+    safe = []
+    for row in trace:
+        if not isinstance(row, dict) or row.get("kind") not in ("action", "stop", "terminal"):
+            continue
+        item = {"kind": row["kind"]}
+        for key in ("stopped", "duplicate_query", "ok", "budget_triggered"):
+            if isinstance(row.get(key), bool):
+                item[key] = row[key]
+        for key in ("evidence_count", "steps"):
+            if type(row.get(key)) is int:
+                item[key] = row[key]
+        for key in ("terminal", "failure"):
+            if row.get(key) in ("final", "approval_required", "tool_failed"):
+                item[key] = row[key]
+        if isinstance(row.get("tool"), str) and re.fullmatch(r"[A-Za-z0-9_]{1,48}", row["tool"]):
+            item["tool"] = row["tool"]
+        route = row.get("route")
+        if isinstance(route, str) and len(route) <= 32 and "/" not in route and "\\" not in route:
+            item["route"] = route
+        summary = row.get("parameter_summary")
+        if isinstance(summary, dict) and type(summary.get("top_k")) is int:
+            item["parameter_summary"] = {"top_k": summary["top_k"]}
+        for key in ("query_hash",):
+            if isinstance(row.get(key), str) and re.fullmatch(r"[a-f0-9]{64}", row[key]):
+                item[key] = row[key]
+        locations = row.get("locations")
+        if isinstance(locations, list):
+            item["locations"] = [
+                {
+                    key: location[key]
+                    for key in (
+                        "evidence_id",
+                        "file_id",
+                        "parse_revision",
+                        "page",
+                        "line_start",
+                        "line_end",
+                    )
+                    if (
+                        isinstance(location.get(key), str)
+                        and re.fullmatch(r"[A-Za-z0-9_-]{1,24}", location[key])
+                    )
+                    or (key != "evidence_id" and type(location.get(key)) is int)
+                }
+                for location in locations
+                if isinstance(location, dict)
+            ]
+        safe.append(item)
+    return safe
 
 
 def _usage(
@@ -171,34 +231,16 @@ def run_one(
         result_path = output_dir / f"{task_id}.json"
         if result_path.exists() or any(row.get("task") == task_id for row in rows):
             raise FileExistsError("task_exists")
-        used_suites = {
-            row.get("suite")
-            or next((name for name, ids in groups.items() if row.get("task") in ids), None)
+        closed = [
+            row["task"]
             for row in rows
-        }
-        prior_suite = next(
-            (name for name, ids in groups.items() if prior and prior.get("task") in ids), None
-        )
-        if prior is None:
-            expected = groups[suite][0]
-        elif prior_suite == suite:
-            previous_index = groups[suite].index(prior["task"])
-            if previous_index + 1 == len(groups[suite]):
-                raise RuntimeError("suite_complete")
-            expected = groups[suite][previous_index + 1]
-        else:
-            if suite in used_suites or prior_suite is None:
-                raise RuntimeError("suite_mismatch")
-            previous_index = groups[prior_suite].index(prior["task"])
-            order = list(groups)
-            next_suite = (
-                order[order.index(prior_suite) + 1]
-                if order.index(prior_suite) + 1 < len(order)
-                else None
-            )
-            if previous_index + 1 != len(groups[prior_suite]) or suite != next_suite:
-                raise RuntimeError("suite_mismatch")
-            expected = groups[suite][0]
+            if row.get("suite") == suite and row.get("state") == "closed"
+        ]
+        if closed != groups[suite][: len(closed)]:
+            raise RuntimeError("sequence_corrupt")
+        if len(closed) == len(groups[suite]):
+            raise RuntimeError("suite_complete")
+        expected = groups[suite][len(closed)]
         if task_id != expected:
             raise RuntimeError("out_of_order_task")
 
@@ -242,6 +284,9 @@ def run_one(
             )
             clean_result["refs"] = (
                 clean_refs(answer.get("refs")) if isinstance(answer, dict) else []
+            )
+            clean_result["trace"] = (
+                clean_trace(answer.get("trace")) if isinstance(answer, dict) else []
             )
             if clean_result.get("status") not in ("complete", "partial"):
                 failure = "invalid_response"
@@ -313,11 +358,10 @@ def _default_runner(
             result = await run_trial(
                 documents, task["question"], adapter, assets / "rag-assets/e5", work_dir=output_dir
             )
-            return {key: value for key, value in result.items() if key not in ("blind", "refs")} | {
+            return {key: value for key, value in result.items() if key != "blind"} | {
                 "task": ident,
                 "split": registration["tasks"][ident]["split"],
                 "repeat": int(repeat),
-                "refs": clean_refs(result.get("refs")),
             }
         if task_id.startswith("JQ"):
             from eval.luna_papers import run_paper_trial  # noqa: PLC0415
@@ -358,13 +402,25 @@ def main(argv: list[str] | None = None) -> int:
 
     adapter = LunaResponses(key)
     os.umask(0o077)
-    try:
-        result = run_one(
-            args.task, args.output, _default_runner(ROOT, args.assets, args.output, adapter)
-        )
-    except Exception as exc:  # noqa: BLE001 - CLI errors must not expose paths or tool text
-        print(_safe_json({"status": "halted", "reason": type(exc).__name__}))
-        return 2
+    with (
+        TemporaryDirectory(prefix="luna-live-") as home,
+        patch.dict(
+            os.environ,
+            {
+                "HOME": home,
+                "QUILL_DATA_DIR": str(Path(home) / "data"),
+                "QUILL_PROJECTS_DIR": str(Path(home) / "projects"),
+                "QUILL_DATABASE_URL": "sqlite+aiosqlite:///:memory:",
+            },
+        ),
+    ):
+        try:
+            result = run_one(
+                args.task, args.output, _default_runner(ROOT, args.assets, args.output, adapter)
+            )
+        except Exception as exc:  # noqa: BLE001 - CLI errors must not expose paths or tool text
+            print(_safe_json({"status": "halted", "reason": type(exc).__name__}))
+            return 2
     print(_safe_json(result))
     return 2 if result.get("halt") else 0
 

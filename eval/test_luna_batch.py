@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import fcntl
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -60,6 +62,34 @@ def test_plan_is_offline_and_does_not_expose_questions_or_answers():
     assert luna_batch.main([]) == 0
 
 
+def test_guarded_adapter_hash_is_accepted(monkeypatch):
+    """Accept only the registered guarded adapter revision alongside the original."""
+    registration = json.loads(
+        (luna_batch.ROOT / "eval/registrations/luna-batch.v1.json").read_text()
+    )
+    original = luna_batch._sha
+    adapter_path = luna_batch.ROOT / "eval/luna_responses.py"
+
+    def guarded_hash(path: Path) -> str:
+        return registration["guarded_adapter_sha256"] if path == adapter_path else original(path)
+
+    monkeypatch.setattr(luna_batch, "_sha", guarded_hash)
+    assert len(luna_batch.suites()["H"]) == 36
+
+
+def test_unknown_adapter_hash_is_rejected(monkeypatch):
+    """Reject adapter revisions outside the original and guarded pair."""
+    original = luna_batch._sha
+    adapter_path = luna_batch.ROOT / "eval/luna_responses.py"
+    monkeypatch.setattr(
+        luna_batch,
+        "_sha",
+        lambda path: "0" * 64 if path == adapter_path else original(path),
+    )
+    with pytest.raises(ValueError, match="adapter_mismatch"):
+        luna_batch.suites()
+
+
 def test_unregistered_id_is_rejected_before_runner(tmp_path: Path):
     """Require membership in the immutable registered sequence, not just a regex."""
     runner = FakeRunner(records=good_call())
@@ -76,31 +106,17 @@ def test_registered_id_cannot_skip_the_fixed_order(tmp_path: Path):
     assert runner.calls == 0
 
 
-def test_suite_transition_waits_for_the_registered_suite_to_finish(tmp_path: Path):
-    """Permit the next suite only after the prior registered sequence closes."""
+def test_suite_sequences_can_interleave_under_one_global_cooldown(tmp_path: Path):
+    """Allow H01, JQ01, H02 while maintaining each suite's registered prefix."""
     runner = FakeRunner(records=good_call())
-    luna_batch.run_one("H01-s1", tmp_path, runner, clock=lambda: 100.0)
-    with pytest.raises(RuntimeError, match="suite_mismatch"):
-        luna_batch.run_one("JQ01-s1", tmp_path, runner, clock=lambda: 161.0)
-
-
-def test_complete_suite_can_resume_at_next_registered_suite(tmp_path: Path):
-    """Allow one ledger to move from complete H order to the first JMLR task."""
-    tasks = luna_batch.suites()["H"]
-    for index, task_id in enumerate(tasks):
-        luna_batch.run_one(
-            task_id,
-            tmp_path,
-            FakeRunner(records=good_call()),
-            clock=lambda index=index: 100.0 + index * luna_batch.COOLDOWN_SECONDS,
-        )
-    result = luna_batch.run_one(
-        "JQ01-s1",
-        tmp_path,
-        FakeRunner(records=good_call()),
-        clock=lambda: 100.0 + len(tasks) * luna_batch.COOLDOWN_SECONDS,
-    )
-    assert result["status"] == "complete"
+    for task_id, at in (("H01-s1", 100.0), ("JQ01-s1", 161.0), ("H02-s1", 222.0)):
+        luna_batch.run_one(task_id, tmp_path, runner, clock=lambda at=at: at)
+    completed = [
+        row["task"]
+        for row in map(json.loads, (tmp_path / "state.jsonl").read_text().splitlines())
+        if row["state"] == "closed"
+    ]
+    assert completed == ["H01-s1", "JQ01-s1", "H02-s1"]
 
 
 def test_jmlr_pdf_manifest_comes_from_pinned_dataset(tmp_path: Path, monkeypatch):
@@ -208,6 +224,16 @@ def test_saved_sanitized_refs_are_readable_by_holdout_scorer(tmp_path: Path):
             "status": "complete",
             "answer": "fixture",
             "insufficient": False,
+            "trace": [
+                {
+                    "kind": "action",
+                    "tool": "search_project",
+                    "route": "混合检索",
+                    "query_hash": "a" * 64,
+                    "parameter_summary": {"keys": ["/home/private passage"], "top_k": 1},
+                    "raw_tool_text": "must not persist",
+                }
+            ],
             "refs": [
                 {
                     "kind": "evidence",
@@ -242,17 +268,44 @@ def test_saved_sanitized_refs_are_readable_by_holdout_scorer(tmp_path: Path):
         }
     ]
     assert "must not persist" not in json.dumps(saved)
+    assert "/home/private passage" not in json.dumps(saved)
+    assert saved["trace"] == [
+        {
+            "kind": "action",
+            "tool": "search_project",
+            "route": "混合检索",
+            "query_hash": "a" * 64,
+            "parameter_summary": {"top_k": 1},
+        }
+    ]
     checked = score("H01", saved["answer"], saved["refs"], insufficient=saved["insufficient"])
     assert checked["passed"] is False
 
 
 def test_halted_task_returns_nonzero_from_cli(monkeypatch, tmp_path: Path):
-    """Expose the stop state through the CLI exit code without making a request."""
+    """Isolate live CLI state and expose a stop without making a request."""
     monkeypatch.setenv("FOLIO_EVAL_MODEL_KEY", "fake-only")
-    monkeypatch.setattr(
-        luna_batch, "run_one", Mock(return_value={"halt": True, "status": "exception"})
-    )
+    original_home = os.environ.get("HOME")
+    observed: dict[str, str | None] = {}
+
+    def fake_run(*_args: object, **_kwargs: object) -> dict[str, Any]:
+        observed.update(
+            {
+                key: os.environ.get(key)
+                for key in ("HOME", "QUILL_DATA_DIR", "QUILL_PROJECTS_DIR", "QUILL_DATABASE_URL")
+            }
+        )
+        return {"halt": True, "status": "exception"}
+
+    monkeypatch.setattr(luna_batch, "run_one", Mock(side_effect=fake_run))
     assert luna_batch.main(["H01-s1", "--live", "--output", str(tmp_path)]) == 2
+    home = observed["HOME"]
+    assert home is not None and home != original_home
+    assert observed["QUILL_DATA_DIR"] == str(Path(home) / "data")
+    assert observed["QUILL_PROJECTS_DIR"] == str(Path(home) / "projects")
+    assert observed["QUILL_DATABASE_URL"] == "sqlite+aiosqlite:///:memory:"
+    assert os.environ.get("HOME") == original_home
+    assert "FOLIO_EVAL_MODEL_KEY" not in os.environ
 
 
 def test_output_lock_excludes_parallel_owner(tmp_path: Path):

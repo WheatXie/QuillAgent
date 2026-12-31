@@ -142,6 +142,7 @@
     "eval/registrations/agent-search-long.v1.json": "e754703ecb0bfe77770a9b42ba2a55ad8646e28a6990b9ff61906f9a90031355"
   },
   "original_adapter_sha256": "c801468859f2a1d29e3966615276b5c77f5bfe68999b16e28610a08a297e2f2a",
+  "guarded_adapter_sha256": "79b1b87e614e37d11aa008d5944eada5eb433214871e9a7ae02a28832a42fe52",
   "policy": {
     "H": "12 unseen synthetic tasks x3, 30-step graph; all scoped synthetic sources for each task",
     "JMLR": "12 fresh questions x3, 30-step graph with 8 public PDFs per task",
