@@ -1,0 +1,63 @@
+{
+  "measurements": [
+    {
+      "request": "request-01",
+      "start": "2026-12-29T06:59:07+00:00",
+      "stop": "2026-12-29T07:00:23+00:00",
+      "elapsed": 76,
+      "response_bytes_sha256": "af968d0d726d9a7232c445b1f2276e32336a103340bf7f0bb03cef6b94af394c",
+      "response_length": 2237,
+      "usage": null,
+      "cost": null,
+      "status": "accepted_format",
+      "questions": 25,
+      "positions": 96
+    },
+    {
+      "request": "request-02",
+      "start": "2026-12-29T07:01:33+00:00",
+      "stop": "2026-12-29T07:02:21+00:00",
+      "elapsed": 48,
+      "response_bytes_sha256": "f5296405685b71a39f1df258fa12e37ca47e69a5aad8355b888ea3a005424f3f",
+      "response_length": 2535,
+      "usage": null,
+      "cost": null,
+      "cooldown_s": 70,
+      "status": "accepted_format",
+      "questions": 25,
+      "positions": 96
+    },
+    {
+      "request": "request-03",
+      "start": "2026-12-29T07:03:27+00:00",
+      "stop": "2026-12-29T07:04:14+00:00",
+      "elapsed": 47,
+      "response_bytes_sha256": "9371c1b0304f52c9edb89baf35ae7da448d33c0e21571e1fe9971ef19ae187b4",
+      "response_length": 2223,
+      "usage": null,
+      "cost": null,
+      "cooldown_s": 66,
+      "status": "accepted_format",
+      "questions": 25,
+      "positions": 96
+    },
+    {
+      "request": "request-04",
+      "start": "2026-12-29T07:05:22+00:00",
+      "stop": "2026-12-29T07:06:59+00:00",
+      "elapsed": 97,
+      "response_bytes_sha256": "76cc08f6e1ee9374c2df2ca09a416eddb450a940f6564b39fd7d5f7d4cc62594",
+      "response_length": 2193,
+      "usage": null,
+      "cost": null,
+      "cooldown_s": 68,
+      "status": "accepted_format",
+      "questions": 25,
+      "positions": 96
+    }
+  ],
+  "total_elapsed_seconds": 472.0,
+  "request_commit": "dd139b6894a43da9e9de9bdb85fc4311fd0fa990",
+  "protocol_sha256": "f84e1695f1193eaf3ca736064f148a38dd649250f4c007a8aaf4a692226fda16",
+  "actual_coverage_user_facing": "synthetic"
+}
