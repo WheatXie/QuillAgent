@@ -399,15 +399,59 @@ def test_usage_is_mapped_and_invalid_counts_are_rejected() -> None:
         adapter(ModelSettings("", "", ""), [{"role": "user", "content": "x"}])
     ).usage == {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}
     assert adapter.records[0]["usage"] == good["usage"]
-    for value in (-1, True):
-        bad = response(
-            [message("ok")], usage={"input_tokens": value, "output_tokens": 2, "total_tokens": 5}
-        )
+    bad_usages = [
+        {"input_tokens": value, "output_tokens": 2, "total_tokens": 5} for value in (-1, True)
+    ] + [
+        {
+            "input_tokens": 3,
+            "output_tokens": 2,
+            "total_tokens": 5,
+            "input_tokens_details": detail,
+        }
+        for detail in ({"cached_tokens": -1}, {"cached_tokens": True}, "malformed")
+    ]
+    for usage in bad_usages:
+        bad = response([message("ok")], usage=usage)
         adapter = LunaResponses(
             "k", transport=httpx.MockTransport(lambda _, bad=bad: httpx.Response(200, json=bad))
         )
         with pytest.raises(Exception):
             asyncio.run(adapter(ModelSettings("", "", ""), [{"role": "user", "content": "x"}]))
+
+
+def test_usage_drops_unknown_detail_extensions_and_keeps_known_integer_counts() -> None:
+    usage = {
+        "input_tokens": 10,
+        "output_tokens": 4,
+        "total_tokens": 14,
+        "input_tokens_details": {
+            "cached_tokens": 2,
+            "cache_write_tokens": 3,
+            "cache_write_tokens_details": {"secret": "must not be recorded"},
+            "future_extension": ["opaque", {"arbitrary": True}],
+        },
+        "output_tokens_details": {
+            "reasoning_tokens": 1,
+            "future_extension": {"secret": "must not be recorded"},
+        },
+    }
+    adapter = LunaResponses(
+        "k",
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json=response([message("ok")], usage=usage))
+        ),
+    )
+
+    asyncio.run(adapter(ModelSettings("", "", ""), [{"role": "user", "content": "x"}]))
+
+    assert adapter.records[0]["usage"] == {
+        "input_tokens": 10,
+        "output_tokens": 4,
+        "total_tokens": 14,
+        "input_tokens_details": {"cached_tokens": 2, "cache_write_tokens": 3},
+        "output_tokens_details": {"reasoning_tokens": 1},
+    }
+    assert "must not be recorded" not in json.dumps(adapter.records)
 
 
 def test_http_error_status_is_recorded_and_disables_instance() -> None:
