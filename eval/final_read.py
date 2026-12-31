@@ -37,6 +37,16 @@ CASES = ("q11", "q13", "q14", "q20", "q23")
 ANCHOR_CASES = ("q11", "q12", "q14", "q23", "q24")
 
 
+def build_final_messages(question: str, history: list[ToolChatMessage]) -> list[ToolChatMessage]:
+    """Preserve the original question and frozen tool history for one final read."""
+    return [
+        {"role": "system", "content": _build_system_prompt("project", None, None)},
+        {"role": "user", "content": question},
+        *history,
+        {"role": "user", "content": AGENT_FORCE_FINAL_INSTRUCTION},
+    ]
+
+
 async def compare_final(*, live: bool, anchors: bool = False, compact: bool = False) -> None:
     """交替先后次序，同一份报告支持断点续跑。"""
     dataset = parse_dataset(json.loads(DATASET.read_text(encoding="utf-8")))
@@ -72,12 +82,7 @@ async def compare_final(*, live: bool, anchors: bool = False, compact: bool = Fa
             history, counters = simulate(
                 "current" if anchors else policy, case["calls"], q.question, registry
             )
-            messages: list[ToolChatMessage] = [
-                {"role": "system", "content": _build_system_prompt("project", None, None)},
-                {"role": "user", "content": q.question},
-                *history,
-                {"role": "user", "content": AGENT_FORCE_FINAL_INSTRUCTION},
-            ]
+            messages = build_final_messages(q.question, history)
             if anchors:
                 marked = mark_anchors(messages, registry)
                 if marked == messages:
