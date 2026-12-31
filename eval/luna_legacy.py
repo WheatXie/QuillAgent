@@ -68,7 +68,6 @@ async def run_cell(
         RerankerSettings("", "", "", enabled=False),
     )
     model_failed = False
-    model_error_count = 0
     stage = "e5_load"
 
     async def tracked_model(
@@ -77,14 +76,13 @@ async def run_cell(
         *,
         tools: Sequence[ToolDefinition] | None = None,
     ) -> ToolCompletion:
-        nonlocal model_failed, model_error_count
+        nonlocal model_failed
         if model_failed:
             raise RuntimeError("model caller halted after failure")
         try:
             return await model(settings, messages, tools=tools)
         except Exception:
             model_failed = True
-            model_error_count += 1
             raise
 
     try:
@@ -124,7 +122,6 @@ async def run_cell(
                 "reason": "model_call_failed",
                 "stage": "model",
                 "halt_batch": True,
-                "model_errors": model_error_count,
             }
         row = result.questions[0]
         tool_errors = sum(
@@ -182,5 +179,4 @@ async def run_cell(
             "reason": "model_call_failed" if model_failed else type(exc).__name__,
             "stage": "model" if model_failed else stage,
             "halt_batch": True,
-            **({"model_errors": model_error_count} if model_failed else {}),
         }
