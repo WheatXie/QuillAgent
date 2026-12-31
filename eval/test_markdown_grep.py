@@ -129,3 +129,37 @@ def test_runtime_failures_and_redaction(tmp_path: Path, monkeypatch: pytest.Monk
             rg_search(tmp_path, secret, [doc], 5)
         msg = str(exc_info.value)
         assert secret not in msg and str(tmp_path) not in msg and doc.name not in msg
+
+
+@_REQUIRE_RG
+def test_rg_search_limit_truncation_hides_shared_file(tmp_path: Path) -> None:
+    """Global limit=5 drops a later shared file. Widening to 6 recovers it."""
+    files = [
+        _write(tmp_path / "a.md", "alpha\n" * 5),
+        _write(tmp_path / "b.md", "beta\n" * 5),
+        _write(tmp_path / "c.md", "alpha beta\n"),
+    ]
+    narrow_a = {r["path"] for r in rg_search(tmp_path, "alpha", files, limit=5)}
+    narrow_b = {r["path"] for r in rg_search(tmp_path, "beta", files, limit=5)}
+    assert narrow_a == {"a.md"} and narrow_b == {"b.md"}
+    assert narrow_a & narrow_b == set()
+    wide_a = {r["path"] for r in rg_search(tmp_path, "alpha", files, limit=6)}
+    wide_b = {r["path"] for r in rg_search(tmp_path, "beta", files, limit=6)}
+    assert wide_a & wide_b == {"c.md"}
+
+
+@_REQUIRE_RG
+def test_rg_search_same_line_intersection_excludes_adjacent_lines(tmp_path: Path) -> None:
+    """Adjacent lines intersect by file. (path, line) keeps only true same-line hits."""
+    files = [
+        _write(tmp_path / "a.md", "alpha\nbeta\n"),
+        _write(tmp_path / "b.md", "alpha beta\n"),
+    ]
+    hits_a = rg_search(tmp_path, "alpha", files, limit=10)
+    hits_b = rg_search(tmp_path, "beta", files, limit=10)
+    assert {r["path"] for r in hits_a} & {r["path"] for r in hits_b} == {"a.md", "b.md"}
+    locs_a = {(r["path"], r["line"]) for r in hits_a}
+    locs_b = {(r["path"], r["line"]) for r in hits_b}
+    assert locs_a == {("a.md", 1), ("b.md", 1)}
+    assert locs_b == {("a.md", 2), ("b.md", 1)}
+    assert locs_a & locs_b == {("b.md", 1)}

@@ -18,6 +18,8 @@ PYTHONPATH=.:backend/src:backend/tests backend/.venv/bin/python -m pytest -q eva
 
 字面扫描对照重点核对有序的评测文件清单、单行区分大小写的完整字面串、命中行号，以及重解析前后的引用版号。磁盘命中不能当成已生效的新引用，这组测试也不能推断回答质量。
 
+另有两项离线测试，随上面的命令一同运行。用例以临时合成文本复现早截断、分行与相邻行差异，直接调用 `rg_search`，不用私有语料或模型。
+
 若维护者手头保留本机材料，可从 `study/INDEX.md` 定位实验，在 `study/history/anchors.json` 查旧锚点，并在 `study/memory/catalog.jsonl` 查历史记录。如需核验登记目录，可运行 `python3 -m scripts.study_memory --check study/memory`，该检查需要对应已登记的本地证据，公开仓库不依赖这套本地目录。
 
 ## 多步检索实机评测
