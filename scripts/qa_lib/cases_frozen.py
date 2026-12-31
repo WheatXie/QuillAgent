@@ -93,16 +93,18 @@ def _industry_readings(gold: dict[str, set[str]], cases: list[Row]) -> Readings:
     return {"industry.strict": strict, "industry.original.rrf": ranking}
 
 
+def _bound(filename: str) -> bytes:
+    path = REPO_ROOT / filename
+    if path.is_symlink() or path.resolve() != path:
+        raise Gap("fingerprint_mismatch")
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != _LOCKS[filename]:
+        raise Gap("fingerprint_mismatch")
+    return raw
+
+
 def _archive(suite: str) -> tuple[Row, set[str]]:
-    archive = {}
-    for filename in EVAL_BY_ID[suite].required_files:
-        path = REPO_ROOT / filename
-        if path.is_symlink() or path.resolve() != path:
-            raise Gap("fingerprint_mismatch")
-        raw = path.read_bytes()
-        if sha256(raw).hexdigest() != _LOCKS[filename]:
-            raise Gap("fingerprint_mismatch")
-        archive[filename] = raw
+    archive = {name: _bound(name) for name in EVAL_BY_ID[suite].required_files}
     abstentions: set[str] = set()
     readings: Readings = {}
     # 题型由锁定协议决定，不能根据作答方是否实际拒答来分组。
@@ -175,6 +177,22 @@ def _group(name: str, archive: Row, abstentions: set[str]) -> Group:
         comparability_key=run["comparability_key"],
         scope=run["scope"],
     )
+
+
+def frozen_refusal(suite: str, variant: str, task: str, attempt: int) -> Row:
+    """从已哈希锁定的基线只读提取拒答所需的最小原始字段。"""
+    if suite == "agent-reliability":
+        require(variant in {"reliability.208dbaa", "reliability.c4ae3db"} and 1 <= attempt <= 3)
+        version = variant.removeprefix("reliability.")
+        raw = json.loads(_bound("eval/baselines/agent-reliability.v1.json"))
+        row = next(
+            r for r in raw["runs"][version] if r["task_id"] == task and r["trial"] == attempt
+        )
+        return {"forged": row["forged"], "refs": row["refs"], "refusal": int(row["refusal"])}
+    require(suite == "industry" and variant == "industry.strict" and attempt == 1)
+    raw = json.loads(_bound("eval/baselines/industry.v1.json"))
+    row = next(r for r in raw["cases"] if r["id"] == task)
+    return {"valid": int(row["valid"]), "refused": int(row["refused"]), "docs": len(row["docs"])}
 
 
 def _project(suite: str, report: Row) -> list[Group]:
