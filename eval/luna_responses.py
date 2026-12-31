@@ -24,6 +24,10 @@ from quill_agent.model_providers.settings import ModelSettings
 
 _URL = "http://127.0.0.1:8787/v1/responses"
 _MODEL = "gpt-6-luna"
+_USAGE_DETAIL_KEYS = {
+    "input_tokens_details": ("cached_tokens", "cache_write_tokens"),
+    "output_tokens_details": ("reasoning_tokens",),
+}
 
 
 class LunaResponses:
@@ -284,15 +288,16 @@ def _raw_usage(value: object) -> dict[str, Any] | None:
     if any(not _token_count(value.get(key)) for key in required):
         raise ProviderResponseError("Luna usage was malformed")
     result: dict[str, Any] = {key: value[key] for key in required}
-    for detail_key in ("input_tokens_details", "output_tokens_details"):
+    for detail_key, allowed_keys in _USAGE_DETAIL_KEYS.items():
         details = value.get(detail_key)
         if details is None:
             continue
-        if not isinstance(details, dict) or any(
-            not _token_count(item) for item in details.values()
-        ):
+        if not isinstance(details, dict):
             raise ProviderResponseError("Luna usage details were malformed")
-        result[detail_key] = dict(details)
+        safe_details = {key: details[key] for key in allowed_keys if key in details}
+        if any(not _token_count(item) for item in safe_details.values()):
+            raise ProviderResponseError("Luna usage details were malformed")
+        result[detail_key] = safe_details
     return result
 
 
