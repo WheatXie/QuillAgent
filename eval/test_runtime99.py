@@ -136,7 +136,9 @@ def test_duplicate_write(monkeypatch: pytest.MonkeyPatch):
     original = cursor.routes.resume_events
 
     async def replay_again(*args: Any, **kwargs: Any):
-        await cursor.service._write_turn(cursor.SESSION, "sample", "fixture", first_turn=True)
+        await cursor.service._write_turn(
+            cursor.SESSION, "sample", "fixture", first_turn=True, model_id="offline"
+        )
         return await original(*args, **kwargs)
 
     monkeypatch.setattr(cursor.routes, "resume_events", replay_again)
