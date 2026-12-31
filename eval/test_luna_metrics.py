@@ -48,10 +48,11 @@ def test_h_groups_preserve_first_and_leave_incomplete_cells_missing() -> None:
 
     with patch("luna_metrics.score_holdout", side_effect=fake_score):
         result = summarize_trials("H", rows)
-    assert result["first"] == {"passed": 6, "total": 12, "rate": 0.5}
+    assert result["first"] == {"passed": 6, "total": 12, "planned": 12, "rate": 0.5}
     assert result["any3"]["total"] == result["all3"]["total"] == 4
     assert result["missing_trials"] == 16
     assert result["tokens"] is None
+    assert result["clusters"][next(iter(result["clusters"]))]["first_scored"] == 3
     assert len(result["cells"]) == 36
 
 
@@ -102,8 +103,9 @@ def test_rejects_duplicates_unknown_groups_and_bad_trial_suffix() -> None:
 def test_empty_rows_return_fixed_grid() -> None:
     """An empty batch still returns the registered 12 by 3 grid."""
     result = summarize_trials("J", [])
-    assert result["first"] == {"passed": 0, "total": 12, "rate": 0.0}
+    assert result["first"] == {"passed": 0, "total": 0, "planned": 12, "rate": None}
     assert result["any3"]["total"] == result["all3"]["total"] == 0
+    assert result["any3"]["rate"] is result["all3"]["rate"] is None
     assert result["missing_trials"] == 36
     assert all(cell["reason"] == "missing" for cell in result["cells"])
 
@@ -130,3 +132,56 @@ def test_j_uses_only_locator_pair_and_registered_pages() -> None:
     assert all(cell["passed"] is True for cell in result["cells"][:3])
     assert result["extra_pages"] == 0
     assert result["clusters"]["J01/J02"]["tasks"] == 3
+    assert result["cells"][0]["both_papers"] and result["cells"][0]["all_anchors"]
+
+
+def test_j_distinguishes_no_refs_from_missing_refs_and_counts_unique_extra_pages() -> None:
+    """Missing references are unknown; explicit empty and extra pages are measured."""
+    rows = [_row("J", 1, trial) for trial in (1, 2, 3)]
+    for row in rows:
+        row["result"].pop("refs")
+    result = summarize_trials("J", rows)
+    assert result["cells"][0]["passed"] is None
+    assert result["cells"][0]["reason"] == "refs_missing"
+    assert result["first"]["total"] == 0 and result["first"]["rate"] is None
+
+    row = _row("J", 1, 1)
+    row["result"]["refs"] = []
+    empty_refs = summarize_trials("J", [row])
+    assert empty_refs["cells"][0]["passed"] is False
+    assert empty_refs["cells"][0]["both_papers"] is False
+
+    registration = json.loads((ROOT / "eval/registrations/jmlr-cross.v1.json").read_text())
+    anchors = {item["id"]: item for item in registration["anchors"]}
+    question = registration["questions"][0]
+    refs = [
+        {
+            "kind": "evidence",
+            "file_id": anchors[a]["source"],
+            "page": anchors[a]["page"],
+            "locatable": True,
+        }
+        for claim in question["claims"]
+        for a in claim["anchor_ids"]
+    ]
+    refs += [{"kind": "evidence", "file_id": "J01", "page": 999, "locatable": True}] * 2
+    row["result"]["refs"] = refs
+    extra = summarize_trials("J", [row])
+    assert extra["cells"][0]["passed"] is True
+    assert extra["cells"][0]["extra_pages"] == 1
+
+
+def test_legacy_id_and_per_call_usage_are_supported() -> None:
+    """Legacy row ids can use the complete provider-call usage sum."""
+    row = _row("H", 1, 1)
+    row["id"] = row.pop("task")
+    row.pop("usage")
+    row["calls"] = [
+        {"status": "completed", "usage": {"total_tokens": 4}},
+        {"status": "completed", "usage": {"total_tokens": 7}},
+    ]
+    result = summarize_trials("H", [row])
+    assert result["cells"][0]["provider_calls"] == 2
+    assert result["cells"][0]["tokens"] == 11
+    row["usage"] = {"total_tokens": 12}
+    assert summarize_trials("H", [row])["cells"][0]["tokens"] is None
