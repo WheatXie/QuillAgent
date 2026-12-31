@@ -278,7 +278,15 @@ async def run_cell(
                 if response.status_code != 200:
                     raise RuntimeError("api_request_failed")
                 events = fixtures._parse_sse_text(response.text)
-                observed_event_types = [str(event.get("type", "?")) for event in events]
+                observed_event_types = [
+                    event_type
+                    if isinstance(event_type, str)
+                    and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", event_type)
+                    else "unknown"
+                    for event in events
+                    if isinstance(event, dict)
+                    for event_type in (event.get("type"),)
+                ]
                 if budget_exceeded:
                     raise RuntimeError("request_budget_exceeded")
                 done = next(
@@ -345,6 +353,7 @@ async def run_cell(
                     "signals": signals,
                     "citation_ref_count": citation_ref_count,
                     "provider_calls": calls,
+                    "event_types": observed_event_types,
                     "reason": None,
                 }
             except Exception as exc:  # noqa: BLE001 - one attempt; serialize no provider payload

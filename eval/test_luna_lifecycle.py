@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -265,3 +266,9 @@ def test_provider_call_cap_stops_fifth_call_but_none_uses_product_limit(tmp_path
     assert uncapped["halt_batch"] is False
     assert uncapped["reason"] is None
     assert uncapped["provider_calls"] == uncapped_model.turn == 5
+    assert uncapped["event_types"].count("tool_call") == 4
+    assert "done" in uncapped["event_types"]
+    assert all(
+        isinstance(event_type, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", event_type)
+        for event_type in uncapped["event_types"]
+    )
