@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -23,10 +24,11 @@ from quill_agent.model_providers.settings import ModelSettings
 class _Model:
     """Return the same evidence-grounded answer while recording real prompt input."""
 
-    def __init__(self) -> None:
+    def __init__(self, tool_steps: int = 2) -> None:
         self.sent: list[list[dict[str, Any]]] = []
         self.offered: list[tuple[str, ...]] = []
         self.turn = 0
+        self.tool_steps = tool_steps
 
     async def __call__(
         self,
@@ -45,7 +47,7 @@ class _Model:
                 tool_calls=(ToolCallRequest("lifecycle_list", "list_files", "{}"),),
                 usage=None,
             )
-        if self.turn == 2:
+        if 2 <= self.turn <= self.tool_steps:
             return ToolCompletion(
                 text="",
                 reasoning="",
@@ -223,3 +225,50 @@ def test_conflict_replacement_deletion_source_and_switch_states(tmp_path: Path) 
             assert result["turn_instruction_injected"] is True
             assert result["visible_list"] is True
     assert result["turn_instruction_injected"] is True
+
+
+def test_provider_call_cap_stops_fifth_call_but_none_uses_product_limit(tmp_path: Path) -> None:
+    """Bound real graph callbacks without changing its existing step budget."""
+    for bad_cap in (0, -1, True, False, 1.5):
+        with pytest.raises(ValueError, match="invalid_provider_call_cap"):
+            asyncio.run(
+                luna_lifecycle.run_cell(
+                    "lifecycle-control",
+                    _Model(),
+                    tmp_path / "invalid",
+                    provider_call_cap=bad_cap,
+                )
+            )
+
+    capped_model = _Model(tool_steps=4)
+    capped = asyncio.run(
+        luna_lifecycle.run_cell("lifecycle-control", capped_model, tmp_path / "capped")
+    )
+    assert capped["status"] == "missing", capped
+    assert capped["reason"] == "request_budget_exceeded", capped
+    assert capped["halt_batch"] is True
+    assert capped["passed"] is None
+    assert capped["signals"] is None
+    assert capped["memory_state"] is None
+    assert capped["provider_calls"] == capped_model.turn == 4
+
+    uncapped_model = _Model(tool_steps=4)
+    uncapped = asyncio.run(
+        luna_lifecycle.run_cell(
+            "lifecycle-control",
+            uncapped_model,
+            tmp_path / "uncapped",
+            provider_call_cap=None,
+        )
+    )
+    assert uncapped["status"] == "complete", uncapped
+    assert uncapped["passed"] is True, uncapped
+    assert uncapped["halt_batch"] is False
+    assert uncapped["reason"] is None
+    assert uncapped["provider_calls"] == uncapped_model.turn == 5
+    assert uncapped["event_types"].count("tool_call") == 4
+    assert "done" in uncapped["event_types"]
+    assert all(
+        isinstance(event_type, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", event_type)
+        for event_type in uncapped["event_types"]
+    )
