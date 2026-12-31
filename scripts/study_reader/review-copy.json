@@ -65,7 +65,11 @@
     "eval-judge-conditions": "引用中的条件与评审分歧",
     "eval-synthetic-trials": "同一问题的多轮表现",
     "eval-claim-binding": "表格被拆散后的误判",
-    "eval-hybrid-rerank": "重排对表格证据的影响"
+    "eval-hybrid-rerank": "重排对表格证据的影响",
+    "eval-regression-checks": "回归用例的失败定位",
+    "eval-jmlr-pages": "跨论文回答遗漏的页码",
+    "eval-one-hop": "多轮检索增加的证据和开销",
+    "eval-steering-receipts": "追加指令的送达与采用"
   },
   "quiz": {
     "crop-loss": {
@@ -331,6 +335,22 @@
     "eval-hybrid-rerank": {
       "question": "说明倒数排名融合和交叉编码器的做法，并解释为何默认不重排。",
       "answer": "倒数排名融合只看两路名次，排在前面分就高。交叉编码器会把问题和每段候选合在一起重打分。实测里它提前了开发题表格，却挤出旧题表格，放宽预算后差距也变小，所以先不开。"
+    },
+    "eval-regression-checks": {
+      "question": "说明纠偏模拟失真与产品故障怎样区分。",
+      "answer": "出错的是测试里的模拟末步，会被真实配置覆盖。复测时在最后一次模型请求期间追加要求。如果没有下一轮请求，系统就不能标记为已送达。"
+    },
+    "eval-jmlr-pages": {
+      "question": "比较工具已有目标页却漏引与记录和引用均未显示的区别。",
+      "answer": "前者在工具返回里已拿到目标页，写回答时却没引用。后者只是记录和引用里没显示，无法断定没读过，排查顺序也不同。"
+    },
+    "eval-one-hop": {
+      "question": "说明为何多轮只取首次结果做同题比较。",
+      "answer": "多轮有波动，从重复测试挑最好会高估多轮表现。固定取首次并比相同题目，才能衡量整套策略的证据变化和开销。"
+    },
+    "eval-steering-receipts": {
+      "question": "说明如何辨别追加指令是否被重复投递。",
+      "answer": "先比对两次回执的序号是否一致，再看后续请求里有没有超过一份指令，最后确认列表回复仍带回原有数值和来源。"
     }
   },
   "glossary": [

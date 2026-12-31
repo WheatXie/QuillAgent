@@ -3564,5 +3564,153 @@
         "known_6000_rrf_found": 5
       }
     }
+  },
+  "eval-regression-checks-af75349": {
+    "tags": [
+      "#11-14",
+      "eval-regression-checks-af75349"
+    ],
+    "date": "2027-01-01",
+    "version": "af75349",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-regression-checks.json": "16ef8dc380496524a6e602f87b43dd26e5bd34baa2623bc99603e5a61e456052"
+    },
+    "result": {
+      "sources": {
+        "regression_probes": "a8af6dfd35101b71f5c65ebf7a0d17389ffabf297596affd14287758bde3d9c8"
+      },
+      "values": {
+        "initial_failures": 8,
+        "archive_targeted_passed": 10,
+        "studio_targeted_passed": 110,
+        "steering_targeted_passed": 41,
+        "clock_targeted_passed": 17,
+        "initial_archive_cases": 2,
+        "initial_studio_cases": 3,
+        "initial_steering_cases": 2,
+        "initial_clock_cases": 1
+      }
+    }
+  },
+  "eval-jmlr-pages-d7ea551": {
+    "tags": [
+      "#07",
+      "eval-jmlr-pages-d7ea551"
+    ],
+    "date": "2027-01-01",
+    "version": "d7ea551",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "public_paper_live_observation",
+    "execution_source": "online_api",
+    "grading_source": "registered_page_locations",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-jmlr-pages.json": "429b1c2765a913fe8ecda8d77efc85284a6fbcaf342b20ee4395c2f773bb86ce"
+    },
+    "result": {
+      "sources": {
+        "j_location_audit": "556ac9c6557a9d6818d21db7a3414fab02233176775c54a49dda1709b449917a",
+        "j_metrics": "2da773b5e7018e4d6ac6c7df4cdb2187238c8f93dc61de1378a1572bb8e6e110"
+      },
+      "values": {
+        "scored_cells": 34,
+        "planned_cells": 36,
+        "both_papers": 31,
+        "all_anchors": 21,
+        "trace_found_omitted": 6,
+        "audited_missing_page_cells": 13,
+        "complete_tasks": 10,
+        "complete_first_passed": 6,
+        "complete_any3_passed": 7,
+        "complete_all3_passed": 5
+      }
+    }
+  },
+  "eval-one-hop-c29d7a7": {
+    "tags": [
+      "#17",
+      "eval-one-hop-c29d7a7"
+    ],
+    "date": "2027-01-01",
+    "version": "c29d7a7",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "paired_search_strategy_observation",
+    "execution_source": "online_api",
+    "grading_source": "paired_registered_targets",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-one-hop.json": "e02a66e008c1e95666c657da460aab71985ff907a92afcaaadd67eb73608ada4"
+    },
+    "result": {
+      "sources": {
+        "b_metrics": "1d21a4ea08b739a648dccdb57587de56a9c64c12678cd39a912db397e6073e51",
+        "j_metrics": "2da773b5e7018e4d6ac6c7df4cdb2187238c8f93dc61de1378a1572bb8e6e110",
+        "jb_paired": "274be37ffa997019e30a691a6595ecb1bcf3e3ef3aed4728e878b0835696fcba"
+      },
+      "values": {
+        "paired_n": 11,
+        "single_both_papers": 0,
+        "multi_both_papers": 10,
+        "single_all_anchors": 0,
+        "multi_all_anchors": 7,
+        "single_tokens": 66321,
+        "multi_tokens": 384757,
+        "single_tokens_median": 5930,
+        "multi_tokens_median": 25235,
+        "single_latency_median_ms": 15708,
+        "multi_latency_median_ms": 28790,
+        "anchor_gains": 7,
+        "anchor_losses": 0
+      }
+    }
+  },
+  "eval-steering-receipts-642f963": {
+    "tags": [
+      "#18",
+      "eval-steering-receipts-642f963"
+    ],
+    "date": "2027-01-01",
+    "version": "642f963",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "paired_online_synthetic_observation",
+    "execution_source": "online_api",
+    "grading_source": "steering_receipt_and_visible_result",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-steering-receipts.json": "0824f0c491835d1c06757e6c0ae63a07bd498526e087ac44c340d04adfbf3cbb"
+    },
+    "result": {
+      "sources": {
+        "steering_metrics": "cc6e69bb39d9e97910745ab1c756d55ed7ad8e55b959f108b016489c3f268949"
+      },
+      "values": {
+        "conditions_passed": 12,
+        "conditions_total": 12,
+        "receipt_received": 9,
+        "receipt_total": 9,
+        "instruction_injected": 9,
+        "instruction_total": 9,
+        "lookup_success": 3,
+        "lookup_total": 3,
+        "repeat_idempotent": 3,
+        "repeat_total": 3,
+        "ack_to_next_median_ms": 1217,
+        "ack_to_next_min_ms": 1108,
+        "ack_to_next_max_ms": 2360
+      }
+    }
   }
 }

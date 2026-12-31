@@ -478,6 +478,485 @@
         ["known_10000_rrf_found","<=","known_10000_answer_total"],
         ["known_10000_rerank_found","<=","known_10000_answer_total"]
       ]
+    },
+    {
+      "key": "eval-regression-checks-af75349",
+      "node": "eval-regression-checks",
+      "topic": "runtime",
+      "ticket": "#11-14",
+      "kind": "registered_local_observation",
+      "execution": "local_execution",
+      "grading": "deterministic_rules",
+      "day": "2027-01-01",
+      "batch": "folio-20261231",
+      "files": [
+        "reader/eval-regression-checks.json"
+      ],
+      "fields": [
+        "initial_failures",
+        "archive_targeted_passed",
+        "studio_targeted_passed",
+        "steering_targeted_passed",
+        "clock_targeted_passed",
+        "initial_archive_cases",
+        "initial_studio_cases",
+        "initial_steering_cases",
+        "initial_clock_cases"
+      ],
+      "label": "回归定位与定向复测通过数",
+      "scope": "范围是隔离数据库回归与对应定向复测。审批行计至末次断言微调前，后续新增项不累加，不可外推为产品整体改善。",
+      "readings": [
+        {
+          "label": "初次失败数",
+          "fields": [
+            "initial_failures"
+          ],
+          "note": "隔离数据库首次回归出现的失败项总数"
+        },
+        {
+          "label": "归档复测通过",
+          "fields": [
+            "archive_targeted_passed"
+          ],
+          "note": "换用固定输入并改动样本核验后通过数"
+        },
+        {
+          "label": "审批复测通过",
+          "fields": [
+            "studio_targeted_passed"
+          ],
+          "note": "两份审批测试文件在末次断言微调前通过数"
+        },
+        {
+          "label": "纠偏和重放通过",
+          "fields": [
+            "steering_targeted_passed"
+          ],
+          "note": "末步边界校验与重复写入拦截检查通过数"
+        },
+        {
+          "label": "计时复测通过",
+          "fields": [
+            "clock_targeted_passed"
+          ],
+          "note": "统一精度并接入可控时钟后各用例通过数"
+        }
+      ],
+      "series": [
+        {
+          "label": "归档用例",
+          "field": "initial_archive_cases",
+          "unit": "项"
+        },
+        {
+          "label": "隔离状态用例",
+          "field": "initial_studio_cases",
+          "unit": "项"
+        },
+        {
+          "label": "纠偏与重放用例",
+          "field": "initial_steering_cases",
+          "unit": "项"
+        },
+        {
+          "label": "单独时钟复现",
+          "field": "initial_clock_cases",
+          "unit": "项"
+        }
+      ],
+      "relations": []
+    },
+    {
+      "key": "eval-jmlr-pages-d7ea551",
+      "node": "eval-jmlr-pages",
+      "topic": "retrieval",
+      "ticket": "#07",
+      "kind": "public_paper_live_observation",
+      "execution": "online_api",
+      "grading": "registered_page_locations",
+      "day": "2027-01-01",
+      "batch": "folio-20261231",
+      "files": [
+        "reader/eval-jmlr-pages.json"
+      ],
+      "fields": [
+        "scored_cells",
+        "planned_cells",
+        "both_papers",
+        "all_anchors",
+        "trace_found_omitted",
+        "audited_missing_page_cells",
+        "complete_tasks",
+        "complete_first_passed",
+        "complete_any3_passed",
+        "complete_all3_passed"
+      ],
+      "label": "公开长论文引用与页码核对",
+      "scope": "公开机器学习长论文多轮查找，不给目标页。重复运行共享同批题目，彼此并不独立，页码外仍可能有证据。",
+      "readings": [
+        {
+          "label": "可评运行",
+          "fields": [
+            "scored_cells",
+            "planned_cells"
+          ],
+          "note": "分母含超时，分子只含有结果的运行"
+        },
+        {
+          "label": "引到两篇",
+          "fields": [
+            "both_papers",
+            "scored_cells"
+          ],
+          "note": "分母为有结果运行，分子为引到两篇论文的运行"
+        },
+        {
+          "label": "引齐指定页",
+          "fields": [
+            "all_anchors",
+            "scored_cells"
+          ],
+          "note": "分母为有结果运行，分子为引齐全部指定页的运行"
+        },
+        {
+          "label": "工具找到后漏引",
+          "fields": [
+            "trace_found_omitted",
+            "audited_missing_page_cells"
+          ],
+          "note": "分母为漏页运行，分子为工具记录已含全部页的运行"
+        },
+        {
+          "label": "至少一次引齐",
+          "fields": [
+            "complete_any3_passed",
+            "complete_tasks"
+          ],
+          "note": "分母为各轮齐全题数，分子为任一轮引齐的题数"
+        },
+        {
+          "label": "每次都引齐",
+          "fields": [
+            "complete_all3_passed",
+            "complete_tasks"
+          ],
+          "note": "分母为各轮齐全题数，分子为每轮都引齐的题数"
+        }
+      ],
+      "series": [
+        {
+          "label": "首轮引齐",
+          "field": "complete_first_passed",
+          "unit": "题"
+        },
+        {
+          "label": "任一轮引齐",
+          "field": "complete_any3_passed",
+          "unit": "题"
+        },
+        {
+          "label": "每次都引齐",
+          "field": "complete_all3_passed",
+          "unit": "题"
+        }
+      ],
+      "relations": [
+        [
+          "scored_cells",
+          "<=",
+          "planned_cells"
+        ],
+        [
+          "both_papers",
+          "<=",
+          "scored_cells"
+        ],
+        [
+          "all_anchors",
+          "<=",
+          "scored_cells"
+        ],
+        [
+          "trace_found_omitted",
+          "<=",
+          "audited_missing_page_cells"
+        ],
+        [
+          "complete_first_passed",
+          "<=",
+          "complete_tasks"
+        ],
+        [
+          "complete_any3_passed",
+          "<=",
+          "complete_tasks"
+        ],
+        [
+          "complete_all3_passed",
+          "<=",
+          "complete_tasks"
+        ]
+      ]
+    },
+    {
+      "key": "eval-one-hop-c29d7a7",
+      "node": "eval-one-hop",
+      "topic": "retrieval",
+      "ticket": "#17",
+      "kind": "paired_search_strategy_observation",
+      "execution": "online_api",
+      "grading": "paired_registered_targets",
+      "day": "2027-01-01",
+      "batch": "folio-20261231",
+      "files": [
+        "reader/eval-one-hop.json"
+      ],
+      "fields": [
+        "paired_n",
+        "single_both_papers",
+        "multi_both_papers",
+        "single_all_anchors",
+        "multi_all_anchors",
+        "single_tokens",
+        "multi_tokens",
+        "single_tokens_median",
+        "multi_tokens_median",
+        "single_latency_median_ms",
+        "multi_latency_median_ms",
+        "anchor_gains",
+        "anchor_losses"
+      ],
+      "label": "单次与多轮证据及开销",
+      "scope": "两种策略使用同一组公开论文，仅比较双方都有结果的题，多轮组取首次。除末行外箭头由单次指向多轮，仅反映整套策略。",
+      "readings": [
+        {
+          "label": "引用两篇",
+          "fields": [
+            "single_both_papers",
+            "multi_both_papers"
+          ],
+          "note": "同题内单次与多轮引到目标两篇的题数，单位为题",
+          "format": "change"
+        },
+        {
+          "label": "引齐指定页",
+          "fields": [
+            "single_all_anchors",
+            "multi_all_anchors"
+          ],
+          "note": "同题内单次与多轮引齐全部指定页的题数，单位为题",
+          "format": "change"
+        },
+        {
+          "label": "累计用量",
+          "fields": [
+            "single_tokens",
+            "multi_tokens"
+          ],
+          "note": "单次与多轮全部同题的总用量，单位为 token",
+          "format": "change"
+        },
+        {
+          "label": "单题用量中位数",
+          "fields": [
+            "single_tokens_median",
+            "multi_tokens_median"
+          ],
+          "note": "单次与多轮单题用量中位数，单位为 token",
+          "format": "change"
+        },
+        {
+          "label": "耗时中位数",
+          "fields": [
+            "single_latency_median_ms",
+            "multi_latency_median_ms"
+          ],
+          "note": "单次与多轮单题耗时中位数，单位为毫秒",
+          "format": "change"
+        },
+        {
+          "label": "引齐指定页的变化",
+          "fields": [
+            "anchor_gains",
+            "anchor_losses"
+          ],
+          "note": "前为仅多轮引齐，后为仅单次引齐，单位为题",
+          "format": "swing"
+        }
+      ],
+      "series": [
+        {
+          "label": "单次混搜",
+          "field": "single_all_anchors",
+          "unit": "题"
+        },
+        {
+          "label": "多轮查找",
+          "field": "multi_all_anchors",
+          "unit": "题"
+        }
+      ],
+      "relations": [
+        [
+          "single_both_papers",
+          "<=",
+          "paired_n"
+        ],
+        [
+          "multi_both_papers",
+          "<=",
+          "paired_n"
+        ],
+        [
+          "single_all_anchors",
+          "<=",
+          "paired_n"
+        ],
+        [
+          "multi_all_anchors",
+          "<=",
+          "paired_n"
+        ],
+        [
+          "anchor_gains",
+          "<=",
+          "paired_n"
+        ],
+        [
+          "anchor_losses",
+          "<=",
+          "paired_n"
+        ]
+      ]
+    },
+    {
+      "key": "eval-steering-receipts-642f963",
+      "node": "eval-steering-receipts",
+      "topic": "runtime",
+      "ticket": "#18",
+      "kind": "paired_online_synthetic_observation",
+      "execution": "online_api",
+      "grading": "steering_receipt_and_visible_result",
+      "day": "2027-01-01",
+      "batch": "folio-20261231",
+      "files": [
+        "reader/eval-steering-receipts.json"
+      ],
+      "fields": [
+        "conditions_passed",
+        "conditions_total",
+        "receipt_received",
+        "receipt_total",
+        "instruction_injected",
+        "instruction_total",
+        "lookup_success",
+        "lookup_total",
+        "repeat_idempotent",
+        "repeat_total",
+        "ack_to_next_median_ms",
+        "ack_to_next_min_ms",
+        "ack_to_next_max_ms"
+      ],
+      "label": "追加指令送达与采用读数",
+      "scope": "在合成项目中调用真实模型，只在首次请求入口追加指令。计时不代表用户网络延迟。",
+      "readings": [
+        {
+          "label": "通过轮数",
+          "fields": [
+            "conditions_passed",
+            "conditions_total"
+          ],
+          "note": "轮换各场景实测，前项是通过轮数，后项是总轮数。"
+        },
+        {
+          "label": "收到回执",
+          "fields": [
+            "receipt_received",
+            "receipt_total"
+          ],
+          "note": "只统计发出指令的轮次，看接口是否返回了回执。"
+        },
+        {
+          "label": "进入下次请求",
+          "fields": [
+            "instruction_injected",
+            "instruction_total"
+          ],
+          "note": "同一批含指令轮次中，紧随其后的模型请求带入要求。"
+        },
+        {
+          "label": "更换目标成功",
+          "fields": [
+            "lookup_success",
+            "lookup_total"
+          ],
+          "note": "要求换论文后引用新页，回答里没有旧值。"
+        },
+        {
+          "label": "重发去重成功",
+          "fields": [
+            "repeat_idempotent",
+            "repeat_total"
+          ],
+          "note": "同标识连发列表指令，序号一致且最多保留一份。"
+        },
+        {
+          "label": "回执到下次请求的中位数",
+          "fields": [
+            "ack_to_next_median_ms"
+          ],
+          "note": "单位为整毫秒，包含首个模型请求的处理时间。"
+        }
+      ],
+      "series": [
+        {
+          "label": "最短毫秒",
+          "field": "ack_to_next_min_ms",
+          "unit": "ms"
+        },
+        {
+          "label": "最长毫秒",
+          "field": "ack_to_next_max_ms",
+          "unit": "ms"
+        }
+      ],
+      "relations": [
+        [
+          "conditions_passed",
+          "<=",
+          "conditions_total"
+        ],
+        [
+          "receipt_received",
+          "<=",
+          "receipt_total"
+        ],
+        [
+          "instruction_injected",
+          "<=",
+          "instruction_total"
+        ],
+        [
+          "lookup_success",
+          "<=",
+          "lookup_total"
+        ],
+        [
+          "repeat_idempotent",
+          "<=",
+          "repeat_total"
+        ],
+        [
+          "ack_to_next_min_ms",
+          "<=",
+          "ack_to_next_median_ms"
+        ],
+        [
+          "ack_to_next_median_ms",
+          "<=",
+          "ack_to_next_max_ms"
+        ]
+      ]
     }
   ]
 }
