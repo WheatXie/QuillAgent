@@ -27,11 +27,15 @@ CASES = ("q11", "q13", "q14", "q20", "q23")
 COMPACT_CASES = ("q11", "q12", "q23")
 ANCHOR_CASES = ("q11", "q12", "q14", "q23", "q24")
 READ_TOOLS = {"list_files", "search_project", "read_file"}
-_LOCAL_PATH = re.compile(r"(?:/Users/|/home/|/private/tmp/|[A-Za-z]:\\)")
+_LOCAL_PATH = re.compile(
+    r"(?:/Users/|/home/|/var/folders/|/private/(?:tmp|var/folders)/|[A-Za-z]:\\)"
+)
 _SECRET = re.compile(
     r"(?i)(?:api[_ -]?key|password|secret|authorization\s*[:=]|bearer\s+[A-Za-z0-9._-]{12,})"
 )
-_PATH_VALUE = re.compile(r"/(?:Users|home|private/tmp)/[^\s<>\"']+|[A-Za-z]:\\[^\s<>\"']+")
+_PATH_VALUE = re.compile(
+    r"/(?:Users|home|tmp|var/folders|private/(?:tmp|var/folders))/[^\s<>\"']+|[A-Za-z]:\\[^\s<>\"']+"
+)
 
 
 def _snapshot_path(pack_root: Path) -> Path:
@@ -121,11 +125,6 @@ def prepare(pack_root: Path) -> list[dict[str, Any]]:
     return list(rows.values())
 
 
-def plan(pack_root: Path) -> list[dict[str, Any]]:
-    """Alias for prepare, retained for callers that name the operation a plan."""
-    return prepare(pack_root)
-
-
 async def run_cell(run_id: str, model: ModelCaller, pack_root: Path) -> dict[str, Any]:
     """Run one final-answer call and return counts only; exceptions are not retried."""
     started = time.perf_counter()
@@ -188,11 +187,20 @@ async def run_cell(run_id: str, model: ModelCaller, pack_root: Path) -> dict[str
             else "injected"
         )
         settings = ModelSettings("", safe_model, "")
-        output = await model(settings, messages, tools=None)
+        try:
+            output = await model(settings, messages, tools=None)
+        except Exception:  # noqa: BLE001 - model failures are missing, never retried here
+            return {
+                "status": "missing",
+                "reason": "model_call_failed",
+                "halt_batch": True,
+                "measurements": {"trajectory_frozen": True, "new_answer": False},
+            }
         if output.tool_calls:
             return {
                 "status": "partial",
                 "reason": "final_read_requested_tools",
+                "halt_batch": True,
                 "measurements": {
                     "trajectory_frozen": True,
                     "new_answer": False,
@@ -201,6 +209,13 @@ async def run_cell(run_id: str, model: ModelCaller, pack_root: Path) -> dict[str
                     "anchor_changed": anchor_changed,
                     "trace_audit": support["audit"],
                 },
+            }
+        if not output.text.strip():
+            return {
+                "status": "missing",
+                "reason": "model_returned_no_answer",
+                "halt_batch": True,
+                "measurements": {"trajectory_frozen": True, "new_answer": False},
             }
         answer, refs, missing = _verify_final_answer(output.text, registry, case["calls"])
         hits, complete, recall = _match_gold_evidences(
@@ -213,6 +228,7 @@ async def run_cell(run_id: str, model: ModelCaller, pack_root: Path) -> dict[str
         return {
             "status": "complete",
             "reason": None,
+            "halt_batch": False,
             "measurements": {
                 "trajectory_frozen": True,
                 "new_answer": True,
@@ -239,5 +255,6 @@ async def run_cell(run_id: str, model: ModelCaller, pack_root: Path) -> dict[str
         return {
             "status": "failed",
             "reason": reason,
+            "halt_batch": True,
             "measurements": {"trajectory_frozen": False, "new_answer": False},
         }
