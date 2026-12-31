@@ -169,7 +169,7 @@ def test_luna_projection_is_allowlisted_and_preserves_missing() -> None:
     assert budget_view["readings"][0] == {
         "label": "开发题 · 1500 token",
         "value": "1",
-        "note": "预算 1500 token。分母未测。找齐题数",
+        "note": "分母未测。找齐题数",
     }
     for bad in (
         report | {"values": report["values"] | {"extra": 1}},

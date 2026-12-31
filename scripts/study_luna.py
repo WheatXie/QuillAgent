@@ -74,7 +74,7 @@ def render(spec: Record, result: Record) -> Record:
             label = f"{label} · {row['budget_tokens']} token"
             denominator = values[row["denominator"]]
             count = f"分母 {denominator} 题" if denominator is not None else "分母未测"
-            note = f"预算 {row['budget_tokens']} token。{count}。{note}"
+            note = f"{count}。{note}"
         readings.append({"label": label, "value": value, "note": note})
     series = [
         {"label": row["label"], "value": values[row["field"]], "unit": row["unit"]}
