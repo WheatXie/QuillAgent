@@ -1,18 +1,26 @@
 """声明式注册脱敏 Luna 学习评测读数。"""
 
+import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 Record = dict[str, Any]
-REGISTRATIONS: dict[str, Record] = {}
 _FIELD = re.compile(r"[a-z][a-z0-9_]*\Z")
 _SOURCE = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
+_REGISTRY = Path(__file__).with_name("study_luna_registry.json")
+_RAW = json.loads(_REGISTRY.read_text(encoding="utf-8"))
+if _RAW.get("schema") != "study-luna-registration.v1":
+    raise ValueError("registration_schema")
+REGISTRATIONS = {item["key"]: item for item in _RAW["registrations"]}
+if len(REGISTRATIONS) != len(_RAW["registrations"]):
+    raise ValueError("duplicate_registration")
 
 
 def project(spec: Record, raw: Record) -> Record:
-    """验证 reader JSON，只留下静态白名单数值和来源哈希摘要。"""
+    """验证 reader JSON，只留下静态字段白名单和来源哈希摘要。"""
     if set(raw) != {"schema", "id", "sources", "values"}:
         raise ValueError("fields")
     if raw["schema"] != "luna-study.v1" or raw["id"] != spec["node"]:
@@ -51,22 +59,30 @@ def project(spec: Record, raw: Record) -> Record:
 
 
 def render(spec: Record, result: Record) -> Record:
-    """Build fixed lesson display rows; no prose comes from the reader report."""
+    """用登记模板渲染读数，混合检索行可显示预算和有效分母。"""
     values = result["values"]
     readings = []
-    for label, fields, note in spec["readings"]:
+    for row in spec["readings"]:
+        label, fields, note = (
+            (row["label"], row["fields"], row["note"]) if isinstance(row, dict) else row
+        )
         selected = (fields,) if isinstance(fields, str) else fields
         value = (
             "未测"
             if any(values[field] is None for field in selected)
             else " / ".join(str(values[f]) for f in selected)
         )
+        if isinstance(row, dict) and "budget_tokens" in row:
+            label = f"{label} · {row['budget_tokens']} token"
+            note = f"分母 {values[row['denominator']]} 题；{note}"
         readings.append({"label": label, "value": value, "note": note})
-    series = [
-        {"label": label, "value": values[field], "unit": unit}
-        for label, field, unit in spec["series"]
-        if values[field] is not None
-    ]
+    series = []
+    for row in spec["series"]:
+        label, field, unit = (
+            (row["label"], row["field"], row["unit"]) if isinstance(row, dict) else row
+        )
+        if values[field] is not None:
+            series.append({"label": label, "value": values[field], "unit": unit})
     return {"label": spec["label"], "scope": spec["scope"], "readings": readings, "series": series}
 
 
@@ -85,10 +101,10 @@ def experiments(experiment_type: Callable[..., Any]) -> dict[str, Any]:
             spec["kind"],
             spec["execution"],
             spec["grading"],
-            (f"reader/{spec['node']}.json",),
+            tuple(spec["files"]),
             project_one,
-            lambda r, _spec=spec: render(_spec, r),
-            day=spec.get("day", "2026-12-31"),
-            batch="folio-20261231",
+            lambda data, _spec=spec: render(_spec, data),
+            day=spec["day"],
+            batch=spec["batch"],
         )
     return result
