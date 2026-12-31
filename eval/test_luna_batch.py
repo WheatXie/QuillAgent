@@ -434,6 +434,24 @@ def test_precheck_projection_is_strict_and_counts_explicit_empty_citations():
     }
 
 
+def test_deep_json_signal_failure_does_not_change_completion():
+    """A deeply nested public payload remains transparent to graph consumption."""
+    completion = SimpleNamespace(text="[" * 2000 + "0" + "]" * 2000, tool_calls=())
+
+    class Adapter:
+        async def __call__(self, *_args: object, **_kwargs: object) -> object:
+            return completion
+
+    observer = luna_batch._SignalAdapter(Adapter())
+    returned = asyncio.run(observer(None, [], tools=None))
+    assert returned is completion
+    assert observer.signal == {
+        "evidence_insufficient": None,
+        "citation_count": None,
+        "parseable": False,
+    }
+
+
 def test_precheck_is_separate_from_terminal(tmp_path: Path, monkeypatch):
     """Capture the model projection before the graph replaces its visible answer."""
 

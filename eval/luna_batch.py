@@ -223,7 +223,7 @@ def _precheck_signal(text: object) -> dict[str, bool | int | None]:
 
     try:
         value = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
-    except (json.JSONDecodeError, TypeError, ValueError):
+    except (json.JSONDecodeError, TypeError, ValueError, RecursionError):
         return signal
     if not isinstance(value, dict):
         return signal
@@ -258,18 +258,10 @@ class _SignalAdapter:
 
     def __init__(self, adapter: object) -> None:
         self._adapter = adapter
-        self.signal: dict[str, bool | int | None] = {
-            "evidence_insufficient": None,
-            "citation_count": None,
-            "parseable": None,
-        }
+        self.signal = _precheck_signal(None)
 
     async def __call__(self, *args: object, **kwargs: object) -> object:
-        self.signal = {
-            "evidence_insufficient": None,
-            "citation_count": None,
-            "parseable": None,
-        }
+        self.signal = _precheck_signal(None)
         completion = await self._adapter(*args, **kwargs)  # type: ignore[operator]
         if not getattr(completion, "tool_calls", ()):
             self.signal = _precheck_signal(getattr(completion, "text", None))
