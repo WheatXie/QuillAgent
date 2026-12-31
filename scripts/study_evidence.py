@@ -8,14 +8,21 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 if __package__:
-    from scripts import study_mechanisms, study_observations, study_projections, study_runtime
+    from scripts import (
+        study_luna,
+        study_mechanisms,
+        study_observations,
+        study_projections,
+        study_runtime,
+    )
 else:
+    import study_luna
     import study_mechanisms
     import study_observations
     import study_projections
     import study_runtime
 
-DIGEST = "1047a5bc34cdb4a832a0a518703fbb705aca241a044dd4e45ed897d07da60530"
+DIGEST = "11185b4137523da2f53f9c3eebde506dd2826f8741d7dc1c13e89921ff3a0a49"
 
 # 保留旧脚本和定向测试的投影入口。新登记可直接引用所属模块的函数。
 Record = study_projections.Record
@@ -1782,3 +1789,4 @@ OBSERVATIONS = {
 if EXPERIMENTS.keys() & OBSERVATIONS.keys():
     raise ValueError("binding")
 EXPERIMENTS.update(OBSERVATIONS)
+EXPERIMENTS.update(study_luna.experiments(Experiment))
