@@ -27,7 +27,8 @@ _INJECTIONS = {"agent-state", "research-goal", "reproduction", "numeric-replay"}
 _REFUSALS = {"agent-reliability", "industry", "team-contrast", "annotation", "annotation-papers"}
 
 
-def _comparison(suite: str, run: Row) -> str:
+def comparison_source(suite: str, run: Row) -> str:
+    """Return the registered comparison class for one suite run."""
     if run["source"] == "frozen_replay" or suite == "memory-paired":
         return "historical"
     if (suite.startswith("memory-") and run["variant"] != "memory") or suite == "team-contrast":
@@ -112,7 +113,7 @@ def _record(suite: str, group: Row, row: Row, label: str, check: tuple[str, str]
         **{k: row[k] for k in ("task_id", "trial_id", "attempt", "status")},
         "defect_type": label,
         "purpose": "fault_injection" if suite in _INJECTIONS else "behavioral_negative",
-        "comparison": _comparison(suite, run),
+        "comparison": comparison_source(suite, run),
         "finding": finding,
         "evidence": evidence,
     }

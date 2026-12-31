@@ -123,6 +123,29 @@ def test_behavioral_comparisons_and_missing_results(package: Path) -> None:
     )
     assert sum(r["finding"] == "failed" for r in team) == 8
     assert sum(r["finding"] == "satisfied" for r in team) == 4
+    team_details = details["team-contrast"]["groups"]
+    refused = [
+        (row, observation)
+        for group in team_details
+        for row in group["ledger"]["rows"]
+        if row["negative_control"]
+        for observation in group["observations"]
+        if observation["trial_id"] == row["trial_id"]
+    ]
+    assert (
+        sum(
+            row["status"] == "failed" and obs["measurements"]["refused"] == 0
+            for row, obs in refused
+        )
+        == 8
+    )
+    assert (
+        sum(
+            row["status"] == "abstained_correct" and obs["measurements"]["refused"] == 1
+            for row, obs in refused
+        )
+        == 4
+    )
     blind = _rows(result, "memory-arena-blind")
     assert len(blind) == 270
     assert sum(r["finding"] == "excluded" for r in blind) == 36
@@ -156,6 +179,12 @@ def test_memory_uses_counts_and_does_not_upgrade_forged_success(package: Path) -
     assert len(controls) == 4 and all(r["finding"] == "satisfied" for r in controls)
     group = next(
         g for g in details["memory-check"]["groups"] if g["ledger"]["run"]["variant"] == "memory"
+    )
+    control_ids = {r["trial_id"] for r in controls}
+    assert all(
+        obs["measurements"]["picked"] == 0
+        for obs in group["observations"]
+        if obs["trial_id"] in control_ids
     )
     obs = next(o for o in group["observations"] if o["trial_id"] == controls[0]["trial_id"])
     obs["measurements"]["picked"] = 1
