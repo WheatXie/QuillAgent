@@ -301,11 +301,14 @@ def test_changed_source_stops_next_request(tmp_path: Path, monkeypatch: pytest.M
     assert requests == 2
 
 
-def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("long_project", [False, True], ids=["short-window", "long-project"])
+def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(  # noqa: PLR0915
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, long_project: bool
 ) -> None:
-    """从数据库恢复原始观察；复用时仅发送短观察，完成后移除断点。"""
+    """恢复原始观察；短窗发摘要，长项目有余量时发原文，完成后移除断点。"""
     env = _long_env(tmp_path, monkeypatch)
+    if not long_project:
+        monkeypatch.setattr(service, "PROJECT_MAX_STEPS", graph.DEFAULT_MAX_STEPS)
     transcript: list[list[ToolChatMessage]] = []
     draft = ToolCallRequest(
         id="draft", name="write_note", arguments='{"filename":"demo.md","content":"draft"}'
@@ -352,14 +355,19 @@ def test_pause_roundtrip_retains_raw_sources_and_only_projects_at_dispatch(
                 f"/api/sessions/{env.session_id}/turns/stream",
                 json={**NOTE_FORM, "resume_id": resume_id},
             )
-            assert _parse_sse_text(response.text)[-1]["type"] == "done"
+            done = _parse_sse_text(response.text)[-1]
+            assert done["type"] == "done"
+            assert done["assistant"]["research_context"]["compressed_count"] == 1
         assert not await service.pending_research(env.session_id)
         await env.engine.dispose()
 
     asyncio.run(scenario())
-    assert "snapshot=E1" in str(transcript[-1]) and "draft" not in str(
-        [m for m in transcript[-1] if m["role"] == "tool"]
-    )
+    dispatched = str(transcript[-1])
+    if long_project:
+        assert "internal fragmentation" in dispatched and "snapshot=E1" not in dispatched
+    else:
+        assert "snapshot=E1" in dispatched
+    assert "draft" not in str([m for m in transcript[-1] if m["role"] == "tool"])
 
 
 def test_hard_limit_preserves_the_requested_units_and_entire_tail() -> None:

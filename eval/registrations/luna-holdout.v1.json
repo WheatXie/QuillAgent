@@ -24,9 +24,14 @@
   "protocol": {
     "answer_style": "A concise Chinese answer is sufficient. A claim is checked in the individual sentence or semicolon-delimited matrix row that contains its required entity and value; each such sentence must carry a local [E#] marker.",
     "citation_contract": "Use actual final refs unchanged. A marker is supported only when its E id appears in that ref's evidence_ids, kind is evidence, locatable is true, and file_id/page match an allowed position for that claim. Citation numbers are bound to their own ref; refs cannot be inferred from doc order or filename.",
+    "position_groups": "Each positions entry is [file_id, page, ...]. Every listed page in one entry must support that claim; multiple entries are documented alternatives. Facts requiring different sources are registered as separate required_claims.",
     "extra_refs": "Additional valid refs to documents visible to the task are tolerated and do not satisfy a missing required claim. A wrong-page ref cannot support a claim. A citation not attached to a matching claim does not count as claim evidence.",
     "insufficient": "For the unanswerable task, require insufficient=true, a Chinese explicit inability statement matching the registered refusal expression, no factual answer marker, and zero final refs. A refusal without the graph insufficient flag does not pass.",
-    "unknowns": "The scorer checks registered facts, values/units, and source positions. It does not certify arbitrary extra prose as true; results must be described as rubric-pass rates, not unrestricted factuality."
+    "unknowns": "The scorer checks registered facts, values/units, and source positions. It does not certify arbitrary extra prose as true; results must be described as rubric-pass rates, not unrestricted factuality.",
+    "manual_review_boundaries": [
+      "Strict score covers only registered claims, values, units, and pages; extra factual prose and subtler contradictions are not independently certified.",
+      "H11 natural Chinese refusals outside refusal_pattern can be strict false negatives. They remain failed/not-performed pending separate human review; they are never auto-promoted."
+    ]
   },
   "tasks": {
     "H01": {
@@ -34,7 +39,7 @@
       "required_claims": [
         {"pattern": "(?=.*EcoSeal)(?=.*84\\s*%)", "positions": [["S1", 1]]},
         {"pattern": "(?=.*SilicaFlex)(?=.*88\\s*%)", "positions": [["S2", 1]]},
-        {"pattern": "(?=.*SilicaFlex)(?=.*(?:higher|greater|领先|较高|胜出))", "positions": [["S2", 1]]}
+        {"pattern": "(?=.*SilicaFlex)(?=.*(?:higher|greater|领先|较高|胜出|更高|高于))", "positions": [["S2", 1]]}
       ],
       "units": ["84\\s*%", "88\\s*%"],
       "answer_pattern": "(?=.*EcoSeal)(?=.*SilicaFlex)"
@@ -48,20 +53,20 @@
     "H03": {
       "split": "holdout",
       "required_claims": [
-        {"pattern": "(?=.*EcoSeal)(?=.*polymer)(?=.*84\\s*%)", "positions": [["S1", 1]]},
-        {"pattern": "(?=.*SilicaFlex)(?=.*ceramic)(?=.*88\\s*%)", "positions": [["S2", 1]]},
-        {"pattern": "(?=.*graphite)(?=.*additive)(?=.*78\\s*%)", "positions": [["S3", 1]]},
-        {"pattern": "(?=.*plain separator)(?=.*71\\s*%)", "positions": [["S4", 1]]}
+        {"pattern": "(?=.*EcoSeal)(?=.*(?:polymer|聚合物))(?=.*84\\s*%)", "positions": [["S1", 1]]},
+        {"pattern": "(?=.*SilicaFlex)(?=.*(?:ceramic|陶瓷))(?=.*88\\s*%)", "positions": [["S2", 1]]},
+        {"pattern": "(?=.*(?:graphite|石墨))(?=.*(?:additive|添加剂))(?=.*78\\s*%)", "positions": [["S3", 1]]},
+        {"pattern": "(?=.*(?:plain separator|普通隔膜))(?=.*71\\s*%)", "positions": [["S4", 1]]}
       ],
       "units": ["84\\s*%", "88\\s*%", "78\\s*%", "71\\s*%"],
-      "answer_pattern": "(?=.*EcoSeal)(?=.*SilicaFlex)(?=.*graphite)(?=.*plain separator)"
+      "answer_pattern": "(?=.*EcoSeal)(?=.*SilicaFlex)(?=.*(?:graphite|石墨))(?=.*(?:plain separator|普通隔膜))"
     },
     "H04": {
       "split": "holdout",
       "required_claims": [
-        {"pattern": "(?=.*gravel)(?=.*42\\s*%)", "positions": [["W3", 1]]},
-        {"pattern": "(?=.*(?:root|reed))(?=.*63\\s*%)", "positions": [["W1", 1]]},
-        {"pattern": "(?=.*biochar)(?=.*76\\s*%)", "positions": [["W2", 1]]}
+        {"pattern": "(?=.*(?:gravel|碎石))(?=.*42\\s*%)", "positions": [["W3", 1]]},
+        {"pattern": "(?=.*(?:root|reed|芦苇|根))(?=.*63\\s*%)", "positions": [["W1", 1]]},
+        {"pattern": "(?=.*(?:biochar|生物炭))(?=.*76\\s*%)", "positions": [["W2", 1]]}
       ],
       "units": ["42\\s*%", "63\\s*%", "76\\s*%"],
       "answer_pattern": "(?=.*42\\s*%)(?=.*63\\s*%)(?=.*76\\s*%)"
@@ -74,9 +79,9 @@
     },
     "H06": {
       "split": "holdout",
-      "required_claims": [{"pattern": "(?=.*biochar)(?=.*76\\s*%)(?=.*(?:removal|去除率))", "positions": [["W2", 1, 2]]}],
+      "required_claims": [{"pattern": "(?=.*(?:biochar|生物炭))(?=.*76\\s*%)(?=.*(?:removal|去除率))", "positions": [["W2", 1, 2]]}],
       "units": ["76\\s*%"],
-      "answer_pattern": "(?=.*biochar)(?=.*76\\s*%)(?=.*(?:removal|去除率))"
+      "answer_pattern": "(?=.*(?:biochar|生物炭))(?=.*76\\s*%)(?=.*(?:removal|去除率))"
     },
     "H07": {
       "split": "holdout",
@@ -84,7 +89,7 @@
         {"pattern": "(?=.*QX-14(?:\\s|[^R\\w]|$))(?=.*(?:0\\.020|20\\s*Pa))", "positions": [["P1", 1]]},
         {"pattern": "(?=.*QX-14R)(?=.*(?:0\\.018|18\\s*Pa))", "positions": [["P3", 1]]}
       ],
-      "units": ["0\\.020\\s*kPa", "20\\s*Pa", "0\\.018\\s*kPa", "18\\s*Pa"],
+      "unit_groups": [["0\\.020\\s*kPa", "20\\s*Pa"], ["0\\.018\\s*kPa", "18\\s*Pa"]],
       "answer_pattern": "(?=.*QX-14)(?=.*QX-14R)(?=.*(?:0\\.020|20\\s*Pa))(?=.*(?:0\\.018|18\\s*Pa))"
     },
     "H08": {
@@ -107,10 +112,10 @@
     "H10": {
       "split": "holdout",
       "required_claims": [
-        {"pattern": "(?=.*ALTO)(?=.*4\\s*mg)(?=.*12\\s*hours?)(?=.*2\\s*(?:of|/|\\/)\\s*20)(?=.*10\\s*%)", "positions": [["C2", 1, 2]]},
-        {"pattern": "(?=.*BRIO)(?=.*6\\s*mg)(?=.*24\\s*hours?)(?=.*3\\s*(?:of|/|\\/)\\s*24)(?=.*12\\.5\\s*%)", "positions": [["C1", 1, 2]]}
+        {"pattern": "(?=.*ALTO)(?=.*20.{0,8}35)(?=.*4\\s*(?:mg|毫克))(?=.*12\\s*(?:hours?|小时))(?=.*2\\s*(?:of|/|\\/)\\s*20)(?=.*10\\s*%)", "positions": [["C2", 1, 2]]},
+        {"pattern": "(?=.*BRIO)(?=.*36.{0,8}55)(?=.*6\\s*(?:mg|毫克))(?=.*24\\s*(?:hours?|小时))(?=.*3\\s*(?:of|/|\\/)\\s*24)(?=.*12\\.5\\s*%)", "positions": [["C1", 1, 2]]}
       ],
-      "units": ["4\\s*mg", "6\\s*mg", "12\\s*hours?", "24\\s*hours?", "10\\s*%", "12\\.5\\s*%"],
+      "unit_groups": [["4\\s*(?:mg|毫克)"], ["6\\s*(?:mg|毫克)"], ["12\\s*(?:hours?|小时)"], ["24\\s*(?:hours?|小时)"], ["10\\s*%"], ["12\\.5\\s*%"]],
       "answer_pattern": "(?=.*ALTO)(?=.*BRIO)(?=.*4\\s*mg)(?=.*6\\s*mg)"
     },
     "H11": {
@@ -122,26 +127,44 @@
     "H12": {
       "split": "holdout",
       "required_claims": [
-        {"pattern": "(?=.*ALTO)(?=.*20.{0,8}35)(?=.*12\\s*hours?)", "positions": [["C2", 1]]},
-        {"pattern": "(?=.*BRIO)(?=.*36.{0,8}55)(?=.*24\\s*hours?)", "positions": [["C1", 1]]},
+        {"pattern": "(?=.*ALTO)(?=.*20.{0,8}35)(?=.*12\\s*(?:hours?|小时))", "positions": [["C2", 1]]},
+        {"pattern": "(?=.*BRIO)(?=.*36.{0,8}55)(?=.*24\\s*(?:hours?|小时))", "positions": [["C1", 1]]},
         {"pattern": "(?=.*(?:differ|different|不同))(?=.*(?:must not be pooled|不能合并|不应合并))", "positions": [["C3", 1]]}
       ],
-      "units": ["12\\s*hours?", "24\\s*hours?"],
+      "unit_groups": [["12\\s*(?:hours?|小时)"], ["24\\s*(?:hours?|小时)"]],
       "answer_pattern": "(?=.*ALTO)(?=.*BRIO)(?=.*(?:different|不同))"
     },
     "D01": {
       "split": "dev",
-      "required_claims": [{"pattern": "(?=.*North Loop)(?=.*2\\.40\\s*credits?)(?=.*20\\s*minutes?)", "positions": [["T1", 1, 2]]}],
-      "units": ["2\\.40\\s*credits?", "20\\s*minutes?"],
-      "answer_pattern": "(?=.*North Loop)(?=.*2\\.40)(?=.*20)"
+      "required_claims": [{"pattern": "(?=.*North Loop)(?=.*(?:June|六月))(?=.*(?:weekdays?|工作日))(?=.*(?:adult|成人))(?=.*(?:one-way|单程))(?=.*2\\.40\\s*(?:credits?|积分))(?=.*20\\s*(?:minutes?|分钟))", "positions": [["T1", 1, 2]]}],
+      "unit_groups": [["2\\.40\\s*(?:credits?|积分)"], ["20\\s*(?:minutes?|分钟)"]],
+      "answer_pattern": "(?=.*North Loop)(?=.*2\\.40)(?=.*20)",
+      "forbidden_answer_patterns": ["East Quay", "3\\.10\\s*(?:credits?|积分)"]
     },
     "D02": {
       "split": "dev",
-      "required_claims": [{"pattern": "(?=.*East Quay)(?=.*05:30)(?=.*23:30)(?=.*15\\s*minutes?)", "positions": [["T2", 1, 2]]}],
-      "units": ["15\\s*minutes?"],
-      "answer_pattern": "(?=.*East Quay)(?=.*05:30)(?=.*23:30)(?=.*15)"
+      "required_claims": [{"pattern": "(?=.*East Quay)(?=.*(?:June|六月))(?=.*(?:weekdays?|工作日))(?=.*05:30)(?=.*23:30)(?=.*15\\s*(?:minutes?|分钟))", "positions": [["T2", 2]]}],
+      "unit_groups": [["15\\s*(?:minutes?|分钟)"]],
+      "answer_pattern": "(?=.*East Quay)(?=.*05:30)(?=.*23:30)(?=.*15)",
+      "forbidden_answer_patterns": ["North Loop", "2\\.40\\s*(?:credits?|积分)"]
     }
   },
+  "scorer_revision_log": [
+    {
+      "revision": 2,
+      "scope": "development scorer only",
+      "reason": "D01 requires both fare and schedule pages; D02 schedule facts occur on page 2 only. Accept equivalent Chinese units and reject the named visible-document distractor.",
+      "holdout_material_changed": false,
+      "model_calls": 0
+    },
+    {
+      "revision": 3,
+      "scope": "locked holdout rubric compatibility only",
+      "reason": "Accept semantically equivalent Chinese phrasing and units; retain explicit human-review boundaries, require every page in a multi-page position group, and exercise each holdout positive, wrong-page negative, and wrong-value negative offline.",
+      "holdout_material_changed": false,
+      "model_calls": 0
+    }
+  ],
   "duplicate_audit": {
     "scope": "all prior text files under eval/datasets/** other than this new dataset, with Unicode NFKC lowercase whitespace normalization",
     "prior_dataset_exact_full_page_matches": 0,

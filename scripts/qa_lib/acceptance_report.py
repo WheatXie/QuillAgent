@@ -137,21 +137,131 @@ def controls(review: Row, coverage: Row) -> Row:
         g["negative_controls"] for suite in coverage["suites"].values() for g in suite["groups"]
     )
     findings = Counter(r["finding"] for r in records)
+    by_comparison_source: dict[tuple[str, str], Counter[str]] = {}
+    for row in records:
+        key = (row["comparison"], row["source"])
+        by_comparison_source.setdefault(key, Counter())[row["finding"]] += 1
     issues = set(review["issues"])
     if not expected or len(records) != expected:
         issues.add("incomplete_controls")
     if not findings.keys() <= {"satisfied", "detected", "excluded"}:
         issues.add("control_blocked")
+
+    def risk(comparison: str, counts: Counter[str]) -> str:
+        if comparison == "current":
+            return (
+                f"当前对比样本：符合 {counts['satisfied']}，检出 {counts['detected']}，"
+                f"失败 {counts['failed']}，缺返 {counts['missing_result']}，排除 {counts['excluded']}"
+            )
+        if comparison == "alternative":
+            return (
+                f"备选对照：失败 {counts['failed']}，不能归为当前产品失败；"
+                f"符合 {counts['satisfied']}，排除 {counts['excluded']}"
+            )
+        return (
+            f"历史对照：失败 {counts['failed']}、未核 {counts['unverified']}、"
+            f"缺返 {counts['missing_result']}；不代表当前产品表现"
+        )
+
     return {
         "blocked": review["blocked"] or bool(issues),
         "issues": sorted(issues),
         "expected": expected,
         "observed": len(records),
         "findings": dict(findings),
+        "denominator": {
+            "expected": expected,
+            "observed": len(records),
+            "reconciled": expected == len(records),
+        },
+        "comparison_source": [
+            {
+                "comparison": comparison,
+                "source": source,
+                "trials": sum(counts.values()),
+                "findings": dict(sorted(counts.items())),
+                "risk": risk(comparison, counts),
+            }
+            for (comparison, source), counts in sorted(by_comparison_source.items())
+        ],
         "breakdown": [
             dict(zip(fields, key, strict=True)) | {"trials": n} for key, n in counts.items()
         ],
     }
+
+
+def failure_attribution(details: dict[str, Row]) -> Row:
+    """按原始 suite/source/阶段计数待核失败；阶段名是台账标签，不是因果结论。"""
+    counts: dict[tuple[str, str, str, str], Counter[str]] = {}
+    total = 0
+    for suite, detail in details.items():
+        for group in detail.get("groups", []):
+            run = group["ledger"]["run"]
+            source = run["source"]
+            comparison = (
+                "historical"
+                if source == "frozen_replay" or suite == "memory-paired"
+                else "alternative"
+                if (suite.startswith("memory-") and run["variant"] != "memory")
+                or suite == "team-contrast"
+                else "current"
+            )
+            for row in group["ledger"]["rows"]:
+                failure = row.get("failure")
+                if not failure or failure.get("category") != "UNKNOWN_PENDING":
+                    continue
+                stage = failure.get("earliest_stage") or "UNKNOWN"
+                key = (suite, comparison, source, stage)
+                bucket = counts.setdefault(key, Counter())
+                bucket["trials"] += 1
+                for item in failure.get("unknown_items", []):
+                    bucket["unknown_items:" + item] += 1
+                total += 1
+    return {
+        "category": "UNKNOWN_PENDING",
+        "total": total,
+        "stage_is_causal": False,
+        "by_suite_source_stage": [
+            {
+                "suite": suite,
+                "comparison": comparison,
+                "source": source,
+                "earliest_stage": stage,
+                "unknown_items": {
+                    key.removeprefix("unknown_items:"): value
+                    for key, value in sorted(
+                        counts[(suite, comparison, source, stage)].items()
+                    )
+                    if key.startswith("unknown_items:")
+                },
+                "trials": counts[(suite, comparison, source, stage)]["trials"],
+            }
+            for suite, comparison, source, stage in sorted(counts)
+        ],
+    }
+
+
+def _format_diagnostics(run: Row) -> list[str]:
+    lines = [
+        f"负控题次 {run['controls']['findings']} · 分母 {run['controls']['denominator']} · {run['controls']['issues']}",
+        "逐组分母依次为独立题、题次、有效题次。冻结复算仅作历史核验。",
+    ]
+    for bucket in run["controls"]["comparison_source"]:
+        lines.append(
+            f"  负控 {bucket['comparison']}/{bucket['source']} {bucket['trials']} "
+            f"{bucket['findings']} · {bucket['risk']}"
+        )
+    attribution = run.get("failure_attribution", {})
+    if attribution:
+        lines.append(
+            f"未归因 UNKNOWN_PENDING {attribution['total']} 条；earliest_stage 为台账标签，不代表因果"
+        )
+        for bucket in attribution["by_suite_source_stage"]:
+            lines.append(
+                f"  {bucket['suite']}/{bucket['source']} 阶段 {bucket['earliest_stage']} "
+                f"{bucket['trials']}，其余未知 {bucket['unknown_items']}"
+            )
+    return lines
 
 
 def _format_run(run: Row) -> list[str]:
@@ -161,13 +271,10 @@ def _format_run(run: Row) -> list[str]:
     ]
     if "suites" not in run:
         return lines
-    lines.extend(
-        [
-            f"归档严格对比 {run['archive_status']} · research-goal 合成候选通过 {run['candidate']['candidate_passed']}",
-            f"负控题次 {run['controls']['findings']} · {run['controls']['issues']}",
-            "逐组分母依次为独立题、题次、有效题次。冻结复算仅作历史核验。",
-        ]
+    lines.append(
+        f"归档严格对比 {run['archive_status']} · research-goal 合成候选通过 {run['candidate']['candidate_passed']}"
     )
+    lines.extend(_format_diagnostics(run))
     for name, suite in run["suites"].items():
         cases = (run["badcases"] or {}).get(name, [])
         lines.append(
