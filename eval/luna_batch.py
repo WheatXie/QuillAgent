@@ -288,7 +288,9 @@ def run_one(
             clean_result["trace"] = (
                 clean_trace(answer.get("trace")) if isinstance(answer, dict) else []
             )
-            if clean_result.get("status") not in ("complete", "partial"):
+            if clean_result.get("status") != "complete" or not (
+                isinstance(clean_result.get("answer"), str) and clean_result["answer"].strip()
+            ):
                 failure = "invalid_response"
             _safe_json(clean_result)
         except BaseException as exc:  # noqa: BLE001 - persist a halt record on interruption

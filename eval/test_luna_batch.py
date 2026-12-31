@@ -154,6 +154,38 @@ def test_jmlr_pdf_manifest_comes_from_pinned_dataset(tmp_path: Path, monkeypatch
     docs = luna_papers._documents("jmlr", luna_batch.ROOT, tmp_path)
     assert [Path(path).name for path in opened] == [item["file"] for item in specs]
     assert [doc["id"] for doc in docs] == [item["key"] for item in specs]
+    assert [doc["name"] for doc in docs] == [
+        item["title"].replace("/", "-") + ".pdf" for item in specs
+    ]
+
+
+def test_astro_arm_and_step_cap_survive_runner_contract(tmp_path: Path, monkeypatch):
+    """Keep the string arm and numeric cap in the returned trial metadata."""
+
+    class FakeEmbed:
+        hit = miss = query = 0
+
+        def __call__(self, _texts, _prefix):
+            return []
+
+    async def fake_trial(_docs, _question, _adapter, _model, **_kwargs: object):
+        return {"status": "complete", "answer": "fixture answer", "refs": [], "trace": []}
+
+    monkeypatch.setattr(
+        luna_papers, "_documents", lambda *_args: [{"id": "P1", "pages": ["fixture"]}]
+    )
+    monkeypatch.setattr(luna_papers, "FrozenPassages", lambda *_args: FakeEmbed())
+    monkeypatch.setitem(sys.modules, "eval.trial_graph", SimpleNamespace(run_trial=fake_trial))
+    result = asyncio.run(
+        luna_papers.run_paper_trial(
+            "astro", "astro-D01-30", luna_batch.ROOT, tmp_path, tmp_path, None
+        )
+    )
+    assert result["arm"] == "30"
+    assert result["meta"]["step_cap"] == 30
+    luna_batch.run_one("astro-L01-30", tmp_path / "persisted", FakeRunner(result, good_call()))
+    saved = json.loads((tmp_path / "persisted/astro-L01-30.json").read_text())["result"]
+    assert saved["arm"] == "30" and saved["meta"]["step_cap"] == 30
 
 
 def test_run_one_persists_redacted_result_and_unknown_fee(tmp_path: Path):
@@ -168,6 +200,21 @@ def test_run_one_persists_redacted_result_and_unknown_fee(tmp_path: Path):
     assert "private error payload" not in (tmp_path / "state.jsonl").read_text()
     with pytest.raises(FileExistsError, match="task_exists"):
         luna_batch.run_one("H01-s1", tmp_path, runner, clock=lambda: 162.0)
+
+
+def test_empty_and_partial_answers_halt(tmp_path: Path):
+    """Treat missing final text and partial trials as incomplete attempts."""
+    for label, result in (
+        ("empty", {"status": "complete", "answer": "  "}),
+        ("partial", {"status": "partial", "answer": "unfinished"}),
+    ):
+        output = tmp_path / label
+        assert (
+            luna_batch.run_one("H01-s1", output, FakeRunner(result=result, records=good_call()))[
+                "halt"
+            ]
+            is True
+        )
 
 
 def test_cooldown_and_halted_ledger_block_next_task(tmp_path: Path):

@@ -73,7 +73,7 @@ def _documents(suite: str, root: Path, assets: Path) -> list[dict[str, Any]]:
                 item["sha256"],
                 item["key"],
                 item["pages"],
-                item["file"],
+                item["title"].replace("/", "-") + ".pdf",
             )
             for item in specs
         ]
@@ -150,12 +150,15 @@ async def run_paper_trial(  # noqa: PLR0917
     )
     if repeat is not None:
         result["repeat"] = int(repeat)
+    else:
+        result["arm"] = str(cap)
     result["meta"] = {
         "pages": sum(len(doc["pages"]) for doc in docs),
         "documents": len(docs),
         "vectors_cached": embed.hit,
         "vectors_encoded": embed.miss,
         "query_vectors": embed.query,
+        "step_cap": cap,
         "wall_ms": round((time.monotonic() - begin) * 1000),
     }
     return result
