@@ -65,14 +65,15 @@ def _documents(suite: str, root: Path, assets: Path) -> list[dict[str, Any]]:
 
     if suite == "jmlr":
         library = assets / "jmlr31"
-        specs = json.loads((library / "sources.json").read_text())
+        data = json.loads((root / "eval/datasets/jmlr-cross.v1.json").read_text())
+        specs = data["sources"]
         pairs = [
             (
-                library / f"{item['key']}.pdf",
+                library / item["file"],
                 item["sha256"],
                 item["key"],
                 item["pages"],
-                item["title"].replace("/", "-") + ".pdf",
+                item["file"],
             )
             for item in specs
         ]
@@ -94,7 +95,12 @@ def _documents(suite: str, root: Path, assets: Path) -> list[dict[str, Any]]:
         if _sha(path) != expected:
             raise ValueError("paper_hash_mismatch")
         with pymupdf.open(path) as pdf:
-            texts = [" ".join(page.get_text("text", sort=True).split()) for page in pdf]
+            texts = []
+            for page in pdf:
+                raw_text = page.get_text("text", sort=True)
+                if not isinstance(raw_text, str):
+                    raise ValueError("paper_extraction_type_mismatch")
+                texts.append(" ".join(raw_text.split()))
         if len(texts) != pages or any(not text for text in texts):
             raise ValueError("paper_extraction_mismatch")
         docs.append({"id": ident, "name": name or path.name, "pages": texts})
@@ -114,7 +120,7 @@ async def run_paper_trial(  # noqa: PLR0917
         docs = _documents("jmlr", root, assets)
         cap = 30
     else:
-        match = re.fullmatch(r"astro-(L\d{2})-(6|12|30)", task_id)
+        match = re.fullmatch(r"astro-([LD]\d{2})-(6|12|30)", task_id)
         if not match:
             raise ValueError("invalid_task_id")
         ident, cap = match.group(1), int(match.group(2))
@@ -122,11 +128,14 @@ async def run_paper_trial(  # noqa: PLR0917
         task = next(item for item in dataset["questions"] if item["id"] == ident)
         docs = _documents("astro", root, assets)
         repeat = None
+    question = task.get("question")
+    if not isinstance(question, str):
+        raise ValueError("registered_question_invalid")
     begin = time.monotonic()
     embed = FrozenPassages(root, assets, output)
     result = await run_trial(
         docs,
-        task["question"],
+        question,
         adapter,
         assets / "rag-assets/e5",
         work_dir=output,
@@ -134,7 +143,9 @@ async def run_paper_trial(  # noqa: PLR0917
         embed_fn=embed,
     )
     result.pop("blind", None)
-    result.pop("refs", None)
+    from eval.luna_batch import clean_refs  # noqa: PLC0415
+
+    result["refs"] = clean_refs(result.get("refs"))
     result.update(
         task=ident,
         split="fresh_public_paper" if suite == "jmlr" else "seen_development",

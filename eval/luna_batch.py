@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-TASK_RE = re.compile(r"(?:H\d{2}-s[123]|JQ\d{2}-s[123]|astro-L\d{2}-(?:6|12|30))\Z")
+TASK_RE = re.compile(r"(?:H\d{2}-s[123]|JQ\d{2}-s[123]|astro-[LD]\d{2}-(?:6|12|30))\Z")
 MAX_SECONDS = 540
 COOLDOWN_SECONDS = 61
 
@@ -31,34 +32,29 @@ def utc_now() -> str:
 
 
 def suites(root: Path = ROOT) -> dict[str, list[str]]:
-    """Return registered H, JMLR and astronomy task IDs without question text."""
-    holdout = json.loads((root / "eval/registrations/luna-holdout.v1.json").read_text())
-    jmlr = json.loads((root / "eval/datasets/jmlr-cross.v1.json").read_text())
-    jmlr_reg = json.loads((root / "eval/registrations/jmlr-cross.v1.json").read_text())
-    astro = json.loads((root / "eval/datasets/agent-search-long.v1.json").read_text())
-    astro_reg = json.loads((root / "eval/registrations/agent-search-long.v1.json").read_text())
-    registered_j = {item["id"] for item in jmlr_reg["questions"]}
-    registered_a = {item["id"] for item in astro_reg["gold"]}
-    return {
-        "H": [
-            f"{item}-s{repeat}"
-            for item in holdout["tasks"]
-            if item.startswith("H")
-            for repeat in (1, 2, 3)
-        ],
-        "JMLR": [
-            f"{item['id']}-s{repeat}"
-            for item in jmlr["questions"]
-            if item["id"] in registered_j
-            for repeat in (1, 2, 3)
-        ],
-        "astro": [
-            f"astro-{item['id']}-{cap}"
-            for item in astro["questions"]
-            if item["id"] in registered_a and item["id"].startswith("L")
-            for cap in (6, 12, 30)
-        ],
-    }
+    """Return the fixed registered order after verifying its pinned inputs."""
+    registration_path = root / "eval/registrations/luna-batch.v1.json"
+    batch = json.loads(registration_path.read_text(encoding="utf-8"))
+    for relative, expected in batch["pinned"].items():
+        if _sha(root / relative) != expected:
+            raise ValueError("pinned_input_mismatch")
+    if _sha(root / "eval/luna_responses.py") != batch["original_adapter_sha256"]:
+        raise ValueError("adapter_mismatch")
+    orders = batch["registered_order"]
+    if set(orders) != {"H", "JMLR", "astro"} or any(
+        not isinstance(ids, list)
+        or not ids
+        or len(ids) != len(set(ids))
+        or any(not TASK_RE.fullmatch(item) for item in ids)
+        for ids in orders.values()
+    ):
+        raise ValueError("invalid_registration_order")
+    return orders
+
+
+def _sha(path: Path) -> str:
+    """Hash a registered input file."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def plan(root: Path = ROOT) -> dict[str, Any]:
@@ -67,6 +63,7 @@ def plan(root: Path = ROOT) -> dict[str, Any]:
     return {
         "mode": "offline_plan",
         "task_counts": {name: len(ids) for name, ids in groups.items()},
+        "task_order": groups,
         "live_requests": 0,
     }
 
@@ -80,10 +77,34 @@ def _safe_json(value: object) -> str:
     return text + "\n"
 
 
-def _usage(records: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, int | None]]:
+def clean_refs(refs: object) -> list[dict[str, Any]]:
+    """Retain scorer locator fields while dropping snippets and source names."""
+    if not isinstance(refs, list):
+        return []
+    keys = {
+        "kind",
+        "evidence_ids",
+        "file_id",
+        "page",
+        "parse_revision",
+        "block_id",
+        "locatable",
+        "line_start",
+        "line_end",
+    }
+    return [
+        {key: value for key, value in ref.items() if key in keys}
+        for ref in refs
+        if isinstance(ref, dict)
+    ]
+
+
+def _usage(
+    records: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int | None]]:
     calls = []
-    totals = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
-    seen: set[str] = set()
+    sums = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    complete = {key: bool(records) for key in sums}
     for row in records:
         item = {
             key: row[key]
@@ -104,15 +125,18 @@ def _usage(records: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[st
         usage = row.get("usage")
         clean_usage = {
             key: usage[key]
-            for key in totals
+            for key in sums
             if isinstance(usage, dict) and type(usage.get(key)) is int
         }
-        for key, amount in clean_usage.items():
-            totals[key] += amount
-            seen.add(key)
+        for key in sums:
+            amount = clean_usage.get(key)
+            if type(amount) is int:
+                sums[key] += amount
+            else:
+                complete[key] = False
         item["usage"] = clean_usage or None
         calls.append(item)
-    return calls, {key: value if key in seen else None for key, value in totals.items()}
+    return calls, {key: sums[key] if complete[key] else None for key in sums}
 
 
 def run_one(
@@ -120,11 +144,14 @@ def run_one(
     output_dir: Path,
     runner: Callable[[str], Any],
     *,
+    root: Path = ROOT,
     clock: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
     """Run exactly one injected task under an output-directory lock and ledger."""
-    if not TASK_RE.fullmatch(task_id):
-        raise ValueError("invalid_task_id")
+    groups = suites(root)
+    suite = next((name for name, ids in groups.items() if task_id in ids), None)
+    if suite is None:
+        raise ValueError("unregistered_task_id")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     lock_path, state_path = output_dir / ".lock", output_dir / "state.jsonl"
@@ -144,13 +171,43 @@ def run_one(
         result_path = output_dir / f"{task_id}.json"
         if result_path.exists() or any(row.get("task") == task_id for row in rows):
             raise FileExistsError("task_exists")
+        used_suites = {
+            row.get("suite")
+            or next((name for name, ids in groups.items() if row.get("task") in ids), None)
+            for row in rows
+        }
+        prior_suite = next(
+            (name for name, ids in groups.items() if prior and prior.get("task") in ids), None
+        )
+        if prior is None:
+            expected = groups[suite][0]
+        elif prior_suite == suite:
+            previous_index = groups[suite].index(prior["task"])
+            if previous_index + 1 == len(groups[suite]):
+                raise RuntimeError("suite_complete")
+            expected = groups[suite][previous_index + 1]
+        else:
+            if suite in used_suites or prior_suite is None:
+                raise RuntimeError("suite_mismatch")
+            previous_index = groups[prior_suite].index(prior["task"])
+            order = list(groups)
+            next_suite = (
+                order[order.index(prior_suite) + 1]
+                if order.index(prior_suite) + 1 < len(order)
+                else None
+            )
+            if previous_index + 1 != len(groups[prior_suite]) or suite != next_suite:
+                raise RuntimeError("suite_mismatch")
+            expected = groups[suite][0]
+        if task_id != expected:
+            raise RuntimeError("out_of_order_task")
 
         def event(state: str, **fields: Any) -> None:
             row = {"task": task_id, "at": utc_now(), "state": state, **fields}
             with state_path.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
 
-        event("running")
+        event("running", suite=suite)
         started_at = utc_now()
         start = time.monotonic()
         calls: list[dict[str, Any]] = []
@@ -161,7 +218,7 @@ def run_one(
             records = getattr(getattr(runner, "adapter", None), "records", [])
             calls, usage = _usage(records)
             # Keep the task result contract while omitting hidden maps and raw tool content.
-            clean_result = (
+            clean_result: dict[str, Any] = (
                 {
                     key: value
                     for key, value in answer.items()
@@ -173,7 +230,6 @@ def run_one(
                         "insufficient",
                         "steps",
                         "trace",
-                        "refs",
                         "task",
                         "split",
                         "repeat",
@@ -184,7 +240,9 @@ def run_one(
                 if isinstance(answer, dict)
                 else {"status": "invalid_result"}
             )
-            clean_result.pop("refs", None)
+            clean_result["refs"] = (
+                clean_refs(answer.get("refs")) if isinstance(answer, dict) else []
+            )
             if clean_result.get("status") not in ("complete", "partial"):
                 failure = "invalid_response"
             _safe_json(clean_result)
@@ -213,9 +271,18 @@ def run_one(
         serialized = _safe_json(record)
         with result_path.open("x", encoding="utf-8") as stream:
             stream.write(serialized)
-        next_allowed = clock() + COOLDOWN_SECONDS
+        retry_wait = max(
+            [COOLDOWN_SECONDS]
+            + [
+                int(call["retry_after"]) + 1
+                for call in calls
+                if str(call.get("retry_after", "")).isdigit()
+            ]
+        )
+        next_allowed = clock() + retry_wait
         event(
             "halted" if halt else "closed",
+            suite=suite,
             next_allowed=next_allowed,
             duration_ms=duration,
             calls=len(calls),
@@ -246,10 +313,11 @@ def _default_runner(
             result = await run_trial(
                 documents, task["question"], adapter, assets / "rag-assets/e5", work_dir=output_dir
             )
-            return {key: value for key, value in result.items() if key != "blind"} | {
+            return {key: value for key, value in result.items() if key not in ("blind", "refs")} | {
                 "task": ident,
                 "split": registration["tasks"][ident]["split"],
                 "repeat": int(repeat),
+                "refs": clean_refs(result.get("refs")),
             }
         if task_id.startswith("JQ"):
             from eval.luna_papers import run_paper_trial  # noqa: PLC0415
@@ -298,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
         print(_safe_json({"status": "halted", "reason": type(exc).__name__}))
         return 2
     print(_safe_json(result))
-    return 0
+    return 2 if result.get("halt") else 0
 
 
 if __name__ == "__main__":
