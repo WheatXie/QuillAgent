@@ -68,6 +68,7 @@ async def run_cell(
         RerankerSettings("", "", "", enabled=False),
     )
     model_failed = False
+    model_error_count = 0
     stage = "e5_load"
 
     async def tracked_model(
@@ -76,11 +77,14 @@ async def run_cell(
         *,
         tools: Sequence[ToolDefinition] | None = None,
     ) -> ToolCompletion:
-        nonlocal model_failed
+        nonlocal model_failed, model_error_count
+        if model_failed:
+            raise RuntimeError("model caller halted after failure")
         try:
             return await model(settings, messages, tools=tools)
         except Exception:
             model_failed = True
+            model_error_count += 1
             raise
 
     try:
@@ -112,6 +116,15 @@ async def run_cell(
                 "status": "failed",
                 "reason": "single_question_contract_violation",
                 "stage": stage,
+                "halt_batch": True,
+            }
+        if model_failed:
+            return {
+                "status": "missing",
+                "reason": "model_call_failed",
+                "stage": "model",
+                "halt_batch": True,
+                "model_errors": model_error_count,
             }
         row = result.questions[0]
         tool_errors = sum(
@@ -127,13 +140,19 @@ async def run_cell(
             if not row.final_answer.strip()
             else "answer"
         )
-        reason = (
-            "tool_failed" if tool_errors else "approval_rejected" if row.approval_rejected else None
-        )
+        if answer_state == "empty":
+            return {
+                "status": "missing",
+                "reason": "model_returned_no_answer",
+                "stage": "final",
+                "halt_batch": True,
+            }
+        reason = "approval_rejected" if row.approval_rejected else None
         return {
             "status": "partial" if reason else "complete",
             "reason": reason,
             "stage": "final",
+            "halt_batch": bool(reason),
             "summary": {
                 "question_id": row.question_id,
                 "outcome": row.outcome,
@@ -159,7 +178,9 @@ async def run_cell(
         }
     except Exception as exc:  # noqa: BLE001 - return a sanitized cell failure status
         return {
-            "status": "failed",
+            "status": "missing" if model_failed else "failed",
             "reason": "model_call_failed" if model_failed else type(exc).__name__,
             "stage": "model" if model_failed else stage,
+            "halt_batch": True,
+            **({"model_errors": model_error_count} if model_failed else {}),
         }

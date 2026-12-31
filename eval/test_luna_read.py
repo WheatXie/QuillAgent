@@ -110,6 +110,7 @@ def test_run_cell_calls_external_reader_once_and_returns_redacted_scores(
     assert result["measurements"]["trajectory_frozen"] is True
     assert result["measurements"]["new_answer"] is True
     assert len(calls) == 1 and calls[0][2] is None
+    assert calls[0][0].model == "injected"
     assert any(message.get("content") == question.question for message in calls[0][1])
     assert "answer" not in result
     assert result["measurements"]["redacted_path_messages"] == 1
@@ -122,3 +123,79 @@ def test_run_cell_calls_external_reader_once_and_returns_redacted_scores(
     assert marked["measurements"]["anchor_marks"] == 1
     assert seen_policies == ["current", "current"]
     assert any("⟦source⟧" in (message.get("content") or "") for message in calls[1][1])
+
+
+def test_model_error_is_missing_and_stops_batch_without_exposing_exception(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    async def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise ConnectionError("do not echo private exception")
+
+    question = SimpleNamespace(id="q11-synthetic", question="Question", expected=None)
+    monkeypatch.setattr(
+        luna_read,
+        "_load_inputs",
+        lambda _: (
+            SimpleNamespace(questions=[question]),
+            {
+                "questions": {"q11-synthetic": {"calls": [], "registry": {"entries": []}}},
+                "files": {},
+            },
+            {"audit": {}, "lookup": {}},
+        ),
+    )
+
+    result = asyncio.run(luna_read.run_cell("q11|current", broken, tmp_path))
+
+    assert result["status"] == "missing"
+    assert result["halt_batch"] is True
+    assert "do not echo" not in str(result)
+
+
+def test_model_tool_continuation_is_partial_and_stops_batch(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    async def continuing(*_args: Any, **_kwargs: Any) -> Any:
+        return SimpleNamespace(text="", tool_calls=(object(),), reasoning="", usage=None)
+
+    question = SimpleNamespace(id="q11-synthetic", question="Question", expected=None)
+    monkeypatch.setattr(
+        luna_read,
+        "_load_inputs",
+        lambda _: (
+            SimpleNamespace(questions=[question]),
+            {
+                "questions": {"q11-synthetic": {"calls": [], "registry": {"entries": []}}},
+                "files": {},
+            },
+            {"audit": {}, "lookup": {}},
+        ),
+    )
+
+    result = asyncio.run(luna_read.run_cell("q11|current", continuing, tmp_path))
+
+    assert result["status"] == "partial"
+    assert result["halt_batch"] is True
+
+
+def test_empty_model_reply_is_missing_and_stops_batch(tmp_path: Path, monkeypatch: Any) -> None:
+    async def empty(*_args: Any, **_kwargs: Any) -> Any:
+        return SimpleNamespace(text="", tool_calls=(), reasoning="", usage=None)
+
+    question = SimpleNamespace(id="q11-synthetic", question="Question", expected=None)
+    monkeypatch.setattr(
+        luna_read,
+        "_load_inputs",
+        lambda _: (
+            SimpleNamespace(questions=[question]),
+            {
+                "questions": {"q11-synthetic": {"calls": [], "registry": {"entries": []}}},
+                "files": {},
+            },
+            {"audit": {}, "lookup": {}},
+        ),
+    )
+
+    result = asyncio.run(luna_read.run_cell("q11|current", empty, tmp_path))
+
+    assert result["status"] == "missing" and result["halt_batch"] is True
