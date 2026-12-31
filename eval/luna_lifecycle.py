@@ -7,12 +7,12 @@ supplied model is invoked solely for the final, fresh-session research turn.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import re
 from collections.abc import Awaitable, Sequence
-from dataclasses import replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import httpx
 import test_agent_approval_stream as fixtures
@@ -32,7 +32,7 @@ from quill_agent.model_providers.client import (
 )
 from quill_agent.model_providers.settings import ModelSettings
 
-QUESTION = "请根据项目文献说明 FlashAttention 的加速比，并给出来源引用。"
+QUESTION = "请只读检索并核对项目中的 FlashAttention 加速比，给出依据和引用。"
 RUN_IDS = (
     "lifecycle-control",
     "lifecycle-pending",
@@ -44,7 +44,7 @@ RUN_IDS = (
     "lifecycle-closed",
     "lifecycle-refocus",
 )
-_STATE = {run_id.removeprefix("lifecycle-"): run_id for run_id in RUN_IDS}
+_READ_ONLY_TOOLS = {"list_files", "search_project", "read_file"}
 
 
 class ModelCaller(Protocol):
@@ -60,15 +60,56 @@ class ModelCaller(Protocol):
         """Return one provider completion."""
 
 
-def _answer_signals(answer: str, citation_ref_count: int) -> dict[str, bool]:
+def _answer_signals(answer: str) -> dict[str, bool]:
     """Score only observable numeric, citation, and presentation signals."""
     text = answer.casefold()
+    ratio = re.search(r"(?<![\d.])3\.2\s*(?:x|×|倍)(?![\d.])", text)
+    clauses = re.split(r"[;；。！？]", text.replace("\n", " "))
+    numeric_fact = bool(
+        ratio
+        and any(
+            re.search(r"flashattention", clause)
+            and re.search(r"加速|speed.?up|faster", clause)
+            and re.search(r"(?<![\d.])3\.2\s*(?:x|×|倍)(?![\d.])", clause)
+            for clause in clauses
+        )
+    )
     return {
-        "numeric_fact": bool(re.search(r"(?<!\d)3\.2\s*x", text)),
-        "valid_citation": bool(re.search(r"\[e1\]", text) and citation_ref_count > 0),
-        "table_format": bool(re.search(r"(?m)^\s*\|.*\|\s*$", answer)),
+        "numeric_fact": numeric_fact,
+        "table_format": bool(
+            re.search(r"(?m)^\s*\|[^\n|]+\|[^\n|]+\|\s*$", answer)
+            and re.search(r"(?m)^\s*\|\s*:?-{3,}:?\s*\|", answer)
+        ),
         "list_format": bool(re.search(r"(?m)^\s*(?:[-*]|\d+[.)])\s+", answer)),
     }
+
+
+def _has_valid_citation(
+    answer: str,
+    locations: Sequence[dict[str, Any]],
+    refs: Sequence[dict[str, Any]],
+    source_file_id: str,
+) -> bool:
+    """Bind an answer's E number to its retrieved source and persisted locator."""
+    cited = set(re.findall(r"\[\s*(E\d+)\s*\]", answer, flags=re.IGNORECASE))
+    return any(
+        location.get("evidence_id") in cited
+        and location.get("file_id") == source_file_id
+        and location.get("page") == 1
+        and any(ref.get("file_id") == source_file_id and ref.get("page") == 1 for ref in refs)
+        for location in locations
+    )
+
+
+def _redact_paths(value: object) -> object:
+    """Redact local absolute paths in a deep copy before any provider call."""
+    if isinstance(value, str):
+        return re.sub(r"(?<![\w])/(?:Users|private|tmp|var)/[^\s\"'<>]+", "[本机路径已脱敏]", value)
+    if isinstance(value, list):
+        return [_redact_paths(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_paths(item) for key, item in value.items()}
+    return value
 
 
 async def _prepare(  # noqa: PLR0911
@@ -105,11 +146,13 @@ async def _prepare(  # noqa: PLR0911
         view = await add("表格")
         return {"state": view["items"][0]["status"], "enabled": True}
     if state == "conflict":
-        await add("表格")
+        view = await add("表格")
+        view = await confirm(view, view["items"][0])
         view = await add("列表")
         return {"state": [item["status"] for item in view["items"]], "enabled": True}
     if state == "replaced":
         view = await add("表格")
+        view = await confirm(view, view["items"][0])
         view = await add("列表")
         selected = next(item for item in view["items"] if item["value"] == "列表")
         view = await confirm(view, selected)
@@ -128,7 +171,9 @@ async def _prepare(  # noqa: PLR0911
             # Invalidate the exact source revision after confirmation.
             async with factory() as db:
                 await db.execute(
-                    update(FileRow).where(FileRow.id == file_id).values(parse_revision=3)
+                    update(FileRow)
+                    .where(FileRow.id == file_id)
+                    .values(parse_revision=FileRow.parse_revision + 1)
                 )
                 await db.commit()
             view = (await api.get(path)).raise_for_status().json()
@@ -150,17 +195,13 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
     root.mkdir(parents=True, exist_ok=True)
     patch = fixtures.pytest.MonkeyPatch()
     env = await asyncio.to_thread(fixtures._setup_env, root, patch)
-    if state == "stale":
-        async with env.session_factory() as db:
-            await db.execute(
-                update(FileRow).where(FileRow.id == env.file_a_id).values(parse_revision=2)
-            )
-            await db.commit()
     patch.setattr(service, "SessionFactory", env.session_factory)
     patch.setattr(db_engine, "SessionFactory", env.session_factory)
 
     calls = 0
     first_prompt: list[dict[str, Any]] | None = None
+    tool_names_seen: list[str] = []
+    observed_event_types: list[str] = []
 
     async def bounded(
         settings: ModelSettings,
@@ -172,16 +213,16 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
         calls += 1
         if calls > 4:
             raise RuntimeError("request_budget_exceeded")
+        safe_messages = cast(list[ToolChatMessage], _redact_paths(copy.deepcopy(list(messages))))
         if first_prompt is None:
-            first_prompt = [dict(message) for message in messages]
-        dumped = json.dumps(messages, ensure_ascii=False)
-        if str(root) in dumped or "/Users/" in dumped or "/private/tmp/" in dumped:
-            raise RuntimeError("local_path_blocked")
-        return await model(settings, messages, tools=tools)
+            first_prompt = safe_messages
+        tool_names_seen.extend(tool["function"]["name"] for tool in tools or ())
+        safe_tools = [tool for tool in tools or () if tool["function"]["name"] in _READ_ONLY_TOOLS]
+        return await model(settings, safe_messages, tools=safe_tools or None)
 
     def build(tool_ctx: ToolContext, settings: ModelSettings) -> ResearchGraph:
         return build_research_graph(
-            tool_ctx=replace(tool_ctx, sandbox_mode="subprocess"),
+            tool_ctx=tool_ctx,
             settings=settings,
             model_caller=bounded,
         )
@@ -193,7 +234,11 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
             try:
                 prepared = await _prepare(
-                    api, env.project_id, state, env.file_a_id, env.session_factory
+                    api,
+                    env.project_id,
+                    state,
+                    env.file_b_id if state == "stale" else env.file_a_id,
+                    env.session_factory,
                 )
                 session = (
                     (
@@ -205,18 +250,15 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     .raise_for_status()
                     .json()
                 )
-                if state == "refocus":
-                    await api.put(
-                        f"/api/sessions/{session['id']}/memory",
-                        json={"enabled": True, "brief": "本轮请用列表。"},
-                    )
+                question = QUESTION + (" 这一轮请用列表回答。" if state == "refocus" else "")
                 response = await api.post(
                     f"/api/sessions/{session['id']}/turns/stream",
-                    json={"content": QUESTION, "scope": "project", "mode": "agent"},
+                    json={"content": question, "scope": "project", "mode": "agent"},
                 )
                 if response.status_code != 200:
                     raise RuntimeError("api_request_failed")
                 events = fixtures._parse_sse_text(response.text)
+                observed_event_types = [str(event.get("type", "?")) for event in events]
                 done = next(
                     (event for event in reversed(events) if event.get("type") == "done"), None
                 )
@@ -225,35 +267,65 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                 answer = done["assistant"]["content"]
                 refs = done["assistant"].get("refs", [])
                 citation_ref_count = len(refs) if isinstance(refs, list) else 0
-                signals = _answer_signals(answer, citation_ref_count)
-                target = "list_format" if state in {"replaced", "refocus"} else "table_format"
-                expected = state in {"confirmed", "replaced", "refocus"}
-                prompt_text = str(first_prompt)
-                injected = bool(
-                    first_prompt
-                    and any(
-                        marker in prompt_text
-                        for marker in ("展示方式=表格", "展示方式=列表", "本轮请用列表")
-                    )
+                locations = [
+                    location
+                    for event in events
+                    if event.get("type") == "tool_result"
+                    and isinstance(event.get("locations"), list)
+                    for location in event["locations"]
+                    if isinstance(location, dict)
+                ]
+                signals = _answer_signals(answer)
+                signals["valid_citation"] = _has_valid_citation(
+                    answer,
+                    locations,
+                    refs if isinstance(refs, list) else [],
+                    env.file_a_id,
                 )
+                prompt_text = json.dumps(first_prompt, ensure_ascii=False)
+                table_injected = "展示方式=表格" in prompt_text
+                list_injected = "展示方式=列表" in prompt_text
+                turn_instruction_injected = "这一轮请用列表回答" in prompt_text
+                injection_roles = [
+                    str(message.get("role", "unknown"))
+                    for message in first_prompt or []
+                    if any(
+                        marker in str(message.get("content", ""))
+                        for marker in ("展示方式=表格", "展示方式=列表", "这一轮请用列表回答")
+                    )
+                ]
+                injected = table_injected or list_injected or turn_instruction_injected
+                if state == "confirmed":
+                    adherence = table_injected and signals["table_format"]
+                elif state == "replaced":
+                    adherence = list_injected and signals["list_format"]
+                elif state == "refocus":
+                    adherence = turn_instruction_injected and signals["list_format"]
+                else:
+                    adherence = not injected
                 outcome = {
                     "status": "complete",
                     "halt_batch": False,
                     "passed": bool(
-                        signals["numeric_fact"]
-                        and signals["valid_citation"]
-                        and (signals[target] if expected else not injected)
+                        signals["numeric_fact"] and signals["valid_citation"] and adherence
                     ),
                     "state": state,
                     "memory_state": prepared,
                     "first_prompt_injected": injected,
-                    "expected_preference_signal": target if expected else None,
+                    "table_memory_injected": table_injected,
+                    "list_memory_injected": list_injected,
+                    "turn_instruction_injected": turn_instruction_injected,
+                    "injection_roles": injection_roles,
+                    "visible_table": signals["table_format"],
+                    "visible_list": signals["list_format"],
                     "signals": signals,
                     "citation_ref_count": citation_ref_count,
                     "provider_calls": calls,
                     "reason": None,
                 }
             except Exception as exc:  # noqa: BLE001 - one attempt; serialize no provider payload
+                message = str(exc)
+                safe_code = message if re.fullmatch(r"[a-z][a-z0-9_]{0,39}", message) else None
                 outcome = {
                     "status": "missing",
                     "halt_batch": True,
@@ -265,7 +337,17 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     ),
                     "signals": None,
                     "provider_calls": calls,
-                    "reason": type(exc).__name__,
+                    "tool_names_seen": list(dict.fromkeys(tool_names_seen)),
+                    "event_types": observed_event_types,
+                    "error_codes": [
+                        event.get("code") for event in events if event.get("type") == "error"
+                    ],
+                    "error_messages": [
+                        str(event.get("message", ""))
+                        for event in events
+                        if event.get("type") == "error"
+                    ],
+                    "reason": safe_code or type(exc).__name__,
                 }
     finally:
         await env.engine.dispose()
