@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from scripts import study_history as history
+from scripts import study_luna
 
 
 def _node(key: str = "a", **changes: Any) -> dict[str, Any]:
@@ -113,6 +114,47 @@ def test_frozen() -> None:
     proof["result"]["windows"]["query"][0] += 1
     with pytest.raises(ValueError):
         history.verify("h47-convex", proof)
+
+
+def test_luna_projection_is_allowlisted_and_preserves_missing() -> None:
+    """学习评测读数只投影登记字段和来源摘要，缺值不补零。"""
+    spec = {
+        "node": "helium-one",
+        "label": "合成练习观察",
+        "scope": "只描述本次离线练习。",
+        "fields": ("planned", "completed", "passed"),
+        "relations": (("passed", "<=", "completed"), ("completed", "<=", "planned")),
+        "readings": (("完成 / 计划", ("completed", "planned"), "按次计"), ("通过", "passed", "题")),
+        "series": (("通过题数", "passed", "题"),),
+    }
+    report = {
+        "schema": "luna-study.v1",
+        "id": "helium-one",
+        "sources": {"eval": "a" * 64},
+        "values": {"planned": 3, "completed": None, "passed": None},
+    }
+    projected = study_luna.project(spec, report)
+    assert projected == {"sources": {"eval": "a" * 64}, "values": report["values"]}
+    view = study_luna.render(spec, projected)
+    assert view["readings"] == [
+        {"label": "完成 / 计划", "value": "未测", "note": "按次计"},
+        {"label": "通过", "value": "未测", "note": "题"},
+    ]
+    assert view["series"] == []
+    filled = study_luna.render(
+        spec, {"sources": {}, "values": {"planned": 3, "completed": 2, "passed": 1}}
+    )
+    assert filled["readings"][0]["value"] == "2 / 3"
+    assert filled["series"] == [{"label": "通过题数", "value": 1, "unit": "题"}]
+    for bad in (
+        report | {"values": report["values"] | {"extra": 1}},
+        report | {"values": {"planned": True, "completed": 1, "passed": 1}},
+        report | {"values": {"planned": 3, "completed": -1, "passed": 0}},
+        report | {"values": {"planned": 2, "completed": 1, "passed": 2}},
+        report | {"sources": {"../../private": "a" * 64}},
+    ):
+        with pytest.raises(ValueError):
+            study_luna.project(spec, bad)
 
 
 def test_missing_and_tampered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

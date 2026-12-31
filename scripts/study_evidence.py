@@ -8,8 +8,15 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 if __package__:
-    from scripts import study_mechanisms, study_observations, study_projections, study_runtime
+    from scripts import (
+        study_luna,
+        study_mechanisms,
+        study_observations,
+        study_projections,
+        study_runtime,
+    )
 else:
+    import study_luna
     import study_mechanisms
     import study_observations
     import study_projections
@@ -1782,3 +1789,4 @@ OBSERVATIONS = {
 if EXPERIMENTS.keys() & OBSERVATIONS.keys():
     raise ValueError("binding")
 EXPERIMENTS.update(OBSERVATIONS)
+EXPERIMENTS.update(study_luna.experiments(Experiment))
