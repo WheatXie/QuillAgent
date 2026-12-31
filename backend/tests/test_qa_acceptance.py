@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT)]
 from eval.early_stop import _Trace, wire  # noqa: E402
 
 from qa_lib.acceptance import _quality  # noqa: E402
-from qa_lib.acceptance_report import controls  # noqa: E402
+from qa_lib.acceptance_report import controls, failure_attribution  # noqa: E402
 from qa_lib.assessment import load_assessment_matrix  # noqa: E402
 from qa_lib.case_registry import case_index  # noqa: E402
 from qa_lib.cli import main  # noqa: E402
@@ -233,6 +233,112 @@ def test_decision() -> None:
     ]
     metrics["chunking"]["strategy_d_mrr"]["verdict"] = "regressed"
     assert _quality(metrics, evidence, archive, candidate, controls_ok) == ["regressed"]
+
+
+def test_control_diagnostic_keeps_comparison_and_source_separate() -> None:
+    """对照方案、历史来源和当前样本分开计数且核对分母。"""
+    records = [
+        {
+            "suite": "research-goal",
+            "comparison": "current",
+            "source": "synthetic",
+            "grading_source": "local_execution",
+            "purpose": "fault_injection",
+            "defect_type": "missing_citation",
+            "finding": "detected",
+            "evidence": "goal_observation",
+        },
+        {
+            "suite": "memory-paired",
+            "comparison": "historical",
+            "source": "frozen_replay",
+            "grading_source": "local_execution",
+            "purpose": "behavioral_negative",
+            "defect_type": "irrelevant_recall",
+            "finding": "failed",
+            "evidence": "identity_only",
+        },
+    ]
+    plan = {
+        "suites": {
+            "research-goal": {"groups": [{"negative_controls": 1}]},
+            "memory-paired": {"groups": [{"negative_controls": 1}]},
+        }
+    }
+    result = controls({"records": records, "blocked": True, "issues": ["failed"]}, plan)
+    assert result["blocked"]
+    assert result["denominator"] == {"expected": 2, "observed": 2, "reconciled": True}
+    assert result["comparison_source"] == [
+        {
+            "comparison": "current",
+            "source": "synthetic",
+            "trials": 1,
+            "findings": {"detected": 1},
+            "risk": "当前对比样本：符合 0，检出 1，失败 0，缺返 0，排除 0",
+        },
+        {
+            "comparison": "historical",
+            "source": "frozen_replay",
+            "trials": 1,
+            "findings": {"failed": 1},
+            "risk": "历史对照：失败 1、未核 0、缺返 0；不代表当前产品表现",
+        },
+    ]
+
+
+def test_failure_attribution_reports_unknown_by_suite_source_and_stage() -> None:
+    """待核阶段按来源统计，并明确它只是台账标签。"""
+    def group(source: str, task: str, stage: str) -> dict:
+        return {
+            "ledger": {
+                "run": {"source": source, "dataset": "fixture", "variant": "v1"},
+                "rows": [
+                    {
+                        "status": "failed",
+                        "task_id": task,
+                        "failure": {
+                            "category": "UNKNOWN_PENDING",
+                            "earliest_stage": stage,
+                            "unknown_items": ["grading"],
+                        },
+                    }
+                ],
+            }
+        }
+
+    result = failure_attribution(
+        {
+            "fixture-suite": {
+                "groups": [
+                    group("local_execution", "q1", "context"),
+                    group("frozen_replay", "q2", "locator"),
+                ]
+            }
+        }
+    )
+    assert result == {
+        "category": "UNKNOWN_PENDING",
+        "total": 2,
+        "stage_is_causal": False,
+        "by_suite_source_stage": [
+            {
+                "suite": "fixture-suite",
+                "comparison": "current",
+                "source": "local_execution",
+                "earliest_stage": "context",
+                "unknown_items": {"grading": 1},
+                "trials": 1,
+            },
+            {
+                "suite": "fixture-suite",
+                "comparison": "historical",
+                "source": "frozen_replay",
+                "earliest_stage": "locator",
+                "unknown_items": {"grading": 1},
+                "trials": 1,
+            },
+        ],
+    }
 
 
 def test_text(subset: Path, capsys: pytest.CaptureFixture[str]) -> None:

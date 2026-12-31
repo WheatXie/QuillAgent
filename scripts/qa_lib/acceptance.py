@@ -141,6 +141,7 @@ def _review(package: Package, matrix: Row, baseline: Row) -> Row:
             for k in ("scope", "candidate_passed", "run_failures", "quality_failures", "controls")
         },
         "controls": controls,
+        "failure_attribution": report.failure_attribution(details),
         "badcases": index if not trace_issue else None,
     }
 
