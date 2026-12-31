@@ -102,21 +102,38 @@ def test_interrupt_retains_completed_pairs_and_marks_fixed_missing_total(tmp_pat
     assert json.loads(rows[0])["eligible"] is True
 
 
+@pytest.mark.parametrize(
+    ("normal_arm_seconds", "partial_arm_seconds", "expected"),
+    [
+        pytest.param((0.0, 0.0), 0.0100004999999, (10.0005, 0.010001), id="round_up_boundary"),
+        pytest.param((0.0, 0.0), 0.0100015000001, (10.0015, 0.010001), id="round_down_boundary"),
+        pytest.param((0.002, 0.003), 0.005, (7.0, 0.007), id="normal_and_partial_separation"),
+    ],
+)
 def test_mid_arm_interrupt_retains_completed_row_and_partial_arm_wall(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    normal_arm_seconds: tuple[float, float],
+    partial_arm_seconds: float,
+    expected: tuple[float, float],
 ) -> None:
     """A stop inside one arm preserves prior pairs and accounts for partial call time."""
+    work_ms, end_seconds = expected
     actual_run_arm = parent_run._run_arm
+    now = 0.0
     calls = 0
 
     def interrupt_mid_arm(case: object, arm: object) -> dict[str, object]:
-        nonlocal calls
+        nonlocal calls, now
         calls += 1
         if calls == 3:
-            parent_run.time.sleep(0.01)
+            now += partial_arm_seconds
             raise parent_run.RunError("wall_clock_deadline_exceeded")
-        return actual_run_arm(case, arm)
+        result = actual_run_arm(case, arm)
+        now += normal_arm_seconds[calls - 1]
+        return result
 
+    monkeypatch.setattr(parent_run.time, "perf_counter", lambda: now)
     monkeypatch.setattr(parent_run, "_run_arm", interrupt_mid_arm)
     snapshot = _execute(tmp_path)
 
@@ -129,16 +146,12 @@ def test_mid_arm_interrupt_retains_completed_row_and_partial_arm_wall(
         arm_id: snapshot["rows"][0]["arms"][arm_id]["arm_work_elapsed_ms"]
         for arm_id in ("parent_1000", "parent_1800")
     }
+    assert completed_work["parent_1000"] == round(normal_arm_seconds[0] * 1000.0, 6)
+    assert completed_work["parent_1800"] == round(normal_arm_seconds[1] * 1000.0, 6)
+    assert costs["parent_1000"]["total_arm_work_elapsed_ms"] == work_ms
     assert costs["parent_1000"]["total_arm_work_elapsed_ms"] > completed_work["parent_1000"]
     assert costs["parent_1800"]["total_arm_work_elapsed_ms"] == completed_work["parent_1800"]
-    assert costs["parent_1000"]["costs"]["end_to_end_elapsed_seconds"] == round(
-        (
-            costs["parent_1000"]["costs"]["arm_setup_elapsed_ms"]
-            + costs["parent_1000"]["total_arm_work_elapsed_ms"]
-        )
-        / 1000,
-        6,
-    )
+    assert costs["parent_1000"]["costs"]["end_to_end_elapsed_seconds"] == end_seconds
     load_snapshot(tmp_path / "snapshot.json")
 
 

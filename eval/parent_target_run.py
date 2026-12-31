@@ -755,8 +755,10 @@ def execute_dataset(
                 float(arm_cost["chunking_and_adaptation_ms"]), 6
             )
             arm_cost["arm_setup_elapsed_ms"] = round(float(arm_cost["arm_setup_elapsed_ms"]), 6)
+            arm_work_ms = round(arm_work_elapsed_ms[arm_id], 6)
+            arm_work_elapsed_ms[arm_id] = arm_work_ms
             arm_cost["end_to_end_elapsed_seconds"] = round(
-                (arm_cost["arm_setup_elapsed_ms"] + arm_work_elapsed_ms.get(arm_id, 0.0)) / 1000.0,
+                (arm_cost["arm_setup_elapsed_ms"] + arm_work_ms) / 1000.0,
                 6,
             )
         return _safe_snapshot(
