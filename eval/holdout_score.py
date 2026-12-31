@@ -22,7 +22,13 @@ def _load(path: Path) -> dict[str, Any]:
 
 
 def _sentences(answer: str) -> list[str]:
-    # Matrix rows and semicolon-separated entries are independent claims.
+    # Move trailing markers just before punctuation internally so each stays
+    # attached to the sentence it follows, then split adjacent claims.
+    answer = re.sub(
+        r"([。！？!?;；.])\s*((?:\s*\[E[1-9][0-9]{0,5}\])+)",
+        lambda match: match.group(2).strip() + match.group(1),
+        answer,
+    )
     parts = re.split(r"(?<=[。！？!?;；])\s*|(?<=\.)\s+|(?<=\|)\s*|\n+", answer)
     return [part.strip() for part in parts if part.strip()]
 
@@ -122,6 +128,11 @@ def score(task_id: str, answer: str, refs: list[dict], *, insufficient: bool) ->
         answer_pattern = rubric.get("answer_pattern")
         if answer_pattern and re.search(answer_pattern, answer, re.IGNORECASE | re.DOTALL) is None:
             answer_correct = False
+        if any(
+            re.search(pattern, answer, re.IGNORECASE | re.DOTALL)
+            for pattern in rubric.get("forbidden_answer_patterns", [])
+        ):
+            answer_correct = False
         sentences = _sentences(answer)
         cited_ids = {
             marker.upper()
@@ -140,22 +151,29 @@ def score(task_id: str, answer: str, refs: list[dict], *, insufficient: bool) ->
                 answer_correct = False
                 positions_ok = False
                 continue
-            allowed = {(item[0], item[1]) for item in required["positions"]}
+            allowed_groups = [
+                {(item[0], page) for page in item[1:]} for item in required["positions"]
+            ]
             claim_has_citation = False
             for sentence in matched_sentences:
                 markers = _EVIDENCE_MARKER.findall(sentence)
+                supported_positions = set()
                 for marker in markers:
                     for ref in by_id.get(marker.upper(), []):
                         if (
                             ref.get("kind") == "evidence"
                             and ref.get("locatable") is True
-                            and (ref.get("file_id"), ref.get("page")) in allowed
                         ):
-                            claim_has_citation = True
+                            supported_positions.add((ref.get("file_id"), ref.get("page")))
+                if any(group <= supported_positions for group in allowed_groups):
+                    claim_has_citation = True
+                    break
             if not claim_has_citation:
                 positions_ok = False
-        units_ok = all(
-            re.search(pattern, answer, re.IGNORECASE) for pattern in rubric.get("units", [])
+        units_ok = all(re.search(pattern, answer, re.IGNORECASE) for pattern in rubric.get("units", []))
+        units_ok = units_ok and all(
+            any(re.search(pattern, answer, re.IGNORECASE) for pattern in group)
+            for group in rubric.get("unit_groups", [])
         )
         refusal_ok = insufficient is False
         if not integrity:
@@ -173,6 +191,9 @@ def score(task_id: str, answer: str, refs: list[dict], *, insufficient: bool) ->
         reasons.append("required_value_or_unit_missing")
     if not refusal_ok:
         reasons.append("refusal_state_or_refusal_evidence_incorrect")
+    review_reasons = []
+    if want_insufficient and insufficient and not refusal_ok:
+        review_reasons.append("natural_refusal_language_may_need_human_review")
     return {
         "passed": passed,
         "reason": "passed" if passed else ";".join(reasons),
@@ -181,4 +202,10 @@ def score(task_id: str, answer: str, refs: list[dict], *, insufficient: bool) ->
         "numeric_units": units_ok,
         "refusal": refusal_ok,
         "required_claim_count": claim_count,
+        "manual_review": {
+            "status": "not_performed",
+            "score": None,
+            "boundaries": ["unregistered_extra_prose_not_assessed"],
+            "reasons": review_reasons,
+        },
     }
