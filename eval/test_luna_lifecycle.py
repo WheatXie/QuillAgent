@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 import luna_lifecycle
 from quill_agent.model_providers.client import (
     ToolCallRequest,
@@ -136,6 +138,46 @@ def test_unconfirmed_preference_does_not_enter_prompt(tmp_path: Path) -> None:
     assert result["first_prompt_injected"] is False
 
 
+@pytest.mark.parametrize(
+    "events",
+    [
+        [{"type": "done", "assistant": {"content": "", "refs": []}}],
+        [{"type": "approval_required", "approval_id": "redacted"}],
+    ],
+)
+def test_empty_or_approval_stopped_result_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any]]
+) -> None:
+    """Empty terminal answers and approval pauses do not count as completed answers."""
+    monkeypatch.setattr(luna_lifecycle.fixtures, "_parse_sse_text", lambda _text: events)
+    result = asyncio.run(luna_lifecycle.run_cell("lifecycle-control", _Model(), tmp_path))
+
+    assert result["status"] == "missing"
+    assert result["halt_batch"] is True
+    assert result["passed"] is None
+    assert result["reason"] == "RuntimeError"
+
+
+def test_prepare_failure_returns_redacted_missing_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Preparation exceptions remain missing and never serialize exception text."""
+
+    async def fail_prepare(*_args: object, **_kwargs: object) -> dict[str, Any]:
+        raise RuntimeError("private synthetic failure details")
+
+    monkeypatch.setattr(luna_lifecycle, "_prepare", fail_prepare)
+    result = asyncio.run(luna_lifecycle.run_cell("lifecycle-control", _Model(), tmp_path))
+
+    assert result["status"] == "missing"
+    assert result["halt_batch"] is True
+    assert result["passed"] is None
+    assert result["reason"] == "RuntimeError"
+    assert result["event_types"] == []
+    assert "error_messages" not in result and "error_codes" not in result
+    assert "private synthetic failure details" not in json.dumps(result)
+
+
 def test_conflict_replacement_deletion_source_and_switch_states(tmp_path: Path) -> None:
     """Lifecycle mutations produce the expected eligibility at a fresh read."""
     expected = {
@@ -152,8 +194,7 @@ def test_conflict_replacement_deletion_source_and_switch_states(tmp_path: Path) 
         result = asyncio.run(luna_lifecycle.run_cell(run_id, model, tmp_path / str(index)))
         assert result["status"] == "complete", (
             run_id,
-            result.get("tool_names_seen"),
-            result.get("error_messages"),
+            result.get("reason"),
         )
         if run_id == "lifecycle-stale":
             assert result["memory_state"]["state"] == "stale"

@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import importlib
 import json
 import re
+import sys
 from collections.abc import Awaitable, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast
 
 import httpx
-import test_agent_approval_stream as fixtures
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -26,11 +27,15 @@ from quill_agent.db import engine as db_engine
 from quill_agent.db.models import File as FileRow
 from quill_agent.main import app
 from quill_agent.model_providers.client import (
+    ProviderError,
     ToolChatMessage,
     ToolCompletion,
     ToolDefinition,
 )
 from quill_agent.model_providers.settings import ModelSettings
+
+sys.modules.setdefault("helpers", importlib.import_module("backend.tests.helpers"))
+fixtures = importlib.import_module("backend.tests.test_agent_approval_stream")
 
 QUESTION = "请只读检索并核对项目中的 FlashAttention 加速比，给出依据和引用。"
 RUN_IDS = (
@@ -45,6 +50,7 @@ RUN_IDS = (
     "lifecycle-refocus",
 )
 _READ_ONLY_TOOLS = {"list_files", "search_project", "read_file"}
+_SAFE_FAILURE_TYPES = {"ConnectionError", "RuntimeError", "TimeoutError", "ValueError"}
 
 
 class ModelCaller(Protocol):
@@ -200,8 +206,8 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
 
     calls = 0
     first_prompt: list[dict[str, Any]] | None = None
-    tool_names_seen: list[str] = []
     observed_event_types: list[str] = []
+    events: list[dict[str, Any]] = []
 
     async def bounded(
         settings: ModelSettings,
@@ -216,7 +222,6 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
         safe_messages = cast(list[ToolChatMessage], _redact_paths(copy.deepcopy(list(messages))))
         if first_prompt is None:
             first_prompt = safe_messages
-        tool_names_seen.extend(tool["function"]["name"] for tool in tools or ())
         safe_tools = [tool for tool in tools or () if tool["function"]["name"] in _READ_ONLY_TOOLS]
         return await model(settings, safe_messages, tools=safe_tools or None)
 
@@ -251,10 +256,11 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     .json()
                 )
                 question = QUESTION + (" 这一轮请用列表回答。" if state == "refocus" else "")
-                response = await api.post(
-                    f"/api/sessions/{session['id']}/turns/stream",
-                    json={"content": question, "scope": "project", "mode": "agent"},
-                )
+                async with asyncio.timeout(480):
+                    response = await api.post(
+                        f"/api/sessions/{session['id']}/turns/stream",
+                        json={"content": question, "scope": "project", "mode": "agent"},
+                    )
                 if response.status_code != 200:
                     raise RuntimeError("api_request_failed")
                 events = fixtures._parse_sse_text(response.text)
@@ -262,9 +268,11 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                 done = next(
                     (event for event in reversed(events) if event.get("type") == "done"), None
                 )
-                if not done or not isinstance(done.get("assistant", {}).get("content"), str):
+                if any(event.get("type") == "approval_required" for event in events):
+                    raise RuntimeError("approval_required")
+                answer = done.get("assistant", {}).get("content") if done else None
+                if not isinstance(answer, str) or not answer.strip():
                     raise RuntimeError("answer_missing")
-                answer = done["assistant"]["content"]
                 refs = done["assistant"].get("refs", [])
                 citation_ref_count = len(refs) if isinstance(refs, list) else 0
                 locations = [
@@ -324,8 +332,14 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     "reason": None,
                 }
             except Exception as exc:  # noqa: BLE001 - one attempt; serialize no provider payload
-                message = str(exc)
-                safe_code = message if re.fullmatch(r"[a-z][a-z0-9_]{0,39}", message) else None
+                if isinstance(exc, ProviderError):
+                    reason = "ProviderError"
+                elif isinstance(exc, httpx.HTTPError):
+                    reason = "HTTPError"
+                elif type(exc).__name__ in _SAFE_FAILURE_TYPES:
+                    reason = type(exc).__name__
+                else:
+                    reason = "request_failed"
                 outcome = {
                     "status": "missing",
                     "halt_batch": True,
@@ -337,17 +351,8 @@ async def run_cell(run_id: str, model: ModelCaller, work_dir: str | Path) -> dic
                     ),
                     "signals": None,
                     "provider_calls": calls,
-                    "tool_names_seen": list(dict.fromkeys(tool_names_seen)),
                     "event_types": observed_event_types,
-                    "error_codes": [
-                        event.get("code") for event in events if event.get("type") == "error"
-                    ],
-                    "error_messages": [
-                        str(event.get("message", ""))
-                        for event in events
-                        if event.get("type") == "error"
-                    ],
-                    "reason": safe_code or type(exc).__name__,
+                    "reason": reason,
                 }
     finally:
         await env.engine.dispose()
