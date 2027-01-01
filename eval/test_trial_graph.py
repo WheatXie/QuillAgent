@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import pytest
 from eval.trial_graph import run_trial
 
 from quill_agent.model_providers.client import (
@@ -72,8 +73,29 @@ def completion(*, text: str = "", call: tuple[str, dict[str, Any]] | None = None
     )
 
 
-def test_run_trial_uses_real_project_search_and_preserves_locatable_refs(tmp_path: Path) -> None:
-    """Search a synthetic page through the graph and preserve verified locators."""
+@pytest.mark.parametrize(
+    ("pages", "expected_pages"),
+    [
+        (
+            [
+                "For a batch of eight, the Cobalt relay median latency was 41 ms in the local experiment."
+            ],
+            [1],
+        ),
+        (
+            [
+                "Cobalt relay cross-page section: the first page records the baseline. Median latency was 41 ms.",
+                "Cobalt relay cross-page section: the second page records the follow-up. Median latency remained 41 ms.",
+            ],
+            [1, 2],
+        ),
+    ],
+    ids=["single-page", "one-evidence-two-pages"],
+)
+def test_run_trial_uses_real_project_search_and_preserves_locatable_refs(
+    tmp_path: Path, pages: list[str], expected_pages: list[int]
+) -> None:
+    """Search one synthetic page or one cross-page section and preserve its locators."""
     model = ScriptedModel(
         [
             completion(
@@ -96,9 +118,7 @@ def test_run_trial_uses_real_project_search_and_preserves_locatable_refs(tmp_pat
                 {
                     "id": "a11",
                     "name": "Synthetic-Relay.pdf",
-                    "pages": [
-                        "For a batch of eight, the Cobalt relay median latency was 41 ms in the local experiment."
-                    ],
+                    "pages": pages,
                 }
             ],
             question="What was the Cobalt relay median latency? Cite the source.",
@@ -120,18 +140,33 @@ def test_run_trial_uses_real_project_search_and_preserves_locatable_refs(tmp_pat
     )
     assert result["refs"][0]["kind"] == "evidence"
     assert result["refs"][0]["file_id"] == "a11"
+    assert [ref["page"] for ref in result["refs"]] == expected_pages, result["refs"]
+    assert all(ref["locatable"] and ref["evidence_ids"] == ["E1"] for ref in result["refs"])
     assert result["refs"][0]["page"] == 1
-    assert result["refs"][0]["locatable"] is True
     assert [item["tool"] for item in result["trace"] if item["kind"] == "action"] == [
         "search_project"
     ]
     action = next(item for item in result["trace"] if item["kind"] == "action")
     assert action["route"] == "混合检索"
     assert action["evidence_count"] == 1
+    assert [location["evidence_id"] for location in action["locations"]] == [
+        "E1" for _ in expected_pages
+    ], action
+    assert [location["page"] for location in action["locations"]] == expected_pages, action
+    assert all(
+        set(location)
+        == {"evidence_id", "file_id", "parse_revision", "page", "line_start", "line_end"}
+        for location in action["locations"]
+    )
+    assert "Cobalt relay" not in json.dumps(action["locations"])
     assert action["query_hash"]
     assert "Cobalt relay median latency was 41" not in json.dumps(result["trace"])
     assert result["blind"]["evidence_map"]["E1"]["file_id"] == "a11"
-    assert result["blind"]["evidence_map"]["E1"]["page"] == 1
+    blind_page = result["blind"]["evidence_map"]["E1"]["page"]
+    if len(expected_pages) == 1:
+        assert blind_page == 1
+    else:
+        assert blind_page in expected_pages
 
 
 def test_run_trial_stops_at_approval_without_resuming_side_effect(tmp_path: Path) -> None:
