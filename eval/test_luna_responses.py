@@ -454,13 +454,18 @@ def test_usage_drops_unknown_detail_extensions_and_keeps_known_integer_counts() 
     assert "must not be recorded" not in json.dumps(adapter.records)
 
 
-def test_http_error_status_is_recorded_and_disables_instance() -> None:
+@pytest.mark.parametrize(
+    ("status_code", "body"),
+    [(503, "secret response"), (200, "{secret response"), (200, '["secret response"]')],
+    ids=["http-503", "invalid-json", "invalid-shape"],
+)
+def test_http_error_status_is_recorded_and_disables_instance(status_code: int, body: str) -> None:
     attempts = 0
 
     def handle(_: httpx.Request) -> httpx.Response:
         nonlocal attempts
         attempts += 1
-        return httpx.Response(503, text="secret response")
+        return httpx.Response(status_code, text=body)
 
     adapter = LunaResponses("key", transport=httpx.MockTransport(handle))
     args: tuple[ModelSettings, list[ToolChatMessage]] = (
@@ -472,5 +477,7 @@ def test_http_error_status_is_recorded_and_disables_instance() -> None:
     with pytest.raises(Exception, match="disabled"):
         asyncio.run(adapter(*args))
     assert attempts == 1
-    assert adapter.records[0]["http_status"] == 503
+    assert len(adapter.records) == 1
+    assert adapter.records[0]["status"] == ("error" if status_code == 200 else "http_error")
+    assert adapter.records[0]["http_status"] == status_code
     assert "secret response" not in json.dumps(adapter.records)
