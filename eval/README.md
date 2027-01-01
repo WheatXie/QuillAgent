@@ -40,10 +40,15 @@ PYTHONPATH=.:backend/src:backend/tests backend/.venv/bin/python -m pytest -q eva
 backend/.venv/bin/python -B -m eval.luna_batch
 ```
 
-实机前需备齐本地 E5 与编码环境、后端依赖、支持 `gpt-6-luna` 和 `high` 推理强度的本地 Responses 服务（`127.0.0.1:8787`），并在进程环境中提供 `FOLIO_EVAL_MODEL_KEY`。`FOLIO_EVAL_ASSETS` 指向资源根目录（默认 `~/.local/share/folio/evals`），其下需有 `rag-assets/e5` 与 `jmlr31`。天文学 PDF 位于 `study/benchmarks/industry-v1/library/astronomy`。以下为首项实机命令，复核时逐项串行执行。
+实机前需备齐本地 E5 与编码环境、后端依赖、支持 `gpt-6-luna` 和 `high` 推理强度的本地 Responses 服务（`127.0.0.1:8787`），并在进程环境中提供 `FOLIO_EVAL_MODEL_KEY`。`FOLIO_EVAL_ASSETS` 指向资源根目录（默认 `~/.local/share/folio/evals`），其下需有 `rag-assets/e5` 与 `jmlr31`。天文学 PDF 位于 `study/benchmarks/industry-v1/library/astronomy`。
+
+仓库未跟踪本批复核所需的本地论文，执行前需自行备齐对应文件，并准备新的空输出目录。同一批复核要保存并持续复用该目录，只有开启新批次时才重新创建。以下首项实机命令用 `&&` 串联，避免前一步失败后误用空路径写入，后续步骤同样逐项串行执行。
 
 ```bash
-backend/.venv/bin/python -B -m eval.luna_batch H01-s1 --live
+mkdir -p eval/runs && \
+run_dir="$(mktemp -d eval/runs/luna-batch-v2.XXXXXXXX)" && \
+printf '%s\n' "$run_dir" && \
+backend/.venv/bin/python -B -m eval.luna_batch H01-s1 --live --output "$run_dir"
 ```
 
 同批共用同一 `--output` 目录（默认 `eval/runs/luna-batch`），每次仅启动一个新任务，从前一项结束到下一项开始至少间隔 61 秒，遇到故障立即停止。缺测单独保留，无法确定的用量和费用留空。历次结果仅作对照，与新运行分开记录。
