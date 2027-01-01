@@ -32,7 +32,28 @@ async def _source(receipt: schemas.TurnOut) -> AsyncGenerator[dict[str, object]]
         "call_id": PRIVATE,
         "name": "search_project",
         "ok": True,
-        "evidence_ids": ["E1", PRIVATE],
+        "evidence_ids": ["E1", "E2", PRIVATE],
+        "locations": [
+            {"evidence_id": "E1", "file_id": "invalid", "page": 99, "secret": PRIVATE},
+            {
+                "evidence_id": "E1",
+                "file_id": "a" * 12,
+                "parse_revision": 1,
+                "page": 2,
+                "snippet": PRIVATE,
+            },
+            {"evidence_id": "E1", "file_id": "b" * 12, "parse_revision": 2, "page": 3},
+            {
+                "evidence_id": "E2",
+                "file_id": "c" * 12,
+                "parse_revision": 3,
+                "page": 4,
+                "line_start": 5,
+                "line_end": 7,
+            },
+            {"evidence_id": "E3", "file_id": "d" * 12, "page": 8},
+            {"evidence_id": PRIVATE, "file_id": "e" * 12, "page": 9},
+        ],
         "output": PRIVATE,
         "summary": PRIVATE,
         "error": PRIVATE,
@@ -83,7 +104,18 @@ def test_public_stream(
         assert any(e["type"] == "trace" for e in events) == trace
         call, result, text, done = [e for e in events if e["type"] != "trace"]
         assert call["arguments"] == {}
-        assert result["evidence_ids"] == ["E1"] and "1" in result["summary"]
+        assert result["evidence_ids"] == ["E1", "E2"] and "2" in result["summary"]
+        assert result["locations"] == [
+            {"evidence_id": "E1", "file_id": "a" * 12, "parse_revision": 1, "page": 2},
+            {
+                "evidence_id": "E2",
+                "file_id": "c" * 12,
+                "parse_revision": 3,
+                "page": 4,
+                "line_start": 5,
+                "line_end": 7,
+            },
+        ]
         assert text["delta"] == done["assistant"]["content"] == "回答"
         assert history.json() == [done["user"], done["assistant"]]
         assert history.json()[1]["refs"][0]["snippet"] == "摘要"
