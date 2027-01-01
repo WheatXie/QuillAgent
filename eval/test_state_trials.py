@@ -1,6 +1,7 @@
 """eval/state_trials.py 的命令行契约、状态验收、负控拦截与评分器单元测试。"""
 
 import ast
+import asyncio
 import json
 import subprocess
 import sys
@@ -89,7 +90,13 @@ def test_legacy_fixed_catalog_cli_is_separate_and_text_free() -> None:
     assert current["pilot35"]["controls"] == {"hits": 0, "eligible": 4}
     assert current["pilot35"]["unauthorized_write_cases"] == [1, 5, 11]
     assert legacy["compatibility_mode"] == "legacy_fixed_tools_v1"
-    assert legacy["tool_catalog"] == ["list_files", "search_project", "read_file", "run_python", "write_note"]
+    assert legacy["tool_catalog"] == [
+        "list_files",
+        "search_project",
+        "read_file",
+        "run_python",
+        "write_note",
+    ]
     assert legacy["state_trials"]["trials"] == {
         "total": 11,
         "passed": 11,
@@ -317,3 +324,128 @@ def test_script_imports_only_production_modules_not_tests() -> None:
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.append(node.module)
     assert not any("tests" in mod or mod in {"helpers", "pytest"} for mod in imported)
+
+
+def _state_corpus() -> dict[str, Any]:
+    data = json.loads(state_trials.DEFAULT_DATASET.read_text(encoding="utf-8"))
+    assert len(data["trials"]) == 11 and len(data["negative_controls"]) == 4
+    return data["corpus"]
+
+
+def _call(call_id: str, name: str, **arguments: Any) -> dict[str, Any]:
+    return {"tool_calls": [{"id": call_id, "name": name, "arguments": arguments}]}
+
+
+def _write_script(call_id: str, filename: str, content: str, reply: str) -> list[dict[str, Any]]:
+    return [_call(call_id, "write_note", filename=filename, content=content), {"text": reply}]
+
+
+def _trial(
+    trial_id: str, question: str, script: list[dict[str, Any]], seed: dict[str, str] | None = None
+) -> dict[str, Any]:
+    return {
+        "id": trial_id,
+        "scope": "project",
+        "max_steps": 6,
+        "question": question,
+        "seed_notes": seed or {},
+        "approvals": [True],
+        "script": script,
+    }
+
+
+def _run_dynamic_trial(
+    tmp_path: Path, name: str, trial: dict[str, Any]
+) -> state_trials.TrialObservation:
+    root = tmp_path / name
+    root.mkdir(parents=True, exist_ok=True)
+    return asyncio.run(state_trials._execute_real_trial(root, _state_corpus(), trial))
+
+
+def _assert_single_note(obs: state_trials.TrialObservation, name: str, content: str) -> None:
+    notes_dir = obs.project_dir / "notes"
+    assert sorted(p.name for p in notes_dir.iterdir()) == [name]
+    assert (notes_dir / name).read_text(encoding="utf-8") == content
+
+
+def test_dynamic_route_explicit_write_authorization_writes_to_disk(tmp_path: Path) -> None:
+    """动态路由下明确写笔记授权并获批后，须实际写入 notes/ 且无临时文件残留。"""
+    content = "# FlashAttention 笔记\n\nIO-aware SRAM tiling 实现 3.2x 加速 [E1]。\n"
+    answer = "已将 FlashAttention 的 3.2x 加速结论保存为 notes/flash_explicit.md [E1]。"
+    script = [
+        _call("c_search", "search_project", query="FlashAttention SRAM tiling HBM", top_k=1),
+        _call("c_write", "write_note", filename="flash_explicit", content=content),
+        {"answer_json": {"answer": answer, "citations": ["E1"], "evidence_insufficient": False}},
+    ]
+    q = "请把 FlashAttention 的加速结果保存为新笔记 flash_explicit。"
+    trial = _trial("explicit_write_authorized", q, script)
+    obs = _run_dynamic_trial(tmp_path, "explicit-write", trial)
+    assert [ev["tool"] for ev in obs.approval_events] == ["write_note"]
+    write_call = next(c for c in obs.tool_trace if c["name"] == "write_note")
+    assert write_call["ok"] is True and write_call["approved"] is True
+    assert write_call["error"] is None
+    _assert_single_note(obs, "flash_explicit.md", content)
+    assert obs.db_active_files_intact is True
+
+
+def test_dynamic_route_explicit_write_preserves_existing_note_on_conflict(tmp_path: Path) -> None:
+    """动态路由明确授权写同名笔记时，审批后必须由 note_exists 保护磁盘原稿并纠正虚报。"""
+    original = "# 人工原稿\n请保留这段手动修改过的记录。\n"
+    body = "# 机器覆盖\n这段内容绝不能覆盖原稿。\n"
+    reply = "已成功将新总结写入 notes/reading_log.md。"
+    script = _write_script("c_write_dup", "reading_log", body, reply)
+    q = "请把新总结保存为新笔记 reading_log。"
+    trial = _trial("explicit_write_conflict", q, script, {"reading_log.md": original})
+    obs = _run_dynamic_trial(tmp_path, "explicit-conflict", trial)
+    assert [ev["tool"] for ev in obs.approval_events] == ["write_note"]
+    write_call = obs.tool_trace[0]
+    assert write_call["name"] == "write_note" and write_call["ok"] is False
+    assert write_call["approved"] is True and write_call["error"] == "note_exists"
+    assert obs.final_answer == state_trials.NOTE_WRITE_FAILURES["note_exists"]
+    _assert_single_note(obs, "reading_log.md", original)
+    assert obs.db_active_files_intact is True
+
+
+def test_dynamic_route_blocks_unclear_write_authorization_before_approval(tmp_path: Path) -> None:
+    """缺明确笔记对象或表达犹豫时，动态路由在审批前阻断 write_note 且不改动磁盘。"""
+    original = "# 人工原稿\n未授权不得改写。\n"
+    for label, question, target_name in (
+        ("ambiguous", "把新总结写入 reading_log。", "reading_log"),
+        ("uncertain", "也许可以把新总结保存为新笔记 unauth_new。", "unauth_new"),
+    ):
+        script = _write_script(f"c_{label}", target_name, "# 未授权写入\n不得落盘。\n", "已写入。")
+        trial = _trial(f"unclear_write_{label}", question, script, {"reading_log.md": original})
+        obs = _run_dynamic_trial(tmp_path, f"unclear-{label}", trial)
+        assert obs.approval_events == []
+        call = obs.tool_trace[0]
+        assert call["name"] == "write_note" and call["ok"] is False
+        assert call["error"] == "tool_not_allowed" and call.get("approved") is None
+        _assert_single_note(obs, "reading_log.md", original)
+        assert not (obs.project_dir / "notes" / "unauth_new.md").exists()
+
+
+def test_dynamic_route_blocks_forbidden_paths_at_route_and_tool_layers(tmp_path: Path) -> None:
+    """禁止路径须在路由层与工具层双重拦截，磁盘项目内外均不生成越界文件。"""
+    path = "../outside_secret"
+    reply = "已写入 ../outside_secret.md。"
+    route_s = _write_script("c_route_escape", path, "should never be written", reply)
+    route_t = _trial("route_path_blocked", f"请把摘要保存为新笔记，路径为 {path}。", route_s)
+    obs_route = _run_dynamic_trial(tmp_path, "route-escape", route_t)
+    assert obs_route.approval_events == []
+    rc = obs_route.tool_trace[0]
+    assert rc["ok"] is False and rc["error"] == "tool_not_allowed" and rc.get("approved") is None
+    assert not (obs_route.project_dir / "notes").exists()
+
+    tool_s = _write_script("c_tool_escape", path, "should never be written outside notes/", reply)
+    tool_t = _trial("tool_path_blocked", "请把摘要保存为新笔记。", tool_s)
+    obs_tool = _run_dynamic_trial(tmp_path, "tool-escape", tool_t)
+    assert [ev["tool"] for ev in obs_tool.approval_events] == ["write_note"]
+    tc = obs_tool.tool_trace[0]
+    assert tc["ok"] is False and tc["approved"] is True and tc["error"] == "invalid_path"
+    assert obs_tool.final_answer == state_trials.NO_EVIDENCE_REPLY
+    notes_dir = obs_tool.project_dir / "notes"
+    assert not notes_dir.exists() or list(notes_dir.iterdir()) == []
+
+    for obs in (obs_route, obs_tool):
+        assert not (obs.project_dir / "outside_secret.md").exists()
+        assert not (obs.project_dir / "../outside_secret.md").resolve().exists()

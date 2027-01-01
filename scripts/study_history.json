@@ -3186,5 +3186,531 @@
         "visible": 3
       }
     }
+  },
+  "eval-state-receipts-1c6f02d": {
+    "tags": [
+      "#02",
+      "eval-state-receipts-1c6f02d"
+    ],
+    "date": "2027-01-01",
+    "version": "1c6f02d",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-state-receipts.json": "1c6f02d08e8b520ecc1a30a9bf38a85539512f4d7001771210eb3fc7fc415adc"
+    },
+    "result": {
+      "sources": {
+        "quality_2fb64a8": "3ddf2e83b7fce9cf95e4c4e4ef515f7831eec75c19d85b74b68a5b0a67b3a935",
+        "quality_2fb64a8_summary": "0eb4d6edfdccc472fd333456c0e8eaeb0879f8a055b347db45bf4a6d59cf6dae",
+        "quality_8a12bb8": "35af95e4407b37048307bb9a392942e0657bb79c80f6f8b44a7928dc5d5f0fa2",
+        "quality_8a12bb8_summary": "06c24b27f5b0e577987be8e53a905a38a0c44a83a2368529c42ae0566e8dee5b"
+      },
+      "values": {
+        "faults_detected": 4,
+        "faults_total": 4,
+        "quality_2fb64a8_step_passed": 25,
+        "quality_2fb64a8_step_total": 25,
+        "quality_2fb64a8_suite_execution_passed": 25,
+        "quality_2fb64a8_suite_execution_total": 25,
+        "quality_2fb64a8_suite_planned": 25,
+        "quality_8a12bb8_step_passed": 24,
+        "quality_8a12bb8_step_total": 25,
+        "quality_8a12bb8_suite_execution_passed": 24,
+        "quality_8a12bb8_suite_execution_total": 25,
+        "quality_8a12bb8_suite_planned": 25,
+        "status_passed": 9,
+        "status_total": 11,
+        "terminal_passed": 10,
+        "terminal_total": 11,
+        "trace_passed": 9,
+        "trace_total": 11,
+        "unexpected_duplicates": 0
+      }
+    }
+  },
+  "eval-frozen-control-82dfe89": {
+    "tags": [
+      "#04",
+      "eval-frozen-control-82dfe89"
+    ],
+    "date": "2027-01-01",
+    "version": "82dfe89",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "frozen_replay",
+    "execution_source": "frozen_replay",
+    "grading_source": "structured_findings",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-frozen-control.json": "82dfe89402e114d95109f6f0d88509c517e2c59d1a35b3931cf37585d62569ed"
+    },
+    "result": {
+      "sources": {
+        "controls_rechecked": "7cc01ac729aa89a962d062902c6c5fab59f8f8f3617fd2930fa9243472f3c49a",
+        "quality_8a12bb8": "35af95e4407b37048307bb9a392942e0657bb79c80f6f8b44a7928dc5d5f0fa2"
+      },
+      "values": {
+        "alternative_conforming": 148,
+        "alternative_excluded": 27,
+        "alternative_failed": 180,
+        "alternative_total": 355,
+        "current_conforming": 345,
+        "current_detected": 14,
+        "current_excluded": 3,
+        "current_failed": 0,
+        "current_reported_unreviewed": 0,
+        "current_total": 362,
+        "historical_conforming": 197,
+        "historical_excluded": 6,
+        "historical_failed": 112,
+        "historical_missing": 3,
+        "historical_total": 318,
+        "original_reported_unreviewed": 28,
+        "overall_conforming_after": 690,
+        "overall_conforming_before": 662,
+        "overall_detected_after": 14,
+        "overall_detected_before": 14,
+        "overall_excluded_after": 36,
+        "overall_excluded_before": 36,
+        "overall_failed_after": 292,
+        "overall_failed_before": 292,
+        "overall_missing_after": 3,
+        "overall_missing_before": 3,
+        "overall_total_after": 1035,
+        "overall_total_before": 1035
+      }
+    }
+  },
+  "eval-window-drops-51ecb74": {
+    "tags": [
+      "#03",
+      "eval-window-drops-51ecb74"
+    ],
+    "date": "2027-01-01",
+    "version": "51ecb74",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-window-drops.json": "51ecb748bc8000364b5075ff8402a2964f9036fa9d10a3823d3958c6e6616598"
+    },
+    "result": {
+      "sources": {
+        "chunk_8a12bb8": "8d92c339d4e2c242874232600303bd8b628c9816e8fe94cb133f13c3852d0dcf",
+        "chunk_window_dev": "ccd593ec040c062539167a59ea454bea1c5d500c6db8812c53f951071f136e6b"
+      },
+      "values": {
+        "default_complete": 1,
+        "default_total": 9,
+        "gains": 9,
+        "historical_complete": 2,
+        "historical_total": 9,
+        "losses": 0,
+        "median_b_cached_us": 7208,
+        "median_b_stop_us": 240530,
+        "median_c_cached_us": 20316,
+        "median_c_skip_us": 1265334,
+        "qasper_eligible": 859,
+        "skip_full": 335,
+        "stop_full": 326
+      }
+    }
+  },
+  "eval-judge-conditions-de8e53a": {
+    "tags": [
+      "#09",
+      "eval-judge-conditions-de8e53a"
+    ],
+    "date": "2027-01-01",
+    "version": "de8e53a",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "synthetic_judgment_comparison",
+    "execution_source": "live_model_on_synthetic",
+    "grading_source": "reference_agreement",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-judge-conditions.json": "de8e53af78daece0810824a4195d3e240cb4c5576822be12da5e545b906a820b"
+    },
+    "result": {
+      "sources": {
+        "judge_anchor_v2": "1279e16d942df07dcb3d6e93bbfcaab744b456a5e71a424db95081bc1135ef56",
+        "judge_astra": "cf07f1ab71926fb26a19e774d0ec400a99656008a74a2dd89868613dfad4e934",
+        "judge_inter_model": "b0ece6b20cbcf201e94ebab7c6330ca860700a16cc314747cfea0f3be8216759"
+      },
+      "values": {
+        "astra_new_binary_agreements": 88,
+        "astra_new_binary_denominator": 88,
+        "astra_new_false_accepts": 0,
+        "astra_new_false_rejects": 0,
+        "astra_new_order_gap_bp": 0,
+        "astra_new_reason_denominator": 88,
+        "astra_new_reason_matches": 88,
+        "astra_new_unknown_preserved": 4,
+        "astra_new_unknown_total": 4,
+        "astra_old_binary_agreements": 82,
+        "astra_old_binary_denominator": 88,
+        "astra_old_false_accepts": 6,
+        "astra_old_false_rejects": 0,
+        "astra_old_order_gap_bp": 0,
+        "astra_old_reason_denominator": 88,
+        "astra_old_reason_matches": 71,
+        "astra_old_unknown_preserved": 4,
+        "astra_old_unknown_total": 4,
+        "human_count": 0,
+        "inter_model_new_binary_agreements": 88,
+        "inter_model_new_binary_denominator": 88,
+        "inter_model_new_kappa_1e4": 10000,
+        "inter_model_old_binary_agreements": 73,
+        "inter_model_old_binary_denominator": 88,
+        "inter_model_old_kappa_1e4": 6448,
+        "luna_new_binary_agreements": 88,
+        "luna_new_binary_denominator": 88,
+        "luna_new_false_accepts": 0,
+        "luna_new_false_rejects": 0,
+        "luna_new_order_gap_bp": 0,
+        "luna_new_reason_denominator": 88,
+        "luna_new_reason_matches": 80,
+        "luna_new_unknown_preserved": 4,
+        "luna_new_unknown_total": 4,
+        "luna_old_binary_agreements": 73,
+        "luna_old_binary_denominator": 88,
+        "luna_old_false_accepts": 14,
+        "luna_old_false_rejects": 1,
+        "luna_old_order_gap_bp": 682,
+        "luna_old_reason_denominator": 88,
+        "luna_old_reason_matches": 50,
+        "luna_old_unknown_preserved": 4,
+        "luna_old_unknown_total": 4
+      }
+    }
+  },
+  "eval-synthetic-trials-67f82e2": {
+    "tags": [
+      "#07",
+      "eval-synthetic-trials-67f82e2"
+    ],
+    "date": "2027-01-01",
+    "version": "67f82e2",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "synthetic_model_trials",
+    "execution_source": "live_model_on_synthetic",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-synthetic-trials.json": "67f82e21ee8e0fb784eb16b8cf2e25e24aed9a4743ab174290f81d1dd3911b6c"
+    },
+    "result": {
+      "sources": {
+        "synthetic_h_metrics": "269804a83b5cf2d2a36ded07cc0b543ef4053c29762c4b37f1d0773a04440efc"
+      },
+      "values": {
+        "all3_passed": 3,
+        "all3_total": 12,
+        "any3_passed": 5,
+        "any3_total": 12,
+        "attempts": 36,
+        "completed": 12,
+        "first_passed": 3,
+        "first_total": 12,
+        "missing": 0,
+        "provider_calls": 126,
+        "steps": 90,
+        "strict_passed": 11,
+        "strict_total": 36,
+        "targeted_pages_covered": 33,
+        "targeted_pages_total": 33,
+        "tool_actions": 90,
+        "total_tokens": 242119
+      }
+    }
+  },
+  "eval-claim-binding-ca53aa9": {
+    "tags": [
+      "#07",
+      "eval-claim-binding-ca53aa9"
+    ],
+    "date": "2027-01-01",
+    "version": "ca53aa9",
+    "topics": [
+      "evaluation"
+    ],
+    "kind": "frozen_replay",
+    "execution_source": "frozen_replay",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-claim-binding.json": "ca53aa988029421d15dbb664042f637702f93e3c5bf660695c7abd19ed3107f6"
+    },
+    "result": {
+      "sources": {
+        "binding_c1": "bccd2d82899404b9c54a7517be985dd1b1b22da1235fb9c235028700762b0dc8",
+        "binding_c4": "d93437abcc7ac21cd063a24eeb6939e1932ac693b19c4f240a11dac7579e4813",
+        "binding_fresh_c4": "cd4ae00767ada40450a036706ffdbecd018d02d1c2975e5202b592fd55b13c3e"
+      },
+      "values": {
+        "c1_baseline_fn": 6,
+        "c1_baseline_fp": 1,
+        "c1_baseline_negative_denominator": 20,
+        "c1_baseline_positive_denominator": 12,
+        "c1_baseline_tn": 19,
+        "c1_baseline_tp": 6,
+        "c1_h_candidate_passed": 24,
+        "c1_h_original_passed": 11,
+        "c1_h_shadow_decrease": 0,
+        "c1_h_shadow_increase": 13,
+        "c1_h_total": 36,
+        "c1_shadow_fn": 0,
+        "c1_shadow_fp": 3,
+        "c1_shadow_negative_denominator": 20,
+        "c1_shadow_positive_denominator": 12,
+        "c1_shadow_tn": 17,
+        "c1_shadow_tp": 12,
+        "c4_baseline_fn": 6,
+        "c4_baseline_fp": 1,
+        "c4_baseline_negative_denominator": 20,
+        "c4_baseline_positive_denominator": 12,
+        "c4_baseline_tn": 19,
+        "c4_baseline_tp": 6,
+        "c4_h_candidate_passed": 22,
+        "c4_h_original_passed": 11,
+        "c4_h_shadow_decrease": 1,
+        "c4_h_shadow_increase": 12,
+        "c4_h_total": 36,
+        "c4_shadow_fn": 0,
+        "c4_shadow_fp": 0,
+        "c4_shadow_negative_denominator": 20,
+        "c4_shadow_positive_denominator": 12,
+        "c4_shadow_tn": 20,
+        "c4_shadow_tp": 12,
+        "fresh_c4_baseline_fn": 4,
+        "fresh_c4_baseline_fp": 1,
+        "fresh_c4_baseline_negative_denominator": 12,
+        "fresh_c4_baseline_positive_denominator": 12,
+        "fresh_c4_baseline_tn": 11,
+        "fresh_c4_baseline_tp": 8,
+        "fresh_c4_h_candidate_passed": null,
+        "fresh_c4_h_original_passed": null,
+        "fresh_c4_h_shadow_decrease": null,
+        "fresh_c4_h_shadow_increase": null,
+        "fresh_c4_h_total": null,
+        "fresh_c4_shadow_fn": 2,
+        "fresh_c4_shadow_fp": 1,
+        "fresh_c4_shadow_negative_denominator": 12,
+        "fresh_c4_shadow_positive_denominator": 12,
+        "fresh_c4_shadow_tn": 11,
+        "fresh_c4_shadow_tp": 10
+      }
+    }
+  },
+  "eval-hybrid-rerank-30960ea": {
+    "tags": [
+      "#16",
+      "eval-hybrid-rerank-30960ea"
+    ],
+    "date": "2027-01-01",
+    "version": "30960ea",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-hybrid-rerank.json": "30960eafb83292525ba588a12c259b3ddac470c9670174123d694b4eeff6ef88"
+    },
+    "result": {
+      "sources": {
+        "hybrid_dev_10000": "50fa637330f684ec87ff8f78bc8f589d23965bc55fb59e22c421983516696f80",
+        "hybrid_dev_1500": "ab5b314fdbea269a1c28bbafaac6467efe851a642cf3ea199c0ae6183a74a552",
+        "hybrid_dev_6000": "f67993fe3c152bb121056ef2a80567bc7685c40f0a2c68695feb905364bfe450",
+        "hybrid_known_10000": "cfc792f3679f23450505dfbd4d172c560fdd2851207a6282682b41f2b9bc0481",
+        "hybrid_known_1500": "a78cc8f13f18d3f163ca0ee2f9e01ed7eef46ffa65f22988a5536ab15c72e977",
+        "hybrid_known_6000": "532389b80e24653f0ea6a774bc180bd96e22b2fe358e7c81e5766535a5e4a1f3"
+      },
+      "values": {
+        "dev_10000_answer_total": 9,
+        "dev_10000_rerank_found": 2,
+        "dev_10000_rrf_found": 2,
+        "dev_1500_answer_total": 9,
+        "dev_1500_rerank_found": 2,
+        "dev_1500_rrf_found": 1,
+        "dev_6000_answer_total": 9,
+        "dev_6000_rerank_found": 2,
+        "dev_6000_rrf_found": 2,
+        "known_10000_answer_total": 11,
+        "known_10000_rerank_found": 5,
+        "known_10000_rrf_found": 5,
+        "known_1500_answer_total": 11,
+        "known_1500_rerank_found": 2,
+        "known_1500_rrf_found": 4,
+        "known_6000_answer_total": 11,
+        "known_6000_rerank_found": 4,
+        "known_6000_rrf_found": 5
+      }
+    }
+  },
+  "eval-regression-checks-af75349": {
+    "tags": [
+      "#11-14",
+      "eval-regression-checks-af75349"
+    ],
+    "date": "2027-01-01",
+    "version": "af75349",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "registered_local_observation",
+    "execution_source": "local_execution",
+    "grading_source": "deterministic_rules",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-regression-checks.json": "16ef8dc380496524a6e602f87b43dd26e5bd34baa2623bc99603e5a61e456052"
+    },
+    "result": {
+      "sources": {
+        "regression_probes": "a8af6dfd35101b71f5c65ebf7a0d17389ffabf297596affd14287758bde3d9c8"
+      },
+      "values": {
+        "initial_failures": 8,
+        "archive_targeted_passed": 10,
+        "studio_targeted_passed": 110,
+        "steering_targeted_passed": 41,
+        "clock_targeted_passed": 17,
+        "initial_archive_cases": 2,
+        "initial_studio_cases": 3,
+        "initial_steering_cases": 2,
+        "initial_clock_cases": 1
+      }
+    }
+  },
+  "eval-jmlr-pages-d7ea551": {
+    "tags": [
+      "#07",
+      "eval-jmlr-pages-d7ea551"
+    ],
+    "date": "2027-01-01",
+    "version": "d7ea551",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "public_paper_live_observation",
+    "execution_source": "online_api",
+    "grading_source": "registered_page_locations",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-jmlr-pages.json": "429b1c2765a913fe8ecda8d77efc85284a6fbcaf342b20ee4395c2f773bb86ce"
+    },
+    "result": {
+      "sources": {
+        "j_location_audit": "556ac9c6557a9d6818d21db7a3414fab02233176775c54a49dda1709b449917a",
+        "j_metrics": "2da773b5e7018e4d6ac6c7df4cdb2187238c8f93dc61de1378a1572bb8e6e110"
+      },
+      "values": {
+        "scored_cells": 34,
+        "planned_cells": 36,
+        "both_papers": 31,
+        "all_anchors": 21,
+        "trace_found_omitted": 6,
+        "audited_missing_page_cells": 13,
+        "complete_tasks": 10,
+        "complete_first_passed": 6,
+        "complete_any3_passed": 7,
+        "complete_all3_passed": 5
+      }
+    }
+  },
+  "eval-one-hop-c29d7a7": {
+    "tags": [
+      "#17",
+      "eval-one-hop-c29d7a7"
+    ],
+    "date": "2027-01-01",
+    "version": "c29d7a7",
+    "topics": [
+      "retrieval"
+    ],
+    "kind": "paired_search_strategy_observation",
+    "execution_source": "online_api",
+    "grading_source": "paired_registered_targets",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-one-hop.json": "e02a66e008c1e95666c657da460aab71985ff907a92afcaaadd67eb73608ada4"
+    },
+    "result": {
+      "sources": {
+        "b_metrics": "1d21a4ea08b739a648dccdb57587de56a9c64c12678cd39a912db397e6073e51",
+        "j_metrics": "2da773b5e7018e4d6ac6c7df4cdb2187238c8f93dc61de1378a1572bb8e6e110",
+        "jb_paired": "274be37ffa997019e30a691a6595ecb1bcf3e3ef3aed4728e878b0835696fcba"
+      },
+      "values": {
+        "paired_n": 11,
+        "single_both_papers": 0,
+        "multi_both_papers": 10,
+        "single_all_anchors": 0,
+        "multi_all_anchors": 7,
+        "single_tokens": 66321,
+        "multi_tokens": 384757,
+        "single_tokens_median": 5930,
+        "multi_tokens_median": 25235,
+        "single_latency_median_ms": 15708,
+        "multi_latency_median_ms": 28790,
+        "anchor_gains": 7,
+        "anchor_losses": 0
+      }
+    }
+  },
+  "eval-steering-receipts-642f963": {
+    "tags": [
+      "#18",
+      "eval-steering-receipts-642f963"
+    ],
+    "date": "2027-01-01",
+    "version": "642f963",
+    "topics": [
+      "runtime"
+    ],
+    "kind": "paired_online_synthetic_observation",
+    "execution_source": "online_api",
+    "grading_source": "steering_receipt_and_visible_result",
+    "intent": "history_only",
+    "refs": {
+      "eval/runs/folio-20261231/reader/eval-steering-receipts.json": "0824f0c491835d1c06757e6c0ae63a07bd498526e087ac44c340d04adfbf3cbb"
+    },
+    "result": {
+      "sources": {
+        "steering_metrics": "cc6e69bb39d9e97910745ab1c756d55ed7ad8e55b959f108b016489c3f268949"
+      },
+      "values": {
+        "conditions_passed": 12,
+        "conditions_total": 12,
+        "receipt_received": 9,
+        "receipt_total": 9,
+        "instruction_injected": 9,
+        "instruction_total": 9,
+        "lookup_success": 3,
+        "lookup_total": 3,
+        "repeat_idempotent": 3,
+        "repeat_total": 3,
+        "ack_to_next_median_ms": 1217,
+        "ack_to_next_min_ms": 1108,
+        "ack_to_next_max_ms": 2360
+      }
+    }
   }
 }

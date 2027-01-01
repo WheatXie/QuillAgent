@@ -1,0 +1,6 @@
+{
+  "schema": "luna-batch.v2",
+  "base_sha256": "e3aeac4a51a6f5a542cfeada1950324294d062f86ca11d943eb888aee7644d74",
+  "graph_sha256": "82535b0246aada6d91f77b611804f1d67ccc87f811712be3f261f7427c12a3bb",
+  "locations": "all_source_locators"
+}

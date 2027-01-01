@@ -1308,12 +1308,13 @@ async def _execute_single_decision(
                 {
                     "evidence_id": eid,
                     **{
-                        key: entry.source_locators[0].get(key)
+                        key: locator.get(key)
                         for key in ("file_id", "parse_revision", "page", "line_start", "line_end")
                     },
                 }
                 for eid in evidence_ids
                 if (entry := registry.get(eid)) and entry.source_locators
+                for locator in entry.source_locators
             ],
             **({"file_count": out.file_count} if name == "list_files" and out.ok else {}),
             "evidence_ids": evidence_ids,

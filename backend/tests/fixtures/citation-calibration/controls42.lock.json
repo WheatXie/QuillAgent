@@ -1,0 +1,48 @@
+{
+  "logged_at": "2026-12-29T06:57:13.346873+00:00",
+  "commit": "dd139b6894a43da9e9de9bdb85fc4311fd0fa990",
+  "script_sha256": "b96eb32c1187ec7a26887f42923315dda18512a45d78ee95d06f4639726c45a8",
+  "corpus_sha256": "90edf0ba620775c8c7b9eec0116905483b3c6926a103bb9b9cddd92d3f745d62",
+  "requested_model": "gemini-helium-high",
+  "budget_limit_s": 300,
+  "minimum_interval_s": 60,
+  "max_calls": 4,
+  "attempts_each": 1,
+  "stop_on_limit_or_connectivity_fault": true,
+  "trial_order": {
+    "request-01": {
+      "rubric": "old",
+      "orientation": "forward"
+    },
+    "request-02": {
+      "rubric": "new",
+      "orientation": "reverse"
+    },
+    "request-03": {
+      "rubric": "new",
+      "orientation": "forward"
+    },
+    "request-04": {
+      "rubric": "old",
+      "orientation": "reverse"
+    }
+  },
+  "decisions": {
+    "full_comparison_requires_valid_runs": 4,
+    "v2_minimum_citation_coverage": 0.8,
+    "v2_minimum_strict_reason_agreement": 0.8,
+    "minimum_strict_reason_gain_to_flag_improvement": 0.05,
+    "maximum_coverage_drop_for_improvement_flag": 0.05,
+    "maximum_order_sensitivity_difference": 0.05,
+    "unknown_output_on_known_reference": "missed_judgment; excluded from failure counts and decision-accuracy denominator; reduces coverage",
+    "unknown_reference": "excluded from known-reference accuracy; reported separately",
+    "minimum_claim_scope": "synthetic diagnostic only; no production admission or human-review claim"
+  },
+  "request_sha256": {
+    "request-01": "6a36b8a2d106a284c6ca7213448ed2a3a2b16dd5d64a1f3732f2c251f55dedc6",
+    "request-02": "98dd7bba745a2685959a4a4cc8d80a5e3024232c6b5df4841f96c7b7430cff13",
+    "request-03": "d58f480373029dab7b68f1e409413b11be9726433d376d175eedc4ea854a7316",
+    "request-04": "fd2dcd3be107c2a7a332e6ab1c83f3d49b0da261b03a774c71eaebc67ba5bcdd"
+  },
+  "protocol_sha256": "f84e1695f1193eaf3ca736064f148a38dd649250f4c007a8aaf4a692226fda16"
+}

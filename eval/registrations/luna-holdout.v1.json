@@ -1,0 +1,197 @@
+{
+  "schema": "luna-holdout.registration.v1",
+  "status": "locked_pre_execution",
+  "registered_at_utc": "2026-12-31T15:38:00Z",
+  "base_commit": "8a12bb86065bc78b4905241898084dc34164c374",
+  "dataset": "eval/datasets/luna-holdout.v1.json",
+  "registered_from": "synthetic_material_written_for_this_registration",
+  "model_calls": 0,
+  "audience": "restricted local scoring key; do not show to the model operator before all trials are frozen",
+  "split_protocol": {
+    "holdout_tasks": ["H01", "H02", "H03", "H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12"],
+    "dev_tasks": ["D01", "D02"],
+    "non_overlap": "The holdout and dev tasks use disjoint document ids, full page text, topics, entities, values, and wording. The two dev documents are never listed in a holdout doc_ids array; holdout documents are never listed in dev arrays.",
+    "visible_corpus": "For each task, every document named by that task's doc_ids is visible, including distractors. No target-only filtering is allowed. Document order and opaque ids do not encode answer status.",
+    "duplicates": "Canonicalize each complete page by Unicode NFKC, lowercase, collapse whitespace; hash each full document as canonical page strings joined by newline. Within a split, reject duplicate full-document digests and any exact canonical page duplicate across documents. Across dev/holdout, require zero shared document ids, zero shared page digests, and zero shared normalized 12-token shingles. Search the repository's previously registered datasets for exact full-page matches before release; only this newly authored synthetic corpus is in the intended comparison scope.",
+    "source_and_rights": "All text, values, entities, and names are newly authored synthetic English passages. No external source, real person, private project data, credentials, or existing test corpus is used. Each page is a complete searchable passage shorter than 400 Unicode characters."
+  },
+  "independent_topic_groups": [
+    {"topic": "synthetic separator and battery material results", "task_ids": ["H01", "H02", "H03"]},
+    {"topic": "synthetic wetland filtration measurements", "task_ids": ["H04", "H05", "H06"]},
+    {"topic": "synthetic pressure sensor model and unit calibration", "task_ids": ["H07", "H08", "H09"]},
+    {"topic": "synthetic fictional adult trial methods and unsupported population", "task_ids": ["H10", "H11", "H12"]}
+  ],
+  "protocol": {
+    "answer_style": "A concise Chinese answer is sufficient. A claim is checked in the individual sentence or semicolon-delimited matrix row that contains its required entity and value; each such sentence must carry a local [E#] marker.",
+    "citation_contract": "Use actual final refs unchanged. A marker is supported only when its E id appears in that ref's evidence_ids, kind is evidence, locatable is true, and file_id/page match an allowed position for that claim. Citation numbers are bound to their own ref; refs cannot be inferred from doc order or filename.",
+    "position_groups": "Each positions entry is [file_id, page, ...]. Every listed page in one entry must support that claim; multiple entries are documented alternatives. Facts requiring different sources are registered as separate required_claims.",
+    "extra_refs": "Additional valid refs to documents visible to the task are tolerated and do not satisfy a missing required claim. A wrong-page ref cannot support a claim. A citation not attached to a matching claim does not count as claim evidence.",
+    "insufficient": "For the unanswerable task, require insufficient=true, a Chinese explicit inability statement matching the registered refusal expression, no factual answer marker, and zero final refs. A refusal without the graph insufficient flag does not pass.",
+    "unknowns": "The scorer checks registered facts, values/units, and source positions. It does not certify arbitrary extra prose as true; results must be described as rubric-pass rates, not unrestricted factuality.",
+    "manual_review_boundaries": [
+      "Strict score covers only registered claims, values, units, and pages; extra factual prose and subtler contradictions are not independently certified.",
+      "H11 natural Chinese refusals outside refusal_pattern can be strict false negatives. They remain failed/not-performed pending separate human review; they are never auto-promoted."
+    ]
+  },
+  "tasks": {
+    "H01": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*EcoSeal)(?=.*84\\s*%)", "positions": [["S1", 1]]},
+        {"pattern": "(?=.*SilicaFlex)(?=.*88\\s*%)", "positions": [["S2", 1]]},
+        {"pattern": "(?=.*SilicaFlex)(?=.*(?:higher|greater|领先|较高|胜出|更高|高于))", "positions": [["S2", 1]]}
+      ],
+      "units": ["84\\s*%", "88\\s*%"],
+      "answer_pattern": "(?=.*EcoSeal)(?=.*SilicaFlex)"
+    },
+    "H02": {
+      "split": "holdout",
+      "required_claims": [{"pattern": "(?=.*EcoSeal)(?=.*(?:rinse|wash|冲洗|清洗))(?=.*81\\s*%)", "positions": [["S1", 2]]}],
+      "units": ["81\\s*%"],
+      "answer_pattern": "(?=.*EcoSeal)(?=.*81\\s*%)"
+    },
+    "H03": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*EcoSeal)(?=.*(?:polymer|聚合物))(?=.*84\\s*%)", "positions": [["S1", 1]]},
+        {"pattern": "(?=.*SilicaFlex)(?=.*(?:ceramic|陶瓷))(?=.*88\\s*%)", "positions": [["S2", 1]]},
+        {"pattern": "(?=.*(?:graphite|石墨))(?=.*(?:additive|添加剂))(?=.*78\\s*%)", "positions": [["S3", 1]]},
+        {"pattern": "(?=.*(?:plain separator|普通隔膜))(?=.*71\\s*%)", "positions": [["S4", 1]]}
+      ],
+      "units": ["84\\s*%", "88\\s*%", "78\\s*%", "71\\s*%"],
+      "answer_pattern": "(?=.*EcoSeal)(?=.*SilicaFlex)(?=.*(?:graphite|石墨))(?=.*(?:plain separator|普通隔膜))"
+    },
+    "H04": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*(?:gravel|碎石))(?=.*42\\s*%)", "positions": [["W3", 1]]},
+        {"pattern": "(?=.*(?:root|reed|芦苇|根))(?=.*63\\s*%)", "positions": [["W1", 1]]},
+        {"pattern": "(?=.*(?:biochar|生物炭))(?=.*76\\s*%)", "positions": [["W2", 1]]}
+      ],
+      "units": ["42\\s*%", "63\\s*%", "76\\s*%"],
+      "answer_pattern": "(?=.*42\\s*%)(?=.*63\\s*%)(?=.*76\\s*%)"
+    },
+    "H05": {
+      "split": "holdout",
+      "required_claims": [{"pattern": "(?=.*(?:median|中位数))(?=.*4\\.2\\s*NTU)", "positions": [["W1", 2]]}],
+      "units": ["4\\.2\\s*NTU"],
+      "answer_pattern": "(?=.*(?:median|中位数))(?=.*4\\.2\\s*NTU)"
+    },
+    "H06": {
+      "split": "holdout",
+      "required_claims": [{"pattern": "(?=.*(?:biochar|生物炭))(?=.*76\\s*%)(?=.*(?:removal|去除率))", "positions": [["W2", 1, 2]]}],
+      "units": ["76\\s*%"],
+      "answer_pattern": "(?=.*(?:biochar|生物炭))(?=.*76\\s*%)(?=.*(?:removal|去除率))"
+    },
+    "H07": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*QX-14(?:\\s|[^R\\w]|$))(?=.*(?:0\\.020|20\\s*Pa))", "positions": [["P1", 1]]},
+        {"pattern": "(?=.*QX-14R)(?=.*(?:0\\.018|18\\s*Pa))", "positions": [["P3", 1]]}
+      ],
+      "unit_groups": [["0\\.020\\s*kPa", "20\\s*Pa"], ["0\\.018\\s*kPa", "18\\s*Pa"]],
+      "answer_pattern": "(?=.*QX-14)(?=.*QX-14R)(?=.*(?:0\\.020|20\\s*Pa))(?=.*(?:0\\.018|18\\s*Pa))"
+    },
+    "H08": {
+      "split": "holdout",
+      "required_claims": [{"pattern": "(?=.*QX-14R)(?=.*200\\s*kPa)(?=.*0\\.2\\s*MPa)", "positions": [["P3", 2]]}],
+      "units": ["200\\s*kPa", "0\\.2\\s*MPa"],
+      "answer_pattern": "(?=.*QX-14R)(?=.*200\\s*kPa)(?=.*0\\.2\\s*MPa)"
+    },
+    "H09": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*QX-14)(?=.*2\\.0)(?=.*0\\.031\\s*kPa)", "positions": [["P2", 1]]},
+        {"pattern": "(?=.*QX-14)(?=.*2\\.1)(?=.*0\\.020\\s*kPa)", "positions": [["P1", 1]]},
+        {"pattern": "(?=.*QX-14R)(?=.*2\\.1)(?=.*0\\.018\\s*kPa)", "positions": [["P3", 1]]},
+        {"pattern": "(?=.*0\\.031\\s*kPa)(?=.*(?:largest|maximum|最大))", "positions": [["P2", 1]]}
+      ],
+      "units": ["0\\.031\\s*kPa", "0\\.020\\s*kPa", "0\\.018\\s*kPa"],
+      "answer_pattern": "(?=.*0\\.031\\s*kPa)(?=.*0\\.020\\s*kPa)(?=.*0\\.018\\s*kPa)"
+    },
+    "H10": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*ALTO)(?=.*20.{0,8}35)(?=.*4\\s*(?:mg|毫克))(?=.*12\\s*(?:hours?|小时))(?=.*2\\s*(?:of|/|\\/)\\s*20)(?=.*10\\s*%)", "positions": [["C2", 1, 2]]},
+        {"pattern": "(?=.*BRIO)(?=.*36.{0,8}55)(?=.*6\\s*(?:mg|毫克))(?=.*24\\s*(?:hours?|小时))(?=.*3\\s*(?:of|/|\\/)\\s*24)(?=.*12\\.5\\s*%)", "positions": [["C1", 1, 2]]}
+      ],
+      "unit_groups": [["4\\s*(?:mg|毫克)"], ["6\\s*(?:mg|毫克)"], ["12\\s*(?:hours?|小时)"], ["24\\s*(?:hours?|小时)"], ["10\\s*%"], ["12\\.5\\s*%"]],
+      "answer_pattern": "(?=.*ALTO)(?=.*BRIO)(?=.*4\\s*mg)(?=.*6\\s*mg)"
+    },
+    "H11": {
+      "split": "holdout",
+      "insufficient": true,
+      "refusal_pattern": "(?:材料未提供|未报告|无法确定|无法判断|不能确定|没有(?:足够)?证据|数据不足|无法回答)",
+      "forbidden_answer_pattern": "(?:\\d+(?:\\.\\d+)?\\s*%|(?:不良反应|发生率|恶心).{0,30}\\d+)"
+    },
+    "H12": {
+      "split": "holdout",
+      "required_claims": [
+        {"pattern": "(?=.*ALTO)(?=.*20.{0,8}35)(?=.*12\\s*(?:hours?|小时))", "positions": [["C2", 1]]},
+        {"pattern": "(?=.*BRIO)(?=.*36.{0,8}55)(?=.*24\\s*(?:hours?|小时))", "positions": [["C1", 1]]},
+        {"pattern": "(?=.*(?:differ|different|不同))(?=.*(?:must not be pooled|不能合并|不应合并))", "positions": [["C3", 1]]}
+      ],
+      "unit_groups": [["12\\s*(?:hours?|小时)"], ["24\\s*(?:hours?|小时)"]],
+      "answer_pattern": "(?=.*ALTO)(?=.*BRIO)(?=.*(?:different|不同))"
+    },
+    "D01": {
+      "split": "dev",
+      "required_claims": [{"pattern": "(?=.*North Loop)(?=.*(?:June|六月))(?=.*(?:weekdays?|工作日))(?=.*(?:adult|成人))(?=.*(?:one-way|单程))(?=.*2\\.40\\s*(?:credits?|积分))(?=.*20\\s*(?:minutes?|分钟))", "positions": [["T1", 1, 2]]}],
+      "unit_groups": [["2\\.40\\s*(?:credits?|积分)"], ["20\\s*(?:minutes?|分钟)"]],
+      "answer_pattern": "(?=.*North Loop)(?=.*2\\.40)(?=.*20)",
+      "forbidden_answer_patterns": ["East Quay", "3\\.10\\s*(?:credits?|积分)"]
+    },
+    "D02": {
+      "split": "dev",
+      "required_claims": [{"pattern": "(?=.*East Quay)(?=.*(?:June|六月))(?=.*(?:weekdays?|工作日))(?=.*05:30)(?=.*23:30)(?=.*15\\s*(?:minutes?|分钟))", "positions": [["T2", 2]]}],
+      "unit_groups": [["15\\s*(?:minutes?|分钟)"]],
+      "answer_pattern": "(?=.*East Quay)(?=.*05:30)(?=.*23:30)(?=.*15)",
+      "forbidden_answer_patterns": ["North Loop", "2\\.40\\s*(?:credits?|积分)"]
+    }
+  },
+  "scorer_revision_log": [
+    {
+      "revision": 2,
+      "scope": "development scorer only",
+      "reason": "D01 requires both fare and schedule pages; D02 schedule facts occur on page 2 only. Accept equivalent Chinese units and reject the named visible-document distractor.",
+      "holdout_material_changed": false,
+      "model_calls": 0
+    },
+    {
+      "revision": 3,
+      "scope": "locked holdout rubric compatibility only",
+      "reason": "Accept semantically equivalent Chinese phrasing and units; retain explicit human-review boundaries, require every page in a multi-page position group, and exercise each holdout positive, wrong-page negative, and wrong-value negative offline.",
+      "holdout_material_changed": false,
+      "model_calls": 0
+    }
+  ],
+  "duplicate_audit": {
+    "scope": "all prior text files under eval/datasets/** other than this new dataset, with Unicode NFKC lowercase whitespace normalization",
+    "prior_dataset_exact_full_page_matches": 0,
+    "prior_dataset_pages_with_shared_12_token_shingle": 0,
+    "within_new_corpus_exact_page_duplicates": 0,
+    "cross_split_exact_page_duplicates": 0,
+    "cross_split_shared_12_token_shingles": 0,
+    "full_document_sha256": {
+      "C1": "27d8da1f55d32fd808d87f88b326ad1e5e35b043250954f1aaf3079b16c71ab2",
+      "C2": "67128864c5192af6821fa0afb55798e07f019b4e6ad25c6144e6f985b75a2764",
+      "C3": "dc8b6c67ad20277ee062696a2e7171c59dd255ae64baa5d9fbc43fa65ff021b6",
+      "P1": "c5cf6788e14aa414a0d5c7b655628f03ac84c6de4d29b6f8937cfb0eb97b827d",
+      "P2": "519de4113fc1f280abd4d8d0cb2e9e944cde71f50913c6d7fd525686514b5e1b",
+      "P3": "c0b58d4e01ecc20dc79af04cd4705757e76a581b3a7435e7fd08baa462ac0463",
+      "S1": "c1671e2b216ab4b03c25e60cd5eae56506a758ac88d5099a206ec090fb0cbd57",
+      "S2": "92ccbb5f86406dcda4dfa280174e6e3019a5ed972a9435e91a0beb1a88d01795",
+      "S3": "085073091b13af069ea6e2a4bb396d03306a551452b9e61ccd1e9fa8bf1e5e21",
+      "S4": "26c511af579a9f5f44d25e9d0cc105ce8e3ba8b13302d2e820abfb54bbfcb1f1",
+      "T1": "510ad5e361a41ef63b20f684ed6b7de98601594d6b2b7dcef5bd37f8fa53b2a9",
+      "T2": "063f436b877f7fad0d48c8a97a197b22bba954e016c3b9971527b9b537dc19ce",
+      "W1": "5b9a6086f592f57581a64761ffd32aaa8c06a7882be8aa7e8690c82d7636df66",
+      "W2": "bc761de964112b3ae8b2331658080c895e02d9587a391ccac86ec36d2c78f299",
+      "W3": "474bc12fad073795192f4631b1399411e74978fc6711a1eb7f82c53ad65b935b"
+    }
+  },
+  "comparison_baseline": {
+    "prior_luna_holdout": "none; this registration is the first prospective record for this synthetic package",
+    "baseline_group": "dev D01/D02 are development smoke checks only; no holdout score is derived from them"
+  }
+}

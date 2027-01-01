@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,10 @@ from eval.citation_calibration_archive import (
     validate_archive,
     write_archive,
 )
+
+FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "citation-calibration"
+FIXTURE_SCHEDULE_PATH = FIXTURE_DIR / "checked-schedule.json"
+FIXTURE_LOCK_PATH = FIXTURE_DIR / "controls42.lock.json"
 
 
 def _reseal_for_negative_control(archive: dict[str, object]) -> None:
@@ -125,17 +130,17 @@ def test_capture_rejects_missing_response_without_retry(tmp_path: Path) -> None:
     with pytest.raises(ArchiveIntegrityError, match="response_read"):
         capture_archive(
             tmp_path,
-            Path("/tmp/folio-20261229/responses42/checked-schedule.json"),
-            Path("/tmp/folio-20261229/controls42.lock.json"),
+            FIXTURE_SCHEDULE_PATH,
+            FIXTURE_LOCK_PATH,
         )
 
 
 def test_capture_writes_only_marks_to_an_explicit_new_output(tmp_path: Path) -> None:
     """A frozen offline replay can be captured without copying source bodies."""
     archive = capture_archive(
-        Path("/tmp/folio-20261229/responses42"),
-        Path("/tmp/folio-20261229/responses42/checked-schedule.json"),
-        Path("/tmp/folio-20261229/controls42.lock.json"),
+        FIXTURE_DIR,
+        FIXTURE_SCHEDULE_PATH,
+        FIXTURE_LOCK_PATH,
     )
     output = tmp_path / "captured.json"
     write_archive(archive, output)
@@ -144,6 +149,24 @@ def test_capture_writes_only_marks_to_an_explicit_new_output(tmp_path: Path) -> 
     assert written["archive_sha256"] == archive["archive_sha256"]
     assert len(written["trials"]) == 4
     assert all("role" not in trial and "source_text" not in trial for trial in written["trials"])
+
+
+def test_capture_rejects_tampered_response_copy_by_digest(tmp_path: Path) -> None:
+    """Tampering with a temporary copy of a fixture response fails with response_digest."""
+    copied_dir = tmp_path / "fixtures"
+    shutil.copytree(FIXTURE_DIR, copied_dir)
+
+    tampered_response = copied_dir / "request-01.json"
+    original = tampered_response.read_bytes()
+    # Keep the recorded size intact so the digest is the check under test.
+    tampered_response.write_bytes(original.replace(b'"pass"', b'"fail"', 1))
+
+    with pytest.raises(ArchiveIntegrityError, match="response_digest"):
+        capture_archive(
+            copied_dir,
+            copied_dir / "checked-schedule.json",
+            copied_dir / "controls42.lock.json",
+        )
 
 
 def test_archive_write_is_exclusive_and_does_not_overwrite(tmp_path: Path) -> None:

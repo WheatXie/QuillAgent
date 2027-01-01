@@ -10,16 +10,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from qa_lib.runner import SelectionRequest, build_plan, execute_plan
 
 BLOCKED_NOTES = {"write_note_conflict_preserved", "write_note_path_traversal"}
+EXPECTED_STATE_METRICS = {
+    "state": (9, 11),
+    "trajectory": (9, 11),
+    "outcome": (10, 11),
+    "caught": (4, 4),
+    "duplicates": (0, None),
+}
 
 
 def assert_state_rejections(code: int, report: dict[str, Any]) -> None:
-    """只允许两条缺写入意图的常规题失败，其他套件与负控必须通过。"""
-    assert code == 1 and report["status"] == "failed"
+    """只允许两条缺写入意图的常规题失败，执行与真实 5 项退化指标须完整采集。"""
+    assert code == 0 and report["status"] == "passed"
     state, *others = report["steps"]
-    assert state["name"] == "eval:agent-state" and state["status"] == "failed"
+    assert state["name"] == "eval:agent-state" and state["status"] == "passed"
     assert state["exit_code"] == 0
-    assert state["diagnostics"]["category"] == "invalid_metrics"
-    assert state["metrics"] == []
+    assert state["diagnostics"]["category"] == "ok"
+    metrics = {m["key"]: (m["value"], m["denominator"]) for m in state["metrics"]}
+    assert metrics == EXPECTED_STATE_METRICS
     assert all(step["status"] == "passed" for step in others)
     path = Path(report["report_dir"]) / state["case_summary"]["path"]
     (group,) = json.loads(path.read_bytes())["groups"]

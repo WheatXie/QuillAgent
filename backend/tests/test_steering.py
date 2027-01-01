@@ -1,7 +1,6 @@
 """在真实 ASGI、临时迁移库和离线模型之间验证运行中纠偏。"""
 
 import asyncio
-from functools import partial
 from pathlib import Path
 
 import httpx
@@ -197,7 +196,7 @@ def test_last_request_never_claims_delivery(
     """最后一次模型调用进行中收到的文字可查，结束和异常均不补算未发生的下一步。"""
     env = _setup_env(tmp_path, monkeypatch)
     session = f"/api/sessions/{env.session_id}"
-    monkeypatch.setattr(service, "AgentRunConfig", partial(graph.AgentRunConfig, max_steps=1))
+    monkeypatch.setattr(service, "PROJECT_MAX_STEPS", 1)
     model = _Provider(monkeypatch, block_second=True, failure=failure)
     if not failure:
         model.release.set()
@@ -227,6 +226,8 @@ def test_last_request_never_claims_delivery(
         await env.engine.dispose()
 
     asyncio.run(scenario())
+    assert len(model.seen) == (1 if failure else 2)
+    assert FIRST["content"] not in str(model.seen)
 
 
 def test_upgrade_preserves_existing_session(

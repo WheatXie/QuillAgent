@@ -8,6 +8,53 @@
 - 收到限流、熔断或连接失败就停止当前批次。记录返回状态、时间与建议等待期，不保存密钥或账号信息。按服务提示冷却，恢复后只先做一个小样本。禁止轮换模型或账号连续重试。
 - Gemini 明确提示额度耗尽时等待四小时。未完成的轮次标为缺失，不得作为错误回答或零成本样本计分。
 
+## Markdown 的字面检索与引用版本
+
+这组测试只在仓库根目录用临时样本和离线工具运行，不调用模型服务。外部文本搜索工具 `rg` 可选，找不到二进制时依赖它的用例会自动跳过。
+
+```bash
+PYTHONPATH=.:backend/src:backend/tests backend/.venv/bin/python -m pytest -q eval/test_markdown_grep.py backend/tests/test_markdown_source.py
+```
+
+字面扫描对照重点核对有序的评测文件清单、单行区分大小写的完整字面串、命中行号，以及重解析前后的引用版号。磁盘命中不能当成已生效的新引用，这组测试也不能推断回答质量。
+
+另有两项离线测试，随上面的命令一同运行。用例以临时合成文本复现早截断、分行与相邻行差异，直接调用 `rg_search`，不用私有语料或模型。
+
+若维护者手头保留本机材料，可从 `study/INDEX.md` 定位实验，在 `study/history/anchors.json` 查旧锚点，并在 `study/memory/catalog.jsonl` 查历史记录。如需核验登记目录，可运行 `python3 -m scripts.study_memory --check study/memory`，该检查需要对应已登记的本地证据，公开仓库不依赖这套本地目录。
+
+## 多步检索实机评测
+
+历史评测清单 `eval/registrations/luna-batch.v1.json` 对应三组 48 道不同题、112 次运行，其中可评 107 次、缺测 5 次。当前默认清单为 `eval/registrations/luna-batch.v2.json`，依赖 v1 的整文件哈希与题序。v1 每个证据编号只记首个定位，v2 在内部轨迹保存全部定位。本轮对 v2 只做了离线回归，未重跑历史 112 项。
+
+每个新批次需指定独立空目录。同一批次可在同目录接着跑，旧版、无版本或混版账本拒绝续写。
+
+| 分组 | 题数 | 运行方法 | 任务量 |
+| --- | ---: | --- | ---: |
+| H（合成留出） | 12 | 每题运行 3 次 | 36 |
+| JMLR（8 篇公开论文，每题比较 2 篇） | 12 | 每题运行 3 次 | 36 |
+| astro（已见天文开发题） | 24 | 每题 1 次，其中 8 题另测 2 种步数上限 | 40 |
+
+在仓库根目录使用 `backend/.venv` 的 Python 环境执行只读预览，列出评测清单并核验固定输入哈希，全程零远端请求，不验证本地模型或论文 PDF。
+
+```bash
+backend/.venv/bin/python -B -m eval.luna_batch
+```
+
+实机前需备齐本地 E5 与编码环境、后端依赖、支持 `gpt-6-luna` 和 `high` 推理强度的本地 Responses 服务（`127.0.0.1:8787`），并在进程环境中提供 `FOLIO_EVAL_MODEL_KEY`。`FOLIO_EVAL_ASSETS` 指向资源根目录（默认 `~/.local/share/folio/evals`），其下需有 `rag-assets/e5` 与 `jmlr31`。天文学 PDF 位于 `study/benchmarks/industry-v1/library/astronomy`。
+
+仓库未跟踪本批复核所需的本地论文，执行前需自行备齐对应文件，并准备新的空输出目录。同一批复核要保存并持续复用该目录，只有开启新批次时才重新创建。以下首项实机命令用 `&&` 串联，避免前一步失败后误用空路径写入，后续步骤同样逐项串行执行。
+
+```bash
+mkdir -p eval/runs && \
+run_dir="$(mktemp -d eval/runs/luna-batch-v2.XXXXXXXX)" && \
+printf '%s\n' "$run_dir" && \
+backend/.venv/bin/python -B -m eval.luna_batch H01-s1 --live --output "$run_dir"
+```
+
+同批共用同一 `--output` 目录（默认 `eval/runs/luna-batch`），每次仅启动一个新任务，从前一项结束到下一项开始至少间隔 61 秒，遇到故障立即停止。缺测单独保留，无法确定的用量和费用留空。历次结果仅作对照，与新运行分开记录。
+
+`precheck` 只看末轮响应，末轮为工具调用或异常时记为未知，记录能否解析、证据不足声明与引用数，其中显式 `false`、空列表 `[]` 与缺失未知各自区分。`terminal_state` 只分类最终输出，取值为 `answer`、`no_evidence`、`unverified` 与 `missing`。引用定位、语义正确与重复稳定性分别统计。匿名交叉评审由模型独立打分，校准没有真人参与，客观引用位置另由脚本核对。
+
 ## 快速上手（实际可运行示例）
 
 ```bash
@@ -133,7 +180,7 @@ python3 eval/industry_score.py
 - **过程**　聊天服务出现 502 和 503，改由批处理的 Gemini Neon 读取项目实际检索片段。首步固定搜索，允许再搜索一次，每次最多 4 条。实际运行研究图、只读工具和引用核验。Helium 出题，另开 Helium 会话复核可答题。作答时每组最多 24 道，评审同模型家族，存在共同偏差和组内信息干扰。没有独立人审，也无法从批处理日志推断线上费用、延迟和自主决策成功率。
 - **结果**　三条含向量路线在 112 道可答题的前三篇里均找全目标，关键词为 106 道。按篇去重后再截取前三名。可答题同时要求结论完整、实际引用支持主张、编号有效和引用论文集合一致，108/112 通过。资料不足要求明确拒答且没有引用，16/16 通过。Q022 和 X013b 共用一处有歧义的时间表达，仍保留原判。去掉这两题为 108/110。测的是摘要问答，不能代替长文自由工具选择或整体产品正确率。
 
-本轮完整行业报告已并入本机合订版阅读入口，直接打开 `study/index.html#legacy-industry` 即可浏览。原始材料、全文与生成网页均留在本机，未纳入版本控制。
+本轮完整行业报告已改为可检索的 Markdown，本地资料入口是 `study/history/markdown/legacy-industry.md`。原始材料和报告全文都只留在本机，没有纳入公开仓库版本控制。
 
 ## 历史解析评测脚本（Stage 0，保持原命令兼容）
 
@@ -190,11 +237,11 @@ backend/.venv/bin/python eval/judge_check.py eval/baselines/judge-forward.v1.jso
 
 只看引用编号是否有效或是否拒答的朴素规则，在依据维度判对 7/12，误放 5 题。这条规则是专门设置的对照，不代表旧产品。GLM-5.3-Flash 按正序、逆序各读一批，两项各 12/12，Cohen κ 均为 1，24 个判断未翻转。两次均关闭 SDK 自动重试，实际耗时 28.409 和 32.725 秒，分别返回 2180 和 2524 tokens。总量 4704 仅属于 GLM 校准。样本简单，标签由出题方预设，不能外推为专家一致率。顺序检查参考 [MT-Bench 的裁判偏差分析](https://arxiv.org/abs/2306.05685)。
 
-本机阅读版已统一迁入合订版入口 `study/index.html#legacy-agent`，此前分散的导读页面已合并到该位置。网页与原始过程材料保留在本机，仓库仅跟踪脚本、题集、计数与脱敏记录。
+本轮 Agent 评测的本地阅读版已改为 Markdown，本地资料入口是 `study/history/markdown/legacy-agent.md`。报告和原始过程材料只留在本机，公开仓库只跟踪脚本、题集、计数和脱敏记录。
 
 ## 检索融合与 PDF 证据定位
 
-本轮中文图解与 16 个模块的评测目录已迁入合订版入口 `study/index.html#legacy-rag`。相关附录包括[主流评测依据与适用范围](../study/benchmarks/rag-v3/methodology/research.md)、[全文逐题得失](../study/benchmarks/rag-v3/transfer/failures.md)和[历史跨篇题双评](../study/benchmarks/rag-v3/claims/report.md)。执行 `python3 -B study/benchmarks/rag-v3/source/build.py` 仅会从当前归档重新生成单独的历史报告，不会构建合订版学习册，后续问答分数仍以各次运行目录为准。
+本轮检索记录与 16 个模块的评测目录已改为可检索的 Markdown，本地资料入口是 `study/history/markdown/legacy-rag.md`。相关附录包括[主流评测依据与适用范围](../study/benchmarks/rag-v3/methodology/research.md)、[全文逐题得失](../study/benchmarks/rag-v3/transfer/failures.md)和[历史跨篇题双评](../study/benchmarks/rag-v3/claims/report.md)。运行 `python3 -B study/benchmarks/rag-v3/source/build.py` 只会从当前归档重新生成单独的历史报告，后续问答分数仍以各次运行目录为准。
 
 只想复算两组实验时，运行 `./scripts/qa run --eval rag-scifact --eval rag-transfer --max-tokens 0`。若还改动了评分代码，可将评测测试一起运行。
 

@@ -839,10 +839,11 @@ def test_visual_turn_excludes_studio_and_steering(
 
 
 @pytest.mark.parametrize("mixed", [False, True])
-def test_studio_gate_after_compaction(
-    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, mixed: bool
+@pytest.mark.parametrize("long_project", [False, True], ids=["short-window", "long-project"])
+def test_studio_gate_after_compaction(  # noqa: PLR0915
+    desk: _StreamEnv, monkeypatch: pytest.MonkeyPatch, mixed: bool, long_project: bool
 ) -> None:
-    """已折叠的研究上下文仍按原审批协议预演，混发的工具不执行。"""
+    """两类窗口保留审批门；混发工具不执行，拒绝后不落盘。"""
     _write_blocks(
         desk.derived_dir,
         desk.file_b_id,
@@ -851,11 +852,16 @@ def test_studio_gate_after_compaction(
     monkeypatch.setattr(
         service, "AgentRunConfig", partial(graph.AgentRunConfig, tool_context_compress_chars=600)
     )
+    if not long_project:
+        monkeypatch.setattr(service, "PROJECT_MAX_STEPS", graph.DEFAULT_MAX_STEPS)
 
     def propose(
         messages: Sequence[ToolChatMessage], tools: Sequence[ToolDefinition] | None
     ) -> ToolCompletion:
-        assert "snapshot=E1" in str(messages)
+        if long_project:
+            assert "internal fragmentation" in str(messages) and "snapshot=E1" not in str(messages)
+        else:
+            assert "snapshot=E1" in str(messages)
         assert any(tool["function"]["name"] == "propose_studio" for tool in tools or ())
         request = _call("propose_studio", action="annotate", page=1)
         if not mixed:
@@ -885,6 +891,8 @@ def test_studio_gate_after_compaction(
                 assert not sent and "approval_required" not in response.text
             else:
                 task, event = await _preview(api, queue, body)
+                assert "snapshot=E1" not in str(event)
+                assert "internal fragmentation" not in str(event)
                 (
                     await api.post("approvals/" + event["approval_id"], json={"approved": False})
                 ).raise_for_status()
@@ -900,6 +908,10 @@ def test_studio_gate_after_compaction(
                     "error"
                 ] == "studio_invalid"
             assert model.call_count == 3
+        async with desk.session_factory() as db:
+            for file_id in (desk.file_a_id, desk.file_b_id):
+                layer = await db.get(PaperLayer, (file_id, "notes"))
+                assert layer is None or (not layer.payload.get("items") and not layer.lease)
         await desk.engine.dispose()
 
     asyncio.run(run())

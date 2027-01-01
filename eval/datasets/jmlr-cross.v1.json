@@ -1,0 +1,257 @@
+{
+  "id": "jmlr-cross.v1",
+  "sources": [
+    {
+      "key": "J01",
+      "title": "AMLB: an AutoML Benchmark",
+      "authors": "Pieter Gijsbers, Marcos L. P. Bueno, Stefan Coors, Erin LeDell, Sébastien Poirier, Janek Thomas, Bernd Bischl, Joaquin Vanschoren",
+      "url": "https://jmlr.org/papers/v25/22-0493.html",
+      "pdf": "https://jmlr.org/papers/volume25/22-0493/22-0493.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 65,
+      "sha256": "0f2f789215e1993f0c07ce94cf2626194cacc61f9670e2ad3dad85e56573f703",
+      "file": "J01.pdf"
+    },
+    {
+      "key": "J02",
+      "title": "Auto-Sklearn 2.0: Hands-free AutoML via Meta-Learning",
+      "authors": "Matthias Feurer, Katharina Eggensperger, Stefan Falkner, Marius Lindauer, Frank Hutter",
+      "url": "https://jmlr.org/papers/v23/21-0992.html",
+      "pdf": "https://jmlr.org/papers/volume23/21-0992/21-0992.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 61,
+      "sha256": "f4af8c930c0f8b838505eb2507d927fc9de854c974fd3f78b90bb676a3bb42a8",
+      "file": "J02.pdf"
+    },
+    {
+      "key": "J03",
+      "title": "Empirical Design in Reinforcement Learning",
+      "authors": "Andrew Patterson, Samuel Neumann, Martha White, Adam White",
+      "url": "https://jmlr.org/papers/v25/23-0183.html",
+      "pdf": "https://jmlr.org/papers/volume25/23-0183/23-0183.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 63,
+      "sha256": "ba59db52e20834b7b33b0ada8bf6a60f228b2084a551cdd737bc4fa5240f6bdc",
+      "file": "J03.pdf"
+    },
+    {
+      "key": "J04",
+      "title": "Estimating the Replication Probability of Significant Classification Benchmark Experiments",
+      "authors": "Daniel Berrar",
+      "url": "https://jmlr.org/papers/v25/24-0158.html",
+      "pdf": "https://jmlr.org/papers/volume25/24-0158/24-0158.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 42,
+      "sha256": "515b3bf6e0fd1e3c214c99ef6d0a3b8f71ccb6a4faaa75d97ae3a094b0d948ef",
+      "file": "J04.pdf"
+    },
+    {
+      "key": "J05",
+      "title": "Memory Gym: Towards Endless Tasks to Benchmark Memory Capabilities of Agents",
+      "authors": "Marco Pleines, Matthias Pallasch, Frank Zimmer, Mike Preuss",
+      "url": "https://jmlr.org/papers/v26/24-0043.html",
+      "pdf": "https://jmlr.org/papers/volume26/24-0043/24-0043.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 40,
+      "sha256": "8a425eac1080d28272047fa0353685a301ef9dd9acb22cfa8a18a9637b29efe8",
+      "file": "J05.pdf"
+    },
+    {
+      "key": "J06",
+      "title": "BenchMARL: Benchmarking Multi-Agent Reinforcement Learning",
+      "authors": "Matteo Bettini, Amanda Prorok, Vincent Moens",
+      "url": "https://jmlr.org/papers/v25/23-1612.html",
+      "pdf": "https://jmlr.org/papers/volume25/23-1612/23-1612.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 10,
+      "sha256": "c874897eac7064c0c6277d84964fcb4065c328488db5e25aff97f0f1c36f3fe4",
+      "file": "J06.pdf"
+    },
+    {
+      "key": "J07",
+      "title": "T-Cal: An Optimal Test for the Calibration of Predictive Models",
+      "authors": "Donghwan Lee, Xinmeng Huang, Hamed Hassani, Edgar Dobriban",
+      "url": "https://jmlr.org/papers/v24/22-0320.html",
+      "pdf": "https://jmlr.org/papers/volume24/22-0320/22-0320.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 72,
+      "sha256": "f61addcf582c68e89d0704233dc03981776b800c33fb97abafeb734bbb7b484e",
+      "file": "J07.pdf"
+    },
+    {
+      "key": "J08",
+      "title": "Metrics of Calibration for Probabilistic Predictions",
+      "authors": "Imanol Arrieta-Ibarra, Paman Gujral, Jonathan Tannen, Mark Tygert, Cherie Xu",
+      "url": "https://jmlr.org/papers/v23/22-0658.html",
+      "pdf": "https://jmlr.org/papers/volume23/22-0658/22-0658.pdf",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 54,
+      "sha256": "c4106ffbec5d602b2b9af29c47dbb65b15c0c7fe182c6be1c7a07b2a1cdfbe87",
+      "file": "J08.pdf"
+    }
+  ],
+  "extraction": {
+    "method": "PyMuPDF page.get_text('text', sort=True); whitespace collapsed with single spaces",
+    "page_numbering": "1-based PDF page"
+  },
+  "pairs": [
+    {
+      "id": "automl",
+      "sources": [
+        "J01",
+        "J02"
+      ],
+      "theme": "AutoML 基准与策略",
+      "questions": [
+        "JQ01",
+        "JQ02",
+        "JQ03"
+      ]
+    },
+    {
+      "id": "experimental-statistics",
+      "sources": [
+        "J03",
+        "J04"
+      ],
+      "theme": "强化学习实验与显著性复制",
+      "questions": [
+        "JQ04",
+        "JQ05",
+        "JQ06"
+      ]
+    },
+    {
+      "id": "agent-rl",
+      "sources": [
+        "J05",
+        "J06"
+      ],
+      "theme": "记忆型智能体与多智能体基准",
+      "questions": [
+        "JQ07",
+        "JQ08",
+        "JQ09"
+      ]
+    },
+    {
+      "id": "calibration",
+      "sources": [
+        "J07",
+        "J08"
+      ],
+      "theme": "校准检验与误差度量",
+      "questions": [
+        "JQ10",
+        "JQ11",
+        "JQ12"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "JQ01",
+      "pair": [
+        "J01",
+        "J02"
+      ],
+      "question": "在 Auto-sklearn 2.0 的两个时间预算下，比较它与 PoSH-Auto-sklearn 的平均归一化平衡错误：分别报出两者数值、谁较低以及差值；同时说明 AMLB 如何对不同任务的框架表现做排名，并用什么检验判断排名差异。"
+    },
+    {
+      "id": "JQ02",
+      "pair": [
+        "J01",
+        "J02"
+      ],
+      "question": "对一个在元数据集里找不到任何支配数据集元特征的数据集，Auto-sklearn 2.0 会采用什么回退策略？说明该回退所依据的条件和策略名；再概括 AMLB 结果可迁移时至少要注明的两个实验条件。"
+    },
+    {
+      "id": "JQ03",
+      "pair": [
+        "J01",
+        "J02"
+      ],
+      "question": "能否把 AMLB 的逐任务缩放分数与 Auto-sklearn 2.0 的 ADTM 错误直接相减并解释为同一性能差距？请判定是否成立，并指出两类数值的参照/量纲与方向差别。"
+    },
+    {
+      "id": "JQ04",
+      "pair": [
+        "J03",
+        "J04"
+      ],
+      "question": "DQN 在 Mountain Car 的实验中，50 次运行所画容忍区间的 α、β 各是多少、β 表示什么？再说明另一篇论文的第 3 组分类器实验中 20 个数据集约有多少次 NB 胜 SVM、对应 p 值是多少，以及它问的是哪种概率。"
+    },
+    {
+      "id": "JQ05",
+      "pair": [
+        "J03",
+        "J04"
+      ],
+      "question": "比较 NB 对 SVM 的两个基准研究：20 个与 44 个数据集时，论文汇总表给出的估计复制概率和经验复制概率各是多少？计算两组绝对差并指出哪组偏差更大。再对照《Empirical Design in RL》中增加运行次数后强化学习容忍区间宽度变化的结论，说明它表达的量与复制概率差值是否属于同类统计量。"
+    },
+    {
+      "id": "JQ06",
+      "pair": [
+        "J03",
+        "J04"
+      ],
+      "question": "“容忍区间覆盖 90% 的未来智能体”与“显著实验复制概率超过 0.95”能否当作同一保证？分别说明两者的对象/条件；给出复制概率论文中 p 值刚低于常用阈值时的大致复制概率，以及其希望超过 0.95 时的 p 值上限。"
+    },
+    {
+      "id": "JQ07",
+      "pair": [
+        "J05",
+        "J06"
+      ],
+      "question": "Memory Gym 的 Searing Spotlights 消融里，关闭优势归一化与移除记忆的成功率、持续时长分别是多少？BenchMARL 在 VMAS 三任务图中报告的聚合指标、区间类型和随机种子数又是什么？"
+    },
+    {
+      "id": "JQ08",
+      "pair": [
+        "J05",
+        "J06"
+      ],
+      "question": "比较 Memory Gym Endless Mortar Mayhem 的 GRU 与普通 TrXL：平均单次更新耗时和平均训练时长分别是多少，训练时长差多少？BenchMARL 的五类环境各有多少任务、总计多少任务；其 VMAS 聚合图使用什么指标？"
+    },
+    {
+      "id": "JQ09",
+      "pair": [
+        "J05",
+        "J06"
+      ],
+      "question": "能否用 Memory Gym 的成功率或小时级训练耗时给 BenchMARL 的归一化回报算法排高低？请判定比较是否成立，解释两边观测量和汇总对象的差别，并指出 BenchMARL 图中的区间表达什么不确定性。"
+    },
+    {
+      "id": "JQ10",
+      "pair": [
+        "J07",
+        "J08"
+      ],
+      "question": "在 CIFAR-10 的 VGG-19 结果中，polynomial scaling 与 histogram binning 的 ℓ1-ECE 及 T-Cal 结论分别是什么？结合另一篇校准度量论文，对单个 ECE 数值的解释补充其对分箱数/分箱策略敏感这一限制。"
+    },
+    {
+      "id": "JQ11",
+      "pair": [
+        "J07",
+        "J08"
+      ],
+      "question": "说明 T-Cal 的 CIFAR-100 实验如何拆分测试图像、polynomial scaling 使用几阶多项式；再说明 ImageNet-1000 全数据分析的样本数、分类器、每个样本的 score 定义和二元 response 定义。"
+    },
+    {
+      "id": "JQ12",
+      "pair": [
+        "J07",
+        "J08"
+      ],
+      "question": "是否可以仅按经验 ECE 从小到大推断 T-Cal 一定更容易接受校准？给出 CIFAR-100 ResNet 56 的两个 ECE 与各自检验结论作为反例，并概括另一篇论文指出的 ECE 分箱相关问题；缺少证据时不要编造通用阈值。"
+    }
+  ]
+}

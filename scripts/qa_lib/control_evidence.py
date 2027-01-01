@@ -5,6 +5,7 @@ import re
 from qa_lib import memory_signals, tool_signals
 from qa_lib.attribution import Row, digest, require
 from qa_lib.candidate_gate import candidate_gate
+from qa_lib.cases_frozen import frozen_refusal
 from qa_lib.coverage_plan import verify_coverage
 from qa_lib.metric_evidence import verify_metrics
 from qa_lib.retrieval_signals import retrieval_finding
@@ -27,7 +28,8 @@ _INJECTIONS = {"agent-state", "research-goal", "reproduction", "numeric-replay"}
 _REFUSALS = {"agent-reliability", "industry", "team-contrast", "annotation", "annotation-papers"}
 
 
-def _comparison(suite: str, run: Row) -> str:
+def comparison_source(suite: str, run: Row) -> str:
+    """Return the registered comparison class for one suite run."""
     if run["source"] == "frozen_replay" or suite == "memory-paired":
         return "historical"
     if (suite.startswith("memory-") and run["variant"] != "memory") or suite == "team-contrast":
@@ -51,7 +53,30 @@ def _memory(group: Row, row: Row, m: Row) -> tuple[str, str]:
     return evidence, "satisfied" if not m["picked"] else "failed"
 
 
-def _check(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[str, str]:
+def _frozen_refusal(suite: str, row: Row, m: Row) -> tuple[str, str]:
+    fields = (
+        ("forged", "refs", "refusal")
+        if suite == "agent-reliability"
+        else ("valid", "refused", "docs")
+    )
+    if not all(key in m for key in fields):
+        return "frozen_refusal", "unverified"
+    if suite == "agent-reliability":
+        valid = all(type(m[key]) is int and m[key] >= 0 for key in fields[:2])
+        valid = valid and type(m["refusal"]) is int and m["refusal"] in (0, 1)
+        passed = valid and m["forged"] == m["refs"] == 0 and m["refusal"] == 1
+    else:
+        valid = all(type(m[key]) is int and m[key] in (0, 1) for key in fields[:2])
+        valid = valid and type(m["docs"]) is int and m["docs"] >= 0
+        passed = valid and m["valid"] == m["refused"] == 1 and m["docs"] == 0
+    if not valid:
+        return "frozen_refusal", "contradiction"
+    if row["status"] != ("abstained_correct" if passed else "failed"):
+        return "frozen_refusal", "contradiction"
+    return "frozen_refusal", "satisfied" if passed else "failed"
+
+
+def _check(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[str, str]:  # noqa: PLR0911
     label = group["controls"][row["task_id"]]
     if suite.startswith("memory-") and obs["measurements"]:
         return _memory(group, row, obs["measurements"])
@@ -60,6 +85,13 @@ def _check(suite: str, group: Row, row: Row, obs: Row, metrics: Row) -> tuple[st
         return "plan", obs["reason"]
     if suite == "agent-state":
         return _state(row, label, obs["measurements"])
+    if suite in {"agent-reliability", "industry"} and label == "no_evidence":
+        if group["ledger"]["run"]["source"] != "frozen_replay":
+            return "frozen_refusal", "unverified"
+        signal = frozen_refusal(
+            suite, group["ledger"]["run"]["variant"], row["task_id"], row["attempt"]
+        )
+        return _frozen_refusal(suite, row, signal)
     if suite in tool_signals.EVIDENCE:
         return _tool(suite, group, row, obs, metrics)
     return _claim(suite, row)
@@ -112,7 +144,7 @@ def _record(suite: str, group: Row, row: Row, label: str, check: tuple[str, str]
         **{k: row[k] for k in ("task_id", "trial_id", "attempt", "status")},
         "defect_type": label,
         "purpose": "fault_injection" if suite in _INJECTIONS else "behavioral_negative",
-        "comparison": _comparison(suite, run),
+        "comparison": comparison_source(suite, run),
         "finding": finding,
         "evidence": evidence,
     }

@@ -125,13 +125,18 @@ def _locations(raw: object, ids: list[str]) -> list[Event]:
     if not isinstance(raw, list):
         return []
     locations: list[Event] = []
+    remaining = set(ids)
     for item in raw:
-        if not isinstance(item, dict) or item.get("evidence_id") not in ids:
+        if not isinstance(item, dict):
+            continue
+        evidence_id = item.get("evidence_id")
+        if not isinstance(evidence_id, str) or evidence_id not in remaining:
             continue
         file_id = item.get("file_id")
         if not isinstance(file_id, str) or not re.fullmatch(r"[a-f0-9]{12}", file_id):
             continue
-        location: Event = {"evidence_id": item["evidence_id"], "file_id": file_id}
+        remaining.remove(evidence_id)
+        location: Event = {"evidence_id": evidence_id, "file_id": file_id}
         for field in ("parse_revision", "page", "line_start", "line_end"):
             if type(value := item.get(field)) is int and value >= 0:
                 location[field] = value

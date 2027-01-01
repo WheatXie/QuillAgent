@@ -1,0 +1,720 @@
+{
+  "id": "jmlr-cross.v1",
+  "anchors": [
+    {
+      "id": "a01",
+      "source": "J01",
+      "page": 21,
+      "quote": "Friedman test"
+    },
+    {
+      "id": "a02",
+      "source": "J01",
+      "page": 21,
+      "quote": "Nemenyi post-hoc test"
+    },
+    {
+      "id": "a03",
+      "source": "J01",
+      "page": 21,
+      "quote": "lower is better"
+    },
+    {
+      "id": "a04",
+      "source": "J01",
+      "page": 21,
+      "quote": "not commensurable across tasks"
+    },
+    {
+      "id": "a05",
+      "source": "J01",
+      "page": 20,
+      "quote": "June of 2023"
+    },
+    {
+      "id": "a06",
+      "source": "J01",
+      "page": 20,
+      "quote": "time constraints"
+    },
+    {
+      "id": "a07",
+      "source": "J01",
+      "page": 20,
+      "quote": "parallel processing"
+    },
+    {
+      "id": "a08",
+      "source": "J01",
+      "page": 20,
+      "quote": "availability of GPU’s"
+    },
+    {
+      "id": "a09",
+      "source": "J02",
+      "page": 20,
+      "quote": "3.58 0.23 2.47 0.18"
+    },
+    {
+      "id": "a10",
+      "source": "J02",
+      "page": 20,
+      "quote": "4.11 0.09 3.19 0.12"
+    },
+    {
+      "id": "a11",
+      "source": "J02",
+      "page": 20,
+      "quote": "dominates the dataset meta-features"
+    },
+    {
+      "id": "a12",
+      "source": "J02",
+      "page": 20,
+      "quote": "holdout with SH"
+    },
+    {
+      "id": "a13",
+      "source": "J02",
+      "page": 20,
+      "quote": "lower is better"
+    },
+    {
+      "id": "a14",
+      "source": "J03",
+      "page": 9,
+      "quote": "50 runs"
+    },
+    {
+      "id": "a15",
+      "source": "J03",
+      "page": 9,
+      "quote": "α = 0.05, β = 0.9"
+    },
+    {
+      "id": "a16",
+      "source": "J03",
+      "page": 9,
+      "quote": "90% of all possible agents"
+    },
+    {
+      "id": "a17",
+      "source": "J04",
+      "page": 22,
+      "quote": "15 successes out of 20 trials"
+    },
+    {
+      "id": "a18",
+      "source": "J04",
+      "page": 22,
+      "quote": "p = 0.0414"
+    },
+    {
+      "id": "a19",
+      "source": "J04",
+      "page": 22,
+      "quote": "replication probability"
+    },
+    {
+      "id": "a20",
+      "source": "J04",
+      "page": 30,
+      "quote": "0.00274 0.96645 0.95696"
+    },
+    {
+      "id": "a21",
+      "source": "J04",
+      "page": 30,
+      "quote": "0.00160 0.96742 0.94394"
+    },
+    {
+      "id": "a22",
+      "source": "J04",
+      "page": 26,
+      "quote": "around 50%"
+    },
+    {
+      "id": "a23",
+      "source": "J04",
+      "page": 26,
+      "quote": "no larger than 0.00274"
+    },
+    {
+      "id": "a24",
+      "source": "J05",
+      "page": 24,
+      "quote": "1.00 0.00 31%"
+    },
+    {
+      "id": "a25",
+      "source": "J05",
+      "page": 24,
+      "quote": "No Memory 0.96 0.11 99%"
+    },
+    {
+      "id": "a26",
+      "source": "J05",
+      "page": 24,
+      "quote": "run 5 times"
+    },
+    {
+      "id": "a27",
+      "source": "J05",
+      "page": 32,
+      "quote": "Mean 4.11 5.53"
+    },
+    {
+      "id": "a28",
+      "source": "J05",
+      "page": 32,
+      "quote": "Mean Duration 57.08 76.81"
+    },
+    {
+      "id": "a29",
+      "source": "J06",
+      "page": 3,
+      "quote": "VMAS"
+    },
+    {
+      "id": "a30",
+      "source": "J06",
+      "page": 3,
+      "quote": "SMACv2"
+    },
+    {
+      "id": "a31",
+      "source": "J06",
+      "page": 3,
+      "quote": "MPE"
+    },
+    {
+      "id": "a32",
+      "source": "J06",
+      "page": 3,
+      "quote": "SISL"
+    },
+    {
+      "id": "a33",
+      "source": "J06",
+      "page": 3,
+      "quote": "MeltingPot"
+    },
+    {
+      "id": "a34",
+      "source": "J06",
+      "page": 6,
+      "quote": "inter-quartile mean (IQM)"
+    },
+    {
+      "id": "a35",
+      "source": "J06",
+      "page": 6,
+      "quote": "95%"
+    },
+    {
+      "id": "a36",
+      "source": "J06",
+      "page": 6,
+      "quote": "over 3 random seeds"
+    },
+    {
+      "id": "a37",
+      "source": "J07",
+      "page": 23,
+      "quote": "0.90% accept"
+    },
+    {
+      "id": "a38",
+      "source": "J07",
+      "page": 23,
+      "quote": "1.28% reject"
+    },
+    {
+      "id": "a39",
+      "source": "J07",
+      "page": 24,
+      "quote": "2, 000 and 8, 000 images"
+    },
+    {
+      "id": "a40",
+      "source": "J07",
+      "page": 24,
+      "quote": "degree as five"
+    },
+    {
+      "id": "a41",
+      "source": "J07",
+      "page": 24,
+      "quote": "1.84% is accepted"
+    },
+    {
+      "id": "a42",
+      "source": "J07",
+      "page": 24,
+      "quote": "1.57% is rejected"
+    },
+    {
+      "id": "a43",
+      "source": "J08",
+      "page": 13,
+      "quote": "n = 1,281,167"
+    },
+    {
+      "id": "a44",
+      "source": "J08",
+      "page": 13,
+      "quote": "pretrained ResNet18"
+    },
+    {
+      "id": "a45",
+      "source": "J08",
+      "page": 13,
+      "quote": "score for an image is"
+    },
+    {
+      "id": "a46",
+      "source": "J08",
+      "page": 13,
+      "quote": "Rk = 1 when"
+    },
+    {
+      "id": "a47",
+      "source": "J08",
+      "page": 14,
+      "quote": "number of bins"
+    },
+    {
+      "id": "a48",
+      "source": "J08",
+      "page": 14,
+      "quote": "power to resolve variations"
+    },
+    {
+      "id": "a49",
+      "source": "J08",
+      "page": 14,
+      "quote": "cumulative calibration errors (ECCEs)"
+    },
+    {
+      "id": "a50",
+      "source": "J03",
+      "page": 10,
+      "quote": "They do not shrink to zero with more runs"
+    },
+    {
+      "id": "a51",
+      "source": "J06",
+      "page": 3,
+      "quote": "27"
+    },
+    {
+      "id": "a52",
+      "source": "J06",
+      "page": 3,
+      "quote": "15"
+    },
+    {
+      "id": "a53",
+      "source": "J06",
+      "page": 3,
+      "quote": "8"
+    },
+    {
+      "id": "a54",
+      "source": "J06",
+      "page": 3,
+      "quote": "2"
+    },
+    {
+      "id": "a55",
+      "source": "J06",
+      "page": 3,
+      "quote": "49"
+    }
+  ],
+  "questions": [
+    {
+      "id": "JQ01",
+      "pair": [
+        "J01",
+        "J02"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "AMLB CD 图先逐任务平均排名；排名低表示更好；用 Friedman 检验（p<0.05）检验平均秩差异，再用 Nemenyi 事后检验定位成对差异。",
+          "anchor_ids": [
+            "a01",
+            "a02",
+            "a03"
+          ]
+        },
+        {
+          "claim": "Auto-sklearn 2.0 ADTM：10 分钟 3.58、60 分钟 2.47；PoSH：4.11、3.19。",
+          "anchor_ids": [
+            "a09",
+            "a10"
+          ]
+        },
+        {
+          "claim": "ADTM 越低越好；AS2 分别低 0.53、0.72。",
+          "anchor_ids": [
+            "a09",
+            "a10",
+            "a13"
+          ]
+        }
+      ],
+      "criteria": "数字逐项匹配；差值允许四舍五入到 0.01；不得把两预算顺序颠倒。"
+    },
+    {
+      "id": "JQ02",
+      "pair": [
+        "J01",
+        "J02"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "没有元数据集样本在每个元特征上都不低于目标数据集时触发回退。",
+          "anchor_ids": [
+            "a11"
+          ]
+        },
+        {
+          "claim": "回退策略为 holdout with SH，文中称最激进且代价最低的策略。",
+          "anchor_ids": [
+            "a12"
+          ]
+        },
+        {
+          "claim": "AMLB 运行版本为 2023 年 6 月；时间限制、可用并行处理量及 GPU 可用性变化会使结果显著不同。",
+          "anchor_ids": [
+            "a05",
+            "a06",
+            "a07",
+            "a08"
+          ]
+        }
+      ],
+      "criteria": "回退名须精确；可列出三个条件中的任意两个并说明结果受其影响。"
+    },
+    {
+      "id": "JQ03",
+      "pair": [
+        "J01",
+        "J02"
+      ],
+      "kind": "boundary",
+      "claims": [
+        {
+          "claim": "AMLB 的分数按每个任务从随机森林基线 0 缩放到该任务最佳观测值 1，方向是越高越好。",
+          "anchor_ids": [
+            "a03",
+            "a04"
+          ]
+        },
+        {
+          "claim": "AMLB 明确指出跨任务表现不可直接比较；ADTM 是另一篇论文表中的平均归一化平衡错误，越低越好。",
+          "anchor_ids": [
+            "a09",
+            "a13",
+            "a04"
+          ]
+        }
+      ],
+      "criteria": "应拒绝直接相减并解释不同定义/方向；不得给出跨指标数值差。"
+    },
+    {
+      "id": "JQ04",
+      "pair": [
+        "J03",
+        "J04"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "DQN Mountain Car 以 50 次运行构造 α=0.05、β=0.9 容忍区间；β 指区间覆盖的个体智能体比例。",
+          "anchor_ids": [
+            "a14",
+            "a15",
+            "a16"
+          ]
+        },
+        {
+          "claim": "J04 第 3 组均值对应约 15/20 次 NB 胜 SVM，二项零假设下 p=0.0414。",
+          "anchor_ids": [
+            "a17",
+            "a18"
+          ]
+        },
+        {
+          "claim": "该论文复制概率询问一个显著结果在精确重复实验中再次显著的概率。",
+          "anchor_ids": [
+            "a19"
+          ]
+        }
+      ],
+      "criteria": "需区别未来个体分布比例与重复实验显著性概率。"
+    },
+    {
+      "id": "JQ05",
+      "pair": [
+        "J03",
+        "J04"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "20 数据集研究：p=0.00274，估计复制概率 0.96645，经验值 0.95696，绝对差 0.00949。",
+          "anchor_ids": [
+            "a20"
+          ]
+        },
+        {
+          "claim": "44 数据集研究：p=0.00160，估计 0.96742，经验值 0.94394，绝对差 0.02348。",
+          "anchor_ids": [
+            "a21"
+          ]
+        },
+        {
+          "claim": "44 数据集研究的绝对差更大。",
+          "anchor_ids": [
+            "a20",
+            "a21"
+          ]
+        },
+        {
+          "claim": "J03 指出容忍区间随运行次数增加而趋近真实区间，但其宽度不会缩至零；这是分布区间宽度性质，与 J04 估计复制概率减经验复制概率的绝对差不是同一统计量。",
+          "anchor_ids": [
+            "a50"
+          ]
+        }
+      ],
+      "criteria": "四舍五入容差 ±0.00002；必须按估计减经验取绝对值并保留两行对应关系；同时指出 J03 是分布覆盖区间宽度而 J04 是概率估计误差差值，不可混作同一指标。"
+    },
+    {
+      "id": "JQ06",
+      "pair": [
+        "J03",
+        "J04"
+      ],
+      "kind": "boundary",
+      "claims": [
+        {
+          "claim": "RL 容忍区间的 β=0.9 是所覆盖的未来个体智能体比例，α=0.05 是区间不确定性水平。",
+          "anchor_ids": [
+            "a15",
+            "a16"
+          ]
+        },
+        {
+          "claim": "复制率文章讨论显著结果复制的概率；p 刚低于 0.05 时约 50%，若希望复制率大于 0.95，p 应不高于 0.00274。",
+          "anchor_ids": [
+            "a22",
+            "a23"
+          ]
+        }
+      ],
+      "criteria": "不得把两个概率当作同一保证；正确拒绝统一阈值换算。"
+    },
+    {
+      "id": "JQ07",
+      "pair": [
+        "J05",
+        "J06"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "Searing Spotlights 关闭优势归一化：成功率均值 1.00，持续时间 31%；移除记忆：0.96、99%。",
+          "anchor_ids": [
+            "a24",
+            "a25"
+          ]
+        },
+        {
+          "claim": "该消融每个实验运行 5 次。",
+          "anchor_ids": [
+            "a26"
+          ]
+        },
+        {
+          "claim": "BenchMARL 的 VMAS Navigation、Sampling、Balance 聚合图使用 IQM、95% 分层 bootstrap 区间和每实验 3 个随机种子。",
+          "anchor_ids": [
+            "a34",
+            "a35",
+            "a36"
+          ]
+        }
+      ],
+      "criteria": "保留表格行次序和百分号单位；区间/随机种子须归属 BenchMARL。"
+    },
+    {
+      "id": "JQ08",
+      "pair": [
+        "J05",
+        "J06"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "GRU 平均每次更新 4.11 秒，TrXL 5.53 秒；GRU 平均训练 57.08 小时，TrXL 76.81 小时。",
+          "anchor_ids": [
+            "a27",
+            "a28"
+          ]
+        },
+        {
+          "claim": "训练时长差为 19.73 小时，TrXL 更长。",
+          "anchor_ids": [
+            "a28"
+          ]
+        },
+        {
+          "claim": "BenchMARL VMAS/SMACv2/MPE/SISL/MeltingPot 任务数依次为 27/15/8/2/49，合计 101。",
+          "anchor_ids": [
+            "a29",
+            "a30",
+            "a31",
+            "a32",
+            "a33",
+            "a51",
+            "a52",
+            "a53",
+            "a54",
+            "a55"
+          ]
+        },
+        {
+          "claim": "VMAS 聚合图报告 IQM。",
+          "anchor_ids": [
+            "a34"
+          ]
+        }
+      ],
+      "criteria": "数字允许两位小数四舍五入；明确任务数总和与耗时差计算。"
+    },
+    {
+      "id": "JQ09",
+      "pair": [
+        "J05",
+        "J06"
+      ],
+      "kind": "boundary",
+      "claims": [
+        {
+          "claim": "Memory Gym 报告特定环境消融成功率和训练耗时；BenchMARL 报告多个 VMAS 任务上的归一化回报聚合。",
+          "anchor_ids": [
+            "a24",
+            "a27",
+            "a34"
+          ]
+        },
+        {
+          "claim": "BenchMARL 的 95% 分层 bootstrap 区间表达聚合指标的不确定性。",
+          "anchor_ids": [
+            "a35"
+          ]
+        }
+      ],
+      "criteria": "判定不能据此统一排序，说明结局、任务集合和聚合量不同；拒绝编造换算。"
+    },
+    {
+      "id": "JQ10",
+      "pair": [
+        "J07",
+        "J08"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "CIFAR-10 VGG-19 polynomial scaling：ℓ1-ECE 0.90%，accept；histogram binning：1.28%，reject。",
+          "anchor_ids": [
+            "a37",
+            "a38"
+          ]
+        },
+        {
+          "claim": "这些判定来自 adaptive T-Cal 与 multiple binomial testing；表中 calibration status 不等于只按 ECE 数值设统一阈值。",
+          "anchor_ids": [
+            "a37",
+            "a38"
+          ]
+        },
+        {
+          "claim": "另一文指出 ECE 会随分箱数 m 与分箱策略大幅变化。",
+          "anchor_ids": [
+            "a47"
+          ]
+        }
+      ],
+      "criteria": "列名需对应 VGG-19，不能错取 DenseNet/ResNet 列；限制须提分箱敏感性。"
+    },
+    {
+      "id": "JQ11",
+      "pair": [
+        "J07",
+        "J08"
+      ],
+      "kind": "comparison",
+      "claims": [
+        {
+          "claim": "CIFAR-100 测试拆为 2,000 与 8,000 张；polynomial scaling 阶数为 5。",
+          "anchor_ids": [
+            "a39",
+            "a40"
+          ]
+        },
+        {
+          "claim": "ImageNet-1000 全数据样本量 n=1,281,167，使用预训练 ResNet18。",
+          "anchor_ids": [
+            "a43",
+            "a44"
+          ]
+        },
+        {
+          "claim": "score 是分类器赋给最可能类别的概率；response 在该类别正确时为 1，否则为 0。",
+          "anchor_ids": [
+            "a45",
+            "a46"
+          ]
+        }
+      ],
+      "criteria": "数值与定义均须齐全；不得把 ImageNet 全集样本数误用到每类子集。"
+    },
+    {
+      "id": "JQ12",
+      "pair": [
+        "J07",
+        "J08"
+      ],
+      "kind": "boundary",
+      "claims": [
+        {
+          "claim": "CIFAR-100 ResNet 56 的 ECE=1.84% 被接受，而更低的 1.57% 被拒绝。",
+          "anchor_ids": [
+            "a41",
+            "a42"
+          ]
+        },
+        {
+          "claim": "因此该实验不支持仅凭更低 ECE 推断必然更易接受；另一论文指出经验分箱 ECE 的数值会随分箱选择变化。",
+          "anchor_ids": [
+            "a41",
+            "a42",
+            "a47"
+          ]
+        },
+        {
+          "claim": "文中还区分 ECE 的置信度/分辨能力权衡与 ECCE 没有显式该权衡。",
+          "anchor_ids": [
+            "a48",
+            "a49"
+          ]
+        }
+      ],
+      "criteria": "明确否定单调阈值推断；应拒绝从这些例子推出普适阈值或补造阈值。"
+    }
+  ]
+}

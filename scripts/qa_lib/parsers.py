@@ -10,6 +10,7 @@ from typing import Any
 
 from qa_lib.attribution import unique_fields
 from qa_lib.cases_qasper import verified_snapshot
+from qa_lib.cases_state import verified_state_metrics
 from qa_lib.catalog import registered_test_files
 
 PYTEST_COUNT_RE = re.compile(
@@ -471,16 +472,13 @@ def _parse_industry(d: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _parse_state(d: dict[str, Any]) -> list[dict[str, Any]]:
-    s = d["summary"]
-    n = s["trials_total"]
-    if n != 11 or s["negative_controls_total"] != 4 or not s["all_checks_passed"]:
-        return []
+    readings = verified_state_metrics(d)
     return [
-        _metric("state", "轨迹与终态同时通过", s["trials_passed"], "条", n),
-        _metric("trajectory", "轨迹合规", s["trials_trajectory_passed"], "条", n),
-        _metric("outcome", "终态正确", s["trials_outcome_passed"], "条", n),
-        _metric("caught", "检出故意引入的错误", s["negative_controls_caught"], "条", 4),
-        _metric("duplicates", "非预期重复工具调用", s["trial_unexpected_duplicates"], "次"),
+        _metric("state", "轨迹与终态同时通过", readings["state"].value, "条", 11),
+        _metric("trajectory", "轨迹合规", readings["trajectory"].value, "条", 11),
+        _metric("outcome", "终态正确", readings["outcome"].value, "条", 11),
+        _metric("caught", "检出故意引入的错误", readings["caught"].value, "条", 4),
+        _metric("duplicates", "非预期重复工具调用", readings["duplicates"].value, "次"),
     ]
 
 
