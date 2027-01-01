@@ -53,6 +53,7 @@ def test_plan_is_offline_and_does_not_expose_questions_or_answers():
     """Show that the default plan only exposes suite sizes."""
     summary = luna_batch.plan()
     assert summary["live_requests"] == 0
+    assert summary["registration"] == "luna-batch.v2"
     assert summary["task_counts"] == {"H": 36, "JMLR": 36, "astro": 40}
     registration = json.loads(
         (luna_batch.ROOT / "eval/registrations/luna-batch.v1.json").read_text()
@@ -594,3 +595,58 @@ def test_failed_final_adapter_call_clears_earlier_signal(tmp_path: Path, monkeyp
     }
     assert saved["result"]["terminal_state"] == "missing"
     assert "private payload" not in json.dumps(saved)
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "error"),
+    [
+        ("eval/registrations/luna-batch.v1.json", "base_registration_mismatch"),
+        ("eval/trial_graph.py", "pinned_input_mismatch"),
+        (luna_batch.GRAPH_PATH, "pinned_input_mismatch"),
+    ],
+)
+def test_v2_hash_mismatch_blocks_runner(tmp_path, monkeypatch, rel_path, error):
+    """Block runner when base registration or pinned graph hash is tampered."""
+    real_sha = luna_batch._sha
+    target = (luna_batch.ROOT / rel_path).resolve()
+    monkeypatch.setattr(
+        luna_batch, "_sha", lambda p: "0" * 64 if Path(p).resolve() == target else real_sha(p)
+    )
+    runner = FakeRunner(records=good_call())
+    with pytest.raises(ValueError, match=error):
+        luna_batch.run_one("H01-s1", tmp_path, runner, clock=lambda: 100.0)
+    assert runner.calls == 0
+
+
+def test_v2_invalid_registration_rejected(tmp_path):
+    """Reject v2 registration with extra pinned key or invalid schema/locations."""
+    rel = Path("eval/registrations/luna-batch.v2.json")
+    dst = tmp_path / rel
+    dst.parent.mkdir(parents=True)
+    base = json.loads((luna_batch.ROOT / rel).read_text())
+    for patch in ({"pinned": "extra"}, {"schema": "luna-batch.v1"}, {"locations": "subset"}):
+        dst.write_text(json.dumps(base | patch))
+        with pytest.raises(ValueError, match="invalid_registration"):
+            luna_batch.suites(root=tmp_path)
+
+
+def test_v2_ledger_registration_enforcement(tmp_path):
+    """Record v2 registration on H01-s1 and block H02-s1 on old, missing, or mixed ledgers."""
+    runner = FakeRunner(records=good_call())
+    luna_batch.run_one("H01-s1", tmp_path, runner, clock=lambda: 100.0)
+    rows = [json.loads(line) for line in (tmp_path / "state.jsonl").read_text().splitlines()]
+    saved = json.loads((tmp_path / "H01-s1.json").read_text())
+    assert [item["registration"] for item in (*rows, saved)] == [luna_batch.REGISTRATION] * 3
+    bad_dir = tmp_path / "mismatch"
+    bad_dir.mkdir()
+    stripped = [{k: v for k, v in row.items() if k != "registration"} for row in rows]
+    v1, v2 = "luna-batch.v1", luna_batch.REGISTRATION
+    for regs in ((v1, v1), (None, None), (v1, v2), (None, v2), (v2, v1), (v2, None)):
+        mutated = [
+            row if reg is None else row | {"registration": reg}
+            for row, reg in zip(stripped, regs, strict=True)
+        ]
+        (bad_dir / "state.jsonl").write_text("\n".join(map(json.dumps, mutated)) + "\n")
+        with pytest.raises(RuntimeError, match="registration_mismatch"):
+            luna_batch.run_one("H02-s1", bad_dir, runner, clock=lambda: 161.0)
+    assert runner.calls == 1

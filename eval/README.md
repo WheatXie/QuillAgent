@@ -24,7 +24,9 @@ PYTHONPATH=.:backend/src:backend/tests backend/.venv/bin/python -m pytest -q eva
 
 ## 多步检索实机评测
 
-评测清单固定在 `eval/registrations/luna-batch.v1.json`，三组合计 112 次运行，对应 48 道不同的题。
+历史评测清单 `eval/registrations/luna-batch.v1.json` 对应三组 48 道不同题、112 次运行，其中可评 107 次、缺测 5 次。当前默认清单为 `eval/registrations/luna-batch.v2.json`，依赖 v1 的整文件哈希与题序。v1 每个证据编号只记首个定位，v2 在内部轨迹保存全部定位。本轮对 v2 只做了离线回归，未重跑历史 112 项。
+
+每个新批次需指定独立空目录。同一批次可在同目录接着跑，旧版、无版本或混版账本拒绝续写。
 
 | 分组 | 题数 | 运行方法 | 任务量 |
 | --- | ---: | --- | ---: |

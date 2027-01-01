@@ -24,6 +24,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK_RE = re.compile(r"(?:H\d{2}-s[123]|JQ\d{2}-s[123]|astro-[LD]\d{2}-(?:6|12|30))\Z")
+REGISTRATION = "luna-batch.v2"
+GRAPH_PATH = "backend/src/quill_agent/agent/graph.py"
 MAX_SECONDS = 540
 COOLDOWN_SECONDS = 61
 
@@ -35,9 +37,26 @@ def utc_now() -> str:
 
 def suites(root: Path = ROOT) -> dict[str, list[str]]:
     """Return the fixed registered order after verifying its pinned inputs."""
-    registration_path = root / "eval/registrations/luna-batch.v1.json"
-    batch = json.loads(registration_path.read_text(encoding="utf-8"))
-    for relative, expected in batch["pinned"].items():
+    delta_path = root / f"eval/registrations/{REGISTRATION}.json"
+    delta = json.loads(delta_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(delta, dict)
+        or set(delta) != {"schema", "base_sha256", "graph_sha256", "locations"}
+        or delta["schema"] != REGISTRATION
+        or delta["locations"] != "all_source_locators"
+        or not isinstance(delta["base_sha256"], str)
+        or not isinstance(delta["graph_sha256"], str)
+    ):
+        raise ValueError("invalid_registration")
+    base_path = root / "eval/registrations/luna-batch.v1.json"
+    if _sha(base_path) != delta["base_sha256"]:
+        raise ValueError("base_registration_mismatch")
+    batch = json.loads(base_path.read_text(encoding="utf-8"))
+    pinned = dict(batch["pinned"])
+    if GRAPH_PATH not in pinned:
+        raise ValueError("invalid_registration")
+    pinned[GRAPH_PATH] = delta["graph_sha256"]
+    for relative, expected in pinned.items():
         if _sha(root / relative) != expected:
             raise ValueError("pinned_input_mismatch")
     if _sha(root / "eval/luna_responses.py") not in {
@@ -67,6 +86,7 @@ def plan(root: Path = ROOT) -> dict[str, Any]:
     groups = suites(root)
     return {
         "mode": "offline_plan",
+        "registration": REGISTRATION,
         "task_counts": {name: len(ids) for name, ids in groups.items()},
         "task_order": groups,
         "live_requests": 0,
@@ -305,6 +325,10 @@ def run_one(
         rows = []
         if state_path.exists():
             rows = [json.loads(line) for line in state_path.read_text().splitlines() if line]
+        if any(
+            not isinstance(row, dict) or row.get("registration") != REGISTRATION for row in rows
+        ):
+            raise RuntimeError("registration_mismatch")
         prior = rows[-1] if rows else None
         if prior and prior.get("state") != "closed":
             raise RuntimeError("ledger_halted")
@@ -327,7 +351,13 @@ def run_one(
             raise RuntimeError("out_of_order_task")
 
         def event(state: str, **fields: Any) -> None:
-            row = {"task": task_id, "at": utc_now(), "state": state, **fields}
+            row = {
+                "registration": REGISTRATION,
+                "task": task_id,
+                "at": utc_now(),
+                "state": state,
+                **fields,
+            }
             with state_path.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
 
@@ -394,6 +424,7 @@ def run_one(
             failure or not calls or any(call.get("status") != "completed" for call in calls)
         )
         record = {
+            "registration": REGISTRATION,
             "task": task_id,
             "started_at": started_at,
             "ended_at": utc_now(),
